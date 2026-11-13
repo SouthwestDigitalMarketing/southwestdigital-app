@@ -24,7 +24,7 @@ import type { Command } from "./registry";
  * Primary destinations, in sidebar order.
  *
  * `keys` is present only where a first-letter mnemonic is genuinely memorable.
- * Discounts, Team, Media and Tags are menu-only by design — an unmemorable
+ * Discounts, Team, Media, Phone and Tags are menu-only by design — an unmemorable
  * chord is worse than no chord.
  */
 export const NAV_DESTINATIONS: Array<{
@@ -48,6 +48,7 @@ export const NAV_DESTINATIONS: Array<{
   { id: "nav.clients", title: "Clients", href: "/clients", keys: "g l", aliases: ["customers", "accounts"] },
   { id: "nav.team", title: "Team", href: "/team", aliases: ["staff", "users", "members"] },
   { id: "nav.media", title: "Media", href: "/media", aliases: ["images", "files", "library"] },
+  { id: "nav.phone", title: "Phone", href: "/phone", aliases: ["upload", "send files"] },
   { id: "nav.tags", title: "Tags", href: "/tags", aliases: ["labels"] },
   { id: "nav.settings", title: "Settings", href: "/settings", keys: "g ,", aliases: ["preferences", "config"] },
 ];

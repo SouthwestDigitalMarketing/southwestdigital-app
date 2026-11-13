@@ -1,5 +1,26 @@
 # SWapp handoff
 
+## 2026-11-13 — Ummon (Grok, southwestdigital-app w2N:t4): phone send page
+
+Branch `feat/phone-episode-intake` in `~/projects/worktrees/swapp-phone-upload`,
+cut from `origin/main` `3d45828`. Not pushed. No Showrunner project is created.
+Nothing is published to YouTube. Johnny still has the contract ask
+`bafdc92148f1`.
+
+- `/phone` — signed-in page. Pick videos and pictures. Each file gets a
+  ticket, then the phone PUTs the bytes to ripley. The page shows byte count
+  and sha256.
+- `POST /api/phone-intake` — staff only. Needs `PHONE_INTAKE_SECRET` and
+  `PHONE_INTAKE_PUBLIC_URL`. Cap is 3,000,000,000 bytes. Ticket lasts 3 hours.
+- `scripts/phone_intake.py` — the ripley listener. User unit
+  `swapp-phone-intake.service` binds `100.98.89.93:8932` and writes
+  `~/swapp-phone-intake/`. Secret file `~/.config/swapp-phone-intake/env`
+  (mode 600). Same secret is what the Next server must see.
+
+The other Ummon tab stays on `~/projects/southwestdigital-app-mobile-ux`
+`main`, 1 commit behind origin. Port 3001 is that checkout. This branch's
+dev server, when running, is `http://100.98.89.93:3016/phone`.
+
 ## 2026-11-12 — Ummon (Grok, Scanner w2W): log-only page, tables applied
 
 Branch `scanner/findings` in `~/projects/worktrees/swapp-scanner`, cut from

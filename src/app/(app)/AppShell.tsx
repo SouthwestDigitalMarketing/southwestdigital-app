@@ -24,6 +24,7 @@ import {
   GraduationCap,
   ExternalLink,
   ImagePlay,
+  Smartphone,
   Package,
   Tag,
   BadgePercent,
@@ -67,6 +68,7 @@ const NAV: Array<{
   { label: "Clients", href: "/clients", icon: Building2 },
   { label: "Team", href: "/team", icon: Users },
   { label: "Media", href: "/media", icon: ImagePlay },
+  { label: "Phone", href: "/phone", icon: Smartphone },
   { label: "Tags", href: "/tags", icon: Tag },
   { label: "Settings", href: "/settings", icon: Settings, dividerAfter: true },
 ];
