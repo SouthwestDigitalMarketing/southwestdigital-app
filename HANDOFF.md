@@ -1,14 +1,16 @@
 # SWapp handoff
 ## 2026-11-25 — Clean inbox status bar (Tom: modal closes, bar until done)
 
-- Tapping **Clean inbox** closes the Donna modal. A light **Cleaning inbox**
-  bar sits at the top of the app shell on every screen until that `kind=clean`
-  job is no longer pending/leased. Tapping the bar opens `/donna/cleans/[id]`.
+- Squash-merged to main as **#263** (`f2afa8c`). Tapping **Clean inbox**
+  closes the Donna modal. A light **Cleaning inbox** bar sits at the top of
+  the app shell on every screen until that `kind=clean` job is no longer
+  pending/leased. Tapping the bar opens `/donna/cleans/[id]`.
 - `DonnaCleanBar` sits next to `ProductionBar` in AppShell (no NAV change).
   Status comes from `GET /api/donna/clean`. A `swapp:donna-clean` event shows
   the bar immediately after enqueue.
 - Local preview still `http://100.98.89.93:3130/donna`. Do not tap Clean on
-  production; that files live Zoho Inbox mail when a worker runs.
+  production unless you want a worker to file live Zoho Inbox mail. Worker is
+  not a standing service.
 
 ## 2026-11-25 — Production Donna mailbox enrolled (Tom: test the merge live)
 
