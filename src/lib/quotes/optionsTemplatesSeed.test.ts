@@ -44,4 +44,13 @@ describe("options template seed bundle defaults", () => {
     const snapshot = buildOptionsTemplateSnapshot(slice);
     expect(snapshot.desktopMigrationDefaults).toEqual({});
   });
+
+  it("omits household pricing so the code defaults win", async () => {
+    const slice = await buildDefaultBookkeepingSlice("brand-test");
+    // No household keys are seeded: resolution falls through to the code
+    // defaults ($175 base + $8/account, $100 new-file setup).
+    expect(slice.householdPricingDefaults).toBeUndefined();
+    const snapshot = buildOptionsTemplateSnapshot(slice);
+    expect(snapshot.householdPricingDefaults).toEqual({});
+  });
 });

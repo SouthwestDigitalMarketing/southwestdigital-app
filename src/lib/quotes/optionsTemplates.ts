@@ -1,4 +1,8 @@
-import type { BundlePricingOptions } from "@/lib/quotes/companyBundle";
+import {
+  sanitizeHouseholdPricingDefaults,
+  type BundlePricingOptions,
+  type HouseholdPricingOptions,
+} from "@/lib/quotes/companyBundle";
 import {
   sanitizeComplexityDriverDefaults,
   type ComplexityDriverDefaultsPatch,
@@ -18,8 +22,10 @@ export type OptionsTemplatePackageId = "grow" | "improve" | "maintain";
  * Staff-set marker for the legacy flat Desktop→Online migration option.
  * When the sized migration is chosen, options carrying this role are
  * suppressed so the flat price never stacks with the sized price.
+ * Spec 09 adds "personal-books": the legacy flat personal-books add-on,
+ * suppressed when the proposal prices a household row.
  */
-export type OptionsTemplateAdditionalOptionRole = "desktop-migration";
+export type OptionsTemplateAdditionalOptionRole = "desktop-migration" | "personal-books";
 
 export type OptionsTemplateAdditionalOption = {
   id: string;
@@ -88,6 +94,16 @@ export type OptionsTemplateSnapshot = {
    * win over it.
    */
   desktopMigrationDefaults?: Partial<DesktopMigrationPricingOptions>;
+  /**
+   * Spec 09 brand-level defaults for household pricing (base + per-account
+   * + new-file setup). Additive and optional like the other defaults, so
+   * snapshots written before Spec 09 (which omit it) still parse at
+   * version 1. Seeds omit it, so resolution falls through to the code
+   * defaults. When a template is applied to a proposal it lands on the
+   * assessment as `householdPricingDefaults`; a per-proposal
+   * `householdPricingOptions` override on the assessment wins over it.
+   */
+  householdPricingDefaults?: Partial<HouseholdPricingOptions>;
 };
 
 export type OptionsTemplateAssessmentSlice = {
@@ -98,6 +114,7 @@ export type OptionsTemplateAssessmentSlice = {
   bundlePricingDefaults?: Partial<BundlePricingOptions>;
   complexityDriverDefaults?: ComplexityDriverDefaultsPatch;
   desktopMigrationDefaults?: Partial<DesktopMigrationPricingOptions>;
+  householdPricingDefaults?: Partial<HouseholdPricingOptions>;
 };
 
 const VALID_PACKAGES: readonly OptionsTemplatePackageId[] = ["grow", "improve", "maintain"];
@@ -191,7 +208,9 @@ function sanitizeAdditionalOption(raw: unknown): OptionsTemplateAdditionalOption
     packageIds: Array.isArray(record.packageIds) ? sanitizePackageIds(record.packageIds) : undefined,
     required: record.required === true ? true : undefined,
     realEstateSpecific: record.realEstateSpecific === true ? true : undefined,
-    role: record.role === "desktop-migration" ? "desktop-migration" : undefined,
+    role: record.role === "desktop-migration" || record.role === "personal-books"
+      ? record.role
+      : undefined,
   };
 }
 
@@ -342,6 +361,27 @@ export function parseDesktopMigrationDefaultsInputs(
   return parsed;
 }
 
+/**
+ * Parse the manager's household-defaults text inputs. A blank (or missing)
+ * input DELETES its key so the field falls back down the resolution chain
+ * (per-proposal override, then the code default) — it never saves
+ * `Number("")` (0). A non-blank input must be a finite non-negative number;
+ * returns null when any non-blank input is invalid.
+ */
+export function parseHouseholdPricingDefaultsInputs(
+  values: Partial<Record<keyof HouseholdPricingOptions, string>>,
+): Partial<HouseholdPricingOptions> | null {
+  const parsed: Partial<HouseholdPricingOptions> = {};
+  for (const key of ["householdBaseMonthly", "householdPerAccountMonthly", "householdSetupOneTime"] as const) {
+    const raw = values[key];
+    if (raw === undefined || raw.trim() === "") continue;
+    const value = Number(raw.trim());
+    if (!Number.isFinite(value) || value < 0) return null;
+    parsed[key] = value;
+  }
+  return parsed;
+}
+
 export function buildOptionsTemplateSnapshot(
   slice: OptionsTemplateAssessmentSlice,
 ): OptionsTemplateSnapshot {
@@ -369,6 +409,7 @@ export function buildOptionsTemplateSnapshot(
     bundlePricingDefaults: sanitizeBundlePricingDefaults(slice.bundlePricingDefaults),
     complexityDriverDefaults: sanitizeComplexityDriverDefaults(slice.complexityDriverDefaults),
     desktopMigrationDefaults: sanitizeDesktopMigrationDefaults(slice.desktopMigrationDefaults),
+    householdPricingDefaults: sanitizeHouseholdPricingDefaults(slice.householdPricingDefaults),
   };
 }
 
@@ -406,6 +447,9 @@ export function parseOptionsTemplateSnapshot(raw: unknown): OptionsTemplateSnaps
     complexityDriverDefaults: record.complexityDriverDefaults as ComplexityDriverDefaultsPatch | undefined,
     desktopMigrationDefaults: record.desktopMigrationDefaults as
       | Partial<DesktopMigrationPricingOptions>
+      | undefined,
+    householdPricingDefaults: record.householdPricingDefaults as
+      | Partial<HouseholdPricingOptions>
       | undefined,
   });
 }
@@ -451,6 +495,8 @@ export function reconcileOptionsTemplateSnapshot(
       complexityDriverDefaults: sanitizeComplexityDriverDefaults(snapshot.complexityDriverDefaults),
       // Same for the Spec 05 migration defaults: not catalog items, never dropped.
       desktopMigrationDefaults: sanitizeDesktopMigrationDefaults(snapshot.desktopMigrationDefaults),
+      // Same for the Spec 09 household defaults: not catalog items, never dropped.
+      householdPricingDefaults: sanitizeHouseholdPricingDefaults(snapshot.householdPricingDefaults),
     },
     skippedIds,
   };

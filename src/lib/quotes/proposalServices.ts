@@ -2,6 +2,7 @@ import { extraIsRealEstateSpecific } from "./catalog";
 import { findSuppressedFlatMigrationOptions } from "./desktopMigration";
 import { serviceLevelDescription, serviceLevelTitle, type StoredSupportCopy } from "./serviceLevels";
 import {
+  findSuppressedFlatPersonalBooksOptions,
   hasCompanyBundle,
   NEW_QUICKBOOKS_FILE_SERVICE_ID,
   normalizeCompanyBundle,
@@ -142,6 +143,15 @@ export function proposalServiceAddOns(
       record(assessment.desktopMigration),
     ).suppressedIds,
   );
+  // Spec 09: when the proposal prices a household row, the household bundle
+  // replaces the legacy flat personal-books add-on. Proposals without a
+  // household suppress nothing, so the flat row charges byte-identical.
+  const suppressedFlatPersonalIds = new Set(
+    findSuppressedFlatPersonalBooksOptions(
+      assessment.companies,
+      assessment.additionalOptions,
+    ).suppressedIds,
+  );
   const selections = record(assessment.bonusPackageSelections);
   const result = new Map<string, ProposalServiceAddOn>();
   const append = (
@@ -181,7 +191,7 @@ export function proposalServiceAddOns(
   };
   for (const option of records(assessment.additionalOptions)) {
     if (option.showInProposal !== true) continue;
-    if (typeof option.id === "string" && suppressedFlatMigrationIds.has(option.id)) continue;
+    if (typeof option.id === "string" && (suppressedFlatMigrationIds.has(option.id) || suppressedFlatPersonalIds.has(option.id))) continue;
     append(
       option,
       option.monthlyPrice,

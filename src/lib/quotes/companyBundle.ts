@@ -62,11 +62,21 @@ import {
 
 export type CompanyFileStatus = "existing" | "new_file" | "desktop_to_online";
 
+/** Spec 09: a company row is either a business or a household (personal books). */
+export type CompanyKind = "business" | "household";
+
 export interface CompanyEntry {
   id: string;
   name: string;
   ownQboFile: boolean;
   fileStatus: CompanyFileStatus;
+  /**
+   * Spec 09 kind. Optional so legacy rows (which omit it) keep parsing —
+   * a missing kind MEANS business. Normalize only materializes the key
+   * for explicit household rows, so legacy stored shapes stay
+   * byte-identical.
+   */
+  kind?: CompanyKind;
   locationsCount: number;
   /** Spec 02 R1: properties held in this company's own file (>= 0). The main
    *  company prices its properties through the existing assessment
@@ -152,6 +162,15 @@ function normalizePropertiesCount(value: unknown): number {
   return Number.isFinite(count) ? Math.trunc(Math.min(1_000_000, Math.max(0, count))) : 0;
 }
 
+/**
+ * Spec 09 kind. Only an explicit "household" survives — everything else
+ * (including a missing kind) means business and stays UNSET, so legacy rows
+ * keep their exact stored shape.
+ */
+function normalizeCompanyKind(value: unknown): CompanyKind | undefined {
+  return value === "household" ? "household" : undefined;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -179,9 +198,11 @@ export function normalizeCompanyBundle(raw: unknown): CompanyEntry[] {
     usedIds.add(id);
     const name = trimmedText(row.name) || `Company ${index + 1}`;
     const complexity = isRecord(row.complexity) ? (row.complexity as Record<string, unknown>) : null;
+    const kind = normalizeCompanyKind(row.kind);
     return {
       id,
       name,
+      ...(kind !== undefined ? { kind } : {}),
       // A listed company is assumed to hold its own QBO file unless marked otherwise.
       ownQboFile: row.ownQboFile !== false,
       fileStatus: normalizeFileStatus(row.fileStatus),
@@ -203,6 +224,13 @@ export function normalizeCompanyBundle(raw: unknown): CompanyEntry[] {
 export function hasCompanyBundle(assessment: { companies?: unknown }): boolean {
   const companies = normalizeCompanyBundle(assessment?.companies);
   if (companies.length === 0) return false;
+  // Spec 09: a household row holding its own file activates the bundle by
+  // KIND — including a household in the main (index 0) slot or as the only
+  // company. A non-main household tag (`ownQboFile: false`) never activates,
+  // like any other tag.
+  if (companies.some((company, index) => company.kind === "household" && (index === 0 || company.ownQboFile))) {
+    return true;
+  }
   if (companies.slice(1).some((company) => company.ownQboFile)) return true;
   const main = companies[0];
   return main.locationsCount > 0 || main.fileStatus === "new_file";
@@ -283,6 +311,95 @@ export function applyBundleOptionEdit(
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** PROPOSED, Ummon/Tom to confirm: $175 household base + $8/mo per inventory account, $100 new household file setup. */
+export const DEFAULT_HOUSEHOLD_PRICING_OPTIONS: HouseholdPricingOptions = {
+  householdBaseMonthly: 175,
+  householdPerAccountMonthly: 8,
+  householdSetupOneTime: 100,
+};
+
+export interface HouseholdPricingOptions {
+  householdBaseMonthly: number;
+  householdPerAccountMonthly: number;
+  householdSetupOneTime: number;
+}
+
+function sanitizeHouseholdCharge(value: unknown, fallback: number): number {
+  const charge = typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  return Math.max(0, charge);
+}
+
+function sanitizeHouseholdPricingOptions(options: HouseholdPricingOptions): HouseholdPricingOptions {
+  const fallback = DEFAULT_HOUSEHOLD_PRICING_OPTIONS;
+  const source = isRecord(options as unknown) ? (options as HouseholdPricingOptions) : fallback;
+  return {
+    householdBaseMonthly: sanitizeHouseholdCharge(
+      source.householdBaseMonthly,
+      fallback.householdBaseMonthly,
+    ),
+    householdPerAccountMonthly: sanitizeHouseholdCharge(
+      source.householdPerAccountMonthly,
+      fallback.householdPerAccountMonthly,
+    ),
+    householdSetupOneTime: sanitizeHouseholdCharge(
+      source.householdSetupOneTime,
+      fallback.householdSetupOneTime,
+    ),
+  };
+}
+
+/**
+ * Storage-shape sanitizer for a raw per-proposal override or raw template
+ * default: finite values >= 0 are kept, anything else stays UNSET so the
+ * resolution chain falls through. Mirrors `sanitizeDesktopMigrationDefaults`.
+ */
+export function sanitizeHouseholdPricingDefaults(raw: unknown): Partial<HouseholdPricingOptions> {
+  if (!isRecord(raw)) return {};
+  const partial: Partial<HouseholdPricingOptions> = {};
+  for (const key of ["householdBaseMonthly", "householdPerAccountMonthly", "householdSetupOneTime"] as const) {
+    const value = (raw as Partial<HouseholdPricingOptions>)[key];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+      partial[key] = value;
+    }
+  }
+  return partial;
+}
+
+/**
+ * Canonical Spec 09 household resolution: the per-proposal
+ * `householdPricingOptions` override wins field by field, then the
+ * options-template `householdPricingDefaults`, then the proposed code
+ * defaults. Every pricing call site uses this; nothing hard-codes 175/8/100.
+ */
+export function resolveHouseholdPricingOptions(input: {
+  override?: unknown;
+  template?: unknown;
+}): HouseholdPricingOptions {
+  const override = sanitizeHouseholdPricingDefaults(input.override);
+  const template = sanitizeHouseholdPricingDefaults(input.template);
+  const fallback = DEFAULT_HOUSEHOLD_PRICING_OPTIONS;
+  const pick = (key: keyof HouseholdPricingOptions): number =>
+    override[key] ?? template[key] ?? fallback[key];
+  return {
+    householdBaseMonthly: Math.max(0, pick("householdBaseMonthly")),
+    householdPerAccountMonthly: Math.max(0, pick("householdPerAccountMonthly")),
+    householdSetupOneTime: Math.max(0, pick("householdSetupOneTime")),
+  };
+}
+
+/** Where household options come from when the caller passes none explicitly. */
+function householdOptionsFromBase(
+  baseAssessment: unknown,
+  explicit?: HouseholdPricingOptions,
+): HouseholdPricingOptions {
+  if (explicit) return sanitizeHouseholdPricingOptions(explicit);
+  const base = isRecord(baseAssessment) ? (baseAssessment as Record<string, unknown>) : {};
+  return resolveHouseholdPricingOptions({
+    override: base.householdPricingOptions,
+    template: base.householdPricingDefaults,
+  });
 }
 
 /**
@@ -422,6 +539,23 @@ function syntheticCompanyInputs(
   };
 }
 
+/**
+ * Spec 09 standalone household monthly: the household base plus the
+ * per-account charge for every open Spec 01 inventory row on that household,
+ * rounded UP to $5 like builder prices. Identical on all three tiers.
+ */
+export function householdStandaloneMonthly(
+  company: CompanyEntry,
+  options: HouseholdPricingOptions,
+): number {
+  const resolved = sanitizeHouseholdPricingOptions(options);
+  const summary = summarizeAccountInventory(normalizeAccountInventory(company.accounts));
+  return roundUpToNearestIncrement(
+    resolved.householdBaseMonthly +
+      summary.openAccounts.length * resolved.householdPerAccountMonthly,
+  );
+}
+
 /** Standalone monthly for one owned file, with the same grow override the builder applies. */
 function standaloneCompanyMonthly(
   company: CompanyEntry,
@@ -442,9 +576,15 @@ export function priceCompanyBundle(input: {
   packageId: PackageId;
   baseAssessment: unknown;
   options: BundlePricingOptions;
+  /** Spec 09 household money. When omitted it resolves from the assessment
+   *  (`householdPricingOptions` override, then `householdPricingDefaults`
+   *  template, then the code defaults), so existing callers pricing legacy
+   *  assessments need no changes. */
+  householdOptions?: HouseholdPricingOptions;
 }): BundlePricing {
   const companies = normalizeCompanyBundle(input.companies);
   const options = sanitizeBundlePricingOptions(input.options);
+  const householdOpts = householdOptionsFromBase(input.baseAssessment, input.householdOptions);
   const packageId = PACKAGE_PRICING[input.packageId] ? input.packageId : "maintain";
   const mainInputs: PackagePricingInputs = {
     ...emptyPackagePricingInputs(),
@@ -461,6 +601,24 @@ export function priceCompanyBundle(input: {
 
   const perCompany: CompanyPriced[] = companies.map((company, index) => {
     const isMain = index === 0;
+    // Spec 09: a household row prices from the household base + per-account
+    // charge by KIND — including the main (index 0) row — never the business
+    // package price. A `new_file` household carries the household setup
+    // charge, not the business one.
+    if (company.kind === "household" && (isMain || company.ownQboFile)) {
+      const standaloneMonthly = householdStandaloneMonthly(company, householdOpts);
+      const discountPct = isMain ? 0 : options.additionalCompanyDiscountPct;
+      return {
+        company,
+        isMain,
+        standaloneMonthly,
+        discountPct,
+        discountedMonthly: isMain
+          ? standaloneMonthly
+          : roundUpToNearestIncrement(standaloneMonthly * (1 - discountPct / 100)),
+        setupOneTime: company.fileStatus === "new_file" ? householdOpts.householdSetupOneTime : 0,
+      };
+    }
     if (isMain) {
       return {
         company,
@@ -521,14 +679,17 @@ export function buildCompanyBundleSnapshot(input: {
   companies: unknown;
   baseAssessment: unknown;
   options: BundlePricingOptions;
+  /** Spec 09 household money; resolves from the assessment when omitted. */
+  householdOptions?: HouseholdPricingOptions;
 }): CompanyBundleSnapshot | null {
   if (!hasCompanyBundle({ companies: input.companies })) return null;
   const companies = normalizeCompanyBundle(input.companies);
   const options = sanitizeBundlePricingOptions(input.options);
+  const householdOptions = householdOptionsFromBase(input.baseAssessment, input.householdOptions);
   return {
-    grow: priceCompanyBundle({ companies, packageId: "grow", baseAssessment: input.baseAssessment, options }),
-    improve: priceCompanyBundle({ companies, packageId: "improve", baseAssessment: input.baseAssessment, options }),
-    maintain: priceCompanyBundle({ companies, packageId: "maintain", baseAssessment: input.baseAssessment, options }),
+    grow: priceCompanyBundle({ companies, packageId: "grow", baseAssessment: input.baseAssessment, options, householdOptions }),
+    improve: priceCompanyBundle({ companies, packageId: "improve", baseAssessment: input.baseAssessment, options, householdOptions }),
+    maintain: priceCompanyBundle({ companies, packageId: "maintain", baseAssessment: input.baseAssessment, options, householdOptions }),
   };
 }
 
@@ -580,6 +741,8 @@ export function resolveCompanyBundleForTier(input: {
   companies?: unknown;
   baseAssessment?: unknown;
   options?: BundlePricingOptions;
+  /** Spec 09 household money; resolves from the assessment when omitted. */
+  householdOptions?: HouseholdPricingOptions;
 }): BundlePricing | null {
   const packageId = normalizePackageId(input.packageId);
   const snapshot = asCompanyBundleSnapshot(
@@ -593,6 +756,7 @@ export function resolveCompanyBundleForTier(input: {
     packageId,
     baseAssessment: input.baseAssessment,
     options: input.options ?? DEFAULT_BUNDLE_PRICING_OPTIONS,
+    householdOptions: householdOptionsFromBase(input.baseAssessment, input.householdOptions),
   });
 }
 
@@ -603,9 +767,12 @@ export function companyBundleFeeLines(p: BundlePricing): CompanyBundleFeeLine[] 
       lines.push({
         companyName: entry.company.name,
         kind: "company-monthly",
-        label: entry.isMain
-          ? `${entry.company.name} — monthly bookkeeping`
-          : `${entry.company.name} — monthly bookkeeping (bundle, ${entry.discountPct}% off)`,
+        // Spec 09: household rows read as personal books, never as a company file.
+        label: entry.company.kind === "household"
+          ? `Personal books — ${entry.company.name}`
+          : entry.isMain
+            ? `${entry.company.name} — monthly bookkeeping`
+            : `${entry.company.name} — monthly bookkeeping (bundle, ${entry.discountPct}% off)`,
         amount: entry.discountedMonthly,
         cadence: "monthly",
       });
@@ -656,6 +823,11 @@ export interface PublicCompanyBundle {
     monthly: number;
     setupOneTime: number;
     migrationFlagged: boolean;
+    /**
+     * Spec 09 kind. Present only for household rows, so legacy business
+     * rows keep their exact published shape.
+     */
+    kind?: CompanyKind;
   }>;
   locationsCount: number;
   locationsMonthly: number;
@@ -681,6 +853,7 @@ export function toPublicCompanyBundle(
         monthly: priced?.discountedMonthly ?? 0,
         setupOneTime: priced?.setupOneTime ?? 0,
         migrationFlagged: company.fileStatus === "desktop_to_online",
+        ...(company.kind === "household" ? { kind: "household" as CompanyKind } : {}),
       };
     }),
     locationsCount: companies[0]?.locationsCount ?? 0,
@@ -738,4 +911,67 @@ export function asPublicCompanyBundleMap(value: unknown): PublicCompanyBundleMap
     return { grow: value, improve: value, maintain: value };
   }
   return null;
+}
+
+/** Explicit staff marker for the legacy flat personal-books add-on. */
+export const PERSONAL_BOOKS_OPTION_ROLE = "personal-books";
+
+/**
+ * Whole-name content match for the legacy flat personal-books add-on:
+ * "Personal" or "Personal books" only. A sibling like "Personal finance
+ * coaching" must not match — mirrors how the Spec 05 desktop-migration
+ * match is anchored to the whole name.
+ */
+const FLAT_PERSONAL_BOOKS_NAME_PATTERN = /^\s*personal(\s+books)?\s*$/i;
+
+/**
+ * The legacy flat personal-books add-on, by explicit staff `role` OR by
+ * whole-name content match. Accepts raw (unnormalized) option rows.
+ */
+export function isFlatPersonalBooksOption(option: unknown): boolean {
+  if (!isRecord(option)) return false;
+  if (option.role === PERSONAL_BOOKS_OPTION_ROLE) return true;
+  return FLAT_PERSONAL_BOOKS_NAME_PATTERN.test(
+    typeof option.name === "string" ? option.name : "",
+  );
+}
+
+export interface SuppressedFlatPersonalBooks {
+  suppressedIds: string[];
+  note: string;
+}
+
+/**
+ * Which flat personal-books options to suppress when the proposal prices a
+ * household row (the household bundle replaces the flat add-on). Proposals
+ * without a household row suppress nothing, so the legacy flat row prices
+ * byte-identical.
+ */
+export function findSuppressedFlatPersonalBooksOptions(
+  companies: unknown,
+  additionalOptions: unknown,
+): SuppressedFlatPersonalBooks {
+  if (!normalizeCompanyBundle(companies).some((company) => company.kind === "household")) {
+    return { suppressedIds: [], note: "" };
+  }
+  const rows = Array.isArray(additionalOptions) ? additionalOptions : [];
+  const suppressedIds: string[] = [];
+  const names: string[] = [];
+  for (const row of rows) {
+    if (!isRecord(row) || typeof row.id !== "string" || row.id.length === 0) continue;
+    if (!isFlatPersonalBooksOption(row)) continue;
+    if (suppressedIds.includes(row.id)) continue;
+    suppressedIds.push(row.id);
+    if (typeof row.name === "string" && row.name.trim().length > 0) {
+      names.push(row.name.trim());
+    } else {
+      names.push(row.id);
+    }
+  }
+  if (suppressedIds.length === 0) return { suppressedIds: [], note: "" };
+  const named = names.map((name) => `"${name}"`).join(", ");
+  return {
+    suppressedIds,
+    note: `Flat personal-books option${suppressedIds.length === 1 ? "" : "s"} ${named} suppressed — priced by the household bundle instead.`,
+  };
 }
