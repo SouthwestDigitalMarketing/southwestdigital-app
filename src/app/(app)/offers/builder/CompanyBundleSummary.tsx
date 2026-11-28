@@ -43,7 +43,12 @@ function summarize(priced: BundlePricing, migrationSized: boolean): {
           ? migrationNoteText(migrationSized)
           : null,
     })),
-    locationsCount: priced.perCompany[0]?.company.locationsCount ?? 0,
+    // Spec 09 round 2: a household main bills no locations — never show a
+    // stale count beside the $0 locations line.
+    locationsCount:
+      priced.perCompany[0]?.company.kind === "household"
+        ? 0
+        : (priced.perCompany[0]?.company.locationsCount ?? 0),
     locationsMonthly: priced.locationsMonthly,
     bundleMonthly: priced.bundleMonthly,
   };

@@ -91,7 +91,9 @@ describe("spec 09 wiring: business + household family bundle", () => {
     expect(data.packagePricing.maintain.monthly).toBe(410);
     expect(data.companyBundle?.maintain.bundleMonthly).toBe(410);
     const lines = companyBundleFeeLines(data.companyBundle!.maintain);
-    expect(lines.map((line) => line.label)).toContain("Personal books — Arnett Family");
+    // Spec 09 round 2: the discounted non-main household discloses the bundle
+    // discount exactly like a business row.
+    expect(lines.map((line) => line.label)).toContain("Personal books — Arnett Family (bundle, 20% off)");
     expect(lines.find((line) => line.companyName === "Arnett Family")?.amount).toBe(160);
     // One agreement, one monthly total: the fee lines sum to the bundle total.
     const monthly = lines.filter((line) => line.cadence === "monthly").reduce((t, l) => t + l.amount, 0);

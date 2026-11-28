@@ -353,6 +353,36 @@ describe("public proposal data boundary", () => {
     expect(result.assessment).not.toHaveProperty("bundlePricingDefaults");
   });
 
+  it("whitelists a household-presence flag only when a household row is priced", () => {
+    const householdRow = (overrides: Record<string, unknown> = {}) => ({
+      id: "h", name: "Arnett Family", ownQboFile: true, fileStatus: "existing",
+      locationsCount: 0, propertiesCount: 0, accounts: [],
+      kind: "household", ...overrides,
+    });
+    const businessRow = (id: string) => ({
+      id, name: "Biz Co", ownQboFile: true, fileStatus: "existing",
+      locationsCount: 0, propertiesCount: 0, accounts: [],
+    });
+    const priced = toPublicBookkeepingProposal({
+      assessment: { companies: [businessRow("main"), householdRow()] },
+      pricing,
+    });
+    expect(priced.assessment).toMatchObject({ hasHousehold: true });
+    expect(JSON.stringify(priced.assessment)).not.toContain("Arnett Family");
+    // A $0 shared-file household tag is not a priced household: no flag, so
+    // the public page keeps offering the flat personal-books option.
+    const tagOnly = toPublicBookkeepingProposal({
+      assessment: { companies: [businessRow("main"), householdRow({ ownQboFile: false })] },
+      pricing,
+    });
+    expect(tagOnly.assessment).not.toHaveProperty("hasHousehold");
+    const businessOnly = toPublicBookkeepingProposal({
+      assessment: { companies: [businessRow("main")] },
+      pricing,
+    });
+    expect(businessOnly.assessment).not.toHaveProperty("hasHousehold");
+  });
+
   it("falls back to recomputation for snapshots that predate the bundle object", () => {
     const companies = [
       { id: "main", name: "Main Co", ownQboFile: true, fileStatus: "existing", locationsCount: 0, propertiesCount: 0, accounts: [] },

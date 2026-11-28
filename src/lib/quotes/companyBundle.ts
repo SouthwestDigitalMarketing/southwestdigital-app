@@ -221,14 +221,27 @@ export function normalizeCompanyBundle(raw: unknown): CompanyEntry[] {
  * (`ownQboFile: false`) never activates the bundle, so the legacy entity
  * charge survives it.
  */
+/**
+ * Spec 09 priced-household predicate: a household row is priced (and
+ * suppresses the flat personal-books add-on, and activates the bundle) only
+ * when it holds its own file — including the main (index 0) row, which is
+ * always priced as its own file. A non-main household tag
+ * (`ownQboFile: false`) is a $0 shared-file row: it never activates, never
+ * suppresses, and never bills.
+ */
+export function hasPricedHousehold(companies: unknown): boolean {
+  return normalizeCompanyBundle(companies).some(
+    (company, index) => company.kind === "household" && (index === 0 || company.ownQboFile),
+  );
+}
+
 export function hasCompanyBundle(assessment: { companies?: unknown }): boolean {
   const companies = normalizeCompanyBundle(assessment?.companies);
   if (companies.length === 0) return false;
-  // Spec 09: a household row holding its own file activates the bundle by
-  // KIND — including a household in the main (index 0) slot or as the only
-  // company. A non-main household tag (`ownQboFile: false`) never activates,
-  // like any other tag.
-  if (companies.some((company, index) => company.kind === "household" && (index === 0 || company.ownQboFile))) {
+  // Spec 09: a priced household row activates the bundle by KIND — see
+  // `hasPricedHousehold`. A non-main household tag never activates, like any
+  // other tag.
+  if (hasPricedHousehold(companies)) {
     return true;
   }
   if (companies.slice(1).some((company) => company.ownQboFile)) return true;
@@ -356,9 +369,14 @@ export function householdWhatsIncludedItem(companyName: string): { name: string;
   };
 }
 
+/**
+ * Spec 09 round 2: explicit household money sanitizes exactly like the
+ * stored-partial sanitizer (`sanitizeHouseholdPricingDefaults`) — a finite
+ * value >= 0 is kept, anything else (including a negative) falls through to
+ * the fallback. Negatives are never floored to 0 into an explicit charge.
+ */
 function sanitizeHouseholdCharge(value: unknown, fallback: number): number {
-  const charge = typeof value === "number" && Number.isFinite(value) ? value : fallback;
-  return Math.max(0, charge);
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
 function sanitizeHouseholdPricingOptions(options: HouseholdPricingOptions): HouseholdPricingOptions {
@@ -704,8 +722,12 @@ export function priceCompanyBundle(input: {
     };
   });
 
+  // Spec 09 round 2: a household main never bills for locations — locations
+  // and business drivers do not apply to personal books, so a stale
+  // `locationsCount` kept from a business→household toggle prices $0.
   const locationsMonthly =
-    (companies[0]?.locationsCount ?? 0) * options.locationMonthlyCharge;
+    (companies[0]?.kind === "household" ? 0 : (companies[0]?.locationsCount ?? 0)) *
+    options.locationMonthlyCharge;
   const discountedTotal = perCompany.reduce((total, entry) => total + entry.discountedMonthly, 0);
   const discountTotal = perCompany.reduce(
     (total, entry) => total + (entry.standaloneMonthly - entry.discountedMonthly),
@@ -819,9 +841,14 @@ export function companyBundleFeeLines(p: BundlePricing): CompanyBundleFeeLine[] 
       lines.push({
         companyName: entry.company.name,
         kind: "company-monthly",
-        // Spec 09: household rows read as personal books, never as a company file.
+        // Spec 09: household rows read as personal books, never as a company
+        // file. A discounted non-main household discloses the bundle
+        // discount exactly like a business row; the undiscounted main reads
+        // plain.
         label: entry.company.kind === "household"
-          ? `Personal books — ${entry.company.name}`
+          ? entry.isMain
+            ? `Personal books — ${entry.company.name}`
+            : `Personal books — ${entry.company.name} (bundle, ${entry.discountPct}% off)`
           : entry.isMain
             ? `${entry.company.name} — monthly bookkeeping`
             : `${entry.company.name} — monthly bookkeeping (bundle, ${entry.discountPct}% off)`,
@@ -832,7 +859,11 @@ export function companyBundleFeeLines(p: BundlePricing): CompanyBundleFeeLine[] 
       lines.push({
         companyName: entry.company.name,
         kind: "tag",
-        label: `${entry.company.name} — location (included with main file)`,
+        // Spec 09 round 2: a household tag shares the main file — it is a
+        // family member on the shared file, never a "location".
+        label: entry.company.kind === "household"
+          ? `Personal books — ${entry.company.name} (shared file)`
+          : `${entry.company.name} — location (included with main file)`,
         amount: 0,
         cadence: "monthly",
       });
@@ -850,7 +881,11 @@ export function companyBundleFeeLines(p: BundlePricing): CompanyBundleFeeLine[] 
       lines.push({
         companyName: entry.company.name,
         kind: "setup",
-        label: `${entry.company.name} — new QuickBooks file setup`,
+        // Spec 09 round 2: a household setup reads as a personal-books file,
+        // never business wording.
+        label: entry.company.kind === "household"
+          ? `Personal books — ${entry.company.name}: new QuickBooks file setup`
+          : `${entry.company.name} — new QuickBooks file setup`,
         amount: entry.setupOneTime,
         cadence: "one-time",
       });
@@ -908,7 +943,10 @@ export function toPublicCompanyBundle(
         ...(company.kind === "household" ? { kind: "household" as CompanyKind } : {}),
       };
     }),
-    locationsCount: companies[0]?.locationsCount ?? 0,
+    // Spec 09 round 2: a household main bills no locations (see
+    // `priceCompanyBundle`), so the public payload carries 0 — never a stale
+    // count beside a $0 locations line.
+    locationsCount: companies[0]?.kind === "household" ? 0 : (companies[0]?.locationsCount ?? 0),
     locationsMonthly: pricing.locationsMonthly,
     bundleMonthly: pricing.bundleMonthly,
   };
@@ -995,15 +1033,16 @@ export interface SuppressedFlatPersonalBooks {
 
 /**
  * Which flat personal-books options to suppress when the proposal prices a
- * household row (the household bundle replaces the flat add-on). Proposals
- * without a household row suppress nothing, so the legacy flat row prices
- * byte-identical.
+ * household row (the household bundle replaces the flat add-on). Only a
+ * PRICED household row suppresses (see `hasPricedHousehold`) — a $0
+ * shared-file tag never does. Proposals without a priced household suppress
+ * nothing, so the legacy flat row prices byte-identical.
  */
 export function findSuppressedFlatPersonalBooksOptions(
   companies: unknown,
   additionalOptions: unknown,
 ): SuppressedFlatPersonalBooks {
-  if (!normalizeCompanyBundle(companies).some((company) => company.kind === "household")) {
+  if (!hasPricedHousehold(companies)) {
     return { suppressedIds: [], note: "" };
   }
   const rows = Array.isArray(additionalOptions) ? additionalOptions : [];

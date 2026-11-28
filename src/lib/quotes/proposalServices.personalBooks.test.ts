@@ -105,4 +105,51 @@ describe("spec 09 flat personal-books suppression", () => {
       proposalServiceAddOns(assessmentWith([householdCompany("h")], [flatPersonalOption, other])),
     ).toEqual([expect.objectContaining({ id: "other", monthlyPrice: 50 })]);
   });
+
+  it("leaves the flat option selectable when the only household is a $0 tag", () => {
+    const tag = { ...householdCompany("h"), ownQboFile: false };
+    expect(
+      proposalServiceAddOns(assessmentWith([businessCompany("main"), tag])),
+    ).toEqual([expect.objectContaining({ id: "personal", monthlyPrice: 250 })]);
+  });
+});
+
+describe("spec 09 round 2 public-path flat personal-books suppression", () => {
+  // The public assessment strips `companies`; only the whitelisted
+  // `hasHousehold` presence flag crosses. Staff assessments carry `companies`
+  // and never need the flag.
+  function publicAssessmentWith(hasHousehold: boolean | undefined) {
+    return {
+      ...(hasHousehold !== undefined ? { hasHousehold } : {}),
+      additionalOptions: [flatPersonalOption],
+      bonuses: [],
+      bonusPackageSelections: {},
+    };
+  }
+
+  it("suppresses the flat option on the public path exactly like staff", () => {
+    const staffIds = proposalServiceAddOns(
+      assessmentWith([businessCompany("main"), householdCompany("h")]),
+    ).map((option) => option.id);
+    const publicIds = proposalServiceAddOns(publicAssessmentWith(true)).map((option) => option.id);
+    expect(publicIds).toEqual(staffIds);
+    expect(publicIds).not.toContain("personal");
+  });
+
+  it("suppresses on the public path for a household-main proposal too", () => {
+    expect(proposalServiceAddOns(publicAssessmentWith(true))).toEqual([]);
+  });
+
+  it("leaves the legacy flat $250 untouched with no flag, a false flag, or companies present", () => {
+    for (const assessment of [publicAssessmentWith(undefined), publicAssessmentWith(false)]) {
+      expect(proposalServiceAddOns(assessment)).toEqual([
+        expect.objectContaining({ id: "personal", monthlyPrice: 250 }),
+      ]);
+    }
+    // Real rows win over the flag: business-only rows with a stray flag
+    // still charge the flat option, so a stale flag can never suppress.
+    expect(
+      proposalServiceAddOns({ ...publicAssessmentWith(true), companies: [businessCompany("main")] }),
+    ).toEqual([expect.objectContaining({ id: "personal", monthlyPrice: 250 })]);
+  });
 });

@@ -629,7 +629,10 @@ export default function CompanyBundleEditor({
                   );
                 })}
               </ul>
-              {locationsCount > 0 ? (
+              {/* Spec 09 round 2: a household main bills no locations, so a
+                  stale count kept from a business→household toggle shows
+                  nothing here (pricing already ignores it). */}
+              {!mainIsHousehold && locationsCount > 0 ? (
                 <p className="mt-2 text-sm text-slate-700">
                   Locations in the main file ({locationsCount}): +{formatMoney(locationsMonthly)}/mo
                 </p>

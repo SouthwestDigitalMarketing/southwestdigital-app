@@ -155,9 +155,20 @@ export function proposalServiceAddOns(
   // Spec 09: when the proposal prices a household row, the household bundle
   // replaces the legacy flat personal-books add-on. Proposals without a
   // household suppress nothing, so the flat row charges byte-identical.
+  // Spec 09 round 2: on the public path the allowlisted schema strips
+  // `companies`, so a whitelisted `hasHousehold` presence flag stands in for
+  // the rows — a bare `{ kind: "household" }` normalizes to a priced
+  // household main, which is exactly the priced-household predicate the
+  // staff path checks. Staff assessments carry `companies` and never need
+  // the flag.
+  const householdCompanies = Array.isArray(assessment.companies)
+    ? assessment.companies
+    : assessment.hasHousehold === true
+      ? [{ kind: "household" as const }]
+      : undefined;
   const suppressedFlatPersonalIds = new Set(
     findSuppressedFlatPersonalBooksOptions(
-      assessment.companies,
+      householdCompanies,
       assessment.additionalOptions,
     ).suppressedIds,
   );

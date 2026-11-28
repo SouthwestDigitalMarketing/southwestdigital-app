@@ -6,6 +6,7 @@ import {
   DEFAULT_HOUSEHOLD_PRICING_OPTIONS,
   findSuppressedFlatPersonalBooksOptions,
   hasCompanyBundle,
+  hasPricedHousehold,
   householdStandaloneMonthly,
   isFlatPersonalBooksOption,
   normalizeCompanyBundle,
@@ -211,6 +212,145 @@ describe("spec 09 flat personal-books identification", () => {
     const found = findSuppressedFlatPersonalBooksOptions([company(), household("h", "Family", 1)], [flat]);
     expect(found.suppressedIds).toEqual(["personal"]);
     expect(found.note).toContain('"Personal"');
+  });
+});
+
+describe("spec 09 round 2: household main ignores locations and business drivers", () => {
+  it("bills $0 locations for a household main with a stale locationsCount", () => {
+    // Business main with 2 locations prices 250 + 2 × 25 = 300; toggling
+    // that same row to household must drop the locations charge entirely.
+    const businessMain = priceCompanyBundle({
+      companies: [company({ locationsCount: 2 })],
+      packageId: "maintain",
+      baseAssessment: {},
+      options: OPTIONS,
+    });
+    expect(businessMain.locationsMonthly).toBe(50);
+    const toggled = priceCompanyBundle({
+      companies: [{ ...company({ locationsCount: 2 }), kind: "household" as const }],
+      packageId: "maintain",
+      baseAssessment: {},
+      options: OPTIONS,
+    });
+    expect(toggled.locationsMonthly).toBe(0);
+    // Bare household base, no accounts: 175 on every tier.
+    expect(toggled.bundleMonthly).toBe(175);
+    expect(toggled.setupTotal).toBe(0);
+    expect(companyBundleFeeLines(toggled).some((line) => line.kind === "locations")).toBe(false);
+  });
+
+  it("ignores stale properties and complexity selections on household rows", () => {
+    const plain = priceCompanyBundle({
+      companies: [household("h", "Family", 2)],
+      packageId: "maintain",
+      baseAssessment: {},
+      options: OPTIONS,
+    });
+    const withBusinessDrivers = priceCompanyBundle({
+      companies: [{
+        ...household("h", "Family", 2),
+        locationsCount: 3,
+        propertiesCount: 5,
+        complexity: { salesTaxFiling: true },
+      }],
+      packageId: "maintain",
+      baseAssessment: { numberOfProperties: 9 },
+      options: OPTIONS,
+    });
+    expect(withBusinessDrivers.bundleMonthly).toBe(plain.bundleMonthly);
+    expect(withBusinessDrivers.locationsMonthly).toBe(0);
+  });
+
+  it("publishes a zero locations count for a household main", () => {
+    const companies = [{ ...company({ locationsCount: 2 }), kind: "household" as const }];
+    const snapshot = buildCompanyBundleSnapshot({ companies, baseAssessment: {}, options: OPTIONS });
+    const publicMap = toPublicCompanyBundleMap(companies, snapshot);
+    expect(publicMap!.maintain.locationsCount).toBe(0);
+    expect(publicMap!.maintain.locationsMonthly).toBe(0);
+  });
+});
+
+describe("spec 09 round 2: household fee-line disclosure", () => {
+  it("discloses the bundle discount on the non-main household monthly line", () => {
+    const companies = [company(), household("h", "Arnett Family", 3)];
+    const priced = priceCompanyBundle({ companies, packageId: "maintain", baseAssessment: {}, options: OPTIONS });
+    const labels = companyBundleFeeLines(priced).map((line) => line.label);
+    expect(labels).toContain("Personal books — Arnett Family (bundle, 20% off)");
+    // The undiscounted main household still reads plain.
+    const mainPriced = priceCompanyBundle({
+      companies: [household("h", "Solo Family", 1), company({ id: "b", name: "Biz Co" })],
+      packageId: "maintain",
+      baseAssessment: {},
+      options: OPTIONS,
+    });
+    expect(companyBundleFeeLines(mainPriced).map((line) => line.label)).toContain("Personal books — Solo Family");
+  });
+
+  it("labels a household setup as a personal-books file setup", () => {
+    const companies = [
+      company(),
+      { ...household("h", "Arnett Family", 1), fileStatus: "new_file" as const },
+      company({ id: "b", name: "Biz Co", fileStatus: "new_file" }),
+    ];
+    const labels = companyBundleFeeLines(
+      priceCompanyBundle({ companies, packageId: "maintain", baseAssessment: {}, options: OPTIONS }),
+    ).map((line) => line.label);
+    expect(labels).toContain("Personal books — Arnett Family: new QuickBooks file setup");
+    expect(labels).toContain("Biz Co — new QuickBooks file setup");
+  });
+
+  it("labels a household tag as a shared file, never a location", () => {
+    const companies = [
+      company(),
+      company({ id: "b", name: "Beta" }),
+      { ...household("h", "Family", 2), ownQboFile: false },
+    ];
+    const priced = priceCompanyBundle({ companies, packageId: "maintain", baseAssessment: {}, options: OPTIONS });
+    expect(priced.perCompany[2].discountedMonthly).toBe(0);
+    const tag = companyBundleFeeLines(priced).find((line) => line.companyName === "Family");
+    expect(tag).toMatchObject({ kind: "tag", amount: 0 });
+    expect(tag?.label).toBe("Personal books — Family (shared file)");
+  });
+});
+
+describe("spec 09 round 2: only a priced household suppresses the flat option", () => {
+  const flat = { id: "personal", name: "Personal", monthlyPrice: 250 };
+
+  it("classifies priced vs tag-only households", () => {
+    expect(hasPricedHousehold([company()])).toBe(false);
+    expect(hasPricedHousehold([household("h", "Family", 1)])).toBe(true);
+    expect(hasPricedHousehold([company(), household("h", "Family", 1)])).toBe(true);
+    expect(
+      hasPricedHousehold([company(), { ...household("h", "Family", 1), ownQboFile: false }]),
+    ).toBe(false);
+  });
+
+  it("leaves the flat option selectable when the only household is a $0 tag", () => {
+    const companies = [company(), company({ id: "b", name: "Beta" }), { ...household("h", "Family", 2), ownQboFile: false }];
+    expect(findSuppressedFlatPersonalBooksOptions(companies, [flat])).toEqual({ suppressedIds: [], note: "" });
+  });
+
+  it("still suppresses for a priced household main or added file", () => {
+    expect(
+      findSuppressedFlatPersonalBooksOptions([{ ...company(), kind: "household" }], [flat]).suppressedIds,
+    ).toEqual(["personal"]);
+    expect(
+      findSuppressedFlatPersonalBooksOptions([company(), household("h", "Family", 1)], [flat]).suppressedIds,
+    ).toEqual(["personal"]);
+  });
+});
+
+describe("spec 09 round 2: explicit household money falls through on negatives", () => {
+  it("falls back to the code default instead of flooring a negative to 0", () => {
+    const entry = household("h", "Family", 1);
+    // 175 + 8 = 183 → 185 with the default base; flooring -100 to 0 would
+    // price 0 + 8 = 8 → 10.
+    expect(
+      householdStandaloneMonthly(entry, { ...DEFAULT_HOUSEHOLD_PRICING_OPTIONS, householdBaseMonthly: -100 }),
+    ).toBe(185);
+    expect(
+      householdStandaloneMonthly(entry, { ...DEFAULT_HOUSEHOLD_PRICING_OPTIONS, householdPerAccountMonthly: NaN }),
+    ).toBe(185);
   });
 });
 

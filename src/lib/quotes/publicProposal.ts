@@ -28,6 +28,7 @@ import {
   asCompanyBundleSnapshot,
   buildCompanyBundleSnapshot,
   hasCompanyBundle,
+  hasPricedHousehold,
   resolveBundlePricingOptions as resolveCanonicalBundlePricingOptions,
   toPublicCompanyBundleMap,
   type BundlePricingOptions,
@@ -125,6 +126,16 @@ const publicAssessmentSchema = z.object({
    * suppress the legacy flat option exactly like the staff preview.
    */
   desktopMigration: z.object({ choice: z.enum(["fresh_start", "full_history"]).nullable() }).nullable().optional(),
+  /**
+   * Spec 09 round 2 household-presence flag — the only household signal that
+   * crosses. The schema strips `companies` (raw account data must never go
+   * public), so without this the public page cannot suppress the flat
+   * personal-books option the household bundle replaces. True only when the
+   * stored assessment prices a household row (own file, or the main row);
+   * a $0 shared-file tag never sets it. Omitted otherwise, so legacy and
+   * business-only payloads stay byte-identical.
+   */
+  hasHousehold: z.boolean().optional(),
 });
 
 const price = z.object({ monthly: money });
@@ -502,12 +513,19 @@ export function toPublicBookkeepingProposal(
   // Spec 07 round 2 frozen option copy: when the snapshot carries it, the
   // public page renders those descriptions instead of the live catalog.
   const renderedCopy = readRenderedOptionCopy(snapshot);
+  // Spec 09 round 2: the public page suppresses the flat personal-books
+  // option exactly like staff/select/checkout. The schema strips `companies`,
+  // so carry only this priced-household presence flag — never rows or names.
+  // Omitted when false, so legacy and business-only payloads stay
+  // byte-identical (the legacy toEqual test pins the shape).
+  const hasHousehold = hasPricedHousehold(record(snapshot.assessment).companies);
   return {
     accountInventory,
     assessment: {
       ...assessment,
       ...(serviceStartMonth !== null ? { serviceStartMonth } : {}),
       ...(firstPaymentCreditReason !== null ? { firstPaymentCreditReason } : {}),
+      ...(hasHousehold ? { hasHousehold: true as const } : {}),
       additionalOptions: remapPublicDescription(assessment.additionalOptions, catalogCopy, renderedCopy),
       bonuses: remapPublicDescription(assessment.bonuses, catalogCopy, renderedCopy),
     },
