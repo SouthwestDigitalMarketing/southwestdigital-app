@@ -13,6 +13,11 @@ type SummaryRow = {
   migrationNote: string | null;
 };
 
+/** Spec 09: household rows read as personal books, never as a company file. */
+function rowLabel(name: string, kind: string | undefined): string {
+  return kind === "household" ? `Personal books — ${name}` : name;
+}
+
 function fmt(value: number) {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -25,7 +30,7 @@ function summarize(priced: BundlePricing, migrationSized: boolean): {
 } {
   return {
     rows: priced.perCompany.map((entry) => ({
-      name: entry.company.name,
+      name: rowLabel(entry.company.name, entry.company.kind),
       ownQboFile: entry.company.ownQboFile,
       monthly: entry.discountedMonthly,
       setupOneTime: entry.setupOneTime,
@@ -62,7 +67,7 @@ function summarizePublic(bundle: PublicCompanyBundle, migrationSized: boolean): 
 } {
   return {
     rows: bundle.companies.map((company, index) => ({
-      name: company.name,
+      name: rowLabel(company.name, company.kind),
       ownQboFile: company.ownQboFile,
       monthly: company.monthly,
       setupOneTime: company.setupOneTime,

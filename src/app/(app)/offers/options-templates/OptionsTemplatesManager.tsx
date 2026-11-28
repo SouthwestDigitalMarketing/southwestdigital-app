@@ -22,7 +22,9 @@ import {
   parseBundlePricingDefaultsInputs,
   parseComplexityDriverDefaultsInputs,
   parseDesktopMigrationDefaultsInputs,
+  parseHouseholdPricingDefaultsInputs,
   type OptionsTemplateAdditionalOption,
+  type OptionsTemplateAdditionalOptionRole,
   type OptionsTemplateAssessmentSlice,
 } from "@/lib/quotes/optionsTemplates";
 import {
@@ -34,8 +36,29 @@ import {
   DEFAULT_DESKTOP_MIGRATION_OPTIONS,
   type DesktopMigrationPricingKey,
 } from "@/lib/quotes/desktopMigration";
+import {
+  DEFAULT_HOUSEHOLD_PRICING_OPTIONS,
+  type HouseholdPricingOptions,
+} from "@/lib/quotes/companyBundle";
 
 type ComplexityEditorPair = { monthly: string; cleanupPerMonth: string };
+
+type HouseholdEditorInputs = Record<keyof HouseholdPricingOptions, string>;
+
+const EMPTY_HOUSEHOLD_INPUTS: HouseholdEditorInputs = {
+  householdBaseMonthly: "",
+  householdPerAccountMonthly: "",
+  householdSetupOneTime: "",
+};
+
+const HOUSEHOLD_DEFAULT_FIELDS: readonly {
+  key: keyof HouseholdPricingOptions;
+  label: string;
+}[] = [
+  { key: "householdBaseMonthly", label: "Household base ($/mo)" },
+  { key: "householdPerAccountMonthly", label: "Per-account add ($/mo)" },
+  { key: "householdSetupOneTime", label: "New household file setup ($)" },
+];
 
 type EditingState = {
   id: string;
@@ -46,6 +69,7 @@ type EditingState = {
   setupCharge: string;
   complexityDefaults: Partial<Record<ComplexityDriverId, ComplexityEditorPair>>;
   migration: Record<DesktopMigrationPricingKey, string>;
+  household: HouseholdEditorInputs;
   additionalOptions: OptionsTemplateAdditionalOption[];
   slice: OptionsTemplateAssessmentSlice | null;
   sliceError: string | null;
@@ -109,6 +133,7 @@ export default function OptionsTemplatesManager({
       setupCharge: "",
       complexityDefaults: {},
       migration: { ...EMPTY_MIGRATION_INPUTS },
+      household: { ...EMPTY_HOUSEHOLD_INPUTS },
       additionalOptions: [],
       slice: null,
       sliceError: null,
@@ -141,6 +166,11 @@ export default function OptionsTemplatesManager({
         for (const { key } of DESKTOP_MIGRATION_DEFAULT_FIELDS) {
           if (storedMigration[key] !== undefined) migration[key] = String(storedMigration[key]);
         }
+        const storedHousehold = result.slice.householdPricingDefaults ?? {};
+        const household: HouseholdEditorInputs = { ...EMPTY_HOUSEHOLD_INPUTS };
+        for (const { key } of HOUSEHOLD_DEFAULT_FIELDS) {
+          if (storedHousehold[key] !== undefined) household[key] = String(storedHousehold[key]);
+        }
         setEditing((prev) =>
           prev && prev.id === template.id
             ? {
@@ -151,6 +181,7 @@ export default function OptionsTemplatesManager({
                 setupCharge: String(defaults?.newFileSetupCharge ?? ""),
                 complexityDefaults,
                 migration,
+                household,
                 additionalOptions: result.slice.additionalOptions.map((option) => ({ ...option })),
               }
             : prev,
@@ -190,6 +221,11 @@ export default function OptionsTemplatesManager({
       setError("Enter valid non-negative numbers for the Desktop migration defaults (blank uses the code default).");
       return;
     }
+    const householdPricingDefaults = parseHouseholdPricingDefaultsInputs(snapshot.household);
+    if (!householdPricingDefaults) {
+      setError("Enter valid non-negative numbers for the household pricing defaults (blank uses the code default).");
+      return;
+    }
     run(
       async () => {
         await updateOptionsTemplateAction(snapshot.id, {
@@ -202,6 +238,7 @@ export default function OptionsTemplatesManager({
           bundlePricingDefaults,
           complexityDriverDefaults,
           desktopMigrationDefaults,
+          householdPricingDefaults,
         });
       },
       () => setEditing(null),
@@ -570,6 +607,50 @@ export default function OptionsTemplatesManager({
             </fieldset>
             <fieldset className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
               <legend className="px-1 text-sm font-semibold text-slate-700">
+                Household pricing defaults
+              </legend>
+              {!editing.slice ? (
+                <p className="pb-2 text-sm text-slate-500">Loading household defaults…</p>
+              ) : (
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <th className="py-1 pr-2">Setting</th>
+                      <th className="py-1">Amount ($)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {HOUSEHOLD_DEFAULT_FIELDS.map(({ key, label }) => (
+                      <tr key={key} className="border-t border-slate-100">
+                        <td className="py-1 pr-2 font-medium text-slate-700">{label}</td>
+                        <td className="py-1">
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={editing.household[key]}
+                            disabled={!editing.slice}
+                            placeholder={`Default ${DEFAULT_HOUSEHOLD_PRICING_OPTIONS[key]}`}
+                            aria-label={`${label} default`}
+                            onChange={(e) =>
+                              setEditing({ ...editing, household: { ...editing.household, [key]: e.target.value } })
+                            }
+                            className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-50"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <p className="pb-2 pt-1 text-xs text-slate-500">
+                Blank uses the code default (shown). A stored value wins over it for
+                proposals made from this template; a per-proposal override on the
+                household section still wins over both.
+              </p>
+            </fieldset>
+            <fieldset className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+              <legend className="px-1 text-sm font-semibold text-slate-700">
                 Additional options
               </legend>
               {!editing.slice ? (
@@ -607,8 +688,10 @@ export default function OptionsTemplatesManager({
                                   item.id === option.id
                                     ? {
                                         ...item,
-                                        role: e.target.value === "desktop-migration"
-                                          ? "desktop-migration"
+                                        role: (["desktop-migration", "personal-books"] as const).includes(
+                                          e.target.value as OptionsTemplateAdditionalOptionRole,
+                                        )
+                                          ? (e.target.value as OptionsTemplateAdditionalOptionRole)
                                           : undefined,
                                       }
                                     : item,
@@ -619,6 +702,7 @@ export default function OptionsTemplatesManager({
                           >
                             <option value="">No special role</option>
                             <option value="desktop-migration">Desktop migration (flat option)</option>
+                            <option value="personal-books">Personal books (flat option)</option>
                           </select>
                         </td>
                       </tr>
@@ -628,7 +712,8 @@ export default function OptionsTemplatesManager({
               )}
               <p className="pb-2 pt-1 text-xs text-slate-500">
                 Mark the flat Desktop migration option so the sized migration
-                suppresses it instead of stacking. Options without a role are
+                suppresses it instead of stacking, and the flat personal-books
+                option so household pricing replaces it. Options without a role are
                 matched by name only when required and one-time.
               </p>
             </fieldset>

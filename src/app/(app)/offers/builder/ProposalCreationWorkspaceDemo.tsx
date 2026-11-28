@@ -79,13 +79,17 @@ import {
 import {
   buildCompanyBundleSnapshot,
   describeNewFileSetupCharge,
+  findSuppressedFlatPersonalBooksOptions,
   hasCompanyBundle,
   normalizeCompanyBundle,
   resolveBundlePricingOptions,
+  resolveHouseholdPricingOptions,
   sanitizeBundlePricingOverride,
+  sanitizeHouseholdPricingDefaults,
   type BundlePricingOptions,
   type CompanyBundleSnapshot,
   type CompanyEntry,
+  type HouseholdPricingOptions,
 } from "@/lib/quotes/companyBundle";
 import CompanyBundleEditor, { withSyncedMainAccounts } from "./CompanyBundleEditor";
 import ComplexityChecklist from "./ComplexityChecklist";
@@ -345,6 +349,14 @@ export type AssessmentState = {
   bundlePricingOptions?: Partial<BundlePricingOptions>;
   /** Options-template defaults applied to the proposal; set fields beat the catalog, omitted fields fall through. */
   bundlePricingDefaults?: Partial<BundlePricingOptions>;
+  /**
+   * Spec 09 per-proposal household money override; set fields win, omitted
+   * fields fall through to the template household defaults, then the code
+   * defaults. Absent on legacy proposals.
+   */
+  householdPricingOptions?: Partial<HouseholdPricingOptions>;
+  /** Spec 09 options-template household defaults applied to the proposal. */
+  householdPricingDefaults?: Partial<HouseholdPricingOptions>;
   /**
    * Spec 03 main-company complexity selection, written normalized by the
    * checklist UI and normalized again at pricing; absent on legacy proposals.
@@ -1282,6 +1294,14 @@ function withComplexityUnknownDefaults(assessment: AssessmentState): AssessmentS
       assessment.bundlePricingDefaults === undefined
         ? undefined
         : sanitizeBundlePricingOverride(assessment.bundlePricingDefaults),
+    householdPricingOptions:
+      assessment.householdPricingOptions === undefined
+        ? undefined
+        : sanitizeHouseholdPricingDefaults(assessment.householdPricingOptions),
+    householdPricingDefaults:
+      assessment.householdPricingDefaults === undefined
+        ? undefined
+        : sanitizeHouseholdPricingDefaults(assessment.householdPricingDefaults),
     bandOverride: validateBandOverride(assessment.bandOverride).ok
       ? assessment.bandOverride
       : null,
@@ -1377,7 +1397,8 @@ export function mergeStoredAssessment(
 
 /**
  * The live options-template apply path (OptionsTemplatesToolbar on the
- * Options step). Copies the template's `bundlePricingDefaults` onto the
+ * Options step). Copies the template's `bundlePricingDefaults` (and the Spec
+ * 03 complexity, Spec 05 migration, and Spec 09 household defaults) onto the
  * proposal assessment field by field: template-set fields win, template-unset
  * fields keep what the proposal already has, and a template with no defaults
  * at all never wipes existing proposal defaults. The per-proposal
@@ -1420,6 +1441,15 @@ export function applyOptionsTemplateSlice(
       (mergedMigration as Record<string, number>)[key] = value;
     }
   }
+  // Spec 09: same field-by-field merge for the household money defaults.
+  const savedHousehold = sanitizeHouseholdPricingDefaults(saved.householdPricingDefaults);
+  const templateHousehold = sanitizeHouseholdPricingDefaults(slice.householdPricingDefaults);
+  const mergedHousehold: Partial<HouseholdPricingOptions> = { ...savedHousehold };
+  for (const [key, value] of Object.entries(templateHousehold)) {
+    if (value !== undefined) {
+      (mergedHousehold as Record<string, number>)[key] = value;
+    }
+  }
   const next = { ...saved, ...slice };
   if (slice.bundlePricingDefaults !== undefined || saved.bundlePricingDefaults !== undefined) {
     next.bundlePricingDefaults = merged;
@@ -1429,6 +1459,9 @@ export function applyOptionsTemplateSlice(
   }
   if (slice.desktopMigrationDefaults !== undefined || saved.desktopMigrationDefaults !== undefined) {
     next.desktopMigrationDefaults = mergedMigration;
+  }
+  if (slice.householdPricingDefaults !== undefined || saved.householdPricingDefaults !== undefined) {
+    next.householdPricingDefaults = mergedHousehold;
   }
   return next;
 }
@@ -1493,6 +1526,23 @@ export function desktopMigrationSuppressedNames(assessment: AssessmentState): st
   const suppressed = findSuppressedFlatMigrationOptions(
     assessment.additionalOptions,
     assessment.desktopMigration,
+  );
+  const rows = new Map(
+    assessment.additionalOptions
+      .filter((option): option is typeof option & { id: string } => typeof option.id === "string")
+      .map((option) => [option.id, option.name] as const),
+  );
+  return suppressed.suppressedIds.map((id) => {
+    const name = rows.get(id);
+    return typeof name === "string" && name.trim().length > 0 ? name.trim() : id;
+  });
+}
+
+/** Names of the flat personal-books options replaced by household pricing. */
+export function personalBooksSuppressedNames(assessment: AssessmentState): string[] {
+  const suppressed = findSuppressedFlatPersonalBooksOptions(
+    assessment.companies,
+    assessment.additionalOptions,
   );
   const rows = new Map(
     assessment.additionalOptions
@@ -2318,6 +2368,12 @@ export default function ProposalCreationWorkspaceDemo({
                       bundleOptions={resolveBundlePricingOptions(assessment)}
                       storedBundleOptions={assessment.bundlePricingOptions ?? {}}
                       newFileSetupSource={describeNewFileSetupCharge(assessment).source}
+                      householdOptions={resolveHouseholdPricingOptions({
+                        override: assessment.householdPricingOptions,
+                        template: assessment.householdPricingDefaults,
+                      })}
+                      storedHouseholdOptions={assessment.householdPricingOptions ?? {}}
+                      suppressedPersonalBooksNames={personalBooksSuppressedNames(assessment)}
                       legacyEntitiesField={
                         <div className="max-w-[280px]">
                           <FieldLabel label="Number of Entities">
@@ -2333,6 +2389,7 @@ export default function ProposalCreationWorkspaceDemo({
                       }
                       onCompaniesChange={handleCompaniesChange}
                       onBundleOptionsChange={(options) => updateAssessment("bundlePricingOptions", options)}
+                      onHouseholdOptionsChange={(options) => updateAssessment("householdPricingOptions", options)}
                     />
                   </AssessmentCardSection>
                 ) : null}

@@ -326,6 +326,36 @@ export interface HouseholdPricingOptions {
   householdSetupOneTime: number;
 }
 
+/**
+ * Spec 09 fixed client-facing scope copy for household (personal-books)
+ * rows, shared by the proposal and the agreement's WHAT'S INCLUDED. Code
+ * copy — never staff free text — so the Spec 07 promise scanner (which
+ * scans only staff-editable fields) ignores it. None of these lines trip
+ * a promise pattern: "tax preparation" is not "tax filing", and
+ * "tax-ready" matches no pattern either.
+ */
+export const HOUSEHOLD_SCOPE_LINES: readonly string[] = [
+  "Spending tracking",
+  "Monthly bank and card reconciliation",
+  "Year-end tax-ready summary",
+];
+
+/** Spec 09 fixed exclusion line for household scope, proposal + agreement. */
+export const HOUSEHOLD_SCOPE_EXCLUSION_LINE = "Personal tax preparation is not included.";
+
+/** One agreement WHAT'S INCLUDED bullet (or proposal scope line) for a household. */
+export function householdScopeDescription(): string {
+  return `${HOUSEHOLD_SCOPE_LINES.join("; ")}. ${HOUSEHOLD_SCOPE_EXCLUSION_LINE}`;
+}
+
+/** Agreement WHAT'S INCLUDED item for one household row. */
+export function householdWhatsIncludedItem(companyName: string): { name: string; description: string } {
+  return {
+    name: `Personal books — ${companyName}`,
+    description: householdScopeDescription(),
+  };
+}
+
 function sanitizeHouseholdCharge(value: unknown, fallback: number): number {
   const charge = typeof value === "number" && Number.isFinite(value) ? value : fallback;
   return Math.max(0, charge);
@@ -348,6 +378,28 @@ function sanitizeHouseholdPricingOptions(options: HouseholdPricingOptions): Hous
       fallback.householdSetupOneTime,
     ),
   };
+}
+
+/**
+ * One editor keystroke as a stored-partial patch for household money. A
+ * blank input DELETES the key so the field falls back down the chain
+ * (template, then the code default) — it never stores `Number("")` (0).
+ * Any other non-numeric input returns null (no change). Mirrors
+ * `applyBundleOptionEdit`.
+ */
+export function applyHouseholdPricingOptionEdit(
+  stored: Partial<HouseholdPricingOptions>,
+  key: keyof HouseholdPricingOptions,
+  raw: string,
+): Partial<HouseholdPricingOptions> | null {
+  if (raw.trim() === "") {
+    const next = { ...stored };
+    delete next[key];
+    return next;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return null;
+  return { ...stored, [key]: parsed };
 }
 
 /**

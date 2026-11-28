@@ -39,9 +39,10 @@ export default function HowWeSizedThis({
   /**
    * Spec 02 per-company tables: one entry per company with its own public
    * inventory. Shown only when the payload has a bundle; null/undefined
-   * renders exactly the legacy single table below.
+   * renders exactly the legacy single table below. Spec 09 household rows
+   * carry `kind: "household"` and render as "Personal books — <name>".
    */
-  companies?: { name: string; inventory: PublicAccountInventory | null }[] | null;
+  companies?: { name: string; inventory: PublicAccountInventory | null; kind?: string }[] | null;
 }) {
   if (companies && companies.length > 0) {
     const withAccounts = companies.filter((company) => (company.inventory?.accounts.length ?? 0) > 0);
@@ -52,7 +53,9 @@ export default function HowWeSizedThis({
         <h2 className="text-lg font-bold">How we sized this</h2>
         {withAccounts.map((company, index) => (
           <div key={index} className="mt-4 first:mt-3">
-            <h3 className="text-sm font-bold">{company.name}</h3>
+            <h3 className="text-sm font-bold">
+              {company.kind === "household" ? `Personal books — ${company.name}` : company.name}
+            </h3>
             <CompanyAccountsTable inventory={company.inventory!} />
           </div>
         ))}

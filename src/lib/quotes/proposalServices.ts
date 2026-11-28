@@ -4,6 +4,7 @@ import { serviceLevelDescription, serviceLevelTitle, type StoredSupportCopy } fr
 import {
   findSuppressedFlatPersonalBooksOptions,
   hasCompanyBundle,
+  householdWhatsIncludedItem,
   NEW_QUICKBOOKS_FILE_SERVICE_ID,
   normalizeCompanyBundle,
 } from "./companyBundle";
@@ -103,9 +104,13 @@ export function proposalIncludedServices(assessmentValue: unknown, tier: Service
 // The agreement's WHAT'S INCLUDED section (all agreements, staged or not):
 // the selected package's included services, with each support level carrying
 // the resolved copy's title + meaning — the same data the proposal shows.
+// Spec 09 appends one fixed-code-copy section per household row
+// ("Personal books — <name>" with the household scope + exclusion line),
+// so a family bundle carries its personal-books scope in the one agreement.
 // Returns null when the tier includes nothing, so legacy agreements without
 // the new data render byte-identical (the caller also gates on the snapshot
-// carrying stored support copy).
+// carrying stored support copy). Legacy assessments carry no household rows,
+// so their output is unchanged.
 export function agreementWhatsIncluded(
   assessmentValue: unknown,
   tier: ServiceTier,
@@ -123,6 +128,10 @@ export function agreementWhatsIncluded(
       }
       return { name: serviceLevelTitle(rawName, copy), description };
     });
+  for (const company of normalizeCompanyBundle(assessment.companies)) {
+    if (company.kind !== "household") continue;
+    items.push(householdWhatsIncludedItem(company.name));
+  }
   return items.length > 0 ? items : null;
 }
 export function proposalServiceAddOns(

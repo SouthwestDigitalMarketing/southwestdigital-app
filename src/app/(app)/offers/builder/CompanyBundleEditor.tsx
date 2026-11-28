@@ -3,13 +3,17 @@
 import type { ReactNode } from "react";
 import {
   applyBundleOptionEdit,
+  applyHouseholdPricingOptionEdit,
   DEFAULT_BUNDLE_PRICING_OPTIONS,
+  DEFAULT_HOUSEHOLD_PRICING_OPTIONS,
   hasCompanyBundle,
   normalizeCompanyBundle,
   priceCompanyBundle,
   type BundlePricingOptions,
   type CompanyEntry,
   type CompanyFileStatus,
+  type CompanyKind,
+  type HouseholdPricingOptions,
   type NewFileSetupChargeSource,
 } from "@/lib/quotes/companyBundle";
 // Note: per-proposal option resolution lives in companyBundle
@@ -95,11 +99,19 @@ export interface CompanyBundleEditorProps {
   storedBundleOptions: Partial<BundlePricingOptions>;
   /** Where the effective new-file setup charge came from; shown beside the override input. */
   newFileSetupSource: NewFileSetupChargeSource;
+  /** Effective (resolved) per-proposal household money; display only. Defaults to the code defaults. */
+  householdOptions?: HouseholdPricingOptions;
+  /** Raw stored per-proposal household override; edits patch this, never the resolved object. */
+  storedHouseholdOptions?: Partial<HouseholdPricingOptions>;
+  /** Names of the flat personal-books options the household bundle replaces; shown as a note. */
+  suppressedPersonalBooksNames?: string[];
   /** Legacy entities input, rendered only while no bundle is active. */
   legacyEntitiesField: ReactNode;
   onCompaniesChange: (companies: CompanyEntry[] | undefined) => void;
   /** Receives the new stored partial: only the edited field changes, blank deletes its key. */
   onBundleOptionsChange: (options: Partial<BundlePricingOptions>) => void;
+  /** Receives the new stored household partial: only the edited field changes, blank deletes its key. */
+  onHouseholdOptionsChange?: (options: Partial<HouseholdPricingOptions>) => void;
 }
 
 export default function CompanyBundleEditor({
@@ -111,8 +123,12 @@ export default function CompanyBundleEditor({
   storedBundleOptions,
   legacyEntitiesField,
   newFileSetupSource,
+  householdOptions = DEFAULT_HOUSEHOLD_PRICING_OPTIONS,
+  storedHouseholdOptions = {},
+  suppressedPersonalBooksNames = [],
   onCompaniesChange,
   onBundleOptionsChange,
+  onHouseholdOptionsChange,
 }: CompanyBundleEditorProps) {
   const companies = normalizeCompanyBundle(rawCompanies);
   const bundled = hasCompanyBundle({ companies });
@@ -171,6 +187,39 @@ export default function CompanyBundleEditor({
     onCompaniesChange(companies.map((company) => (company.id === id ? { ...company, ...patch } : company)));
   }
 
+  function updateKind(id: string, kind: CompanyKind) {
+    // A business row carries NO kind key (missing means business), so the
+    // stored shape stays byte-identical to legacy; a household row sets it.
+    onCompaniesChange(
+      companies.map((company) => {
+        if (company.id !== id) return company;
+        if (kind === "household") return { ...company, kind: "household" as const };
+        const { kind: _dropped, ...rest } = company;
+        void _dropped;
+        return rest;
+      }),
+    );
+  }
+
+  function kindSelect(id: string, kind: CompanyKind | undefined, label: string) {
+    return (
+      <label className="text-xs font-medium text-slate-700">
+        {label}
+        <select
+          className={inputClass}
+          aria-label={`${label} for ${companies.find((company) => company.id === id)?.name || "company"}`}
+          value={kind === "household" ? "household" : "business"}
+          onChange={(event) =>
+            updateKind(id, event.target.value === "household" ? "household" : "business")
+          }
+        >
+          <option value="business">Business</option>
+          <option value="household">Personal (household)</option>
+        </select>
+      </label>
+    );
+  }
+
   function removeCompany(id: string) {
     // Dropping the last added company leaves a plain main file, which prices
     // exactly like the legacy path — keep it so the typed main name survives.
@@ -184,8 +233,17 @@ export default function CompanyBundleEditor({
     if (next) onBundleOptionsChange(next);
   }
 
+  function updateHouseholdOption(key: keyof HouseholdPricingOptions, raw: string) {
+    // Same patch idiom as the bundle options: blank deletes the key so the
+    // field falls back to the template default, then the code default.
+    const next = applyHouseholdPricingOptionEdit(storedHouseholdOptions, key, raw);
+    if (next) onHouseholdOptionsChange?.(next);
+  }
+
   const main = companies[0];
   const added = companies.slice(1);
+  const mainIsHousehold = main?.kind === "household";
+  const hasHousehold = companies.some((company) => company.kind === "household");
 
   return (
     <div className="space-y-4">
@@ -196,6 +254,11 @@ export default function CompanyBundleEditor({
       ) : (
         legacyEntitiesField
       )}
+      {suppressedPersonalBooksNames.map((name) => (
+        <p key={name} className="text-sm font-medium text-slate-600" role="note">
+          {`The flat '${name}' option is replaced by household pricing.`}
+        </p>
+      ))}
 
       {companies.length === 0 ? (
         <button
@@ -221,6 +284,7 @@ export default function CompanyBundleEditor({
                   onChange={(event) => updateCompany(main.id, { name: event.target.value })}
                 />
               </label>
+              {kindSelect(main.id, main.kind, "Business or personal")}
               <label className="text-xs font-medium text-slate-700">
                 QuickBooks file
                 <select
@@ -235,23 +299,31 @@ export default function CompanyBundleEditor({
                   ))}
                 </select>
               </label>
-              <label className="text-xs font-medium text-slate-700">
-                Locations in the main file
-                <input
-                  className={inputClass}
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={main.locationsCount}
-                  onChange={(event) => {
-                    const parsed = Number(event.target.value);
-                    updateCompany(main.id, {
-                      locationsCount: Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0,
-                    });
-                  }}
-                />
-              </label>
+              {mainIsHousehold ? null : (
+                <label className="text-xs font-medium text-slate-700">
+                  Locations in the main file
+                  <input
+                    className={inputClass}
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={main.locationsCount}
+                    onChange={(event) => {
+                      const parsed = Number(event.target.value);
+                      updateCompany(main.id, {
+                        locationsCount: Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0,
+                      });
+                    }}
+                  />
+                </label>
+              )}
             </div>
+            {mainIsHousehold ? (
+              <p className="mt-2 text-xs text-slate-500">
+                Personal books price from the household base plus this file&apos;s accounts below
+                (locations and business drivers do not apply).
+              </p>
+            ) : null}
             {main.fileStatus === "desktop_to_online" ? (
               <p className="mt-2 text-xs text-slate-500">
                 Flagged only — priced as an existing file until a later step prices the migration.
@@ -264,7 +336,9 @@ export default function CompanyBundleEditor({
             ) : null}
           </fieldset>
 
-          {added.map((company, addedIndex) => (
+          {added.map((company, addedIndex) => {
+            const isHousehold = company.kind === "household";
+            return (
             <fieldset
               key={company.id}
               className="rounded-xl border border-slate-200 bg-slate-50 p-3"
@@ -282,6 +356,7 @@ export default function CompanyBundleEditor({
                     onChange={(event) => updateCompany(company.id, { name: event.target.value })}
                   />
                 </label>
+                {kindSelect(company.id, company.kind, "Business or personal")}
                 <label className="flex items-end gap-2 pb-2 text-sm font-medium text-slate-700">
                   <input
                     type="checkbox"
@@ -307,7 +382,7 @@ export default function CompanyBundleEditor({
                     ))}
                   </select>
                 </label>
-                {company.ownQboFile ? (
+                {company.ownQboFile && !isHousehold ? (
                   <label className="text-xs font-medium text-slate-700">
                     Properties in this file
                     <input
@@ -326,6 +401,12 @@ export default function CompanyBundleEditor({
                   </label>
                 ) : null}
               </div>
+              {isHousehold ? (
+                <p className="mt-2 text-xs text-slate-500">
+                  Personal books price from the household base plus this file&apos;s accounts below
+                  (properties and business complexity drivers do not apply).
+                </p>
+              ) : null}
               {company.fileStatus === "desktop_to_online" ? (
                 <p className="mt-2 text-xs text-slate-500">
                   Flagged only — priced as an existing file until a later step prices the migration.
@@ -346,7 +427,7 @@ export default function CompanyBundleEditor({
                   Shares the main file — priced as part of the main company, not on its own.
                 </p>
               )}
-              {company.ownQboFile ? (
+              {company.ownQboFile && !isHousehold ? (
                 <div className="mt-3">
                   <p className="text-xs font-semibold text-slate-700">
                     Complexity drivers for this file
@@ -387,7 +468,8 @@ export default function CompanyBundleEditor({
                 Remove
               </button>
             </fieldset>
-          ))}
+            );
+          })}
 
           <div className="flex flex-wrap gap-2">
             <button
@@ -452,6 +534,54 @@ export default function CompanyBundleEditor({
               value above makes it a proposal override.
             </p>
           </details>
+
+          {hasHousehold ? (
+            <details className="rounded-xl border border-slate-200 bg-white p-3">
+              <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                Household pricing (per-proposal override)
+              </summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <label className="text-xs font-medium text-slate-700">
+                  Household base $/mo (default {formatMoney(DEFAULT_HOUSEHOLD_PRICING_OPTIONS.householdBaseMonthly)})
+                  <input
+                    className={inputClass}
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={householdOptions.householdBaseMonthly}
+                    onChange={(event) => updateHouseholdOption("householdBaseMonthly", event.target.value)}
+                  />
+                </label>
+                <label className="text-xs font-medium text-slate-700">
+                  Per-account $/mo (default {formatMoney(DEFAULT_HOUSEHOLD_PRICING_OPTIONS.householdPerAccountMonthly)})
+                  <input
+                    className={inputClass}
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={householdOptions.householdPerAccountMonthly}
+                    onChange={(event) => updateHouseholdOption("householdPerAccountMonthly", event.target.value)}
+                  />
+                </label>
+                <label className="text-xs font-medium text-slate-700">
+                  New household file setup $ (default {formatMoney(DEFAULT_HOUSEHOLD_PRICING_OPTIONS.householdSetupOneTime)})
+                  <input
+                    className={inputClass}
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={householdOptions.householdSetupOneTime}
+                    onChange={(event) => updateHouseholdOption("householdSetupOneTime", event.target.value)}
+                  />
+                </label>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Blank clears a field back to the template default (or the proposed
+                $175 base · $8/account · $100 setup); typing a value above makes
+                it a proposal override.
+              </p>
+            </details>
+          ) : null}
 
           {bundled ? (
             <div

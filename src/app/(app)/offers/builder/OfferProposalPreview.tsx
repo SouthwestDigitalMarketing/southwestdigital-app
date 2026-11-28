@@ -4,6 +4,7 @@ import { pricingCardServices } from "./pricingCardServices";
 import ProposalPaymentPlan from "./ProposalPaymentPlan";
 import HowWeSizedThis from "./HowWeSizedThis";
 import CompanyBundleSummary from "./CompanyBundleSummary";
+import HouseholdScopeList from "./HouseholdScopeList";
 import ComplexityWhyList from "./ComplexityWhyList";
 import DesktopMigrationSummary from "./DesktopMigrationSummary";
 import {
@@ -947,7 +948,11 @@ function OfferProposalPreviewView({
     ? normalizeCompanyBundle((assessment as AssessmentState).companies)
     : [];
   const companyInventories = staffBundleCompanies.length > 0
-    ? staffBundleCompanies.map((company) => ({ name: company.name, inventory: toPublicAccountInventory(company.accounts) }))
+    ? staffBundleCompanies.map((company) => ({
+        name: company.name,
+        inventory: toPublicAccountInventory(company.accounts),
+        ...(company.kind === "household" ? { kind: "household" } : {}),
+      }))
     : null;
   const searchParams = useSearchParams();
   const contractFollowsPayment = (assessment as { contractFollowsPayment?: boolean }).contractFollowsPayment === true;
@@ -1044,6 +1049,16 @@ function OfferProposalPreviewView({
     : null;
   const publicBundleMap = livePublic ? asPublicCompanyBundleMap(publicCompanyBundle) : null;
   const publicBundleForTier = publicBundleMap ? publicBundleMap[bundleTier] ?? null : null;
+  // Spec 09 household scope: staff reads the assessment's household rows; the
+  // public page reads the whitelisted `kind` on the bundle payload (present
+  // only on household rows, so legacy payloads render nothing).
+  const staffHouseholds = staffBundleCompanies
+    .filter((company) => company.kind === "household")
+    .map((company) => ({ name: company.name }));
+  const publicHouseholds = (publicBundleForTier?.companies ?? [])
+    .filter((company) => company.kind === "household")
+    .map((company) => ({ name: company.name }));
+  const scopeHouseholds = livePublic ? publicHouseholds : staffHouseholds;
   // Spec 03 "Why this price": the staff preview computation lives beside
   // `cleanupPeriods` below (it needs the selected cleanup months); the
   // public page renders the whitelisted field only.
@@ -2459,6 +2474,8 @@ function OfferProposalPreviewView({
                   migrationSized={desktopMigrationBlock !== null}
                 />
               ) : null}
+
+              <HouseholdScopeList households={scopeHouseholds} />
 
               <ComplexityWhyList
                 lines={livePublic ? publicComplexityWhy : staffComplexityWhy}

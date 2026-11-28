@@ -22,6 +22,7 @@ import { effectiveAssessment } from "./effectiveAssessment";
 import {
   DEFAULT_BUNDLE_PRICING_OPTIONS,
   resolveBundlePricingOptions,
+  resolveHouseholdPricingOptions,
   type BundlePricingOptions,
   type CompanyEntry,
 } from "@/lib/quotes/companyBundle";
@@ -61,9 +62,13 @@ function editorHtml(props: Partial<CompanyBundleEditorProps> = {}) {
       bundleOptions: resolveBundlePricingOptions({}),
       storedBundleOptions: {},
       newFileSetupSource: "placeholder",
+      householdOptions: resolveHouseholdPricingOptions({}),
+      storedHouseholdOptions: {},
+      suppressedPersonalBooksNames: [],
       legacyEntitiesField: createElement("span", { id: "legacy-entities" }, "legacy entities input"),
       onCompaniesChange: () => {},
       onBundleOptionsChange: () => {},
+      onHouseholdOptionsChange: () => {},
       ...props,
     }),
   );
@@ -121,11 +126,15 @@ function renderEditorForPayload(props: Partial<CompanyBundleEditorProps> = {}) {
     bundleOptions: resolveBundlePricingOptions({}),
     storedBundleOptions: {},
     newFileSetupSource: "placeholder",
+    householdOptions: resolveHouseholdPricingOptions({}),
+    storedHouseholdOptions: {},
+    suppressedPersonalBooksNames: [],
     legacyEntitiesField: createElement("span", { id: "legacy-entities" }, "legacy entities input"),
     onCompaniesChange: () => {},
     onBundleOptionsChange: (patch) => {
       seen.push(patch);
     },
+    onHouseholdOptionsChange: () => {},
     ...props,
   });
   return { tree, seen };
