@@ -264,7 +264,27 @@ export type AgreementRenderInput = {
    */
   creditRemaining?: number | null;
   creditRemainingReason?: string | null;
+  /**
+   * Spec 10 frozen QBO lines for the agreement's scope and fee section.
+   * Billed-by-us lines list as their own monthly fee line (the 12-month
+   * discount never applies to them — they ride inside recurringMonthlyTotal
+   * undiscounted); client-pays lines read as scope information only and never
+   * enter the totals. Absent (or empty) renders byte-identical to today; the
+   * stored/signed text is never rebuilt.
+   */
+  qboLines?: QboAgreementLine[] | null;
   date?: Date;
+};
+
+/** One frozen Spec 10 QBO line for the agreement (fixed copy only). */
+export type QboAgreementLine = {
+  companyName: string;
+  planLabel: string;
+  billing: "client_pays_intuit" | "billed_by_us";
+  /** Monthly amount shown: the billed charge, or the list price for client-pays lines. */
+  amountMonthly: number;
+  /** Partner discount percent shown on billed-by-us lines. */
+  discountPct: number;
 };
 
 function formatCurrency(value: number) {
@@ -387,6 +407,31 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
       : input.agreementTerm === "12-month"
         ? (input.hasCleanup ? ANNUAL_PREPAID_CLEANUP_START_TEXT : ANNUAL_PREPAID_START_TEXT)
         : (input.hasCleanup ? CLEANUP_MONTHLY_START_TEXT : NO_CLEANUP_MONTHLY_START_TEXT);
+  // Spec 10 validated QBO lines: presentable rows only (a plan label, a
+  // company name, and a finite amount); junk or empty input reads as no
+  // lines, so legacy renders byte-identical to today.
+  const qboLines = (input.qboLines ?? []).filter(
+    (line): line is QboAgreementLine =>
+      !!line &&
+      typeof line === "object" &&
+      typeof (line as QboAgreementLine).companyName === "string" &&
+      (line as QboAgreementLine).companyName.trim().length > 0 &&
+      typeof (line as QboAgreementLine).planLabel === "string" &&
+      (line as QboAgreementLine).planLabel.trim().length > 0 &&
+      ((line as QboAgreementLine).billing === "billed_by_us" ||
+        (line as QboAgreementLine).billing === "client_pays_intuit") &&
+      typeof (line as QboAgreementLine).amountMonthly === "number" &&
+      Number.isFinite((line as QboAgreementLine).amountMonthly) &&
+      (line as QboAgreementLine).amountMonthly >= 0,
+  );
+  const qboScopeLines = qboLines.map((line) =>
+    line.billing === "billed_by_us"
+      ? `${line.companyName} — QuickBooks ${line.planLabel} (billed by us, ${line.discountPct}% off list), about ${formatCurrency(line.amountMonthly)}/month (estimate)`
+      : `${line.companyName} — QuickBooks ${line.planLabel} (you pay Intuit directly), about ${formatCurrency(line.amountMonthly)}/month (estimate). Not in our total.`,
+  );
+  const qboFeeLines = qboLines
+    .filter((line) => line.billing === "billed_by_us")
+    .map((line) => `QuickBooks ${line.planLabel} for ${line.companyName} (billed by us, ${line.discountPct}% off list): ${formatCurrency(line.amountMonthly)} per month (estimate)`);
   const scopeLines = [
     `${input.brandName} will provide the ${packageName} for ${input.clientName}.`,
     staged && input.hasCleanup
@@ -400,6 +445,14 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
     input.selectedAdditionalOptionNames?.length
       ? `Selected additional services: ${input.selectedAdditionalOptionNames.join(", ")}.`
       : null,
+    // Spec 10 QBO scope: who pays Intuit, the plan, and the estimate per
+    // company file, plus the Intuit sentence. Fixed copy; absent (legacy)
+    // renders byte-identical to today.
+    ...(qboScopeLines.length > 0
+      ? [
+          `QuickBooks subscription (estimates):\n${qboScopeLines.map((line) => `  • ${line}`).join("\n")}\nQuickBooks prices are set by Intuit and may change.`,
+        ]
+      : []),
     "The specific accounts, reporting schedule, and delivery details will be confirmed during onboarding without changing the package and prices stated below unless both parties approve a written change.",
     staged && input.includedServices?.length
       ? `Included package services:\n${input.includedServices.map((item) => `  • ${item.name}${item.description ? `: ${item.description}` : ""}`).join("\n")}` : null,
@@ -426,6 +479,10 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
   const feeLines = [
     ...companyMonthlyLines.map((line) => `${line.label}: ${formatCurrency(line.amount)} per month`),
     `Ongoing Monthly Services: ${formatCurrency(companyMonthlyLines.length > 0 ? companyMonthlyTotal : (input.recurringMonthlyTotal ?? 0))} per month`,
+    // Spec 10: billed-by-us QBO lines list as their own monthly fee line.
+    // They ride inside the monthly total above undiscounted, so on a 12-month
+    // term the prepay lines below already include them without any discount.
+    ...qboFeeLines,
     `Agreement Term:           ${input.agreementTerm === "12-month" ? "12 months" : "Month-to-month"}`,
     staged && input.hasCleanup
       ? `Estimated Cleanup (not due today): ${input.cleanupMonths ?? 0} months × ${formatCurrency(input.cleanupMonthlyRate ?? 0)} = ${formatCurrency(cleanupBaseTotal)}${cleanupPlan && cleanupInstallments ? `. ${cleanupPaymentPlanText(cleanupPlan, cleanupInstallments)}` : ""}`

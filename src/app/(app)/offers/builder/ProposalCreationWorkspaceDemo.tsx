@@ -116,6 +116,19 @@ import {
   resolveDesktopMigrationPrice,
 } from "@/lib/quotes/desktopMigrationWiring";
 import {
+  normalizeQboSubscriptionSelection,
+  priceQboSubscription,
+  QBO_PLAN_LABELS,
+  resolveQboSubscriptionOptions,
+  sanitizeQboSubscriptionDefaults,
+  suggestQboPlan,
+  type QboSubscriptionPricingOptions,
+  type QboSubscriptionSelection,
+} from "@/lib/quotes/qboSubscription";
+import QboSubscriptionEditor, {
+  qboSuggestionSignalsForCompany,
+} from "./QboSubscriptionEditor";
+import {
   sanitizeBundlePricingDefaults,
   type OptionsTemplateAssessmentSlice,
 } from "@/lib/quotes/optionsTemplates";
@@ -373,6 +386,17 @@ export type AssessmentState = {
   desktopMigration?: DesktopMigrationSelection | null;
   /** Options-template Desktop-migration money defaults applied to the proposal. */
   desktopMigrationDefaults?: Partial<DesktopMigrationPricingOptions>;
+  /**
+   * Spec 10 per-company QuickBooks subscription selections, keyed by company
+   * id. Absent on legacy proposals (which price no QBO lines). New proposals
+   * get a default per own-file company (client pays Intuit + suggested plan,
+   * informational only) when companies are first set in the builder.
+   */
+  qboSubscriptions?: Record<string, QboSubscriptionSelection>;
+  /** Per-proposal QBO money override; set fields win over the template. */
+  qboSubscriptionOptions?: Partial<QboSubscriptionPricingOptions>;
+  /** Options-template QBO money defaults applied to the proposal. */
+  qboSubscriptionDefaults?: Partial<QboSubscriptionPricingOptions>;
   entityType: EntityType;
   taxElection: TaxElection;
   booksOverTwoMonthsBehind: boolean | null;
@@ -1283,6 +1307,23 @@ function withComplexityUnknownDefaults(assessment: AssessmentState): AssessmentS
       assessment.desktopMigrationDefaults === undefined
         ? undefined
         : sanitizeDesktopMigrationDefaults(assessment.desktopMigrationDefaults),
+    // Spec 10: the QBO map normalizes tolerantly per company (junk drops to
+    // an unconfirmed client-pays selection, which prices no line). Load never
+    // invents one: an absent key stays absent so legacy drafts never gain a
+    // QBO section on load — defaults are only added when companies are
+    // edited in the builder (see syncQboSubscriptionDefaults).
+    qboSubscriptions:
+      assessment.qboSubscriptions === undefined
+        ? undefined
+        : normalizeQboSubscriptionsMap(assessment.qboSubscriptions),
+    qboSubscriptionOptions:
+      assessment.qboSubscriptionOptions === undefined
+        ? undefined
+        : sanitizeQboSubscriptionDefaults(assessment.qboSubscriptionOptions),
+    qboSubscriptionDefaults:
+      assessment.qboSubscriptionDefaults === undefined
+        ? undefined
+        : sanitizeQboSubscriptionDefaults(assessment.qboSubscriptionDefaults),
     complexityDriverDefaults:
       assessment.complexityDriverDefaults === undefined
         ? undefined
@@ -1451,6 +1492,15 @@ export function applyOptionsTemplateSlice(
       (mergedHousehold as Record<string, number>)[key] = value;
     }
   }
+  // Spec 10: same field-by-field merge for the QBO money defaults.
+  const savedQbo = sanitizeQboSubscriptionDefaults(saved.qboSubscriptionDefaults);
+  const templateQbo = sanitizeQboSubscriptionDefaults(slice.qboSubscriptionDefaults);
+  const mergedQbo: Partial<QboSubscriptionPricingOptions> = { ...savedQbo };
+  for (const [key, value] of Object.entries(templateQbo)) {
+    if (value !== undefined) {
+      (mergedQbo as Record<string, number>)[key] = value;
+    }
+  }
   const next = { ...saved, ...slice };
   if (slice.bundlePricingDefaults !== undefined || saved.bundlePricingDefaults !== undefined) {
     next.bundlePricingDefaults = merged;
@@ -1463,6 +1513,9 @@ export function applyOptionsTemplateSlice(
   }
   if (slice.householdPricingDefaults !== undefined || saved.householdPricingDefaults !== undefined) {
     next.householdPricingDefaults = mergedHousehold;
+  }
+  if (slice.qboSubscriptionDefaults !== undefined || saved.qboSubscriptionDefaults !== undefined) {
+    next.qboSubscriptionDefaults = mergedQbo;
   }
   return next;
 }
@@ -1537,6 +1590,84 @@ export function desktopMigrationSuppressedNames(assessment: AssessmentState): st
     const name = rows.get(id);
     return typeof name === "string" && name.trim().length > 0 ? name.trim() : id;
   });
+}
+
+/**
+ * Spec 10 tolerant QBO map normalizer: every entry normalizes per company;
+ * junk anywhere normalizes to an unconfirmed client-pays selection (which
+ * prices no line). Unknown company keys are preserved so a company removed
+ * from the bundle and re-added keeps its staff selection.
+ */
+export function normalizeQboSubscriptionsMap(
+  raw: unknown,
+): Record<string, QboSubscriptionSelection> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const next: Record<string, QboSubscriptionSelection> = {};
+  for (const [companyId, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (companyId.length > 0) next[companyId] = normalizeQboSubscriptionSelection(entry);
+  }
+  return next;
+}
+
+/**
+ * Spec 10 default-selection decision (lead ruling): new proposals get one
+ * selection per own-file company — billing `client_pays_intuit` with the
+ * suggested plan. Client-pays lines are informational only (they never enter
+ * our totals), so the default changes no money; staff can switch any company
+ * to billed-by-us or override the plan in the section. Runs only when
+ * companies are edited in the builder — never on load — so stored snapshots
+ * without the key stay legacy (no lines, byte-identical public payloads).
+ */
+export function syncQboSubscriptionDefaults(assessment: AssessmentState): AssessmentState {
+  const ownFile = normalizeCompanyBundle(assessment.companies).filter(
+    (company) => company.ownQboFile,
+  );
+  if (ownFile.length === 0) return assessment;
+  const current =
+    assessment.qboSubscriptions === undefined
+      ? {}
+      : normalizeQboSubscriptionsMap(assessment.qboSubscriptions);
+  const main = normalizeComplexitySelection(assessment.complexity);
+  const mainDrivers = {
+    inventory: main.drivers.inventory_cogs.checked === true,
+    jobTracking: main.drivers.job_tracking.checked === true,
+  };
+  let changed = assessment.qboSubscriptions === undefined;
+  for (const company of ownFile) {
+    if (current[company.id] === undefined) {
+      current[company.id] = {
+        billing: "client_pays_intuit",
+        plan: suggestQboPlan(qboSuggestionSignalsForCompany({ company, mainDrivers })),
+      };
+      changed = true;
+    }
+  }
+  return changed ? { ...assessment, qboSubscriptions: current } : assessment;
+}
+
+/**
+ * Spec 10 collapsed-section row for the QBO subscription: "Not selected" on
+ * legacy assessments, otherwise one "<company>: <plan> · <payer>" row per
+ * priced company.
+ */
+export function qboSubscriptionSummaryText(assessment: AssessmentState): string {
+  const result = priceQboSubscription({
+    companies: normalizeCompanyBundle(assessment.companies),
+    selections: assessment.qboSubscriptions,
+    options: {
+      override: assessment.qboSubscriptionOptions,
+      template: assessment.qboSubscriptionDefaults,
+    },
+  });
+  if (result.lines.length === 0) return "Not selected";
+  return result.lines
+    .map(
+      (line) =>
+        `${line.companyName}: ${QBO_PLAN_LABELS[line.plan]} · ${
+          line.billing === "billed_by_us" ? "billed by us" : "client pays Intuit"
+        }`,
+    )
+    .join("; ");
 }
 
 /** Names of the flat personal-books options replaced by household pricing. */
@@ -2114,7 +2245,10 @@ export default function ProposalCreationWorkspaceDemo({
   function handleCompaniesChange(next: CompanyEntry[] | undefined) {
     const normalized = next === undefined ? undefined : normalizeCompanyBundle(next);
     const active = normalized && normalized.length > 0 ? normalized : undefined;
-    setAssessment((current) => ({
+    // Spec 10: a company edit backfills a default QBO selection per own-file
+    // company (client pays Intuit + suggested plan, informational only) —
+    // never on load, so legacy drafts keep an absent key until staff edits.
+    setAssessment((current) => syncQboSubscriptionDefaults({
       ...current,
       companies: active,
       // The main inventory stays the source of truth for the proposal-level
@@ -2257,6 +2391,9 @@ export default function ProposalCreationWorkspaceDemo({
     ],
     "Desktop → Online migration": [
       ["Migration", desktopMigrationSummaryText(assessment)],
+    ],
+    "QuickBooks subscription": [
+      ["Subscription", qboSubscriptionSummaryText(assessment)],
     ],
     "Connected Accounts": [
       ["Bank accounts", String(pricingAssessment.bankAccountsCount)],
@@ -3399,6 +3536,32 @@ export default function ProposalCreationWorkspaceDemo({
                       suppressedNames={desktopMigrationSuppressedNames(assessment)}
                       priced={resolveDesktopMigrationPrice(assessment)}
                       onChange={(next) => updateAssessment("desktopMigration", next)}
+                    />
+                  </AssessmentCardSection>
+                ) : null}
+
+                {isScaleStep ? (
+                  <AssessmentCardSection
+                    title="QuickBooks subscription"
+                    assessment={assessment}
+                    onCancel={setAssessment}
+                    summary={summaries["QuickBooks subscription"]}
+                  >
+                    <QboSubscriptionEditor
+                      companies={normalizedCompanies.filter((company) => company.ownQboFile)}
+                      selections={assessment.qboSubscriptions}
+                      mainDrivers={(() => {
+                        const main = normalizeComplexitySelection(assessment.complexity);
+                        return {
+                          inventory: main.drivers.inventory_cogs.checked === true,
+                          jobTracking: main.drivers.job_tracking.checked === true,
+                        };
+                      })()}
+                      options={resolveQboSubscriptionOptions({
+                        override: assessment.qboSubscriptionOptions,
+                        template: assessment.qboSubscriptionDefaults,
+                      })}
+                      onChange={(next) => updateAssessment("qboSubscriptions", next)}
                     />
                   </AssessmentCardSection>
                 ) : null}

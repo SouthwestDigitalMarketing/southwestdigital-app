@@ -9,6 +9,7 @@ import {
 } from "@/lib/engagements/publicProposalAccess";
 import { readAcceptedPayment, readAcceptedSelection } from "@/lib/engagements/acceptedPayment";
 import { publicCreditCarryoverForCheckout } from "@/lib/quotes/publicProposal";
+import { QBO_PLAN_LABELS } from "@/lib/quotes/qboSubscription";
 import { remainingCreditLine } from "@/lib/quotes/serviceStartDisplay";
 import AgreementTextView from "@/app/(app)/offers/builder/AgreementTextView";
 import CleanupTermsBlock from "@/app/(app)/offers/builder/CleanupTermsBlock";
@@ -131,6 +132,19 @@ export default async function ProposalReceiptPage({ params }: { params: Promise<
               ) : null}
               {checkout.hasTwelveMonthAgreement && (checkout.cleanupMonths ?? 0) === 0 ? <p>12-month service total: {formatUsd(checkout.recurringMonthlyTotal)} × 12 = {formatUsd(Math.round(checkout.recurringMonthlyTotal * 1200) / 100)}, paid monthly. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
               {checkout.hasTwelveMonthAgreement && (checkout.cleanupMonths ?? 0) > 0 ? <p>12-month service total: {formatUsd(checkout.recurringMonthlyTotal)} × 12 = {formatUsd(Math.round(checkout.recurringMonthlyTotal * 1200) / 100)}. Not due today; billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+              {(checkout.qboLines ?? []).length > 0 ? (
+                <div className="space-y-1 border-t border-slate-200 pt-3">
+                  <p className="font-semibold">QuickBooks subscription (estimate, frozen at selection)</p>
+                  {(checkout.qboLines ?? []).map((line) => (
+                    <p key={line.companyId}>
+                      {line.billing === "billed_by_us"
+                        ? `QuickBooks ${QBO_PLAN_LABELS[line.plan]} for ${line.companyName} (billed by us), about ${formatUsd(line.chargedMonthly)}/month (estimate). Included in your monthly total above.`
+                        : `You pay Intuit directly for QuickBooks ${QBO_PLAN_LABELS[line.plan]} for ${line.companyName}, about ${formatUsd(line.listMonthly)}/month (estimate). Not in our total.`}
+                    </p>
+                  ))}
+                  <p className="text-slate-600">QuickBooks prices are set by Intuit and may change.</p>
+                </div>
+              ) : null}
               <p>See the signed agreement below for the service stages and monthly billing start.</p>
             </div>
           ) : null}

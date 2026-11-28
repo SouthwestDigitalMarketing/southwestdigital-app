@@ -19,14 +19,21 @@ import {
 import {
   COMPLEXITY_TEMPLATE_DRIVER_IDS,
   DESKTOP_MIGRATION_DEFAULT_FIELDS,
+  QBO_PRICES_LAST_CHECKED,
+  QBO_SUBSCRIPTION_DEFAULT_FIELDS,
   parseBundlePricingDefaultsInputs,
   parseComplexityDriverDefaultsInputs,
   parseDesktopMigrationDefaultsInputs,
   parseHouseholdPricingDefaultsInputs,
+  parseQboSubscriptionDefaultsInputs,
   type OptionsTemplateAdditionalOption,
   type OptionsTemplateAdditionalOptionRole,
   type OptionsTemplateAssessmentSlice,
 } from "@/lib/quotes/optionsTemplates";
+import {
+  DEFAULT_QBO_SUBSCRIPTION_OPTIONS,
+  type QboSubscriptionPricingOptions,
+} from "@/lib/quotes/qboSubscription";
 import {
   DEFAULT_COMPLEXITY_DRIVER_DEFAULTS,
   complexityDriverDefs,
@@ -44,6 +51,16 @@ import {
 type ComplexityEditorPair = { monthly: string; cleanupPerMonth: string };
 
 type HouseholdEditorInputs = Record<keyof HouseholdPricingOptions, string>;
+
+type QboEditorInputs = Record<keyof QboSubscriptionPricingOptions, string>;
+
+const EMPTY_QBO_INPUTS: QboEditorInputs = {
+  simpleStartMonthly: "",
+  essentialsMonthly: "",
+  plusMonthly: "",
+  advancedMonthly: "",
+  billedByUsDiscountPct: "",
+};
 
 const EMPTY_HOUSEHOLD_INPUTS: HouseholdEditorInputs = {
   householdBaseMonthly: "",
@@ -70,6 +87,7 @@ type EditingState = {
   complexityDefaults: Partial<Record<ComplexityDriverId, ComplexityEditorPair>>;
   migration: Record<DesktopMigrationPricingKey, string>;
   household: HouseholdEditorInputs;
+  qbo: QboEditorInputs;
   additionalOptions: OptionsTemplateAdditionalOption[];
   slice: OptionsTemplateAssessmentSlice | null;
   sliceError: string | null;
@@ -134,6 +152,7 @@ export default function OptionsTemplatesManager({
       complexityDefaults: {},
       migration: { ...EMPTY_MIGRATION_INPUTS },
       household: { ...EMPTY_HOUSEHOLD_INPUTS },
+      qbo: { ...EMPTY_QBO_INPUTS },
       additionalOptions: [],
       slice: null,
       sliceError: null,
@@ -171,6 +190,11 @@ export default function OptionsTemplatesManager({
         for (const { key } of HOUSEHOLD_DEFAULT_FIELDS) {
           if (storedHousehold[key] !== undefined) household[key] = String(storedHousehold[key]);
         }
+        const storedQbo = result.slice.qboSubscriptionDefaults ?? {};
+        const qbo: QboEditorInputs = { ...EMPTY_QBO_INPUTS };
+        for (const { key } of QBO_SUBSCRIPTION_DEFAULT_FIELDS) {
+          if (storedQbo[key] !== undefined) qbo[key] = String(storedQbo[key]);
+        }
         setEditing((prev) =>
           prev && prev.id === template.id
             ? {
@@ -182,6 +206,7 @@ export default function OptionsTemplatesManager({
                 complexityDefaults,
                 migration,
                 household,
+                qbo,
                 additionalOptions: result.slice.additionalOptions.map((option) => ({ ...option })),
               }
             : prev,
@@ -226,6 +251,11 @@ export default function OptionsTemplatesManager({
       setError("Enter valid non-negative numbers for the household pricing defaults (blank uses the code default).");
       return;
     }
+    const qboSubscriptionDefaults = parseQboSubscriptionDefaultsInputs(snapshot.qbo);
+    if (!qboSubscriptionDefaults) {
+      setError("Enter valid non-negative numbers for the QuickBooks subscription defaults (blank uses the code default).");
+      return;
+    }
     run(
       async () => {
         await updateOptionsTemplateAction(snapshot.id, {
@@ -239,6 +269,7 @@ export default function OptionsTemplatesManager({
           complexityDriverDefaults,
           desktopMigrationDefaults,
           householdPricingDefaults,
+          qboSubscriptionDefaults,
         });
       },
       () => setEditing(null),
@@ -647,6 +678,50 @@ export default function OptionsTemplatesManager({
                 Blank uses the code default (shown). A stored value wins over it for
                 proposals made from this template; a per-proposal override on the
                 household section still wins over both.
+              </p>
+            </fieldset>
+            <fieldset className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+              <legend className="px-1 text-sm font-semibold text-slate-700">
+                QuickBooks subscription defaults
+              </legend>
+              {!editing.slice ? (
+                <p className="pb-2 text-sm text-slate-500">Loading QuickBooks defaults…</p>
+              ) : (
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <th className="py-1 pr-2">Setting</th>
+                      <th className="py-1">Amount ($ / %)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {QBO_SUBSCRIPTION_DEFAULT_FIELDS.map(({ key, label }) => (
+                      <tr key={key} className="border-t border-slate-100">
+                        <td className="py-1 pr-2 font-medium text-slate-700">{label}</td>
+                        <td className="py-1">
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={editing.qbo[key]}
+                            disabled={!editing.slice}
+                            placeholder={`Default ${DEFAULT_QBO_SUBSCRIPTION_OPTIONS[key]}`}
+                            aria-label={`${label} default`}
+                            onChange={(e) =>
+                              setEditing({ ...editing, qbo: { ...editing.qbo, [key]: e.target.value } })
+                            }
+                            className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-50"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <p className="pb-1 pt-1 text-xs text-slate-500">
+                Prices last checked {QBO_PRICES_LAST_CHECKED}. Blank uses the code
+                default (shown). A stored value wins over it for proposals made
+                from this template; a per-proposal override still wins over both.
               </p>
             </fieldset>
             <fieldset className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">

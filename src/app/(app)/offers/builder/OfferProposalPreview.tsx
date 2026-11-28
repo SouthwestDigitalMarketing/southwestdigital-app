@@ -7,6 +7,15 @@ import CompanyBundleSummary from "./CompanyBundleSummary";
 import HouseholdScopeList from "./HouseholdScopeList";
 import ComplexityWhyList from "./ComplexityWhyList";
 import DesktopMigrationSummary from "./DesktopMigrationSummary";
+import QboSubscriptionSummary, {
+  type QboSubscriptionSummaryLine,
+} from "./QboSubscriptionSummary";
+import {
+  priceQboSubscription,
+  QBO_PLAN_LABELS,
+  resolveQboSubscriptionOptions,
+  type PublicQboSubscriptionLine,
+} from "@/lib/quotes/qboSubscription";
 import {
   desktopMigrationChoiceLabel,
   desktopMigrationFeeLabel,
@@ -838,6 +847,7 @@ export default function OfferProposalPreview(props: OfferProposalPreviewProps = 
         publicComplexityWhy={props.publicProposal.complexityWhy}
         publicCleanupPlan={props.publicProposal.cleanupPlan ?? null}
         publicDesktopMigration={props.publicProposal.desktopMigration ?? null}
+        publicQboSubscription={props.publicProposal.qboSubscription ?? null}
         publicSupportCopy={props.publicProposal.supportCopy ?? null}
         livePublic
       />
@@ -899,6 +909,7 @@ function OfferProposalPreviewView({
   publicComplexityWhy: legacyPublicComplexityWhy = null,
   publicCleanupPlan = null,
   publicDesktopMigration = null,
+  publicQboSubscription = null,
   publicSupportCopy = null,
   viewedQuote = null,
 }: Omit<OfferProposalPreviewProps, "assessment" | "initialAssessment" | "initialContactInfo" | "publicProposal"> & {
@@ -931,6 +942,11 @@ function OfferProposalPreviewView({
    * or no choice) hides the block and charges nothing.
    */
   publicDesktopMigration?: PublicDesktopMigration | null;
+  /**
+   * Whitelisted Spec 10 priced QBO lines for the public page. Null (legacy
+   * or no selections) hides the block and charges nothing.
+   */
+  publicQboSubscription?: PublicQboSubscriptionLine[] | null;
   /**
    * Whitelisted Spec 07 frozen support copy for the public page. Null
    * (legacy) renders the legacy map; a stored copy renders frozen wording.
@@ -1561,6 +1577,51 @@ function OfferProposalPreviewView({
     ? { name: desktopMigrationFeeLabel(desktopMigrationBlock.choice), price: desktopMigrationTotal }
     : null;
 
+  // Spec 10 QBO subscription: the staff preview prices the live assessment
+  // (the same source checkout reads); the public page renders the
+  // whitelisted priced lines. Either side with no selections prices nothing
+  // and hides the block (legacy). Billed-by-us lines join the monthly total
+  // as their own line; client-pays lines are informational only.
+  const staffQboOptions = !livePublic
+    ? resolveQboSubscriptionOptions({
+        override: (assessment as AssessmentState).qboSubscriptionOptions,
+        template: (assessment as AssessmentState).qboSubscriptionDefaults,
+      })
+    : null;
+  const staffQboPriced = !livePublic
+    ? priceQboSubscription({
+        companies: (assessment as AssessmentState).companies,
+        selections: (assessment as AssessmentState).qboSubscriptions,
+        options: {
+          override: (assessment as AssessmentState).qboSubscriptionOptions,
+          template: (assessment as AssessmentState).qboSubscriptionDefaults,
+        },
+      })
+    : null;
+  const qboSummaryLines: QboSubscriptionSummaryLine[] =
+    !livePublic && staffQboPriced && staffQboOptions
+      ? staffQboPriced.lines.map((line) => ({
+          companyName: line.companyName,
+          planLabel: QBO_PLAN_LABELS[line.plan],
+          billing: line.billing,
+          amountMonthly: line.billing === "billed_by_us" ? line.chargedMonthly : line.listMonthly,
+          discountPct: staffQboOptions.billedByUsDiscountPct,
+        }))
+      : livePublic && publicQboSubscription
+        ? publicQboSubscription.map((line) => ({
+            companyName: line.companyName,
+            planLabel: line.planLabel,
+            billing: line.billing,
+            amountMonthly: line.billing === "billed_by_us" ? line.chargedMonthly : line.listMonthly,
+            discountPct:
+              line.billing === "billed_by_us" && line.listMonthly > 0
+                ? Math.round((1 - line.chargedMonthly / line.listMonthly) * 100)
+                : 0,
+          }))
+        : [];
+  const qboBilledMonthlyTotal =
+    Math.round(qboSummaryLines.reduce((total, line) => total + (line.billing === "billed_by_us" ? line.amountMonthly : 0), 0) * 100) / 100;
+
   const cleanupKey = (optionId: OptionId, periodKey: string) => `${optionId}:${periodKey}`;
   const cleanupIsSelected = (optionId: OptionId, periodKey: string) => cleanupSelections[cleanupKey(optionId, periodKey)] !== false;
 
@@ -1635,9 +1696,12 @@ function OfferProposalPreviewView({
         desktopMigrationTotal,
       )
     : 0;
+  // Spec 10: the billed-by-us QBO pass-through joins the monthly total AFTER
+  // the 12-month discount multiplier applies to our fee, mirroring checkout
+  // (the discount never touches the QBO line). Client-pays lines never enter.
   const selectedMonthlyCharge = selectedOptionId
-    ? Math.round(((options[selectedOptionId].monthlyPrice + selectedAdditionalMonthlyTotal) * recurringDiscountMultiplier) * 100) / 100
-    : 0;
+    ? Math.round(((options[selectedOptionId].monthlyPrice + selectedAdditionalMonthlyTotal) * recurringDiscountMultiplier + qboBilledMonthlyTotal) * 100) / 100
+    : qboBilledMonthlyTotal;
   const selectedCleanupMonths = cleanupPeriods.reduce((total, period) => total + (
     selectedOptionId && cleanupIsSelected(selectedOptionId, `${period.year}-${period.startMonth}-${period.endMonth}`) ? periodMonthCount(period) : 0
   ), 0);
@@ -1860,6 +1924,15 @@ function OfferProposalPreviewView({
       companyFeeLines: staffBundlePriced
         ? withSizedMigrationFeeLines(companyBundleFeeLines(staffBundlePriced), desktopMigrationFeeLine)
         : withSizedMigrationFeeLines(undefined, desktopMigrationFeeLine),
+      // Spec 10 staff preview: live QBO lines (plan labels, billing, amounts
+      // only). The public page renders the server agreement instead.
+      qboLines: qboSummaryLines.map((line) => ({
+        companyName: line.companyName,
+        planLabel: line.planLabel,
+        billing: line.billing,
+        amountMonthly: line.amountMonthly,
+        discountPct: line.discountPct,
+      })),
     },
   );
   const displayedAgreementText = engagementId ? agreementText : embeddedAgreementText;
@@ -1882,6 +1955,7 @@ function OfferProposalPreviewView({
       migrationOneTime={desktopMigrationPlanLine}
       annual={checkoutSummary?.hasTwelveMonthAgreement ?? hasTwelveMonthAgreement}
       amountDueNow={chargeAmount}
+      qboBilledMonthly={qboBilledMonthlyTotal}
       annualSavingsPercent={annualSavingsPercent}
       creditLabel={creditAppliedLabel(displayCreditReason)}
       serviceStartMonth={displayServiceStartMonth}
@@ -2251,12 +2325,15 @@ function OfferProposalPreviewView({
                   );
 
                   // The annual discount covers every recurring line, add-ons included.
+                  // Spec 10: the billed-by-us QBO pass-through joins AFTER the
+                  // multiplier, mirroring checkout — the discount never
+                  // touches the QBO line.
                   const recurringTotal = Math.round((
                     (option.monthlyPrice +
                       packageAdditionalOptionRows.reduce(
                         (total, row) => total + (row.billEvery && additionalOptionSelections[id][row.id] ? row.price : 0),
                         0,
-                      )) * recurringDiscountMultiplier) * 100) / 100;
+                      )) * recurringDiscountMultiplier + qboBilledMonthlyTotal) * 100) / 100;
 
                   const onboardingWaived = isOnboardingFeeWaived(assessment);
                   const originalOnboardingFee = getListedOnboardingFee({
@@ -2416,7 +2493,7 @@ function OfferProposalPreviewView({
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Your pricing</p>
                         <div className="mt-3">
                           <ProposalPaymentPlan cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
-                            onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
+                            onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} qboBilledMonthly={qboBilledMonthlyTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
                             annual={hasTwelveMonthAgreement} amountDueNow={isTestProposal ? 1 : undefined}
@@ -2488,6 +2565,8 @@ function OfferProposalPreviewView({
               />
 
               <DesktopMigrationSummary migration={desktopMigrationBlock} />
+
+              <QboSubscriptionSummary lines={qboSummaryLines} />
 
               <HowWeSizedThis inventory={accountInventory} brandName={brand.name} companies={companyInventories} />
 

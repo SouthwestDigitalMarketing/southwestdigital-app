@@ -28,6 +28,8 @@ import {
   withSizedMigrationFeeLines,
 } from "@/lib/quotes/desktopMigrationWiring";
 import { storedDesktopMigrationForSnapshot } from "@/lib/quotes/publicProposal";
+import { QBO_PLAN_LABELS } from "@/lib/quotes/qboSubscription";
+import type { QboAgreementLine } from "@/lib/agreements/template";
 import { effectiveAssessment } from "@/app/(app)/offers/builder/effectiveAssessment";
 import type { AssessmentState } from "@/app/(app)/offers/builder/ProposalCreationWorkspaceDemo";
 
@@ -169,6 +171,22 @@ export async function GET(
     companyBundle ? companyBundleFeeLines(companyBundle) : undefined,
     sizedMigrationLine,
   );
+  // Spec 10: frozen QBO lines from the stored checkout (never re-priced).
+  // Pre-selection (no checkout yet) or legacy checkouts carry none, so the
+  // generated text reads exactly as before.
+  const qboLines: QboAgreementLine[] | null =
+    checkout?.qboLines && checkout.qboLines.length > 0
+      ? checkout.qboLines.map((line) => ({
+          companyName: line.companyName,
+          planLabel: QBO_PLAN_LABELS[line.plan],
+          billing: line.billing,
+          amountMonthly: line.billing === "billed_by_us" ? line.chargedMonthly : line.listMonthly,
+          discountPct:
+            line.billing === "billed_by_us" && line.listMonthly > 0
+              ? Math.round((1 - line.chargedMonthly / line.listMonthly) * 100)
+              : 0,
+        }))
+      : null;
   const renderInput = {
     brandName: brand?.name ?? "Bookkeeping Conroe",
     clientName: engagement.clientName || "Client",
@@ -200,6 +218,7 @@ export async function GET(
     selectedCleanupPeriods,
     selectedAdditionalOptionNames,
     companyFeeLines,
+    qboLines,
     paymentScheduleVersion: checkout?.paymentScheduleVersion,
     cleanupMonths: checkout?.cleanupMonths,
     cleanupMonthlyRate: checkout?.cleanupMonthlyRate,

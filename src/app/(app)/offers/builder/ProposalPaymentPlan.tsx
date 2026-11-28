@@ -24,7 +24,7 @@ const fmt = (value: number) => value.toLocaleString("en-US", { style: "currency"
 
 export default function ProposalPaymentPlan({
   cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal,
-  additionalOneTimeTotal, requiredOneTime = [], migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
+  additionalOneTimeTotal, requiredOneTime = [], migrationOneTime = null, annual, qboBilledMonthly = 0, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
   cleanupPlan = null, cleanupInstallments, brandName = "us", complexityCleanupAdd = 0, cleanupIsEstimate = false,
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
@@ -44,8 +44,17 @@ export default function ProposalPaymentPlan({
    */
   migrationOneTime?: { name: string; price: number } | null;
   annual: boolean;
+  /**
+   * Spec 10 billed-by-us QBO pass-through inside recurringMonthlyTotal.
+   * The annual discount never touches it, so the gross back-out removes it
+   * first: the savings line shows our-fee savings only. Absent (legacy)
+   * renders exactly as today.
+   */
+  qboBilledMonthly?: number;
   amountDueNow?: number;
-  /** Dollars credited against today's payment; the line appears only when the schedule can apply some. */
+  /**
+   * Dollars credited against today's payment; the line appears only when the schedule can apply some.
+   */
   creditApplied?: number;
   creditLabel?: string;
   /** The fee before a waiver; shown struck through beside "Waived" when given. */
@@ -161,8 +170,14 @@ export default function ProposalPaymentPlan({
           : (schedule.hasCleanup ? CLEANUP_MONTHLY_START_TEXT : NO_CLEANUP_MONTHLY_START_TEXT);
   const carryLine = remainingCreditLine(creditRemaining, creditRemainingReason);
   // recurringMonthlyTotal is already discounted on an annual term; back out the undiscounted price.
+  // Spec 10: the billed-by-us QBO pass-through inside the total was never
+  // discounted, so it is removed before the back-out and added back after —
+  // the savings line shows our-fee savings only. Zero (legacy) is identical.
+  const qboBilled = typeof qboBilledMonthly === "number" && Number.isFinite(qboBilledMonthly) && qboBilledMonthly > 0
+    ? Math.round(qboBilledMonthly * 100) / 100
+    : 0;
   const discountFactor = annual && annualSavingsPercent > 0 && annualSavingsPercent < 100 ? 1 - annualSavingsPercent / 100 : 1;
-  const grossMonthly = Math.round(recurringMonthlyTotal / discountFactor * 100) / 100;
+  const grossMonthly = Math.round((recurringMonthlyTotal - qboBilled) / discountFactor * 100) / 100 + qboBilled;
   const grossRecurringDueNow = Math.round(grossMonthly * schedule.prepaidMonths * 100) / 100;
   const annualSavings = discountFactor < 1 ? Math.round((grossRecurringDueNow - schedule.recurringDueNow) * 100) / 100 : 0;
   const requiredTotal = requiredOneTime.reduce((total, row) => total + row.price, 0);
