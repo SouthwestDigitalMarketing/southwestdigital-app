@@ -13,8 +13,20 @@ import {
   type DesktopMigrationPricingKey,
   type DesktopMigrationPricingOptions,
 } from "@/lib/quotes/desktopMigration";
+import {
+  sanitizeQboSubscriptionDefaults,
+  type QboSubscriptionPricingKey,
+  type QboSubscriptionPricingOptions,
+} from "@/lib/quotes/qboSubscription";
 
 export const OPTIONS_TEMPLATE_SNAPSHOT_VERSION = 1;
+
+/**
+ * Spec 10: when staff last checked the Intuit list prices behind the QBO
+ * defaults below. Surfaced in the template manager as a staleness cue — it
+ * never changes pricing by itself, and frozen snapshots never update.
+ */
+export const QBO_PRICES_LAST_CHECKED = "2026-11-27";
 
 export type OptionsTemplatePackageId = "grow" | "improve" | "maintain";
 
@@ -104,6 +116,17 @@ export type OptionsTemplateSnapshot = {
    * `householdPricingOptions` override on the assessment wins over it.
    */
   householdPricingDefaults?: Partial<HouseholdPricingOptions>;
+  /**
+   * Spec 10 brand-level list prices for the QuickBooks subscription plus the
+   * billed-by-us partner discount. Additive and optional like the other
+   * defaults, so snapshots written before Spec 10 (which omit it) still
+   * parse at version 1. Seeds omit it, so resolution falls through to the
+   * code placeholders. When a template is applied to a proposal it lands on
+   * the assessment as `qboSubscriptionDefaults`; a per-proposal
+   * `qboSubscriptionOptions` override (or the selection's own `overrides`)
+   * wins over it.
+   */
+  qboSubscriptionDefaults?: Partial<QboSubscriptionPricingOptions>;
 };
 
 export type OptionsTemplateAssessmentSlice = {
@@ -115,6 +138,7 @@ export type OptionsTemplateAssessmentSlice = {
   complexityDriverDefaults?: ComplexityDriverDefaultsPatch;
   desktopMigrationDefaults?: Partial<DesktopMigrationPricingOptions>;
   householdPricingDefaults?: Partial<HouseholdPricingOptions>;
+  qboSubscriptionDefaults?: Partial<QboSubscriptionPricingOptions>;
 };
 
 const VALID_PACKAGES: readonly OptionsTemplatePackageId[] = ["grow", "improve", "maintain"];
@@ -382,6 +406,44 @@ export function parseHouseholdPricingDefaultsInputs(
   return parsed;
 }
 
+/**
+ * Editor rows for the Spec 10 QBO defaults table: key, staff-facing label,
+ * and the code default shown as the input placeholder (blank = use it).
+ * The staleness cue next to the table reads QBO_PRICES_LAST_CHECKED.
+ */
+export const QBO_SUBSCRIPTION_DEFAULT_FIELDS: readonly {
+  key: QboSubscriptionPricingKey;
+  label: string;
+}[] = [
+  { key: "simpleStartMonthly", label: "Simple Start list, per month ($)" },
+  { key: "essentialsMonthly", label: "Essentials list, per month ($)" },
+  { key: "plusMonthly", label: "Plus list, per month ($)" },
+  { key: "advancedMonthly", label: "Advanced list, per month ($)" },
+  { key: "billedByUsDiscountPct", label: "Billed-by-us discount (%)" },
+];
+
+/**
+ * Parse the manager's QBO-defaults text inputs. A blank (or missing) input
+ * DELETES its key so the field falls back down the resolution chain
+ * (per-proposal override, then the code placeholder) — it never saves
+ * `Number("")` (0). A non-blank input must be a finite non-negative number
+ * (the discount clamps to 0–100); returns null when any non-blank input is
+ * invalid.
+ */
+export function parseQboSubscriptionDefaultsInputs(
+  values: Partial<Record<QboSubscriptionPricingKey, string>>,
+): Partial<QboSubscriptionPricingOptions> | null {
+  const parsed: Partial<QboSubscriptionPricingOptions> = {};
+  for (const { key } of QBO_SUBSCRIPTION_DEFAULT_FIELDS) {
+    const raw = values[key];
+    if (raw === undefined || raw.trim() === "") continue;
+    const value = Number(raw.trim());
+    if (!Number.isFinite(value) || value < 0) return null;
+    parsed[key] = key === "billedByUsDiscountPct" ? Math.min(100, value) : value;
+  }
+  return parsed;
+}
+
 export function buildOptionsTemplateSnapshot(
   slice: OptionsTemplateAssessmentSlice,
 ): OptionsTemplateSnapshot {
@@ -410,6 +472,7 @@ export function buildOptionsTemplateSnapshot(
     complexityDriverDefaults: sanitizeComplexityDriverDefaults(slice.complexityDriverDefaults),
     desktopMigrationDefaults: sanitizeDesktopMigrationDefaults(slice.desktopMigrationDefaults),
     householdPricingDefaults: sanitizeHouseholdPricingDefaults(slice.householdPricingDefaults),
+    qboSubscriptionDefaults: sanitizeQboSubscriptionDefaults(slice.qboSubscriptionDefaults),
   };
 }
 
@@ -450,6 +513,9 @@ export function parseOptionsTemplateSnapshot(raw: unknown): OptionsTemplateSnaps
       | undefined,
     householdPricingDefaults: record.householdPricingDefaults as
       | Partial<HouseholdPricingOptions>
+      | undefined,
+    qboSubscriptionDefaults: record.qboSubscriptionDefaults as
+      | Partial<QboSubscriptionPricingOptions>
       | undefined,
   });
 }
@@ -497,6 +563,8 @@ export function reconcileOptionsTemplateSnapshot(
       desktopMigrationDefaults: sanitizeDesktopMigrationDefaults(snapshot.desktopMigrationDefaults),
       // Same for the Spec 09 household defaults: not catalog items, never dropped.
       householdPricingDefaults: sanitizeHouseholdPricingDefaults(snapshot.householdPricingDefaults),
+      // Same for the Spec 10 QBO defaults: not catalog items, never dropped.
+      qboSubscriptionDefaults: sanitizeQboSubscriptionDefaults(snapshot.qboSubscriptionDefaults),
     },
     skippedIds,
   };

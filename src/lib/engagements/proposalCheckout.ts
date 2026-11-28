@@ -2,9 +2,14 @@ import { createHash } from "node:crypto";
 import { effectiveAssessment } from "@/app/(app)/offers/builder/effectiveAssessment";
 import type { AssessmentState } from "@/app/(app)/offers/builder/ProposalCreationWorkspaceDemo";
 import {
+  normalizeCompanyBundle,
   resolveBundlePricingOptions,
   resolveCompanyBundleForTier,
 } from "@/lib/quotes/companyBundle";
+import {
+  priceQboSubscription,
+  type QboSubscriptionLine,
+} from "@/lib/quotes/qboSubscription";
 import {
   buildCleanupInstallments,
   cleanupMonthsFromSelectedPeriods,
@@ -89,6 +94,14 @@ export type ProposalCheckoutSummary = ProposalCheckoutSelection & {
    */
   firstPaymentCreditReason?: string;
   includedServices?: { name: string; description: string }[];
+  /**
+   * Spec 10 frozen QBO subscription lines, stored only when the snapshot's
+   * assessment carried per-company QBO selections with a confirmed plan.
+   * Absent on legacy checkouts, whose stored terms stay byte-identical.
+   * `recurringMonthlyTotal` already includes the billed-by-us sum, so these
+   * lines are the receipt for it — never re-priced on read.
+   */
+  qboLines?: QboSubscriptionLine[];
   chargeKind: "onboarding" | "first_month" | "cleanup" | "onboarding_and_first_month" | "onboarding_and_cleanup" | "onboarding_and_discovery";
   selectionHash: string;
 };
@@ -122,6 +135,38 @@ function parseStoredCleanupPlan(value: unknown): CleanupPlan | null {
 
 function parseStoredCleanupInstallments(value: unknown): CleanupInstallment[] | null {
   return readStoredCleanupInstallments(value);
+}
+
+const QBO_PLAN_IDS = new Set(["simple_start", "essentials", "plus", "advanced"]);
+
+/**
+ * Stored Spec 10 QBO lines are frozen client terms: parse accepts them only
+ * when every line is well-formed, otherwise the key is dropped (the checkout
+ * still parses — it just reads as a legacy no-QBO checkout). Malformed
+ * lines never re-price anything: the stored `recurringMonthlyTotal` stands.
+ */
+function parseStoredQboLines(value: unknown): QboSubscriptionLine[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const lines: QboSubscriptionLine[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) return null;
+    if (typeof entry.companyId !== "string" || typeof entry.companyName !== "string") return null;
+    if (!QBO_PLAN_IDS.has(entry.plan as string)) return null;
+    if (entry.billing !== "client_pays_intuit" && entry.billing !== "billed_by_us") return null;
+    if (typeof entry.listMonthly !== "number" || !Number.isFinite(entry.listMonthly) || entry.listMonthly < 0) return null;
+    if (typeof entry.chargedMonthly !== "number" || !Number.isFinite(entry.chargedMonthly) || entry.chargedMonthly < 0) return null;
+    if (typeof entry.label !== "string") return null;
+    lines.push({
+      companyId: entry.companyId,
+      companyName: entry.companyName,
+      plan: entry.plan as QboSubscriptionLine["plan"],
+      listMonthly: entry.listMonthly,
+      chargedMonthly: entry.chargedMonthly,
+      billing: entry.billing,
+      label: entry.label,
+    });
+  }
+  return lines;
 }
 
 export function isProposalCheckoutTier(value: unknown): value is ProposalCheckoutTier {
@@ -207,6 +252,12 @@ export function parseStoredProposalCheckout(value: unknown): ProposalCheckoutSum
     ...(typeof value.complexityCleanupAdd === "number" && Number.isFinite(value.complexityCleanupAdd) && value.complexityCleanupAdd > 0 ? {
       complexityCleanupAdd: value.complexityCleanupAdd,
     } : {}),
+    // Spec 10 frozen QBO lines: only well-formed lines parse (legacy and
+    // malformed read as no-QBO checkouts; the stored monthly stands).
+    ...(() => {
+      const qboLines = parseStoredQboLines(value.qboLines);
+      return qboLines ? { qboLines } : {};
+    })(),
     ...(value.paymentScheduleVersion === 2 ? {
       paymentScheduleVersion: 2 as const,
       cleanupMonths: value.cleanupMonths as number,
@@ -368,7 +419,23 @@ export function buildProposalCheckoutSummary(
     // One-time new-file setup charges are due today alongside onboarding.
     (bundle ? bundle.setupTotal : 0) + migrationOneTimeTotal,
   );
-  const recurringMonthlyTotal = money((baseMonthlyTotal + additionalMonthlyTotal) * annualDiscountMultiplier);
+  // Spec 10: the billed-by-us QBO pass-through joins the monthly
+  // obligation AFTER the 12-month discount multiplier is applied to our
+  // fee, so the annual prepay rule is: our fee × 12 × discount multiplier
+  // + QBO × 12 undiscounted. The discount never touches the QBO line.
+  // `client_pays_intuit` lines are information only and never enter totals.
+  // Legacy snapshots (no QBO selections) price zero lines and read exactly
+  // as before — no new keys, no changed totals.
+  const qbo = priceQboSubscription({
+    companies: normalizeCompanyBundle(assessment.companies),
+    selections: assessment.qboSubscriptions,
+    options: {
+      override: assessment.qboSubscriptionOptions,
+      template: assessment.qboSubscriptionDefaults,
+    },
+  });
+  const ourFeeMonthly = money((baseMonthlyTotal + additionalMonthlyTotal) * annualDiscountMultiplier);
+  const recurringMonthlyTotal = money(ourFeeMonthly + qbo.billedMonthlyTotal);
 
   const periods = Array.isArray(assessment.historicalCleanupPeriods)
     ? assessment.historicalCleanupPeriods.filter(isRecord)
@@ -509,6 +576,9 @@ export function buildProposalCheckoutSummary(
     serviceStartMonth: resolvedStartMonth,
     // Only present when a complexity cleanup add applies (legacy: absent).
     ...(complexityCleanupAdd > 0 ? { complexityCleanupAdd } : {}),
+    // Spec 10 frozen QBO lines (legacy: absent, so stored terms hash
+    // exactly as before).
+    ...(qbo.lines.length > 0 ? { qboLines: qbo.lines } : {}),
     // Only present when the snapshot had a cleanupPlan and months were
     // selected (legacy: absent, so stored terms hash exactly as before).
     ...(normalizedCleanupPlan && storedCleanupInstallments

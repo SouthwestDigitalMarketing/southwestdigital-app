@@ -12,6 +12,11 @@ import {
   normalizeDesktopMigrationSelection,
   toPublicDesktopMigration,
 } from "@/lib/quotes/desktopMigration";
+import {
+  priceQboSubscription,
+  toPublicQboSubscription,
+  type PublicQboSubscriptionLine,
+} from "@/lib/quotes/qboSubscription";
 import { desktopMigrationChoiceLabel } from "@/lib/quotes/desktopMigrationWiring";
 import {
   isServiceStartMonth,
@@ -237,6 +242,7 @@ export function publicCompanyBundleForSnapshot(snapshotValue: unknown): PublicCo
 }
 
 export type { ComplexityPublicWhy };
+export type { PublicQboSubscriptionLine };
 
 /** Per-tier Spec 03 "Why this price" lists; null per tier means legacy (no lines stored). */
 export type ComplexityWhyByTier = {
@@ -421,6 +427,32 @@ export function publicDesktopMigrationForSnapshot(snapshotValue: unknown): Publi
 }
 
 /**
+ * Whitelisted Spec 10 QBO subscription block for a stored snapshot, or null
+ * for legacy snapshots without QBO selections. Priced from the snapshot's
+ * stored selections with the same resolution chain checkout uses
+ * (per-proposal override, then template defaults, then code placeholders),
+ * so the public block and checkout can never disagree. Only plan labels,
+ * amounts, billing, and the estimate flag cross — never the raw selection
+ * or the pricing knobs.
+ */
+export function publicQboSubscriptionForSnapshot(
+  snapshotValue: unknown,
+): PublicQboSubscriptionLine[] | null {
+  const snapshot = record(snapshotValue);
+  const rawAssessment = record(snapshot.assessment);
+  return toPublicQboSubscription(
+    priceQboSubscription({
+      companies: rawAssessment.companies,
+      selections: rawAssessment.qboSubscriptions,
+      options: {
+        override: rawAssessment.qboSubscriptionOptions,
+        template: rawAssessment.qboSubscriptionDefaults,
+      },
+    }),
+  );
+}
+
+/**
  * Spec 05 choice label for a stored snapshot, or null for legacy snapshots
  * without a choice. Read from the stored assessment selection (the money
  * knobs stay staff-only); the priced object above carries lines + total.
@@ -519,6 +551,9 @@ export function toPublicBookkeepingProposal(
   // payloads stay byte-identical (the legacy toEqual test pins the shape).
   const serviceStartMonth = publicServiceStartMonthForSnapshot(snapshotValue);
   const firstPaymentCreditReason = publicFirstPaymentCreditReasonForSnapshot(snapshotValue);
+  // Spec 10 QBO subscription block; same conditional-spread rule as the
+  // plan — null (legacy) omits the key entirely.
+  const qboSubscription = publicQboSubscriptionForSnapshot(snapshotValue);
   // Spec 07 frozen support copy; same conditional-spread rule as the plan.
   const supportCopy = publicSupportCopyForSnapshot(snapshotValue);
   // Spec 07 round 2 frozen option copy: when the snapshot carries it, the
@@ -550,6 +585,8 @@ export function toPublicBookkeepingProposal(
     // Spec 04 wrap-up plan; spread only when present so legacy payloads stay
     // byte-identical (the legacy toEqual test pins the full shape).
     ...(cleanupPlan !== null ? { cleanupPlan } : {}),
+    // Spec 10 QBO subscription block; same conditional-spread rule as the plan.
+    ...(qboSubscription !== null ? { qboSubscription } : {}),
     // Spec 05 sized migration; same conditional-spread rule as the plan.
     ...(desktopMigration !== null ? { desktopMigration } : {}),
     // Spec 07 frozen support copy; null (legacy) omits the key entirely.

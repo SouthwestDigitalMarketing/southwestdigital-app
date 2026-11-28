@@ -429,6 +429,9 @@ function buildSliceFromConfig(
     // new-file setup charge is deliberately omitted so resolution falls
     // through to the brand catalog `new-quickbooks-file` price (above zero),
     // then the $150 placeholder.
+    // Spec 10 QBO list prices are deliberately omitted too: Intuit changes
+    // them, so new templates resolve to the code placeholders (last checked
+    // QBO_PRICES_LAST_CHECKED) until Tom sets brand amounts in the manager.
     bundlePricingDefaults: {
       additionalCompanyDiscountPct: DEFAULT_BUNDLE_PRICING_OPTIONS.additionalCompanyDiscountPct,
       locationMonthlyCharge: DEFAULT_BUNDLE_PRICING_OPTIONS.locationMonthlyCharge,

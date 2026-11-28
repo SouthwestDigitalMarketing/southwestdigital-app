@@ -53,4 +53,14 @@ describe("options template seed bundle defaults", () => {
     const snapshot = buildOptionsTemplateSnapshot(slice);
     expect(snapshot.householdPricingDefaults).toEqual({});
   });
+
+  it("omits QBO subscription prices so the code placeholders win", async () => {
+    const slice = await buildDefaultBookkeepingSlice("brand-test");
+    // No QBO keys are seeded: resolution falls through to the code
+    // placeholders (Simple Start $38, Essentials $85, Plus $140,
+    // Advanced $340, billed-by-us 30% off).
+    expect(slice.qboSubscriptionDefaults).toBeUndefined();
+    const snapshot = buildOptionsTemplateSnapshot(slice);
+    expect(snapshot.qboSubscriptionDefaults).toEqual({});
+  });
 });
