@@ -9,6 +9,7 @@ import {
   hasPricedHousehold,
   householdStandaloneMonthly,
   isFlatPersonalBooksOption,
+  isHouseholdMain,
   normalizeCompanyBundle,
   priceCompanyBundle,
   resolveHouseholdPricingOptions,
@@ -299,6 +300,18 @@ describe("spec 09 round 2: household fee-line disclosure", () => {
     expect(labels).toContain("Biz Co — new QuickBooks file setup");
   });
 
+  it("labels a household Desktop migration as a personal-books migration", () => {
+    const companies = [
+      { ...household("h", "Arnett Family", 1), fileStatus: "desktop_to_online" as const },
+      company({ id: "b", name: "Beta", fileStatus: "desktop_to_online" }),
+    ];
+    const labels = companyBundleFeeLines(
+      priceCompanyBundle({ companies, packageId: "maintain", baseAssessment: {}, options: OPTIONS }),
+    ).map((line) => line.label);
+    expect(labels).toContain("Personal books — Arnett Family — Desktop → Online migration (priced separately)");
+    expect(labels).toContain("Beta — Desktop → Online migration (priced separately)");
+  });
+
   it("labels a household tag as a shared file, never a location", () => {
     const companies = [
       company(),
@@ -337,6 +350,17 @@ describe("spec 09 round 2: only a priced household suppresses the flat option", 
     expect(
       findSuppressedFlatPersonalBooksOptions([company(), household("h", "Family", 1)], [flat]).suppressedIds,
     ).toEqual(["personal"]);
+  });
+});
+
+describe("spec 09 round 3: household-main predicate for the complexity gate", () => {
+  it("is true only when the first row is a household", () => {
+    expect(isHouseholdMain([])).toBe(false);
+    expect(isHouseholdMain([company()])).toBe(false);
+    expect(isHouseholdMain([{ ...company(), kind: "household" }])).toBe(true);
+    expect(isHouseholdMain([company(), household("h", "Family", 1)])).toBe(false);
+    // A $0 shared-file tag as the only row still normalizes to a main row.
+    expect(isHouseholdMain([{ ...household("h", "Family", 1), ownQboFile: false }])).toBe(true);
   });
 });
 

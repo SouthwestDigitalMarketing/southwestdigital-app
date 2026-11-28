@@ -291,6 +291,72 @@ describe("select API with a company bundle", () => {
     expect(body.checkout?.additionalOneTimeTotal).toBe(640);
   });
 
+  it("selects through the real reconstruction with a role-marked personal-books flat", async () => {
+    // Spec 09 round 3 BLOCKER: the public option schema rejected
+    // role "personal-books", so publishing a marked flat 500d the client
+    // link and 409d select here. The marked flat must serialize and the
+    // priced household must suppress it exactly like staff.
+    mocks.engagement.mockResolvedValue({
+      ...engagementRow(),
+      quotes: [{
+        publishedSnapshotJson: null,
+        revisions: [{
+          snapshotJson: {
+            assessment: {
+              annualSavingsPercent: 20,
+              historicalCleanupPeriods: [],
+              additionalOptions: [{
+                id: "personal",
+                name: "Family office flat fee",
+                description: "Legacy flat personal-books row.",
+                monthlyPrice: 250,
+                showInProposal: true,
+                archived: false,
+                billingCadence: "monthly",
+                packageIds: ["maintain"],
+                role: "personal-books",
+              }],
+              companies: [{
+                id: "h", name: "Solo Family", ownQboFile: true,
+                fileStatus: "existing", locationsCount: 0, propertiesCount: 0,
+                accounts: [], kind: "household",
+              }],
+            },
+            pricing: {
+              maintain: { monthly: 175 },
+              improve: { monthly: 175 },
+              grow: { monthly: 175 },
+            },
+          },
+        }],
+      }],
+    });
+    const response = await POST(
+      new Request("https://firm.example.test/api/proposal/eng/select", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-proposal-token": "token",
+          "x-hostname": "firm.example.test",
+        },
+        body: JSON.stringify({
+          tier: "maintain",
+          hasTwelveMonthAgreement: false,
+          selectedCleanupPeriodKeys: [],
+          selectedAdditionalOptionIds: ["personal"],
+        }),
+      }),
+      { params: Promise.resolve({ engagementId: "eng" }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { ok?: boolean; checkout?: Record<string, unknown> };
+    // Household bundle only: the marked flat $250 is suppressed through the
+    // public reconstruction, never stacked.
+    expect(body.checkout?.baseMonthlyTotal).toBe(175);
+    expect(body.checkout?.recurringMonthlyTotal).toBe(175);
+    expect(body.checkout?.selectedAdditionalOptionIds).toEqual([]);
+  });
+
   it("stores no plan keys for a snapshot without a plan, even with cleanup selected", async () => {
     const response = await POST(
       new Request("https://firm.example.test/api/proposal/eng/select", {

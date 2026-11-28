@@ -81,6 +81,7 @@ import {
   describeNewFileSetupCharge,
   findSuppressedFlatPersonalBooksOptions,
   hasCompanyBundle,
+  isHouseholdMain,
   normalizeCompanyBundle,
   resolveBundlePricingOptions,
   resolveHouseholdPricingOptions,
@@ -3101,7 +3102,7 @@ export default function ProposalCreationWorkspaceDemo({
                   </AssessmentCardSection>
                 ) : null}
 
-                {isComplexityStep ? (
+                {isComplexityStep && !isHouseholdMain(normalizedCompanies) ? (
                   <AssessmentCardSection
                     title="Complexity Checklist"
                     assessment={assessment}

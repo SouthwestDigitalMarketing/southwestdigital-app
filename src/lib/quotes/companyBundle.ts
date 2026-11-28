@@ -235,6 +235,18 @@ export function hasPricedHousehold(companies: unknown): boolean {
   );
 }
 
+/**
+ * Spec 09 round 3: true when the main (index 0) row is a household — a
+ * family bundle priced by household money, not the business package. The
+ * proposal-level Complexity Checklist prices the business package, so its
+ * driver monthlies are phantom money on a household main: callers hide the
+ * checklist and its Why lines when this is true. A non-main household tag
+ * never counts — the business main still prices complexity.
+ */
+export function isHouseholdMain(companies: unknown): boolean {
+  return normalizeCompanyBundle(companies)[0]?.kind === "household";
+}
+
 export function hasCompanyBundle(assessment: { companies?: unknown }): boolean {
   const companies = normalizeCompanyBundle(assessment?.companies);
   if (companies.length === 0) return false;
@@ -872,7 +884,12 @@ export function companyBundleFeeLines(p: BundlePricing): CompanyBundleFeeLine[] 
       lines.push({
         companyName: entry.company.name,
         kind: "migration",
-        label: `${entry.company.name} — Desktop → Online migration (priced separately)`,
+        // Spec 09 round 3: a household migration reads as a personal-books
+        // file, never business wording — like the monthly, tag, and setup
+        // lines above.
+        label: entry.company.kind === "household"
+          ? `Personal books — ${entry.company.name} — Desktop → Online migration (priced separately)`
+          : `${entry.company.name} — Desktop → Online migration (priced separately)`,
         amount: 0,
         cadence: "one-time",
       });

@@ -79,6 +79,23 @@ describe("spec 09 agreement WHAT'S INCLUDED household sections", () => {
     ]);
   });
 
+  it("adds no household section for a tag-only household with no priced row", () => {
+    // Spec 09 round 3: business main + $0 shared-file household tag (no
+    // bundle, no proposal scope) must not gain an agreement section either.
+    const tagOnly = {
+      bonuses,
+      companies: [
+        business("main", "Biz Co"),
+        { ...household("h", "Arnett Family"), ownQboFile: false },
+      ],
+    };
+    expect(agreementWhatsIncluded(tagOnly, "grow")).toEqual([
+      { name: "Monthly Bookkeeping", description: "Books done monthly." },
+    ]);
+    // No bonuses either: null, exactly like a business-only tag proposal.
+    expect(agreementWhatsIncluded({ bonuses: [], companies: tagOnly.companies }, "grow")).toBeNull();
+  });
+
   it("leaves business-only output exactly as before", () => {
     const assessment = { bonuses, companies: [business("main", "Biz Co")] };
     expect(agreementWhatsIncluded(assessment, "grow")).toEqual([

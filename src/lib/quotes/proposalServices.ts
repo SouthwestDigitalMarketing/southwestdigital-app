@@ -4,6 +4,7 @@ import { serviceLevelDescription, serviceLevelTitle, type StoredSupportCopy } fr
 import {
   findSuppressedFlatPersonalBooksOptions,
   hasCompanyBundle,
+  hasPricedHousehold,
   householdWhatsIncludedItem,
   NEW_QUICKBOOKS_FILE_SERVICE_ID,
   normalizeCompanyBundle,
@@ -128,9 +129,16 @@ export function agreementWhatsIncluded(
       }
       return { name: serviceLevelTitle(rawName, copy), description };
     });
-  for (const company of normalizeCompanyBundle(assessment.companies)) {
-    if (company.kind !== "household") continue;
-    items.push(householdWhatsIncludedItem(company.name));
+  // Spec 09 round 3: household scope lands on the agreement only when a
+  // household row is priced (own file, or the main row) — matching the
+  // proposal scope list, which renders only priced households. A tag-only
+  // household (business main + $0 shared-file tag, no bundle) carries no
+  // scope anywhere, so it must not gain an agreement section either.
+  if (hasPricedHousehold(assessment.companies)) {
+    for (const company of normalizeCompanyBundle(assessment.companies)) {
+      if (company.kind !== "household") continue;
+      items.push(householdWhatsIncludedItem(company.name));
+    }
   }
   return items.length > 0 ? items : null;
 }

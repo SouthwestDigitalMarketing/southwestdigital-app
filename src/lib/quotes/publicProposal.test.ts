@@ -468,6 +468,86 @@ describe("public proposal data boundary", () => {
     expect(frozen.assessment.bonuses[0].description).toBe("Frozen portal text.");
   });
 
+  it("publishes a role-marked personal-books option without throwing", () => {
+    // Spec 09 round 3 BLOCKER: a "personal-books" role used to 500 the
+    // client link (the public option schema whitelisted only
+    // "desktop-migration"). The publish path must carry the marker so the
+    // select route suppresses the flat row exactly like staff.
+    const householdRow = {
+      id: "h", name: "Solo Family", ownQboFile: true, fileStatus: "existing",
+      locationsCount: 0, propertiesCount: 0, accounts: [],
+      kind: "household",
+    };
+    const result = toPublicBookkeepingProposal({
+      assessment: {
+        companies: [householdRow],
+        additionalOptions: [{
+          id: "personal", name: "Family office flat fee", description: "",
+          monthlyPrice: 250, showInProposal: true, archived: false,
+          role: "personal-books",
+        }],
+      },
+      pricing,
+    });
+    expect(result.assessment.additionalOptions[0]).toMatchObject({ id: "personal", role: "personal-books" });
+    expect(result.assessment).toMatchObject({ hasHousehold: true });
+  });
+
+  it("drops an unknown future option role instead of throwing", () => {
+    const result = toPublicBookkeepingProposal({
+      assessment: {
+        additionalOptions: [{
+          id: "mystery", name: "Mystery", description: "",
+          monthlyPrice: 10, showInProposal: true, archived: false,
+          role: "future-role",
+        }],
+      },
+      pricing,
+    });
+    expect(result.assessment.additionalOptions[0].id).toBe("mystery");
+    expect(result.assessment.additionalOptions[0].role).toBeUndefined();
+  });
+
+  it("hides the Why lists when the main row is a household", () => {
+    // Spec 09 round 3: a household main is priced by household money — the
+    // proposal-level driver monthlies are phantom money, so neither the
+    // maintain-tier list nor any tier tab publishes.
+    const householdMain = {
+      id: "h", name: "Solo Family", ownQboFile: true, fileStatus: "existing",
+      locationsCount: 0, propertiesCount: 0, accounts: [],
+      kind: "household",
+    };
+    const businessMain = {
+      id: "main", name: "Biz Co", ownQboFile: true, fileStatus: "existing",
+      locationsCount: 0, propertiesCount: 0, accounts: [],
+    };
+    const complexity = { drivers: { inventory_cogs: { checked: true } } };
+    const pricedLine = { id: "inventory_cogs", label: "Inventory", clientWhy: "Because.", monthly: 50 };
+    const pricedTiers = {
+      maintain: { monthly: 200, complexity: { lines: [pricedLine], monthlyTotal: 50, cleanupPerMonthTotal: 0, cleanupTotal: 0 } },
+      improve: { monthly: 200, complexity: { lines: [pricedLine], monthlyTotal: 50, cleanupPerMonthTotal: 0, cleanupTotal: 0 } },
+      grow: { monthly: 200, complexity: { lines: [pricedLine], monthlyTotal: 50, cleanupPerMonthTotal: 0, cleanupTotal: 0 } },
+    };
+    const hidden = toPublicBookkeepingProposal({
+      assessment: { companies: [householdMain], complexity },
+      pricing: pricedTiers,
+    });
+    expect(hidden.complexityWhy).toBeNull();
+    expect(hidden.complexityWhyByTier).toBeNull();
+    // A priced household beside a business main keeps the business Why lists.
+    const kept = toPublicBookkeepingProposal({
+      assessment: {
+        companies: [businessMain, { ...householdMain, id: "h2", ownQboFile: true }],
+        complexity,
+      },
+      pricing: { ...pricedTiers, maintain: { ...pricedTiers.maintain, monthly: 450 } },
+    });
+    expect(kept.complexityWhy).toEqual([
+      { id: "inventory_cogs", label: "Inventory", why: "Because.", monthly: 50 },
+    ]);
+    expect(kept.complexityWhyByTier?.maintain).toEqual(kept.complexityWhy);
+  });
+
   it("keeps the live remap for snapshots without the frozen key", () => {
     const pricing = { maintain: { monthly: 500 }, improve: { monthly: 600 }, grow: { monthly: 750 } };
     const snapshot = {

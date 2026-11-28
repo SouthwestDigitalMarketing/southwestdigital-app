@@ -712,9 +712,11 @@ export default function OptionsTemplatesManager({
               )}
               <p className="pb-2 pt-1 text-xs text-slate-500">
                 Mark the flat Desktop migration option so the sized migration
-                suppresses it instead of stacking, and the flat personal-books
-                option so household pricing replaces it. Options without a role are
-                matched by name only when required and one-time.
+                suppresses it instead of stacking (an unmarked Desktop row
+                matches by name only when required and one-time), and the flat
+                personal-books option so household pricing replaces it
+                (personal-books matches by role, or by the whole name
+                &quot;Personal&quot; or &quot;Personal books&quot;).
               </p>
             </fieldset>
             <div className="flex justify-end gap-2 pt-2">

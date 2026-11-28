@@ -1511,9 +1511,14 @@ function OfferProposalPreviewView({
   // the selected tier; the public page renders the whitelisted per-tier field
   // for the selected tier tab (no recompute). Either side with no selection
   // renders nothing (legacy unchanged).
+  // Spec 09 round 3: a household main is priced by household money, never
+  // the business package — proposal-level driver monthlies are phantom
+  // money there, so the Why list hides exactly like the builder checklist.
+  // (The public page carries the same gate in the payload helpers below.)
+  const staffMainIsHousehold = !livePublic && staffBundleCompanies[0]?.kind === "household";
   const staffComplexityAssessment = livePublic ? null : (assessment as AssessmentState);
   const staffComplexityWhy =
-    staffComplexityAssessment !== null && hasComplexitySelection(staffComplexityAssessment.complexity)
+    staffComplexityAssessment !== null && !staffMainIsHousehold && hasComplexitySelection(staffComplexityAssessment.complexity)
       ? toPublicComplexityWhy(
           priceComplexityDrivers(normalizeComplexitySelection(staffComplexityAssessment.complexity), {
             packageId: bundleTier,

@@ -29,6 +29,7 @@ import {
   buildCompanyBundleSnapshot,
   hasCompanyBundle,
   hasPricedHousehold,
+  isHouseholdMain,
   resolveBundlePricingOptions as resolveCanonicalBundlePricingOptions,
   toPublicCompanyBundleMap,
   type BundlePricingOptions,
@@ -63,13 +64,16 @@ const option = z.object({
   required: z.boolean().optional(),
   /**
    * Spec 05 staff marker for the legacy flat Desktop → Online migration
+   * option, plus the Spec 09 marker for the legacy flat personal-books
    * option. Whitelisted (like the Spec 02/03 staff knobs the public page
-   * needs) so the public page and the select route suppress the flat
+   * needs) so the public page and the select route suppress each flat
    * option exactly like the staff preview — otherwise a role-marked row
-   * would stack with the sized migration after publish. Absent on legacy
-   * rows, so legacy payloads stay byte-identical.
+   * would stack with its sized/household replacement after publish. Absent
+   * on legacy rows, so legacy payloads stay byte-identical. Unknown future
+   * roles are dropped (never thrown): an unrecognized marker must read as
+   * an unmarked row, not 500 the client link.
    */
-  role: z.enum(["desktop-migration"]).optional(),
+  role: z.enum(["desktop-migration", "personal-books"]).optional().catch(undefined),
 });
 const bonus = z.object({
   id: z.string(), name: text, description: text, archived: z.boolean(),
@@ -255,6 +259,10 @@ export type ComplexityWhyByTier = {
 export function publicComplexityWhyForSnapshot(snapshotValue: unknown): ComplexityPublicWhy[] | null {
   const snapshot = record(snapshotValue);
   const rawAssessment = record(snapshot.assessment);
+  // Spec 09 round 3: a household main is priced by household money — the
+  // proposal-level driver monthlies are phantom money there, so the public
+  // Why list hides exactly like the staff preview and builder checklist.
+  if (isHouseholdMain(rawAssessment.companies)) return null;
   if (!hasComplexitySelection(rawAssessment.complexity)) return null;
   const pricing = record(snapshot.pricing);
   const maintain = record(pricing.maintain);
@@ -273,6 +281,9 @@ export function publicComplexityWhyForSnapshot(snapshotValue: unknown): Complexi
 export function publicComplexityWhyByTierForSnapshot(snapshotValue: unknown): ComplexityWhyByTier | null {
   const snapshot = record(snapshotValue);
   const rawAssessment = record(snapshot.assessment);
+  // Spec 09 round 3: same household-main gate as the maintain-tier list —
+  // every tier tab hides phantom driver money on a household main.
+  if (isHouseholdMain(rawAssessment.companies)) return null;
   if (!hasComplexitySelection(rawAssessment.complexity)) return null;
   const pricing = record(snapshot.pricing);
   const maintainStored = record(record(pricing.maintain).complexity);
