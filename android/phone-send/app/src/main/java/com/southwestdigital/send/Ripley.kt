@@ -57,10 +57,11 @@ object Ripley {
         return call("PUT", url("/upload", params), data, length).second
     }
 
-    /** What a batch tells ripley: the video it joins (Add more clips) and the Full auto switch. */
+    /** What a batch tells ripley: the video it joins (Add more clips), the Full auto switch, and create-time instructions. */
     fun options(batch: Batch): Map<String, Any> =
         (if (batch.addTo.isNotEmpty()) mapOf("addTo" to batch.addTo) else emptyMap<String, Any>()) +
             (if (batch.playlists.isNotEmpty()) mapOf("playlists" to batch.playlists.joinToString("|")) else emptyMap()) +
+            (if (batch.instructions.isNotEmpty()) mapOf("instructions" to batch.instructions) else emptyMap()) +
             mapOf("auto" to if (batch.auto) "1" else "0")
 
     /** The playlists to offer for a new video, from ripley (~/.config/showrunner/playlists.json). */

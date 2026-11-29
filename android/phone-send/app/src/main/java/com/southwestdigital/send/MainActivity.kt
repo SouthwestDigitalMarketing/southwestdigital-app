@@ -22,6 +22,7 @@ import android.text.format.Formatter
 import android.widget.ProgressBar
 import android.view.Gravity
 import android.view.View
+import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -37,6 +38,7 @@ class MainActivity : Activity() {
     private val pick = 1
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var list: LinearLayout
+    private lateinit var instructionsBox: EditText
     // What ripley reports for each sent video (steps, render bars, YouTube link), by batch id.
     @Volatile private var episodes: Map<String, JSONObject> = emptyMap()
     private var polls = 0
@@ -96,6 +98,26 @@ class MainActivity : Activity() {
         })
         describeAuto(prefs.getBoolean("fullAuto", false))
         root.addView(autoNote)
+        root.addView(text("Instructions for this video", ink, 16f).apply {
+            setPadding(0, (16 * dp).toInt(), 0, (4 * dp).toInt())
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        instructionsBox = EditText(this).apply {
+            hint = "Anything to focus on, extra footage on ripley, a YouTube video to include."
+            minLines = 3
+            maxLines = 8
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setText(prefs.getString("instructions", ""))
+            setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                setStroke((1 * dp).toInt(), Color.parseColor("#E2E8F0"))
+                cornerRadius = 16f
+            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        root.addView(instructionsBox)
         root.addView(text("Pick everything you have now. You can leave the app; it keeps sending.", muted, 15f).apply {
             setPadding(0, (12 * dp).toInt(), 0, (8 * dp).toInt())
         })
@@ -211,14 +233,17 @@ class MainActivity : Activity() {
         data.clipData?.let { clip -> for (n in 0 until clip.itemCount) uris.add(clip.getItemAt(n).uri) }
         if (uris.isEmpty()) data.data?.let { uris.add(it) }
         if (uris.isEmpty()) return
+        val instructions = if (target.isEmpty()) instructionsBox.text.toString().trim().take(4000) else ""
         // Reading each video's length and date takes a moment; keep it off the screen's thread.
         thread {
             val items = uris.mapNotNull { uri -> describe(uri) }
             val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + "-" + java.util.UUID.randomUUID().toString().take(6)
-            val fullAuto = getSharedPreferences("send", MODE_PRIVATE).getBoolean("fullAuto", false)
+            val prefs = getSharedPreferences("send", MODE_PRIVATE)
+            val fullAuto = prefs.getBoolean("fullAuto", false)
             val playlists = if (target.isEmpty()) nextPlaylists else emptyList()
+            prefs.edit().putString("instructions", instructions).apply()
             Store.put(this, Batch(id, System.currentTimeMillis(), items = items.toMutableList(), addTo = target,
-                auto = fullAuto, playlists = playlists))
+                auto = fullAuto, playlists = playlists, instructions = instructions))
             UploadWorker.start(this, id)
             runOnUiThread { render() }
         }
