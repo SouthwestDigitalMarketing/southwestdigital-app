@@ -14,10 +14,27 @@ export function SourcePicker() {
   const [source, setSource] = useState<Source | null>(null);
   const [onPhone, setOnPhone] = useState(false);
   const [origin, setOrigin] = useState("");
+  const [instructions, setInstructions] = useState("");
+
+  function phoneHref() {
+    const note = instructions.trim().slice(0, 4000);
+    const path = "/phone" + (note ? `?instructions=${encodeURIComponent(note)}` : "");
+    return window.location.origin + path;
+  }
 
   return (
     <section className="mt-8">
-      <div className="grid gap-3 lg:grid-cols-3">
+      <label className="block">
+        <span className="block text-sm font-semibold text-slate-900">Instructions for this video</span>
+        <span className="mt-1 block text-sm text-slate-600">Optional. Anything to focus on, extra footage already on ripley, a YouTube video to include.</span>
+        <textarea
+          value={instructions}
+          onChange={(event) => setInstructions(event.target.value.slice(0, 4000))}
+          rows={3}
+          className="mt-3 w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
+        />
+      </label>
+      <div className="mt-6 grid gap-3 lg:grid-cols-3">
         {sources.map((item) => (
           <button
             key={item.id}
@@ -31,10 +48,10 @@ export function SourcePicker() {
                 // app's uploader opens (it keeps sending in the background); without the app, Chrome
                 // falls back to the web send page.
                 if (phone) {
-                  const web = window.location.origin + "/phone";
+                  const web = phoneHref();
                   window.location.href = /Android/i.test(navigator.userAgent)
                     ? `intent://pick#Intent;scheme=swappsend;package=com.southwestdigital.send;S.browser_fallback_url=${encodeURIComponent(web)};end`
-                    : "/phone";
+                    : web.replace(window.location.origin, "");
                   return;
                 }
                 setOnPhone(phone);
@@ -54,7 +71,7 @@ export function SourcePicker() {
           {onPhone ? (
             <>
               <p className="mt-2 text-sm text-slate-600">Choose the video and any photos on this phone. You will see a receipt when each file reaches ripley.</p>
-              <a className="mt-4 inline-flex rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white" href="/phone">Send files from this phone</a>
+              <a className="mt-4 inline-flex rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white" href={phoneHref().replace(origin, "") || "/phone"}>Send files from this phone</a>
             </>
           ) : (
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">

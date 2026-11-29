@@ -1,4 +1,12 @@
 # SWapp handoff
+## 2026-11-29 — Custom instructions when creating a video (Johnny)
+
+New video / send app / send page take an optional instructions box. It rides
+on the upload as `instructions` in `.batch.json`. Pair with showrunner-app
+`johnny/custom-instructions` so ingest copies named extra footage and Johnny
+follows the note. Phone app 3.8. Do not restart `swapp-phone-intake` while
+`mx2c2zqq-ef14da` is still sending.
+
 ## 2026-11-28 — Approve title screen recuts the video (Johnny)
 
 Approve sets `titleScreenApprovedAt` and `titleScreenRecutRequestedAt`.
