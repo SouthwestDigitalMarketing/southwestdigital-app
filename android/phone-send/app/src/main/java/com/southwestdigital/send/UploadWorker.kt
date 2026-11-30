@@ -134,14 +134,19 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         const val CHANNEL = "uploads"
 
-        fun start(context: Context, batch: String) {
+        fun start(context: Context, batch: String) = enqueue(context, batch, ExistingWorkPolicy.REPLACE)
+
+        /** Starts the batch unless its send is already running or waiting to retry. */
+        fun startIfIdle(context: Context, batch: String) = enqueue(context, batch, ExistingWorkPolicy.KEEP)
+
+        private fun enqueue(context: Context, batch: String, policy: ExistingWorkPolicy) {
             val request = OneTimeWorkRequestBuilder<UploadWorker>()
                 .setInputData(workDataOf("batch" to batch))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(batch, ExistingWorkPolicy.REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(batch, policy, request)
         }
 
         fun stop(context: Context, batch: String) {
@@ -164,9 +169,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 .setProgress(100, pct, false)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                // No Pause or Cancel here: a stray tap left a send paused for a day (Tom, 2026-11-30).
                 .setContentIntent(open)
-                .addAction(0, "Pause", ControlReceiver.intent(context, "pause", batch.id))
-                .addAction(0, "Cancel", ControlReceiver.intent(context, "cancel", batch.id))
                 .build()
         }
     }

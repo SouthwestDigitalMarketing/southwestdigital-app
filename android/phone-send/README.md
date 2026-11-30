@@ -17,8 +17,13 @@ and the ripley page is plain http, so background web APIs are not available.
 - 8 MiB pieces through `/upload-status` and `PUT /upload?offset=`; a stop resumes
   from what ripley already has.
 - Runs as a WorkManager data-sync foreground job with a progress notification
-  (Pause, Cancel). Pause/Resume/Cancel also in the app. Cancel calls `POST /cancel`,
+  (tap opens the app; no buttons). Cancel is in the app only and calls `POST /cancel`,
   which deletes the half-sent batch on ripley (refused once everything arrived).
+- No Pause or Resume (Tom, 2026-11-30: a stray Pause left a send stuck at 73% for a day).
+  `ResumeWorker` starts every batch that is not all sent, each time the app opens and
+  every 15 minutes, and gives failed files another try. A send already running or
+  waiting to retry is left alone (`ExistingWorkPolicy.KEEP`). Batches paused by older
+  versions resume on the first open of 3.9 (versionCode 12).
 - Files ripley already has (same name and byte size) are not sent again; the app
   shows "already on ripley, not sent again".
 - `swappsend://pick` opens the app straight to the picker.
