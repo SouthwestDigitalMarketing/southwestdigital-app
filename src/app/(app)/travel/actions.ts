@@ -30,6 +30,7 @@ import {
   OLD_REMOTE_MONTHS_TITLES,
   REMOTE_MONTHS_DESTINATION,
   REMOTE_MONTHS_TITLE,
+  moneySteps,
   remoteMonthsPlan,
   switchToJapan,
 } from "@/lib/travel/starter";
@@ -163,6 +164,7 @@ type Change =
   | { kind: "details"; details: unknown }
   | { kind: "fill"; section: string }
   | { kind: "standingNeeds" }
+  | { kind: "loadMoney" }
   | { kind: "suggestSpots"; option: string }
   | { kind: "switchToJapan" }
   | { kind: "save"; section: string; item: unknown }
@@ -286,6 +288,9 @@ async function applyChange(dataContext: Context, slug: string, change: Prepared)
         break;
       case "standingNeeds":
         if (plan.sections.needs.length === 0) plan = { ...plan, sections: { ...plan.sections, needs: standingNeeds(randomUUID) } };
+        break;
+      case "loadMoney":
+        if (plan.sections.money.length === 0) plan = { ...plan, sections: { ...plan.sections, money: moneySteps(randomUUID) } };
         break;
       case "setFound":
         plan = {

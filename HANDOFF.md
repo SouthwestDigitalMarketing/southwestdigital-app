@@ -1,4 +1,19 @@
 # SWapp handoff
+## 2026-11-30 — Japan money steps and fund (Ummon)
+
+The Japan trip's prep tab opens with "Money steps, in order": the 8 debts and
+money tasks in attack order (taxes, comptroller letter, both cards, Jimmy,
+VA/teeth, Rodeo, then the USAA Japan fund), each with amount, due date and a
+tick box. The header shows the target trip date (or "not set yet") and the
+Japan fund (USAA savings) against the trip budget. Overview has a Money steps
+progress tile. New `money` section in `src/lib/travel/plan.ts` (generic detail
+pages, add/edit/remove/move all work); seeds in `src/lib/travel/starter.ts`
+(USAA Visa 2356 at $16,675.23 from Nov 28 books; Southwest card balance still
+unknown, not in QuickBooks); old trips load them with "Load the money steps"
+(new `loadMoney` action) or get them filled in by Switch to Japan. Checks:
+travel vitest 35 passed, tsc 0, eslint 0 errors, next build clean. Branch
+`ummon/japan-money-steps`.
+
 ## 2026-11-30 — Phone sends resume by themselves (Johnny)
 
 Phone app 3.9 (versionCode 12): no Pause on the notification or in the app;
