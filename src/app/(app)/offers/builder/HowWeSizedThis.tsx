@@ -55,7 +55,7 @@ function CompanyAccountsTable({ inventory }: { inventory: PublicAccountInventory
             </tr>
           ))}
         </tbody>
-        <tfoot><tr className="font-bold"><th scope="row" colSpan={2} className="py-2 pr-3">Total per month</th><td className="py-2 pr-3 text-right tabular-nums">{inventory.monthlyTotal.toLocaleString("en-US")}</td><td /></tr></tfoot>
+        <tfoot><tr className="font-bold"><th scope="row" colSpan={2} className="py-2 pr-3">Total average transactions per month</th><td className="py-2 pr-3 text-right tabular-nums">{inventory.monthlyTotal.toLocaleString("en-US")}</td><td /></tr></tfoot>
       </table>
     </div>
   );
