@@ -1,4 +1,4 @@
-import { isQuoteFrozen, quoteFreezeSelect } from "@/lib/quotes/isQuoteFrozen";
+import { isQuoteFrozen } from "@/lib/quotes/isQuoteFrozen";
 import Link from "next/link";
 import { Copy, Eye, FlaskConical } from "lucide-react";
 import { BrandStatus, type Prisma } from "@prisma/client";
@@ -149,7 +149,6 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
       include: {
         client: true,
         lineItems: { select: { amount: true, billingType: true } },
-        ...quoteFreezeSelect,
         engagement: {
           select: { status: true, signedAt: true, onboardingFeeStatus: true, onboardingData: true, isTestProposal: true },
         },
