@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VideoCard } from "@/components/showrunner/VideosInProgress";
-import { episodeHref, isWaitingForYou, productionItem, stageProgress } from "./production";
+import { HELD_LABEL, episodeHref, isWaitingForYou, productionItem, stageProgress, stoppedReason } from "./production";
 
 const base: VideoCard = { batch: "b1", project: "TREB 261125 New Video", state: "episode", stage: null, steps: null, render: null, url: null, title: null, thumbnail: null, details: null };
 
@@ -73,5 +73,31 @@ describe("stageProgress", () => {
     expect(stageProgress("Paused 2 of 8 — 0%")).toBe(0);
     expect(stageProgress("On its way to ripley")).toBe(0);
     expect(stageProgress(null)).toBe(0);
+  });
+});
+
+describe("More coming and ripley crashes (Tom, 2026-11-30)", () => {
+  const steps: VideoCard["steps"] = [
+    { label: "Making the cut", state: "done" },
+    { label: "Rendering", state: "done" },
+    { label: "Adding the show graphics", state: "now" },
+    { label: "Uploading", state: "todo" },
+  ];
+
+  it("reads ripley's Stopped: line", () => {
+    expect(stoppedReason("Stopped: ripley ran out of memory at step 11 of 14")).toBe("ripley ran out of memory at step 11 of 14");
+    expect(stoppedReason("Step 11 of 14: Adding the show graphics")).toBeNull();
+    expect(stoppedReason(null)).toBeNull();
+  });
+
+  it("shows a crash as stopped, not progress", () => {
+    const item = productionItem({ ...base, steps, stage: "Stopped: ripley ran out of memory at step 3 of 4", render: { total: 0.9 } });
+    expect(item).toMatchObject({ label: "ripley ran out of memory at step 3 of 4", stopped: true, waiting: false, step: 3, progress: 0.5 });
+  });
+
+  it("shows a held video as waiting for more clips", () => {
+    const item = productionItem({ ...base, steps, held: true });
+    expect(item).toMatchObject({ label: HELD_LABEL, stopped: false, waiting: true });
+    expect(productionItem({ ...base, steps, held: false })?.label).toBe("Adding the show graphics");
   });
 });

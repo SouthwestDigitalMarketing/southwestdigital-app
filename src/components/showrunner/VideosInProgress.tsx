@@ -7,7 +7,7 @@ import { ThumbnailCopy, TranscriptAccordion } from "@/components/showrunner/Thum
 import { TitleScreen } from "@/components/showrunner/TitleScreen";
 import { WaitingActions } from "@/components/showrunner/WaitingActions";
 import { YouTubeVisibility } from "@/components/showrunner/YouTubeVisibility";
-import { isWaitingForYou } from "@/lib/showrunner/production";
+import { HELD_LABEL, isWaitingForYou, stoppedReason } from "@/lib/showrunner/production";
 import type { Teaser, TranscriptCue, VideoClipFiles, VideoDetails, VideoRender, VideoStep, YoutubeVisibility } from "@/lib/showrunner/video-status";
 import { youtubeVisibilityLabel } from "@/lib/showrunner/video-status";
 import { ClipTransfers } from "@/components/showrunner/ClipTransfers";
@@ -39,6 +39,8 @@ export type VideoCard = {
   titleScreenApprovedAt?: Date | string | null;
   titleScreenBusy?: boolean;
   files?: VideoClipFiles | null;
+  /** More coming: ripley waits before the render for more clips (Tom, 2026-11-30). */
+  held?: boolean;
 };
 
 const MARK: Record<VideoStep["state"], string> = { done: "✓", now: "●", todo: "○", stopped: "✕" };
@@ -83,8 +85,16 @@ function detailLine(details: VideoDetails | null): string | null {
 }
 
 function Steps({ video }: { video: VideoCard }) {
-  if (!video.steps) return <p className="mt-1 text-slate-600">{video.stage ?? "On its way to ripley"}</p>;
+  const stopped = stoppedReason(video.stage);
+  const banner = stopped ? (
+    <p className="mt-1 font-semibold text-rose-700">Stopped: {stopped}</p>
+  ) : video.held ? (
+    <p className="mt-1 font-semibold text-amber-800">{HELD_LABEL}</p>
+  ) : null;
+  if (!video.steps) return banner ?? <p className="mt-1 text-slate-600">{video.stage ?? "On its way to ripley"}</p>;
   return (
+    <>
+    {banner}
     <ol className="mt-2 space-y-1">
       {video.steps.map((step) => (
         <li key={step.label} className={TONE[step.state]}>
@@ -109,6 +119,7 @@ function Steps({ video }: { video: VideoCard }) {
         </li>
       ))}
     </ol>
+    </>
   );
 }
 
@@ -214,6 +225,7 @@ export function VideosInProgress({
                     finishing={Boolean(video.finishRequestedAt)}
                     waiting={isWaitingForYou(video.steps, video.stage)}
                     published={Boolean(video.url)}
+                    held={Boolean(video.held)}
                   />
                 ) : null}
               </div>

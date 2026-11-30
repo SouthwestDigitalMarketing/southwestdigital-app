@@ -2197,6 +2197,10 @@ model ShowrunnerVideoStatus {
   titleScreenBusy Boolean @default(false)
   /// Tom approved the still; ripley recuts the show with it and clears this.
   titleScreenRecutRequestedAt DateTime?
+  /// More coming (Tom, 2026-11-30): ripley stops before the render and waits for Add clips or Go ahead.
+  held Boolean @default(false)
+  /// Tom tapped More coming or Go ahead; ripley acts on held and clears this.
+  holdRequestedAt DateTime?
   updatedAt DateTime  @default(now()) @updatedAt
   brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
 

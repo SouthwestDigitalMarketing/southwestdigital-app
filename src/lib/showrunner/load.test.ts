@@ -42,6 +42,7 @@ function row(over: Partial<VideoStatusRow> = {}): VideoStatusRow {
     titleScreenBusy: false,
     titleScreenRecutRequestedAt: null,
     files: null,
+    held: false,
     ...over,
   };
 }

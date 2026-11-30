@@ -29,6 +29,15 @@ export function isWaitingForYou(
   return Boolean(stage?.includes("Waiting for you"));
 }
 
+/** What the episode says while More coming holds it (Tom, 2026-11-30). */
+export const HELD_LABEL = "Waiting for more clips";
+
+/** Ripley's reason when its stage line reads "Stopped: …" (a crash, e.g. out of memory), else null. */
+export function stoppedReason(stage: string | null | undefined): string | null {
+  const match = /^\s*Stopped:\s*([\s\S]*)$/.exec(stage ?? "");
+  return match ? match[1].trim() || "ripley stopped" : null;
+}
+
 /** Percent from a phone-send stage line ("Sending 1 of 9 — 54%"), else 0. */
 export function stageProgress(stage: string | null | undefined): number {
   if (!stage) return 0;
@@ -45,6 +54,21 @@ export function productionItem(video: VideoCard): ProductionItem | null {
   if (video.url) return null;
   const name = video.title ?? video.project ?? "New video";
   const steps = video.steps ?? [];
+  const crashed = stoppedReason(video.stage);
+  if (crashed !== null || (video.held && !video.finishRequestedAt)) {
+    const at = steps.findIndex((step) => step.state === "now" || step.state === "stopped");
+    return {
+      batch: video.batch,
+      name,
+      label: crashed ?? HELD_LABEL,
+      step: at >= 0 ? at + 1 : null,
+      steps: steps.length || null,
+      progress: steps.length ? steps.filter((step) => step.state === "done").length / steps.length : 0,
+      stopped: crashed !== null,
+      waiting: crashed === null,
+      finishing: false,
+    };
+  }
   if (steps.length === 0) {
     const label = video.stage ?? "On its way to ripley";
     const finishing = Boolean(video.finishRequestedAt);
