@@ -454,6 +454,9 @@ export type AssessmentState = {
   additionalOptions: ProposalAdditionalOption[];
   bonuses: ProposalBonus[];
   optionsCatalogOrder: string[];
+  // Set by the Services step's up/down buttons; the proposal lists add-ons in
+  // this order. Absent until someone reorders, so legacy proposals are unchanged.
+  addOnOrder?: string[];
   featuredImageUrl: string;
   featuredVideoUrl: string;
   featuredMediaId: string;
