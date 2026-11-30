@@ -133,6 +133,7 @@ class MainActivity : Activity() {
         setContentView(page)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
         if (BuildConfig.RIPLEY_URL.isEmpty()) choose.isEnabled = false
+        ResumeWorker.schedule(this)
         handle(intent)
     }
 
@@ -185,7 +186,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         ui.post(tick)
-        thread { fillMissingDetails() }
+        thread { ResumeWorker.resumeAll(this); fillMissingDetails() }
     }
 
     /** Files picked before the app read lengths and dates get them now. */
@@ -333,8 +334,7 @@ class MainActivity : Activity() {
             for (item in b.items) card.addView(fileRows(item, b.state, dp))
             if (b.state != "sent") {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, (8 * dp).toInt(), 0, 0) }
-                val paused = b.state == "paused" || b.state == "failed"
-                row.addView(button(if (paused) "Resume" else "Pause") { control(if (paused) "resume" else "pause", b.id) })
+                // No Pause or Resume: unfinished sends start again by themselves (Tom, 2026-11-30).
                 row.addView(button("Cancel") {
                     AlertDialog.Builder(this).setMessage("Stop sending this video? What arrived so far is thrown away.")
                         .setPositiveButton("Stop sending") { _, _ -> control("cancel", b.id) }
@@ -430,12 +430,12 @@ class MainActivity : Activity() {
 
     /**
      * Only the video being made right now (Tom, 2026-11-15: "I'm trying to create a new video").
-     * Still sending, or paused/failed and waiting on a tap, or arrived and ripley still making it.
-     * Finished and published videos, and anything older than a day, are not shown.
+     * Still sending (at any age), or arrived and ripley still making it.
+     * Finished and published videos, and arrived ones older than a day, are not shown.
      */
     private fun inFlight(b: Batch): Boolean {
-        if (System.currentTimeMillis() - b.created > 24 * 3600 * 1000L) return false
         if (b.state != "sent") return true
+        if (System.currentTimeMillis() - b.created > 24 * 3600 * 1000L) return false
         val episode = episodes[b.id] ?: return false
         return !episode.optString("url").startsWith("https://")
     }

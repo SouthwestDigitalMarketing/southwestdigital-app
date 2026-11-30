@@ -30,6 +30,9 @@ class SplashActivity : Activity() {
         super.onCreate(savedInstanceState)
         // New client reports arrive as phone notifications (Tom, 2026-11-17).
         ReportWatchWorker.schedule(this)
+        // Unfinished sends start again by themselves, now and every 15 minutes (Tom, 2026-11-30).
+        ResumeWorker.schedule(this)
+        kotlin.concurrent.thread { ResumeWorker.resumeAll(applicationContext) }
         if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
         val dp = resources.displayMetrics.density
         val root = LinearLayout(this).apply {

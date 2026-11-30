@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import kotlin.concurrent.thread
 
-/** Pause, resume and cancel, from the notification or the app. */
+/** Resume and cancel, from the app. Pause is gone: sends resume by themselves (ResumeWorker). */
 class ControlReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val batch = intent.getStringExtra("batch") ?: return
@@ -30,10 +30,6 @@ class ControlReceiver : BroadcastReceiver() {
         /** Runs off the main thread: cancel talks to ripley. */
         fun act(context: Context, action: String, batch: String) {
             when (action) {
-                "pause" -> {
-                    Store.update(context, batch) { it.state = "paused"; it.message = "" }
-                    UploadWorker.stop(context, batch)
-                }
                 "resume" -> {
                     Store.update(context, batch) { b ->
                         b.state = "sending"

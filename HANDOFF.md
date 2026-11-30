@@ -1,4 +1,14 @@
 # SWapp handoff
+## 2026-11-30 — Phone sends resume by themselves (Johnny)
+
+Phone app 3.9 (versionCode 12): no Pause on the notification or in the app;
+`ResumeWorker` restarts every unsent batch on app open and every 15 min
+(KEEP, so a running send is untouched); failed files retried. Unsent batches
+show in the app at any age. APK published to
+`~/.local/share/swapp-phone-intake/send-to-ripley.apk` (v10 kept as
+`.bak-v10`). Not tested on the emulator or phone. `mx2c2zqq-ef14da` (paused
+at 73% on 3.7) resumes on first open of 3.9. Branch `johnny/phone-autoresume`.
+
 ## 2026-11-30 — Clip send status on the Videos tab (Johnny)
 
 The episode page lists every clip in a live phone send (Paused/Sending/
