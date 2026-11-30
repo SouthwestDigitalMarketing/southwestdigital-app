@@ -109,6 +109,8 @@ const publicAssessmentSchema = z.object({
   bonusPackageSelections: z.record(z.string(), z.array(tier)).optional(),
   additionalOptions: z.array(option).default([]),
   bonuses: z.array(bonus).default([]),
+  // Staff-chosen add-on order (ids only); absent on legacy proposals.
+  addOnOrder: z.array(z.string().max(200)).max(500).optional(),
   featuredImageUrl: mediaUrl.optional(), featuredVideoUrl: mediaUrl.optional(), featuredMediaId: z.string().optional(),
   introHeadline: text.optional(), introBody: text.optional(),
   heroMediaButton: button.optional(), heroContinueButton: button.optional(),

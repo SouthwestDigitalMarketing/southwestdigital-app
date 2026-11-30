@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, Plus, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
@@ -215,6 +215,23 @@ export default function ProposalAddOnsDemo({
       currency: "USD",
       maximumFractionDigits: 2,
     });
+  // Swap two rows; the new full order drives both this list and the proposal.
+  function moveRow(id: string, neighborId: string) {
+    change((saved) => {
+      const order = [
+        ...new Set([
+          ...saved.optionsCatalogOrder,
+          ...saved.additionalOptions.map((option) => option.id),
+          ...saved.bonuses.map((bonus) => bonus.id),
+        ]),
+      ];
+      const from = order.indexOf(id);
+      const to = order.indexOf(neighborId);
+      if (from < 0 || to < 0) return saved;
+      [order[from], order[to]] = [order[to], order[from]];
+      return { ...saved, optionsCatalogOrder: order, addOnOrder: order };
+    });
+  }
   function openEditor(id: string) {
     setEditingId((previous) => (previous === id ? null : id));
   }
@@ -398,7 +415,9 @@ export default function ProposalAddOnsDemo({
                             </tr>
                           </thead>
                           <tbody className="block sm:table-row-group">
-                            {groupRows.map((row) => {
+                            {groupRows.map((row, rowIndex) => {
+                              const previousRow = groupRows[rowIndex - 1];
+                              const nextRow = groupRows[rowIndex + 1];
                               const item = row.option ?? row.bonus!;
                               const config = readServiceConfiguration(
                                 current,
@@ -432,6 +451,28 @@ export default function ProposalAddOnsDemo({
                                         />
                                         <span>{item.name}</span>
                                       </button>
+                                      <span className="ml-6 mt-1 flex gap-1">
+                                        <button
+                                          type="button"
+                                          disabled={!previousRow}
+                                          onClick={() => previousRow && moveRow(row.id, previousRow.id)}
+                                          aria-label={`Move ${item.name} up`}
+                                          title="Move up"
+                                          className="ui-focus-ring rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                                        >
+                                          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={!nextRow}
+                                          onClick={() => nextRow && moveRow(row.id, nextRow.id)}
+                                          aria-label={`Move ${item.name} down`}
+                                          title="Move down"
+                                          className="ui-focus-ring rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                                        >
+                                          <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                        </button>
+                                      </span>
                                       {!config.visible ? (
                                         <p className="ml-6 mt-1 text-xs text-slate-500">
                                           Hidden from lead

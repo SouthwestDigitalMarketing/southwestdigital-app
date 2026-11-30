@@ -176,7 +176,24 @@ export function proposalServiceAddOns(
       "one-time",
     );
   }
-  return [...result.values()];
+  return orderAddOns([...result.values()], assessment.addOnOrder);
+}
+
+/**
+ * Staff-chosen add-on order (builder up/down buttons). Absent on legacy
+ * proposals, which keep options-then-bonuses order byte-identical. Ids not in
+ * the list keep their relative order after the listed ones.
+ */
+function orderAddOns<T extends { id: string }>(items: T[], order: unknown): T[] {
+  if (!Array.isArray(order) || order.length === 0) return items;
+  const rank = new Map<string, number>();
+  order.forEach((id, index) => {
+    if (typeof id === "string" && !rank.has(id)) rank.set(id, index);
+  });
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => (rank.get(a.item.id) ?? order.length + a.index) - (rank.get(b.item.id) ?? order.length + b.index))
+    .map(({ item }) => item);
 }
 
 /**
