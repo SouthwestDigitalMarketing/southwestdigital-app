@@ -1,19 +1,52 @@
+import { CircleHelp } from "lucide-react";
 import {
   ESTIMATE_NOTICE_TEXT,
   volumeClauseText,
   type PublicAccountInventory,
 } from "@/lib/quotes/accountInventory";
 
+const COLUMN_TIPS = {
+  kind: "The type of account: checking, credit card, loan, payment app, and so on.",
+  account: "The account name and the last four digits of its number.",
+  volume: "About how many transactions this account has in a typical month. We use it to size the monthly work.",
+  basis: "Measured means we counted it from your books or statements. Estimated means our best guess until we can count it.",
+} as const;
+
+function ColumnHeader({ label, tip, align = "left", className }: { label: string; tip: string; align?: "left" | "right"; className: string }) {
+  return (
+    <th scope="col" className={className}>
+      <span className={`group relative inline-flex items-center gap-1 ${align === "right" ? "flex-row-reverse" : ""}`}>
+        {label}
+        <button type="button" aria-label={`What ${label} means`} className="ui-focus-ring rounded-full text-slate-400 hover:text-brandnavy focus:text-brandnavy focus:outline-none">
+          <CircleHelp className="h-3.5 w-3.5" />
+        </button>
+        <span role="tooltip" className={`ui-tooltip pointer-events-none absolute top-full z-20 mt-2 hidden w-56 rounded-lg px-3 py-2 text-left text-xs font-normal normal-case leading-5 shadow-lg group-hover:block group-focus-within:block ${align === "right" ? "right-0" : "left-0"}`}>
+          {tip}
+        </span>
+      </span>
+    </th>
+  );
+}
+
 function CompanyAccountsTable({ inventory }: { inventory: PublicAccountInventory }) {
+  // Grouped by kind so like accounts sit together; same-kind rows keep a stable name order.
+  const accounts = [...inventory.accounts].sort(
+    (a, b) => a.kindLabel.localeCompare(b.kindLabel) || a.label.localeCompare(b.label),
+  );
   return (
     <div className="mt-3 overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">Open accounts and monthly transaction counts</caption>
+      <table className="w-full text-left text-[13px]">
+        <caption className="sr-only">Open accounts and average monthly transaction counts</caption>
         <thead className="border-b border-slate-200 text-slate-600">
-          <tr><th scope="col" className="py-2 pr-3">Kind</th><th scope="col" className="py-2 pr-3">Account</th><th scope="col" className="py-2 pr-3 text-right">Monthly transactions</th><th scope="col" className="py-2">Basis</th></tr>
+          <tr>
+            <ColumnHeader label="Kind" tip={COLUMN_TIPS.kind} className="py-2 pr-3" />
+            <ColumnHeader label="Account" tip={COLUMN_TIPS.account} className="py-2 pr-3" />
+            <ColumnHeader label="Avg. transactions/mo." tip={COLUMN_TIPS.volume} align="right" className="py-2 pr-3 text-right" />
+            <ColumnHeader label="Basis" tip={COLUMN_TIPS.basis} align="right" className="py-2" />
+          </tr>
         </thead>
         <tbody>
-          {inventory.accounts.map((account, index) => (
+          {accounts.map((account, index) => (
             <tr key={index} className="border-b border-slate-100">
               <td className="py-2 pr-3">{account.kindLabel}</td>
               <td className="py-2 pr-3">{account.label}{account.last4 ? ` ••${account.last4}` : ""}</td>
