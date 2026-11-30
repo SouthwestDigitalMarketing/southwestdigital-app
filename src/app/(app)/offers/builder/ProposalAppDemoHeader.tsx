@@ -145,6 +145,16 @@ export default function ProposalAppDemoHeader({
       exitToOffers();
       return;
     }
+    // Nothing changed since the last successful save: skip the server call.
+    // A never-saved offer still saves so the staff link exists. (This only
+    // tracks in-session edits — localStorage content older than the session
+    // is not compared.)
+    const needsSave = autosave.dirty || !autosave.live || autosave.live.state === "new";
+    if (!needsSave) {
+      setIsExitDialogOpen(false);
+      exitToOffers();
+      return;
+    }
     setIsExiting(true);
     setExitError(null);
     try {
@@ -160,7 +170,7 @@ export default function ProposalAppDemoHeader({
 
   const saveIndicator = autosave.frozen
     ? "Locked"
-    : autosaveIndicatorText(autosave.phase) || (autosave.live ? "Saved" : "");
+    : autosaveIndicatorText(autosave.phase, autosave.dirty) || (autosave.live ? "Saved" : "");
   const saving = autosave.phase === "saving";
 
   return (

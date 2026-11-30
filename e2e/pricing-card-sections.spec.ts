@@ -1,12 +1,14 @@
 import { test, expect } from "@playwright/test";
 import { serverIsUp, signInAsStaff } from "./support";
 
-// Exercise local preview state only; never save or publish an offer.
+// Exercise local preview state only; never save or publish an offer. The old
+// /offer-preview staff route is now a redirect, so this drives the same
+// localStorage-backed preview at /proposal/preview instead.
 for (const proposalMode of ["light", "dark"] as const) {
   test(`${proposalMode}: all inclusions share one section and higher tiers show their additions`, async ({ page, baseURL }) => {
     expect(await serverIsUp(baseURL)).toBe(true);
     await signInAsStaff(page);
-    await page.goto("/offer-preview", { waitUntil: "domcontentloaded" });
+    await page.goto("/proposal/preview", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("navigation", { name: "Proposal navigation" })).toBeVisible();
     await page.evaluate((mode) => {
       const key = "proposal-app-demo-assessment-v14";

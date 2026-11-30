@@ -271,6 +271,49 @@ describe("public proposal page lifecycle", () => {
     expect(mocks.quoteUpdateMany).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["accepted", { status: "accepted", engagement: { brandId: "brand", signedAt: null } }],
+    ["signed", { status: "sent", engagement: { brandId: "brand", signedAt: new Date() } }],
+    ["paid", { status: "paid", engagement: { brandId: "brand", signedAt: null } }],
+  ])("never-viewed %s quote opened by the client writes nothing and never supersedes", async (_name, frozen) => {
+    mocks.headersGet.mockReturnValue("firm.example.test");
+    mocks.resolvePublicBrand.mockResolvedValue(brand);
+    mocks.getSchemaCapabilities.mockResolvedValue({
+      quoteRevisions: true,
+      quoteEngagement: true,
+      proposalCatalog: true,
+      catalogProductKind: true,
+      proposalPackageDefaults: true,
+      agreementTemplates: true,
+    });
+    const snapshot = sentinelBookkeepingSnapshot();
+    mocks.quoteFindFirst.mockResolvedValue({
+      ...quoteRow(snapshot),
+      ...frozen,
+      firstViewedAt: null,
+      firstSentAt: null,
+      sentAt: null,
+      lastSentAt: null,
+    });
+    mocks.quoteRevisionFindFirst.mockResolvedValue({ snapshotJson: snapshot });
+    mocks.brandDiscountFindMany.mockResolvedValue([]);
+    mocks.engagementFindFirst.mockResolvedValue({
+      status: "active",
+      isTestProposal: false,
+      signedAt: null,
+      onboardingData: {},
+      agreementText: "Public hourly agreement",
+    });
+    mocks.catalogServiceFindMany.mockResolvedValue(sentinelCatalogRows);
+    const page = await PublicProposalPage({
+      params: Promise.resolve({ token: "token" }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(page).toBeDefined();
+    expect(mocks.quoteUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.supersede).not.toHaveBeenCalled();
+  });
+
   it("first view on a live sent quote still stamps the origin/main self-heal fields", async () => {
     mocks.headersGet.mockReturnValue("firm.example.test");
     mocks.resolvePublicBrand.mockResolvedValue(brand);

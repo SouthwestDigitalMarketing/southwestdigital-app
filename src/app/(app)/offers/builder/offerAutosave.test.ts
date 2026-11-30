@@ -105,8 +105,34 @@ describe("OfferAutosave", () => {
     auto.dispose();
   });
 
-  it("saveNow forces the same save even when clean", async () => {
+  it("saveNow runs when the status never loaded, even when clean", async () => {
     const { auto, save } = setup();
+    auto.saveNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(save).toHaveBeenCalledTimes(1);
+    auto.dispose();
+  });
+
+  it("saveNow skips the server call when nothing changed since the last save", async () => {
+    const { auto, save } = setup();
+    await auto.refresh();
+    expect(auto.getSnapshot().live).toEqual(LIVE);
+    auto.saveNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(save).not.toHaveBeenCalled();
+    expect(auto.getSnapshot().dirty).toBe(false);
+    // A change after the skip saves again.
+    auto.markDirty();
+    expect(auto.getSnapshot().dirty).toBe(true);
+    auto.saveNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(save).toHaveBeenCalledTimes(1);
+    auto.dispose();
+  });
+
+  it("saveNow still runs the very first save of a new offer", async () => {
+    const { auto, save } = setup({ load: async () => ({ state: "new" }) });
+    await auto.refresh();
     auto.saveNow();
     await vi.advanceTimersByTimeAsync(0);
     expect(save).toHaveBeenCalledTimes(1);

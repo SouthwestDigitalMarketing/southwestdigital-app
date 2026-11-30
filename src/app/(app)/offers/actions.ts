@@ -206,6 +206,7 @@ export async function reassignQuoteContactAction(formData: FormData) {
         clientId: true,
         engagementId: true,
         ...quoteFreezeSelect,
+        firstSentAt: true,
         publishedAt: true,
         publicToken: true,
         snapshotJson: true,
@@ -246,11 +247,16 @@ export async function reassignQuoteContactAction(formData: FormData) {
   };
   const client = quoteClientDetailsFromSnapshot(snapshot, quote.client);
   const { quoteRevisions, quoteEngagement } = await getSchemaCapabilities();
-  const publishedAt = quote.publishedAt;
+  // Spec 11 routing: a sent quote takes the draft-only path (snapshotJson,
+  // never the published copy, no revision); an unsent quote takes the
+  // pre-send live path (latest revision updated in place, no expiry or promo
+  // stamp, no supersede). Frozen quotes already threw above.
+  const sent = quote.firstSentAt !== null;
+  const publishedAt = quote.publishedAt ?? new Date();
   const publicToken = quote.publicToken ?? randomBytes(32).toString("base64url");
 
   await prisma.$transaction(async (tx) => {
-  await lockQuoteMutation(tx, brand.id, quote.id, "publish");
+  await lockQuoteMutation(tx, brand.id, quote.id, sent ? "edit" : "publish");
   const clientRecord = await tx.quoteClient.create({
     data: {
       brandId: brand.id,
@@ -261,7 +267,7 @@ export async function reassignQuoteContactAction(formData: FormData) {
     select: { id: true },
   });
 
-  if (!publishedAt) {
+  if (sent) {
     await tx.quote.update({
       where: { id: quote.id },
       data: {
@@ -278,42 +284,47 @@ export async function reassignQuoteContactAction(formData: FormData) {
         publishedSnapshotJson: snapshot,
         publicToken,
         publishedAt,
+        lastActivityAt: publishedAt,
       },
     });
   } else {
     const latestRevision = await tx.quoteRevision.findFirst({
       where: { brandId: brand.id, quoteId: quote.id },
       orderBy: { version: "desc" },
-      select: { version: true },
+      select: { id: true, version: true },
     });
-    const version = (latestRevision?.version ?? 0) + 1;
-
-      await tx.quoteRevision.updateMany({
-        where: { brandId: brand.id, quoteId: quote.id, supersededAt: null },
-        data: { supersededAt: publishedAt },
+    if (latestRevision) {
+      // Pre-send saves never mint revisions: update the draft revision in
+      // place, stamping when it went live.
+      await tx.quoteRevision.update({
+        where: { id: latestRevision.id },
+        data: { snapshotJson: snapshot, publishedAt },
       });
+    } else {
       await tx.quoteRevision.create({
         data: {
           brandId: brand.id,
           quoteId: quote.id,
-          version,
+          version: 1,
           snapshotJson: snapshot,
           publishedAt,
         },
       });
-      await tx.quote.update({
-        where: { id: quote.id },
-        data: {
-          clientId: clientRecord.id,
-          snapshotJson: snapshot,
-          publishedSnapshotJson: snapshot,
-          publicToken,
-          publishedAt,
-        },
-      });
+    }
+    await tx.quote.update({
+      where: { id: quote.id },
+      data: {
+        clientId: clientRecord.id,
+        snapshotJson: snapshot,
+        publishedSnapshotJson: snapshot,
+        publicToken,
+        publishedAt,
+        lastActivityAt: publishedAt,
+      },
+    });
   }
 
-  if (quoteEngagement && (quote.engagementId || publishedAt)) {
+  if (quoteEngagement && (quote.engagementId || quote.publishedAt)) {
     await ensureQuoteEngagement({
       brandId: brand.id,
       quoteId: quote.id,
@@ -328,7 +339,7 @@ export async function reassignQuoteContactAction(formData: FormData) {
 
   revalidatePath("/offers");
   revalidatePath(`/offers/${quote.id}`);
-  if (publishedAt) {
+  if (!sent) {
     revalidatePath(`/proposal/${publicToken}`);
   }
 }
@@ -556,6 +567,16 @@ export async function setOfferStatusAction(formData: FormData) {
         at: sentAt,
       })
     : null;
+  // A send of a never-published quote must publish first (token once, the
+  // stamped send snapshot as the published copy, revision 1 once) — the same
+  // block markQuoteSentAction uses — so the next builder save hits the normal
+  // sent path instead of the never-published backstop.
+  const needsPublish = Boolean(sentAt) && (!quote.publicToken || !quote.publishedAt);
+  const { quoteRevisions } = needsPublish
+    ? await getSchemaCapabilities()
+    : { quoteRevisions: false };
+  const publicToken = quote.publicToken ?? randomBytes(32).toString("base64url");
+  const publishedAt = quote.publishedAt ?? sentAt ?? new Date();
   await prisma.$transaction(async (tx) => {
     await lockQuoteMutation(tx, brand.id, quote.id, status === "archived" ? "edit" : "restore");
     await tx.quote.update({
@@ -570,10 +591,35 @@ export async function setOfferStatusAction(formData: FormData) {
             lastSentAt: sentAt,
             expiresAt: send.expiresAt,
             snapshotJson: send.snapshot as Prisma.InputJsonValue,
+            ...(needsPublish
+              ? {
+                  publicToken,
+                  publishedAt,
+                  publishedSnapshotJson: send.snapshot as Prisma.InputJsonValue,
+                }
+              : {}),
           }
         : {}),
     },
     });
+    if (needsPublish && sentAt && quoteRevisions) {
+      const latestRevision = await tx.quoteRevision.findFirst({
+        where: { brandId: brand.id, quoteId: quote.id },
+        orderBy: { version: "desc" },
+        select: { version: true },
+      });
+      if (!latestRevision) {
+        await tx.quoteRevision.create({
+          data: {
+            brandId: brand.id,
+            quoteId: quote.id,
+            version: 1,
+            snapshotJson: send?.snapshot as Prisma.InputJsonValue,
+            publishedAt,
+          },
+        });
+      }
+    }
   });
 
   if (sentAt) {
@@ -586,7 +632,9 @@ export async function setOfferStatusAction(formData: FormData) {
   }
   revalidatePath("/offers");
   revalidatePath(`/offers/${id}`);
-  if (revokePublicLink && quote.publicToken) {
+  if (needsPublish) {
+    revalidatePath(`/proposal/${publicToken}`);
+  } else if (revokePublicLink && quote.publicToken) {
     revalidatePath(`/proposal/${quote.publicToken}`);
   }
 }

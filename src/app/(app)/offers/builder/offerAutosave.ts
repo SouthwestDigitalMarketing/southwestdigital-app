@@ -21,6 +21,8 @@ export type OfferAutosaveSnapshot = {
   phase: OfferAutosavePhase;
   /** Once true, autosave stops for good: no more saves, no error spam. */
   frozen: boolean;
+  /** True when builder edits arrived since the last successful save. */
+  dirty: boolean;
 };
 
 /** A frozen quote refuses writes server-side; match it once, then stop. */
@@ -67,7 +69,7 @@ export class OfferAutosave {
    */
   getSnapshot = (): OfferAutosaveSnapshot => {
     if (!this.cachedSnapshot) {
-      this.cachedSnapshot = { live: this.live, phase: this.phase, frozen: this.frozen };
+      this.cachedSnapshot = { live: this.live, phase: this.phase, frozen: this.frozen, dirty: this.dirty };
     }
     return this.cachedSnapshot;
   };
@@ -105,7 +107,11 @@ export class OfferAutosave {
   /** A builder change arrived. Debounced; one request in flight at a time. */
   markDirty(): void {
     if (this.disposed || this.frozen) return;
+    // One render per dirty cycle so the header's "Unsaved changes" state
+    // appears promptly; the save itself emits again when it runs.
+    const becameDirty = !this.dirty;
     this.dirty = true;
+    if (becameDirty) this.emit();
     if (this.inFlight) {
       // Collapse every change during a save into exactly one trailing save.
       this.trailing = true;
@@ -130,9 +136,14 @@ export class OfferAutosave {
     void this.doSave();
   }
 
-  /** Manual Save button: the same save, forced even when nothing is dirty. */
+  /**
+   * Manual Save button: the same save, but skipped when nothing changed
+   * since the last successful save — except the very first save of a new
+   * offer, which must always run so the staff link exists.
+   */
   saveNow(): void {
     if (this.disposed || this.frozen) return;
+    if (!this.dirty && this.live !== null && this.live.state !== "new") return;
     if (this.inFlight) {
       this.trailing = true;
       return;

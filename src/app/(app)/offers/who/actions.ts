@@ -451,7 +451,31 @@ async function publishedBaseline(input: {
   return { version: 1, baseline: input.publishedSnapshotJson };
 }
 
-async function writePublishedDraftTx(
+/**
+ * Send/system stamps live on the stored snapshot. A draft save built from a
+ * stale pre-tx read must not clobber the newer values a send already stored
+ * (a promo restamp — or clear — and the finished send claim). Staff-editable
+ * keys still come from the materialized draft; only these keys are pinned to
+ * the locked row.
+ */
+const SEND_STAMP_KEYS = ["proposalPromoExpiresAt", "proposalSendClaim"] as const;
+
+function preserveSendStamps(
+  freshSnapshot: unknown,
+  snapshot: Prisma.InputJsonObject,
+): Prisma.InputJsonObject {
+  if (!freshSnapshot || typeof freshSnapshot !== "object" || Array.isArray(freshSnapshot)) {
+    return snapshot;
+  }
+  const fresh = freshSnapshot as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...(snapshot as Record<string, unknown>) };
+  for (const key of SEND_STAMP_KEYS) {
+    if (key in fresh) merged[key] = fresh[key];
+  }
+  return merged as Prisma.InputJsonObject;
+}
+
+async function writePublishedDraftBody(
   tx: Prisma.TransactionClient,
   input: {
     brandId: string;
@@ -465,7 +489,6 @@ async function writePublishedDraftTx(
     quoteEngagement: boolean;
   },
 ): Promise<number> {
-  await lockQuoteMutation(tx, input.brandId, input.quoteId, "publish");
   const clientId = await ensureExclusiveQuoteClient(tx, {
     brandId: input.brandId,
     quoteId: input.quoteId,
@@ -486,7 +509,7 @@ async function writePublishedDraftTx(
       version = latest.version;
       await tx.quoteRevision.update({
         where: { id: latest.id },
-        data: { snapshotJson: input.snapshot },
+        data: { snapshotJson: input.snapshot, publishedAt: input.publishedAt },
       });
     } else {
       await tx.quoteRevision.create({
@@ -530,6 +553,12 @@ async function writePublishedDraftTx(
  * Unsent + unfrozen: every save is live (token created once, both snapshots
  * written, publishedAt reset, revision 1 created once then updated in
  * place). Sent: draft only. Frozen: quiet `{state:"frozen"}`, zero writes.
+ *
+ * The branch decision is re-read INSIDE the transaction after the row lock:
+ * a pre-send save in flight across a send takes the sent branch (draft only,
+ * never overwriting the stamped send), and a quote frozen meanwhile returns
+ * frozen with no writes. Save and send paths take the same row lock, so the
+ * two serialize.
  */
 export async function saveOfferBuilderStateAction(
   offerId: string,
@@ -556,91 +585,142 @@ export async function saveOfferBuilderStateAction(
   if (existing.status === "archived") throw new Error("This offer is archived.");
   if (isQuoteFrozen(existing)) return frozenOfferStatus(brand.id, existing.publicToken);
 
-  const sent = existing.firstSentAt !== null;
-  const snapshot = await materializeBuilderSnapshot(brand.id, existing, state, !sent);
+  // Sent-draft saves materialize exactly like publish (freezeApplicability),
+  // so an unchanged post-send save compares equal to its baseline instead of
+  // differing in the applicability keys publish adds.
+  const snapshot = await materializeBuilderSnapshot(brand.id, existing, state, true);
   const { origin } = await resolveBrandProposalOrigin(brand.id);
   const { quoteRevisions, quoteEngagement } = await getSchemaCapabilities();
 
-  // A sent quote with no public token was never published (legacy direct
-  // send): recover by publishing the draft once, then report sent. New send
-  // paths publish first, so this is a backstop, not the normal path.
-  if (!sent || !existing.publicToken || !existing.publishedAt) {
-    const publishedAt = new Date();
-    const publicToken = existing.publicToken ?? randomBytes(32).toString("base64url");
-    let version = 1;
-    try {
-      version = await prisma.$transaction((tx) =>
-        writePublishedDraftTx(tx, {
+  type Outcome =
+    | {
+        branch: "published";
+        version: number;
+        publishedAt: Date;
+        publicToken: string;
+        firstSentAt: Date | null;
+      }
+    | {
+        branch: "draft";
+        publishedAt: Date;
+        publicToken: string;
+        firstSentAt: Date;
+        publishedSnapshotJson: unknown;
+        draftSnapshot: Prisma.InputJsonObject;
+      };
+  let outcome: Outcome;
+  try {
+    outcome = await prisma.$transaction(async (tx): Promise<Outcome> => {
+      await lockQuoteMutation(tx, brand.id, existing.id, existing.firstSentAt !== null ? "edit" : "publish");
+      const fresh = await tx.quote.findFirst({
+        where: { id: existing.id },
+        select: {
+          ...quoteFreezeSelect,
+          status: true,
+          firstSentAt: true,
+          publicToken: true,
+          publishedAt: true,
+          snapshotJson: true,
+          publishedSnapshotJson: true,
+        },
+      });
+      if (!fresh) throw new Error("Offer not found.");
+      // lockQuoteMutation re-read this row and refused frozen ones; a send
+      // that landed between our first read and the lock shows up here.
+
+      // A sent quote with no public token was never published (legacy direct
+      // send): recover by publishing the draft once, then report sent. New
+      // send paths publish first, so this is a backstop, not the normal path.
+      if (!fresh.firstSentAt || !fresh.publicToken || !fresh.publishedAt) {
+        const publishedAt = new Date();
+        // Concurrent first saves reuse the token the winner already stored.
+        const publicToken = fresh.publicToken ?? randomBytes(32).toString("base64url");
+        const stamped = fresh.firstSentAt ? preserveSendStamps(fresh.snapshotJson, snapshot) : snapshot;
+        const version = await writePublishedDraftBody(tx, {
           brandId: brand.id,
           quoteId: existing.id,
           clientId: existing.clientId,
           fallbackClient: existing.client,
-          snapshot,
+          snapshot: stamped,
           publicToken,
           publishedAt,
           quoteRevisions,
           quoteEngagement,
-        }),
-      );
-    } catch (error) {
-      if (isFrozenConflict(error)) return frozenOfferStatus(brand.id, existing.publicToken);
-      throw error;
-    }
-    const { clientUrl, staffUrl } = buildProposalUrls(origin, publicToken);
-    revalidatePath("/offers");
-    revalidatePath(`/offers/${existing.id}`);
-    revalidatePath(`/proposal/${publicToken}`);
-    if (sent) {
-      return {
-        state: "sent",
-        publishedAt: publishedAt.toISOString(),
-        version,
-        clientUrl,
-        staffUrl,
-        firstSentAt: (existing.firstSentAt as Date).toISOString(),
-        draftDiffers: false,
-      };
-    }
-    return { state: "live", publishedAt: publishedAt.toISOString(), version, clientUrl, staffUrl };
-  }
+        });
+        return { branch: "published", version, publishedAt, publicToken, firstSentAt: fresh.firstSentAt };
+      }
 
-  try {
-    await prisma.$transaction(async (tx) => {
-      await lockQuoteMutation(tx, brand.id, existing.id, "edit");
+      // Sent (now, or all along): draft only. The locked row's send stamps
+      // win over the stale read, so this save cannot clobber them — and the
+      // published copy is never touched.
+      const draftSnapshot = preserveSendStamps(fresh.snapshotJson, snapshot);
       const clientId = await ensureExclusiveQuoteClient(tx, {
         brandId: brand.id,
         quoteId: existing.id,
         clientId: existing.clientId,
-        snapshot,
+        snapshot: draftSnapshot,
         fallbackClient: existing.client,
       });
       await tx.quote.update({
         where: { id: existing.id },
-        data: { clientId, snapshotJson: snapshot },
+        data: { clientId, snapshotJson: draftSnapshot as Prisma.InputJsonValue },
       });
+      return {
+        branch: "draft",
+        publishedAt: fresh.publishedAt,
+        publicToken: fresh.publicToken,
+        firstSentAt: fresh.firstSentAt,
+        publishedSnapshotJson: fresh.publishedSnapshotJson,
+        draftSnapshot,
+      };
     });
   } catch (error) {
     if (isFrozenConflict(error)) return frozenOfferStatus(brand.id, existing.publicToken);
     throw error;
   }
 
+  if (outcome.branch === "published") {
+    const { clientUrl, staffUrl } = buildProposalUrls(origin, outcome.publicToken);
+    revalidatePath("/offers");
+    revalidatePath(`/offers/${existing.id}`);
+    revalidatePath(`/proposal/${outcome.publicToken}`);
+    if (outcome.firstSentAt) {
+      return {
+        state: "sent",
+        publishedAt: outcome.publishedAt.toISOString(),
+        version: outcome.version,
+        clientUrl,
+        staffUrl,
+        firstSentAt: outcome.firstSentAt.toISOString(),
+        draftDiffers: false,
+      };
+    }
+    return {
+      state: "live",
+      publishedAt: outcome.publishedAt.toISOString(),
+      version: outcome.version,
+      clientUrl,
+      staffUrl,
+    };
+  }
+
   const { version, baseline } = await publishedBaseline({
     brandId: brand.id,
     quoteId: existing.id,
     quoteRevisions,
-    publishedSnapshotJson: existing.publishedSnapshotJson,
+    publishedSnapshotJson: outcome.publishedSnapshotJson,
   });
-  const { clientUrl, staffUrl } = buildProposalUrls(origin, existing.publicToken);
+  const { clientUrl, staffUrl } = buildProposalUrls(origin, outcome.publicToken);
   revalidatePath("/offers");
   revalidatePath(`/offers/${existing.id}`);
   return {
     state: "sent",
-    publishedAt: (existing.publishedAt as Date).toISOString(),
+    publishedAt: outcome.publishedAt.toISOString(),
     version,
     clientUrl,
     staffUrl,
-    firstSentAt: (existing.firstSentAt as Date).toISOString(),
-    draftDiffers: snapshotsDiffer(snapshot, baseline),
+    firstSentAt: outcome.firstSentAt.toISOString(),
+    draftDiffers: snapshotsDiffer(outcome.draftSnapshot, baseline),
   };
 }
 
@@ -698,6 +778,7 @@ export async function publishOfferChangesAction(
       ...quoteFreezeSelect,
       snapshotJson: true,
       kind: true,
+      firstSentAt: true,
       publicToken: true,
       clientId: true,
       client: { select: { name: true, email: true, company: true } },
@@ -706,6 +787,13 @@ export async function publishOfferChangesAction(
   if (!existing) throw new Error("Offer not found.");
   assertQuoteNotFrozen(existing);
   if (existing.status === "archived") throw new Error("This offer is archived.");
+  // "Update client's proposal" is for sent quotes: the only caller (the
+  // finalize-step button) is already gated on sent + draftDiffers, so a
+  // pre-send call is always a bug — refuse it instead of stamping an expiry
+  // and superseding early.
+  if (!existing.firstSentAt) {
+    throw new Error("Only sent offers can be updated. Send the proposal first.");
+  }
 
   const previous =
     existing.snapshotJson && typeof existing.snapshotJson === "object"

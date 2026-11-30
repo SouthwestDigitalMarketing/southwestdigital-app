@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   discountFindMany: vi.fn(),
   revalidate: vi.fn(),
   lock: vi.fn(),
+  txQuoteFindFirst: vi.fn(),
   txQuoteUpdate: vi.fn(),
   txQuoteCount: vi.fn(),
   txQuoteClientCreate: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock("@/lib/prisma", () => ({
     brandDiscount: { findMany: mocks.discountFindMany },
     $transaction: (fn: (tx: unknown) => unknown) =>
       fn({
-        quote: { update: mocks.txQuoteUpdate, count: mocks.txQuoteCount },
+        quote: { findFirst: mocks.txQuoteFindFirst, update: mocks.txQuoteUpdate, count: mocks.txQuoteCount },
         quoteClient: { create: mocks.txQuoteClientCreate, update: mocks.txQuoteClientUpdate },
         quoteRevision: {
           findFirst: mocks.txRevisionFindFirst,
@@ -107,6 +108,13 @@ beforeEach(() => {
   mocks.capabilities.mockResolvedValue({ quoteRevisions: true, quoteEngagement: false });
   mocks.origin.mockResolvedValue({ origin: "https://firm.example.test", allowedHosts: ["firm.example.test"] });
   mocks.lock.mockResolvedValue({});
+  // By default the locked re-read sees the same row as the pre-tx read (no
+  // interleaving). Interleaving tests override this per test.
+  mocks.txQuoteFindFirst.mockImplementation(async () => {
+    const results = mocks.quoteFindFirst.mock.results;
+    const last = results[results.length - 1];
+    return last && last.type === "return" ? await last.value : null;
+  });
   mocks.txQuoteCount.mockResolvedValue(1);
   mocks.txQuoteClientUpdate.mockResolvedValue({ id: "client" });
   mocks.txRevisionFindFirst.mockResolvedValue(null);
@@ -149,6 +157,7 @@ describe("saveOfferBuilderStateAction pre-send save", () => {
     expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
     expect(mocks.txRevisionUpdate).toHaveBeenCalledOnce();
     expect(mocks.txRevisionUpdate.mock.calls[0][0]).toMatchObject({ where: { id: "rev1" } });
+    expect(mocks.txRevisionUpdate.mock.calls[0][0].data).toHaveProperty("publishedAt");
     const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
     expect(data.publicToken).toBe("tok");
     expect(data).not.toHaveProperty("expiresAt");
@@ -207,6 +216,69 @@ describe("saveOfferBuilderStateAction sent save", () => {
     expect(typeof data.publicToken).toBe("string");
     expect(data.publishedSnapshotJson).toEqual(data.snapshotJson);
   });
+
+  it("sent-but-never-published backstop preserves the send's promo stamp", async () => {
+    const stamped = { ...draftSnapshot(), proposalPromoExpiresAt: "2026-03-01T00:00:00.000Z" };
+    mocks.quoteFindFirst.mockResolvedValue(existingRow({
+      status: "sent",
+      firstSentAt: SENT_AT,
+      snapshotJson: stamped,
+    }));
+    const status = await saveOfferBuilderStateAction("quote", {});
+
+    expect(status).toMatchObject({ state: "sent", draftDiffers: false });
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.publishedSnapshotJson).toEqual(data.snapshotJson);
+    expect(data.snapshotJson).toMatchObject({ proposalPromoExpiresAt: "2026-03-01T00:00:00.000Z" });
+  });
+});
+
+describe("saveOfferBuilderStateAction stale-read interleavings", () => {
+  it("a pre-send save in flight across a send takes the sent branch with no published overwrite", async () => {
+    const stamped = { ...draftSnapshot(), proposalPromoExpiresAt: "2026-03-01T00:00:00.000Z" };
+    // Pre-tx read: still unsent. Locked re-read: the send committed first.
+    mocks.quoteFindFirst.mockResolvedValue(existingRow());
+    mocks.txQuoteFindFirst.mockResolvedValue(existingRow({
+      status: "sent",
+      firstSentAt: SENT_AT,
+      publishedAt: PUBLISHED_AT,
+      publicToken: "tok",
+      snapshotJson: stamped,
+      publishedSnapshotJson: stamped,
+    }));
+    mocks.revisionFindFirst.mockResolvedValue({ version: 2, snapshotJson: stamped });
+    const status = await saveOfferBuilderStateAction("quote", { assessment: { tier: "a" } });
+
+    expect(status).toMatchObject({
+      state: "sent",
+      publishedAt: PUBLISHED_AT.toISOString(),
+      firstSentAt: SENT_AT.toISOString(),
+    });
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data).toHaveProperty("snapshotJson");
+    expect(data).not.toHaveProperty("publishedSnapshotJson");
+    expect(data).not.toHaveProperty("publishedAt");
+    expect(data).not.toHaveProperty("publicToken");
+    expect(data).not.toHaveProperty("expiresAt");
+    // The send's promo stamp survives the draft write instead of being
+    // clobbered by the stale pre-send materialization.
+    expect(data.snapshotJson).toMatchObject({ proposalPromoExpiresAt: "2026-03-01T00:00:00.000Z" });
+    expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
+  });
+
+  it("concurrent first saves reuse the token the winner stored", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(existingRow());
+    mocks.txQuoteFindFirst.mockResolvedValue(existingRow({ publicToken: "winner-token" }));
+    const status = await saveOfferBuilderStateAction("quote", { assessment: { tier: "a" } });
+
+    expect(status).toMatchObject({
+      state: "live",
+      clientUrl: "https://firm.example.test/proposal/winner-token",
+    });
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.publicToken).toBe("winner-token");
+    expect(data.publishedSnapshotJson).toEqual(data.snapshotJson);
+  });
 });
 
 describe("saveOfferBuilderStateAction frozen and archived", () => {
@@ -248,6 +320,13 @@ describe("saveOfferBuilderStateAction frozen and archived", () => {
 });
 
 describe("publishOfferChangesAction stays the full Update publish", () => {
+  it("refuses a pre-send call instead of stamping an expiry early", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(existingRow());
+    await expect(publishOfferChangesAction("quote", {})).rejects.toThrow("Only sent offers");
+    expect(mocks.txQuoteUpdate).not.toHaveBeenCalled();
+    expect(mocks.supersede).not.toHaveBeenCalled();
+  });
+
   it("mints a new revision, stamps expiry, and supersedes on send of a sent quote", async () => {
     const published = draftSnapshot();
     mocks.quoteFindFirst.mockResolvedValue(existingRow({

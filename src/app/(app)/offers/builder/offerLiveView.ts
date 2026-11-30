@@ -73,9 +73,13 @@ export function shouldShowUpdateButton(
 }
 
 /** Quiet autosave indicator text. Empty string means show nothing. */
-export function autosaveIndicatorText(phase: "idle" | "saving" | "retrying"): string {
+export function autosaveIndicatorText(
+  phase: "idle" | "saving" | "retrying",
+  dirty = false,
+): string {
   if (phase === "saving") return "Saving…";
   if (phase === "retrying") return "Not saved — retrying";
+  if (dirty) return "Unsaved changes";
   return "";
 }
 

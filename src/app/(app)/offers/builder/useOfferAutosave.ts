@@ -45,7 +45,7 @@ function releaseSharedAutosave(offerId: string, auto: OfferAutosave) {
   }
 }
 
-const IDLE_SNAPSHOT: OfferAutosaveSnapshot = { live: null, phase: "idle", frozen: false };
+const IDLE_SNAPSHOT: OfferAutosaveSnapshot = { live: null, phase: "idle", frozen: false, dirty: false };
 
 function snapshotForOffer(offerId: string | null): OfferAutosaveSnapshot {
   if (!offerId) return IDLE_SNAPSHOT;
@@ -64,6 +64,11 @@ export function useOfferAutosave(offerId: string | null): OfferAutosaveSnapshot 
       void auto.refresh();
       const unsubscribeState = subscribeToProposalBuilderState(() => auto.markDirty());
       function handlePageHide() {
+        // Best-effort only: the browser may cancel this fetch as the page
+        // unloads, so last keystrokes before a tab close can still be lost.
+        // The earlier visibilitychange flush and the header's "Unsaved
+        // changes" state (while dirty) are the backstops — staff can see
+        // the save did not finish.
         auto.flush();
       }
       function handleVisibilityChange() {

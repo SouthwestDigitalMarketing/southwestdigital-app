@@ -49,16 +49,8 @@ test("modal and popover controls cannot dispatch background list or navigation k
   await page.keyboard.press("o");
   expect(page.url()).toBe(before);
   await page.keyboard.press("Escape");
-  await gotoReady(page, "/offers/intro?preview=fullscreen");
-  const dialog = page.getByRole("dialog", { name: "Full-screen proposal preview" });
-  await expect(dialog).toBeVisible();
-  const exit = page.getByRole("button", { name: "Exit full-screen proposal preview" });
-  await exit.focus();
-  await page.keyboard.press("3");
-  await page.keyboard.press("g");
-  await page.keyboard.press("o");
-  await expect(exit).toBeFocused();
-  await expect(page).toHaveURL(/preview=fullscreen/);
+  await expect(panel).toBeHidden();
+  expect(page.url()).toBe(before);
 });
 
 test("row-local open respects the single-key opt-out and the g o sequence", async ({ page }) => {

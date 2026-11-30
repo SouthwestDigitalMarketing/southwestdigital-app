@@ -116,6 +116,11 @@ describe("autosave indicator", () => {
     expect(autosaveIndicatorText("saving")).toBe("Saving…");
     expect(autosaveIndicatorText("retrying")).toBe("Not saved — retrying");
   });
+
+  it("shows unsaved changes while dirty and idle", () => {
+    expect(autosaveIndicatorText("idle", true)).toBe("Unsaved changes");
+    expect(autosaveIndicatorText("saving", true)).toBe("Saving…");
+  });
 });
 
 describe("offer-preview redirect target", () => {

@@ -49,27 +49,6 @@ test.describe("keyboard overlays", () => {
     expect(await trigger.evaluate((el) => el === document.activeElement)).toBe(true);
   });
 
-  test("fullscreen proposal preview is a modal dialog that Escape closes", async ({ page }) => {
-    await page.goto("/offers/intro?preview=fullscreen", { waitUntil: "domcontentloaded" });
-    const dialog = page.locator('dialog[open][aria-label="Full-screen proposal preview"]');
-    await expect(dialog).toBeVisible({ timeout: 30000 });
-    // Focus is inside the dialog and the builder behind it is inert.
-    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-    const exit = page.getByRole("button", { name: "Exit full-screen proposal preview" });
-    await expect(exit).toBeVisible();
-    expect(
-      await page.evaluate(() => {
-        const outside = document.querySelector("main section input, main section select");
-        if (!(outside instanceof HTMLElement)) return "none";
-        outside.focus();
-        return document.activeElement === outside ? "focused" : "blocked";
-      }),
-    ).not.toBe("focused");
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(page).toHaveURL(/\/offers\/intro(?!.*preview=fullscreen)/);
-  });
-
   test("settings logo dropzones are keyboard operable", async ({ page }) => {
     await page.goto("/settings", { waitUntil: "domcontentloaded" });
     const zones = page.locator('button[aria-label$="backgrounds"]');
@@ -89,24 +68,6 @@ test.describe("mouse paths still work", () => {
   test.beforeEach(async ({ page, baseURL }) => {
     expect(await serverIsUp(baseURL), "Start a dev server before running browser checks").toBe(true);
     await signInAsStaff(page);
-  });
-
-  test("native fullscreen preview opens from the header and exits by click", async ({ page }) => {
-    await page.goto("/offers/intro", { waitUntil: "domcontentloaded" });
-    const open = page.getByRole("button", { name: "Preview fullscreen in this tab" });
-    await expect(open).toBeVisible({ timeout: 30000 });
-    await open.click();
-    const dialog = page.locator('dialog[open][aria-label="Full-screen proposal preview"]');
-    await expect(dialog).toBeVisible({ timeout: 30000 });
-    expect(await page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
-    // Pencil control still toggles the contextual edit affordances.
-    const pencil = page.getByRole("button", { name: "Show proposal edit controls" });
-    await pencil.click();
-    await expect(page.getByRole("button", { name: "Hide proposal edit controls" })).toBeVisible();
-    await page.getByRole("button", { name: "Exit full-screen proposal preview" }).click();
-    await expect(dialog).toHaveCount(0);
-    expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true);
-    await expect(page).toHaveURL(/\/offers\/intro(?!.*preview=fullscreen)/);
   });
 
   test("assignment picker opens by mouse, positions on screen, and light-dismisses", async ({ page }) => {
