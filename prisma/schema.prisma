@@ -2153,6 +2153,8 @@ model ShowrunnerVideoStatus {
   /// data:image/jpeg;base64 thumbnail from ripley, at most 200 KB.
   thumbnail String?   @db.Text
   details   Json?
+  /// Phone clips still arriving: { expected, clips: [{ name, bytes, done, state }] }.
+  files     Json?
   sentAt    DateTime?
   /// The video scorecard from ripley (showrunner_review.py; All Thing sops/sop-video-scorecard.md).
   review    Json?

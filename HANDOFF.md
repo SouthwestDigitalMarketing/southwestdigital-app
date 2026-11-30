@@ -1,4 +1,12 @@
 # SWapp handoff
+## 2026-11-30 — Clip send status on the Videos tab (Johnny)
+
+The episode card and Videos list show every clip in a live phone send
+(name, Paused/Sending/Arrived/Waiting, bar). Ripley already had the
+file list; the pusher had been dropping it. Branch `johnny/clip-status`.
+Do not restart `swapp-phone-intake` while `mx2c2zqq-ef14da` still has a
+`.part`. Restart `swapp-video-status` after the live pusher copy.
+
 ## 2026-11-30 — In-progress sends on the Videos tab (Johnny)
 
 The Videos list hid phone sends with no title or project. They now sit at

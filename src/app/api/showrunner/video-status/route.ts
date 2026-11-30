@@ -49,6 +49,7 @@ export async function POST(request: Request) {
         title: row.title,
         thumbnail: row.thumbnail,
         details: row.details ?? Prisma.JsonNull,
+        files: row.files ?? Prisma.JsonNull,
         transcript: row.transcript,
         thumbnailText: row.thumbnailText,
         thumbnailOptions: row.thumbnailOptions ?? Prisma.JsonNull,

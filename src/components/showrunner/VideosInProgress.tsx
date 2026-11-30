@@ -8,8 +8,9 @@ import { TitleScreen } from "@/components/showrunner/TitleScreen";
 import { WaitingActions } from "@/components/showrunner/WaitingActions";
 import { YouTubeVisibility } from "@/components/showrunner/YouTubeVisibility";
 import { isWaitingForYou } from "@/lib/showrunner/production";
-import type { Teaser, TranscriptCue, VideoDetails, VideoRender, VideoStep, YoutubeVisibility } from "@/lib/showrunner/video-status";
+import type { Teaser, TranscriptCue, VideoClipFiles, VideoDetails, VideoRender, VideoStep, YoutubeVisibility } from "@/lib/showrunner/video-status";
 import { youtubeVisibilityLabel } from "@/lib/showrunner/video-status";
+import { ClipTransfers } from "@/components/showrunner/ClipTransfers";
 
 export type VideoCard = {
   batch: string;
@@ -37,6 +38,7 @@ export type VideoCard = {
   titleScreenDay?: number | null;
   titleScreenApprovedAt?: Date | string | null;
   titleScreenBusy?: boolean;
+  files?: VideoClipFiles | null;
 };
 
 const MARK: Record<VideoStep["state"], string> = { done: "✓", now: "●", todo: "○", stopped: "✕" };
@@ -205,6 +207,7 @@ export function VideosInProgress({
                 ) : (
                   <Steps video={video} />
                 )}
+                {!video.url ? <ClipTransfers files={video.files} /> : null}
                 {copy ? (
                   <WaitingActions
                     batch={video.batch}

@@ -5,7 +5,7 @@ import { withBrandDataTransaction } from "@/lib/tenancy/context";
 import type { VideoCard } from "@/components/showrunner/VideosInProgress";
 import { latestByTarget, type LatestFeedback } from "./feedback";
 import type { Teaser, TitleScreenKind, TranscriptCue, VideoDetails, VideoRender, VideoStep } from "./video-status";
-import { parseVisibility } from "./video-status";
+import { parseClipFiles, parseVisibility } from "./video-status";
 import { parseWeek, type Week } from "./weekly";
 import { parseReview, type VideoReview } from "./review";
 
@@ -55,6 +55,7 @@ export type VideoStatusRow = {
   titleScreenApprovedAt: Date | null;
   titleScreenBusy: boolean;
   titleScreenRecutRequestedAt: Date | null;
+  files: unknown;
 };
 
 const VIDEO_STATUS_SELECT = {
@@ -88,6 +89,7 @@ const VIDEO_STATUS_SELECT = {
   titleScreenApprovedAt: true,
   titleScreenBusy: true,
   titleScreenRecutRequestedAt: true,
+  files: true,
 } as const;
 
 /**
@@ -142,6 +144,7 @@ export function videoCardFromStatus(row: VideoStatusRow): VideoCard {
     titleScreenDay: row.titleScreenDay,
     titleScreenApprovedAt: row.titleScreenApprovedAt,
     titleScreenBusy: row.titleScreenBusy || Boolean(row.titleScreenRecutRequestedAt),
+    files: parseClipFiles(row.files),
   };
 }
 
@@ -172,7 +175,7 @@ export async function loadEpisodes(context: BrandDataContext): Promise<EpisodeRo
         transcriptCues: true, teaser: true, teaserBusy: true, teaserRequestedAt: true,
         visibility: true, visibilityBusy: true, visibilityRequestedAt: true,
         titleScreen: true, titleScreenKind: true, titleScreenDay: true, titleScreenApprovedAt: true,
-        titleScreenBusy: true, titleScreenRecutRequestedAt: true,
+        titleScreenBusy: true, titleScreenRecutRequestedAt: true, files: true,
       },
     }),
   );
