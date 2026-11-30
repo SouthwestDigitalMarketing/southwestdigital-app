@@ -399,30 +399,30 @@ describe("toPublicAccountInventory", () => {
   });
 
   it("exports the exact estimate notice", () => {
-    expect(ESTIMATE_NOTICE_TEXT).toBe("Some counts are estimates. We confirm them in the first 90 days (see Volume-based pricing).");
+    expect(ESTIMATE_NOTICE_TEXT).toBe("Some counts are estimates until we can count them from your records.");
   });
 });
 
 describe("volumeClauseText", () => {
-  const rest = "About 90 days after work begins, and once a year after that, Bookkeeping Conroe will recheck the average monthly volume. If it has moved into a different pricing band, the monthly fee moves to that band's price, up or down, with 30 days' written notice. Adding or closing accounts counts toward the recheck.";
+  const rest = "If your volume, accounts or needs change, we may update the fee. We will tell you in writing at least 30 days before any change.";
 
   it("uses the exact measured wording and thousands separators", () => {
     expect(volumeClauseText({ monthlyTotal: 12345, basis: "measured", brandName: "Bookkeeping Conroe" }))
-      .toBe(`Volume-based pricing. The monthly fee is based on about 12,345 transactions per month across the accounts listed (measured). ${rest}`);
+      .toBe(`Pricing. The monthly fee is based on about 12,345 transactions per month across the accounts listed (measured). ${rest}`);
   });
 
   it.each(["estimated", null, undefined] as const)("uses partly estimated for basis %j", (basis) => {
     expect(volumeClauseText({ monthlyTotal: 500, basis, brandName: "Bookkeeping Conroe" }))
-      .toBe(`Volume-based pricing. The monthly fee is based on about 500 transactions per month across the accounts listed (partly estimated). ${rest}`);
+      .toBe(`Pricing. The monthly fee is based on about 500 transactions per month across the accounts listed (partly estimated). ${rest}`);
   });
 
   it.each([null, undefined, Number.NaN, Infinity, -Infinity])("uses the exact wording without a finite total: %j", (monthlyTotal) => {
     expect(volumeClauseText({ monthlyTotal, basis: "measured", brandName: "Bookkeeping Conroe" }))
-      .toBe(`Volume-based pricing. The monthly fee is based on the transaction volume across the accounts listed. ${rest}`);
+      .toBe(`Pricing. The monthly fee is based on the transaction volume across the accounts listed. ${rest}`);
   });
 
   it("keeps zero as a known total and inserts the supplied brand name", () => {
     expect(volumeClauseText({ monthlyTotal: 0, basis: "measured", brandName: "Contigo Accounting" }))
-      .toBe(`Volume-based pricing. The monthly fee is based on about 0 transactions per month across the accounts listed (measured). ${rest.replace("Bookkeeping Conroe", "Contigo Accounting")}`);
+      .toBe(`Pricing. The monthly fee is based on about 0 transactions per month across the accounts listed (measured). ${rest}`);
   });
 });

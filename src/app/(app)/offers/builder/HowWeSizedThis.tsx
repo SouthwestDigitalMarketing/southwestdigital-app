@@ -92,8 +92,8 @@ export default function HowWeSizedThis({
         {hasEstimated ? <p className="mt-3 text-sm text-amber-800">{ESTIMATE_NOTICE_TEXT}</p> : null}
         {inventory ? (
           <>
-            <h3 className="mt-5 text-sm font-bold">Proposal terms</h3>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">{volumeClauseText({ monthlyTotal: inventory.monthlyTotal, basis: inventory.basis, brandName })}</p>
+            <h3 className="mt-5 text-sm font-bold">Pricing</h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">{volumeClauseText({ monthlyTotal: inventory.monthlyTotal, basis: inventory.basis, brandName }).replace(/^Pricing\. /, "")}</p>
           </>
         ) : null}
       </section>
@@ -105,8 +105,8 @@ export default function HowWeSizedThis({
       <h2 className="text-lg font-bold">How we sized this</h2>
       <CompanyAccountsTable inventory={inventory} />
       {inventory.hasEstimated ? <p className="mt-3 text-sm text-amber-800">{ESTIMATE_NOTICE_TEXT}</p> : null}
-      <h3 className="mt-5 text-sm font-bold">Proposal terms</h3>
-      <p className="mt-2 text-sm leading-relaxed text-slate-600">{volumeClauseText({ monthlyTotal: inventory.monthlyTotal, basis: inventory.basis, brandName })}</p>
+      <h3 className="mt-5 text-sm font-bold">Pricing</h3>
+      <p className="mt-2 text-sm leading-relaxed text-slate-600">{volumeClauseText({ monthlyTotal: inventory.monthlyTotal, basis: inventory.basis, brandName }).replace(/^Pricing\. /, "")}</p>
     </section>
   );
 }

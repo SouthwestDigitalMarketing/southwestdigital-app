@@ -66,11 +66,11 @@ describe("renderAgreementTemplate", () => {
     const text = generateProposalAgreementText({ ...stagedInput, volumeMonthlyTotal: 1234, volumeBasis });
     expect(AGREEMENT_TEMPLATE_TOKENS).toContain("{{volumeClause}}");
     expect(text).toContain(`about 1,234 transactions per month across the accounts listed (${expectedBasis})`);
-    expect(text).toContain("Example will recheck the average monthly volume");
-    expect(text).toContain("About 90 days after work begins, and once a year after that");
-    expect(text).toContain("up or down, with 30 days' written notice");
-    expect(text).toContain("Adding or closing accounts counts toward the recheck.");
-    expect(text).not.toContain("Volume-based pricing. The monthly fee");
+    expect(text).toContain("we may update the fee");
+    expect(text).not.toContain("recheck");
+    expect(text).toContain("at least 30 days before any change");
+    expect(text).not.toContain("up or down");
+    expect(text).not.toContain("Pricing. The monthly fee");
     expect(text).not.toContain("{{volumeClause}}");
   });
 
@@ -100,7 +100,7 @@ describe("renderAgreementTemplate", () => {
 
   it.each([undefined, null])("renders generic wording when volume is %s", (volumeMonthlyTotal) => {
     const text = generateProposalAgreementText({ ...stagedInput, volumeMonthlyTotal });
-    expect(text).toContain("13. Volume-Based Pricing\nThe monthly fee is based on the transaction volume across the accounts listed.");
+    expect(text).toContain("13. Pricing Changes\nThe monthly fee is based on the transaction volume across the accounts listed.");
     expect(text).not.toContain("transactions per month");
   });
 
@@ -114,7 +114,7 @@ describe("renderAgreementTemplate", () => {
     const headings = [...text.matchAll(/^(\d+)\. (.+)$/gm)].map((match) => [Number(match[1]), match[2]]);
     expect(headings.map(([number]) => number)).toEqual(Array.from({ length: 19 }, (_, index) => index + 1));
     expect(headings.slice(11)).toEqual([
-      [12, "Service and Price Guarantee"], [13, "Volume-Based Pricing"],
+      [12, "Service and Price Guarantee"], [13, "Pricing Changes"],
       [14, "Indemnification"], [15, "Limitation of Liability"],
       [16, "Governing Law, Venue, and Attorneys' Fees"], [17, "Entire Agreement"],
       [18, "Severability"], [19, "Electronic Signature"],
@@ -124,7 +124,7 @@ describe("renderAgreementTemplate", () => {
   it.each([undefined, 2] as const)("appends volume pricing to custom templates (schedule version %s)", (paymentScheduleVersion) => {
     const text = renderAgreementTemplate("Custom agreement for {{clientName}}", { ...stagedInput, paymentScheduleVersion });
     expect(text).toContain("Custom agreement for Client");
-    expect(text).toContain("VOLUME-BASED PRICING\n");
+    expect(text).toContain("PRICING CHANGES\n");
     expect(text.match(/The monthly fee is based on/g)).toHaveLength(1);
     expect(text.includes("SELECTED SERVICES AND PAYMENT SCHEDULE")).toBe(paymentScheduleVersion === 2);
   });
@@ -133,7 +133,7 @@ describe("renderAgreementTemplate", () => {
     const text = renderAgreementTemplate("Terms\n{{volumeClause}}", { ...stagedInput, paymentScheduleVersion: undefined });
     expect(text).toMatch(/^Terms\nThe monthly fee is based on/);
     expect(text.match(/The monthly fee is based on/g)).toHaveLength(1);
-    expect(text).not.toContain("VOLUME-BASED PRICING");
+    expect(text).not.toContain("PRICING CHANGES");
   });
 
   it("removes the default volume clause and restores contiguous numbering when disabled", () => {
@@ -153,7 +153,7 @@ describe("renderAgreementTemplate", () => {
 
   it("keeps the stored default template at clauses 1-18 with no volume token", () => {
     expect(DEFAULT_BOOKKEEPING_AGREEMENT_TEMPLATE).not.toContain("{{volumeClause}}");
-    expect(DEFAULT_BOOKKEEPING_AGREEMENT_TEMPLATE).not.toContain("Volume-Based Pricing");
+    expect(DEFAULT_BOOKKEEPING_AGREEMENT_TEMPLATE).not.toContain("Pricing Changes");
     const headings = [...DEFAULT_BOOKKEEPING_AGREEMENT_TEMPLATE.matchAll(/^(\d+)\. (.+)$/gm)]
       .map((match) => [Number(match[1]), match[2]] as [number, string]);
     expect(headings).toEqual([
@@ -171,7 +171,7 @@ describe("renderAgreementTemplate", () => {
   it("inserts a numbered volume clause after the guarantee clause in custom templates without the token", () => {
     const template = "Terms for {{clientName}}\n\n12. Service and Price Guarantee\nGuarantee body.\n\n13. Indemnification\nIndemnity body.";
     const text = renderAgreementTemplate(template, { ...stagedInput, paymentScheduleVersion: undefined });
-    expect(text).toContain("12. Service and Price Guarantee\nGuarantee body.\n\n13. Volume-Based Pricing\nThe monthly fee is based on");
+    expect(text).toContain("12. Service and Price Guarantee\nGuarantee body.\n\n13. Pricing Changes\nThe monthly fee is based on");
     expect(text).toContain("14. Indemnification\nIndemnity body.");
     expect(text).not.toContain("{{");
   });
@@ -370,7 +370,7 @@ describe("renderAgreementTemplate", () => {
       const text = generateProposalAgreementText(withPlan);
       expect(headings(text).map(([number]) => number)).toEqual(Array.from({ length: 20 }, (_, index) => index + 1));
       expect(headings(text).slice(11)).toEqual([
-        [12, "Service and Price Guarantee"], [13, "Volume-Based Pricing"],
+        [12, "Service and Price Guarantee"], [13, "Pricing Changes"],
         [14, "Cleanup Wrap-Up and Extension"], [15, "Indemnification"],
         [16, "Limitation of Liability"], [17, "Governing Law, Venue, and Attorneys' Fees"],
         [18, "Entire Agreement"], [19, "Severability"], [20, "Electronic Signature"],
@@ -491,13 +491,13 @@ describe("renderAgreementTemplate", () => {
 
     it("appends the cleanup block to custom templates without numbered headings", () => {
       const text = renderAgreementTemplate("Custom agreement for {{clientName}}", withPlan);
-      expect(text).toContain("VOLUME-BASED PRICING");
+      expect(text).toContain("PRICING CHANGES");
       expect(text).toContain("CLEANUP WRAP-UP AND EXTENSION");
       expect(text).toContain("We will have your books caught up through December 2025 by March 5, 2026.");
       expect(text).toContain("If the delay is caused by Example, there is no extra charge");
       // Volume fallback first (inserted after the guarantee rule finds no
       // headings), then the cleanup block appended after it.
-      expect(text.indexOf("VOLUME-BASED PRICING")).toBeLessThan(text.indexOf("CLEANUP WRAP-UP AND EXTENSION"));
+      expect(text.indexOf("PRICING CHANGES")).toBeLessThan(text.indexOf("CLEANUP WRAP-UP AND EXTENSION"));
     });
 
     it("appends the cleanup block when the volume clause renders inline from a token", () => {

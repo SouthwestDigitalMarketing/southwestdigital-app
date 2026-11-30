@@ -21,7 +21,7 @@ describe("How we sized this", () => {
   });
   it("shows open accounts, masked last four, total, basis and fixed-fee terms", () => {
     const html = render(accounts);
-    for (const text of ["How we sized this", "Checking", "Chase ••1234", "123", "Measured", "Total average transactions per month", "Proposal terms", "Volume-based pricing.", "Our Firm will recheck"]) expect(html).toContain(text);
+    for (const text of ["How we sized this", "Checking", "Chase ••1234", "123", "Measured", "Total average transactions per month", "Pricing", "The monthly fee is based on", "we may update the fee"]) expect(html).toContain(text);
     expect(html).not.toContain("Closed bank");
     expect(html).not.toContain("9,999");
     expect(html).not.toContain("PRIVATE SOURCE");
@@ -60,8 +60,8 @@ describe("How we sized this", () => {
     expect(html).toContain("Beta Card ••9999");
     expect(html).toContain("45");
     expect(html).not.toContain("Empty Co");
-    expect(html).toContain("Proposal terms");
-    expect(html).toContain("Our Firm will recheck");
+    expect(html).toContain("Pricing");
+    expect(html).toContain("we may update the fee");
   });
   it("renders nothing when no company has open accounts", () => {
     expect(renderToStaticMarkup(createElement(HowWeSizedThis, {
