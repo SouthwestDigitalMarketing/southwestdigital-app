@@ -1,4 +1,11 @@
 # SWapp handoff
+## 2026-11-30 — In-progress sends on the Videos tab (Johnny)
+
+The Videos list hid phone sends with no title or project. They now sit at
+the top as **New video** with the stage line (Paused / Sending). Branch
+`johnny/videos-in-progress`. Do not restart `swapp-phone-intake` while
+`mx2c2zqq-ef14da` still has a `.part`.
+
 ## 2026-11-29 — Custom instructions when creating a video (Johnny)
 
 New video / send app / send page take an optional instructions box. It rides
