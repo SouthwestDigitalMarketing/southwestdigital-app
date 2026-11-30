@@ -26,7 +26,7 @@ import {
   uniqueSlug,
   upsertItem,
 } from "./plan";
-import { remoteMonthsPlan } from "./starter";
+import { moneySteps, remoteMonthsPlan } from "./starter";
 import { SHAKE_RECIPE, standingNeeds } from "./needs";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -104,6 +104,29 @@ describe("travel plan", () => {
     expect(plan.sections.itinerary.map((day) => day.title)).toEqual(["Tokyo: about 6 weeks", "Kyoto and Osaka: about 2 weeks"]);
     expect(plan.sections.documents[0]).toMatchObject({ document: "US passport", status: "Need it" });
     expect(parsePlan(JSON.parse(JSON.stringify(plan)))).toEqual(plan);
+  });
+
+  it("keeps the money steps in attack order with their amounts", () => {
+    const plan = remoteMonthsPlan();
+    expect(plan.sections.money.map((step) => step.step)).toEqual([
+      "File and pay federal taxes (2024, 2025, 2026)",
+      "Send the Texas comptroller letter",
+      "Pay off the Southwest Rapid Rewards card",
+      "Pay off the USAA Signature Visa (2356)",
+      "Pay Jimmy the $1,000 gift",
+      "Get into the VA system, then teeth cleaned and checked",
+      "Fix the Rodeo transmission (repair or replace)",
+      "Feed the Japan fund (USAA savings)",
+    ]);
+    const byStep = Object.fromEntries(plan.sections.money.map((step) => [step.step, step.amount]));
+    expect(byStep["Pay off the USAA Signature Visa (2356)"]).toBe(16675.23);
+    expect(byStep["Pay Jimmy the $1,000 gift"]).toBe(1000);
+    expect(byStep["Fix the Rodeo transmission (repair or replace)"]).toBe(5000);
+    expect(plan.sections.money.every((step) => step.done === false)).toBe(true);
+    let m = 500;
+    const built = moneySteps(() => id((m += 1)));
+    expect(built.map((step) => step.step)).toEqual(plan.sections.money.map((step) => step.step));
+    expect(() => parseItem("money", { id: id(1), step: "  " })).toThrow(/step/);
   });
 
   it("counts ready documents and warns about expiry", () => {

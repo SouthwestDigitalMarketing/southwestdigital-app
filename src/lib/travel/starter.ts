@@ -15,6 +15,27 @@ const SUMMARY =
   "and Osaka. Grow Bookkeeping Conroe by day, film all over for The Real Estate Bookkeeper, play blues " +
   "at night. No clients need us in person. Prices are web snapshots found 2026-11-26, not live fares.";
 
+/**
+ * The money steps in attack order (Tom, 2026-11-30): back taxes first (seriously late tax
+ * debt can block a passport), then the cards, Jimmy, the VA, the Rodeo, and the fund last.
+ * Amounts are snapshots from the Nov 28-29 books, not live balances.
+ */
+const MONEY_STEPS: Array<Record<string, string | number | boolean | null>> = [
+  { step: "File and pay federal taxes (2024, 2025, 2026)", amount: null, due: "", done: false, notes: "First because tax debt can block a passport, and the passport is already expired." },
+  { step: "Send the Texas comptroller letter", amount: null, due: "", done: false, notes: "" },
+  { step: "Pay off the Southwest Rapid Rewards card", amount: null, due: "", done: false, notes: "Not in QuickBooks yet; connect the card or type in the balance." },
+  { step: "Pay off the USAA Signature Visa (2356)", amount: 16675.23, due: "", done: false, notes: "Owed $16,675.23 on Nov 28 (thomas-grant-macdonald file)." },
+  { step: "Pay Jimmy the $1,000 gift", amount: 1000, due: "", done: false, notes: "Tom disputes the debt; paying it ends it." },
+  { step: "Get into the VA system, then teeth cleaned and checked", amount: null, due: "", done: false, notes: "Open the account first; appointments take time." },
+  { step: "Fix the Rodeo transmission (repair or replace)", amount: 5000, due: "", done: false, notes: "About $5,000." },
+  { step: "Feed the Japan fund (USAA savings)", amount: null, due: "", done: false, notes: "Trip budget is about $5,045. USAA checking held $239.70 on Nov 28." },
+];
+
+/** The money steps for a trip that has none yet (keeps the attack order). */
+export function moneySteps(newId: () => string): TripItem[] {
+  return MONEY_STEPS.map((item) => parseItem("money", { id: newId(), ...item }));
+}
+
 const SEED: Partial<Record<SectionKey, Array<Record<string, string | number | boolean | null>>>> = {
   options: [
     {
@@ -49,6 +70,7 @@ const SEED: Partial<Record<SectionKey, Array<Record<string, string | number | bo
     { item: "Passport renewal", category: "Fees and documents", planned: 130, actual: null, notes: "Routine book renewal fee; +$60 to expedite. See Documents." },
     { item: "Travel insurance", category: "Insurance", planned: null, actual: null, notes: "" },
   ],
+  money: MONEY_STEPS,
   travel: [
     { route: "Houston to Tokyo and back", mode: "Flight", date: "", carrier: "", cost: 1036, booked: false, link: "", notes: "Book after the passport renewal is in." },
     { route: "Tokyo to Kyoto", mode: "Train", date: "", carrier: "Tokaido Shinkansen (Nozomi)", cost: 89, booked: false, link: "", notes: "About 2h15m. Suica (Welcome Suica Mobile) works for boarding." },
@@ -149,7 +171,8 @@ function sameText(a: unknown, b: unknown) {
  * then Kyoto and Osaka; Tom, 2026-11-26) without losing what Tom added: keeps ticks, his own budget lines and
  * any line with money spent; drops the earlier places and their spots; swaps in the Japan budget,
  * Visit Japan Web and Japan entry rules; adds the Japan legs and itinerary when the trip has none
- * and any missing video ideas. Stays, places, needs and home are untouched.
+ * and any missing video ideas. Missing money steps fill in the same way. Stays, places, needs
+ * and home are untouched.
  */
 export function switchToJapan(plan: TripPlan, japan: TripPlan = remoteMonthsPlan()): TripPlan {
   const isJapan = (name: unknown) => sameText(name, REMOTE_MONTHS_DESTINATION);
@@ -191,6 +214,11 @@ export function switchToJapan(plan: TripPlan, japan: TripPlan = remoteMonthsPlan
       videos: [
         ...plan.sections.videos,
         ...japan.sections.videos.filter((video) => !plan.sections.videos.some((own) => sameText(own.title, video.title))),
+      ],
+      // Money steps merge the same way: Tom's ticks and edits stay, missing steps fill in.
+      money: [
+        ...plan.sections.money,
+        ...japan.sections.money.filter((step) => !plan.sections.money.some((own) => sameText(own.step, step.step))),
       ],
     },
   };

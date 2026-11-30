@@ -85,6 +85,10 @@ export function TripClient({
       label: "Home checklist",
       value: `${plan.sections.home.filter((item) => item.done === true).length} of ${counts("home")} done`,
     },
+    {
+      label: "Money steps",
+      value: `${plan.sections.money.filter((item) => item.done === true).length} of ${counts("money")} done`,
+    },
   ];
   const progressTiles = focus ? tiles.filter((tile) => tile.label !== "Budget planned") : tiles;
   const focusTotal = totals.planned > 0 ? totals.planned : focus ? optionTotal(focus, days) : null;
@@ -187,6 +191,7 @@ export function TripClient({
 
         {activeTab === "prep" ? (
           <>
+            <MoneySteps slug={slug} plan={plan} details={details} />
             {warnings.length ? (
               <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
                 <p className="font-semibold">Check these documents</p>
@@ -398,6 +403,94 @@ function FocusCard({
           Open your Japan plan <span aria-hidden="true" className="ml-2">→</span>
         </Link>
       </div>
+    </section>
+  );
+}
+
+/** Debts and money tasks in attack order, plus the fund and the target date (Tom, 2026-11-30). */
+function MoneySteps({ slug, plan, details }: { slug: string; plan: TripPlan; details: Details }) {
+  const router = useRouter();
+  const { pending, error, run } = useChange(slug);
+  const steps = plan.sections.money;
+  const done = steps.filter((item) => item.done === true).length;
+  const fundTarget = budgetTotals(plan).planned;
+  const target = details.startsOn || details.endsOn ? `${details.startsOn || "?"} to ${details.endsOn || "?"}` : "";
+
+  return (
+    <section className="mb-6" aria-labelledby="money-steps-title">
+      <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="money-steps-title" className="text-sm font-semibold text-slate-900">Money steps, in order</h2>
+          <span className="text-xs text-slate-500">{done} of {steps.length} done</span>
+        </div>
+        <p className="mt-2 text-sm text-slate-700">
+          Target date: {target
+            ? <strong className="font-semibold text-slate-900"><time>{target}</time></strong>
+            : <span className="text-amber-800">not set yet — set it under Trip details and edit</span>}
+        </p>
+        <p className="mt-1 text-sm text-slate-700">
+          Japan fund (USAA savings){fundTarget ? <> · trip budget <strong className="font-semibold text-slate-900">{formatMoney(fundTarget)}</strong></> : null}
+        </p>
+      </div>
+      {steps.length ? (
+        <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="w-full min-w-[560px] text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th scope="col" className="w-8 px-2 py-2 font-semibold text-slate-500">#</th>
+                <th scope="col" className="w-[46%] px-2 py-2 font-semibold text-slate-500">Step</th>
+                <th scope="col" className="px-2 py-2 font-semibold text-slate-500">Amount</th>
+                <th scope="col" className="px-2 py-2 font-semibold text-slate-500">Done</th>
+                <th scope="col" className="px-2 py-2 font-semibold text-slate-500">Due</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {steps.map((item, index) => (
+                <tr key={`money-${item.id}`} className="h-10 align-middle">
+                  <td className="px-2 py-1 text-slate-400">{index + 1}</td>
+                  <th scope="row" className="px-2 py-1 font-normal">
+                    <Link href={itemHref(slug, "money", item.id)} title={String(item.step ?? "Untitled step")} className="ui-focus-ring block truncate font-medium text-slate-900 hover:underline">
+                      {String(item.step ?? "Untitled step")}
+                    </Link>
+                    {typeof item.notes === "string" && item.notes ? (
+                      <span className="block truncate font-normal text-slate-500">{item.notes}</span>
+                    ) : null}
+                  </th>
+                  <td className="whitespace-nowrap px-2 py-1 text-slate-600">
+                    {typeof item.amount === "number" ? formatMoney(item.amount) : <span aria-label="No amount">—</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1">
+                    <label className="inline-flex items-center gap-1.5 text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={item.done === true}
+                        disabled={pending}
+                        aria-label={`Mark ${String(item.step ?? "step")} done`}
+                        onChange={(event) => run(
+                          { kind: "save", section: "money", item: { ...item, done: event.target.checked } },
+                          () => router.refresh(),
+                        )}
+                      />
+                      {item.done === true ? "Done" : "To do"}
+                    </label>
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1 text-slate-600">
+                    {typeof item.due === "string" && item.due ? <time dateTime={item.due}>{shortDate(item.due)}</time> : <span aria-label="No date">—</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="mt-3 rounded-xl border border-slate-200 bg-white px-4 py-4">
+          <p className="text-sm text-slate-600">No money steps on this trip yet.</p>
+          <button type="button" className={`${primary} mt-3`} disabled={pending} onClick={() => run({ kind: "loadMoney" }, () => router.refresh())}>
+            {pending ? "Loading…" : "Load the money steps"}
+          </button>
+        </div>
+      )}
+      {error ? <p role="alert" className="mt-3 text-sm text-red-700">{error}</p> : null}
     </section>
   );
 }

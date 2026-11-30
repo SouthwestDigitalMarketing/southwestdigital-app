@@ -40,6 +40,7 @@ export type SectionKey =
   | "documents"
   | "needs"
   | "budget"
+  | "money"
   | "travel"
   | "stays"
   | "places"
@@ -153,6 +154,21 @@ export const SECTIONS: readonly Section[] = [
       { key: "category", label: "Category", type: "choice", options: ["Getting there", "Lodging", "Food", "Local transit", "Phone and internet", "Gear", "Fees and documents", "Insurance", "Fun", "Other"] },
       { key: "planned", label: "Planned", type: "money" },
       { key: "actual", label: "Actual", type: "money" },
+      { key: "notes", label: "Notes", type: "long" },
+    ],
+  },
+  {
+    key: "money",
+    title: "Money steps",
+    blurb: "Debts and money tasks to clear in order before the trip, plus the trip fund.",
+    itemLabel: "step",
+    heading: "step",
+    summary: ["amount", "due"],
+    fields: [
+      { key: "step", label: "Step", type: "text" },
+      { key: "amount", label: "Amount", type: "money" },
+      { key: "due", label: "Due", type: "date" },
+      { key: "done", label: "Done", type: "check" },
       { key: "notes", label: "Notes", type: "long" },
     ],
   },

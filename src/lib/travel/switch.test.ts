@@ -55,6 +55,9 @@ describe("switchToJapan", () => {
     expect(after.sections.entry.find((r) => r.rule === "Remote work on a tourist entry")?.detail).toMatch(/Unclear in Japan/);
     expect(after.sections.needs[0].covered).toBe(true);
     expect(after.sections.home[0].done).toBe(true);
+    expect(after.sections.money).toHaveLength(8);
+    expect(after.sections.money[0].step).toBe("File and pay federal taxes (2024, 2025, 2026)");
+    expect(after.sections.money[after.sections.money.length - 1].step).toBe("Feed the Japan fund (USAA savings)");
     expect(needsJapanSwitch(after, "Japan: Tokyo, Kyoto & Osaka")).toBe(false);
   });
 
@@ -65,6 +68,7 @@ describe("switchToJapan", () => {
     expect(twice.sections.budget.map((l) => l.item)).toEqual(once.sections.budget.map((l) => l.item));
     expect(twice.sections.documents.map((d) => d.document)).toEqual(once.sections.documents.map((d) => d.document));
     expect(twice.sections.entry.map((r) => r.rule)).toEqual(once.sections.entry.map((r) => r.rule));
+    expect(twice.sections.money.map((s) => s.step)).toEqual(once.sections.money.map((s) => s.step));
   });
 
   it("moves a Fukuoka-plan trip onto Tokyo", () => {
