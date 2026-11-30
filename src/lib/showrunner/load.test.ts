@@ -41,6 +41,7 @@ function row(over: Partial<VideoStatusRow> = {}): VideoStatusRow {
     titleScreenApprovedAt: new Date("2026-11-28T18:30:00Z"),
     titleScreenBusy: false,
     titleScreenRecutRequestedAt: null,
+    files: null,
     ...over,
   };
 }
