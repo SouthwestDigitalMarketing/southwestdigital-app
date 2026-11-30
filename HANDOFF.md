@@ -1,4 +1,11 @@
 # SWapp handoff
+## 2026-11-27 — Proposal builder spec 07: promises match the agreement (Ummon)
+- New publishes stamp `snapshot.supportCopy` (v2): Concierge = "We reply within 2 business hours (Mon–Fri, 9–5 Central)...". Snapshots without it render `LEGACY_SUPPORT_COPY` (byte-equal to the old text incl. "24/7"), so old/accepted proposals look unchanged.
+- New selections get a "WHAT'S INCLUDED" agreement block from the same services/support data the proposal shows (not numbered).
+- Promise check (24/7, unlimited, guarantee, same day, tax filing, audit, CPA) on client-facing text; publish/send paths blocked server-side until each hit is edited or confirmed (confirmation tied to the text hash). SMS link is UI-warned only.
+- New publishes freeze client-facing bonus/option descriptions so catalog edits can't change a live proposal.
+- Brand catalog rows still contain "24/7 priority access" in some descriptions: the check will flag them; clean up in options templates.
+
 ## 2026-11-30 — Clip send status on the Videos tab (Johnny)
 
 The episode page lists every clip in a live phone send (Paused/Sending/

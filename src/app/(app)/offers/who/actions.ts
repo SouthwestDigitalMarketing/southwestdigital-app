@@ -25,6 +25,15 @@ import {
 import { supersedeReplacedQuoteOnWrite } from "@/lib/quotes/supersedeReplaced";
 import { snapshotWithPromoStamp } from "@/lib/quotes/proposalValidity";
 import { applyTagPipelineAutomation } from "@/lib/contacts/automation";
+import { supportCopyForPublish } from "@/lib/quotes/serviceLevels";
+import {
+  promiseBlockMessage,
+  readPromiseConfirmations,
+  renderedOptionCopyForAssessment,
+  unresolvedSnapshotPromiseHits,
+  validatePromiseConfirmations,
+  type PromiseConfirmation,
+} from "@/lib/quotes/promiseCheck";
 
 export type OfferAudienceContact = {
   id: string;
@@ -68,6 +77,24 @@ function asJsonObject(value: unknown): Prisma.InputJsonObject {
     if (error instanceof Error && error.message === "Offer data must be a JSON object.") throw error;
     throw new Error("Offer data could not be saved.");
   }
+}
+
+// Spec 07 promise check (server-side): scan the stored assessment free text
+// (intro, package names, credit reason, bonus/option names + descriptions)
+// against the snapshot's "Keep this wording" confirmations. Cover-letter
+// bodies are ephemeral and enforced client-side; publish/send refuse here on
+// what the snapshot holds.
+function mergePromiseConfirmations(previous: unknown, incoming: unknown) {
+  const merged = new Map<string, ReturnType<typeof validatePromiseConfirmations>[number]>();
+  for (const confirmation of [...readPromiseConfirmations(previous), ...validatePromiseConfirmations(incoming)]) {
+    merged.set(`${confirmation.where}${confirmation.phrase}${confirmation.textHash}`, confirmation);
+  }
+  return [...merged.values()];
+}
+
+function assertNoUnresolvedPromiseHits(snapshot: unknown) {
+  const unresolved = unresolvedSnapshotPromiseHits(snapshot);
+  if (unresolved.length > 0) throw new Error(promiseBlockMessage(unresolved));
 }
 
 async function ensureExclusiveQuoteClient(
@@ -323,7 +350,7 @@ export async function startOfferDraftAction(kind: OfferKindKey, contactIds: stri
 
 export async function saveOfferDraftAction(
   offerId: string,
-  state: { contactInfo?: unknown; assessment?: unknown; pricing?: unknown; isTestProposal?: boolean },
+  state: { contactInfo?: unknown; assessment?: unknown; pricing?: unknown; isTestProposal?: boolean; promiseConfirmations?: unknown },
 ) {
   const { brand } = await requireQuoteStaffOrThrow();
   const existing = await prisma.quote.findFirst({
@@ -357,6 +384,9 @@ export async function saveOfferDraftAction(
     assessment,
     pricing: state.pricing ?? previous.pricing,
     isTestProposal: state.isTestProposal ?? previous.isTestProposal,
+    // Drafts never stamp supportCopy (publish does that); "Keep this wording"
+    // confirmations persist here so publish/send can enforce them.
+    promiseConfirmations: mergePromiseConfirmations(previous, state.promiseConfirmations),
   });
 
   await prisma.$transaction(async (tx) => {
@@ -381,7 +411,7 @@ export async function saveOfferDraftAction(
 
 export async function publishOfferChangesAction(
   offerId: string,
-  state: { contactInfo?: unknown; assessment?: unknown; pricing?: unknown; isTestProposal?: boolean },
+  state: { contactInfo?: unknown; assessment?: unknown; pricing?: unknown; isTestProposal?: boolean; promiseConfirmations?: unknown },
 ) {
   const { brand } = await requireQuoteStaffOrThrow();
   const existing = await prisma.quote.findFirst({
@@ -410,6 +440,10 @@ export async function publishOfferChangesAction(
     { freezeApplicability: true },
   );
   const assessment = await materializeAgreementTemplate(brand.id, catalogAssessment);
+  // New publishes freeze the client-facing bonus/option descriptions as they
+  // render (after the catalog remap above). Omitted when empty so snapshots
+  // without options keep their shape.
+  const renderedOptionCopy = renderedOptionCopyForAssessment(assessment);
   const baseSnapshot = asJsonObject({
     ...previous,
     kind: existing.kind,
@@ -417,7 +451,16 @@ export async function publishOfferChangesAction(
     assessment,
     pricing: state.pricing ?? previous.pricing,
     isTestProposal: state.isTestProposal ?? previous.isTestProposal,
+    // New publishes freeze the current support wording into the snapshot, so
+    // accepted/old proposals keep rendering what the client saw. Drafts and
+    // legacy snapshots carry none and render the legacy map.
+    supportCopy: supportCopyForPublish(),
+    ...(Object.keys(renderedOptionCopy).length > 0 ? { renderedOptionCopy } : {}),
+    promiseConfirmations: mergePromiseConfirmations(previous, state.promiseConfirmations),
   });
+  // Publish refuses while flagged promise wording is neither edited nor
+  // confirmed ("Keep this wording"). Frozen quotes are refused below.
+  assertNoUnresolvedPromiseHits(baseSnapshot);
   const publicToken = existing.publicToken ?? randomBytes(32).toString("base64url");
   const { quoteRevisions, quoteEngagement } = await getSchemaCapabilities();
   const publishedAt = new Date();
@@ -537,6 +580,43 @@ export async function publishOfferChangesAction(
   revalidatePath(`/offers/${existing.id}`);
   revalidatePath(`/proposal/${publicToken}`);
   return { publicPath: `/proposal/${publicToken}`, version };
+}
+
+// Stored "Keep this wording" confirmations for an offer, so the finalize
+// step can hydrate them on mount instead of asking staff to re-confirm
+// after a reload. Anything malformed reads as none (publish/send stay
+// blocked), matching the scan's own tolerance.
+export async function getOfferPromiseConfirmationsAction(offerId: string): Promise<PromiseConfirmation[]> {
+  const { brand } = await requireQuoteStaffOrThrow();
+  const existing = await prisma.quote.findFirst({
+    where: { id: offerId, brandId: brand.id },
+    select: { snapshotJson: true },
+  });
+  if (!existing) return [];
+  return readPromiseConfirmations(existing.snapshotJson);
+}
+
+// Staff preview of an existing quote: the draft snapshot's stored support
+// copy plus whether the quote is published, so the builder preview renders
+// the frozen copy the client saw (the legacy map when the snapshot predates
+// the wiring) instead of previewing the current wording. Unpublished drafts
+// carry none and preview the current copy, frozen at the next publish.
+// Read-only: publish/send and the frozen-quote guard are untouched.
+export async function getOfferPreviewSupportCopyAction(offerId: string): Promise<{
+  supportCopy?: unknown;
+  isPublished: boolean;
+} | null> {
+  const { brand } = await requireQuoteStaffOrThrow();
+  const existing = await prisma.quote.findFirst({
+    where: { id: offerId, brandId: brand.id },
+    select: { snapshotJson: true, publishedAt: true },
+  });
+  if (!existing) return null;
+  if (!existing.snapshotJson || typeof existing.snapshotJson !== "object") return null;
+  return {
+    supportCopy: (existing.snapshotJson as Record<string, unknown>).supportCopy,
+    isPublished: existing.publishedAt !== null,
+  };
 }
 
 export async function getOfferPublicPathAction(offerId: string) {

@@ -1,38 +1,32 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink, MessageSquare, Send } from "lucide-react";
+import { AlertTriangle, Check, Copy, ExternalLink, MessageSquare, Send } from "lucide-react";
 import ProposalAppDemoHeader from "./ProposalAppDemoHeader";
 import {
   formatPersonName,
   resolvePrimaryContact,
   useProposalContactInfoDemoState,
 } from "./ProposalContactInfoState";
+import { useProposalAssessmentDemoState } from "./ProposalCreationWorkspaceDemo";
 import { useBrand } from "@/lib/brands/context";
-import { getOfferKindAction, getOfferPublicPathAction } from "../who/actions";
+import { getOfferKindAction, getOfferPromiseConfirmationsAction, getOfferPublicPathAction } from "../who/actions";
 import { markQuoteSentAction } from "../actions";
 import { MessageTemplateManager, type MessageTemplate } from "./MessageTemplateManager";
-
-function defaultCopyForKind(kind: string | null, args: { brandName: string; companyName: string; recipientFirstName: string; proposalUrl: string }) {
-  const url = args.proposalUrl || "[Publish changes to generate the proposal link]";
-  if (kind === "consulting") {
-    return {
-      subject: `Consulting proposal for ${args.companyName}`,
-      body: `Hi ${args.recipientFirstName},\n\nThanks for reaching out. I put together a consulting proposal outlining the scope, hours, and rate.\n\nReview it here:\n${url}\n\nOnce you sign and pay, we'll schedule the first session.\n\nThank you,\n${args.brandName}`,
-    };
-  }
-  if (kind === "coaching") {
-    return {
-      subject: `Coaching proposal for ${args.recipientFirstName}`,
-      body: `Hi ${args.recipientFirstName},\n\nHere's the coaching proposal we discussed. It shows the session count, pace, and total investment.\n\nReview it here:\n${url}\n\nOnce you sign and pay, we can book your first session and start.\n\nThank you,\n${args.brandName}`,
-    };
-  }
-  return {
-    subject: `Your bookkeeping proposal for ${args.companyName}`,
-    body: `Hi ${args.recipientFirstName},\n\nThank you for taking the time to meet with me. I put together a bookkeeping proposal for ${args.companyName}.\n\nYou can review it here:\n${url}\n\nThe proposal shows your service options, what each option includes, and the price. You can pick the option that works best for you.\n\n${args.brandName} would be glad to help you get clear, organized books and reach your goals.\n\nThank you,\n${args.brandName}`,
-  };
-}
+import {
+  coverPromiseHits,
+  defaultCoverEmailForKind,
+  defaultCoverSmsBody,
+  readCoverLetterOverrides,
+  restampCoverLinks,
+  writeCoverLetterOverrides,
+} from "./coverLetterState";
+import {
+  unresolvedPromiseHits,
+  type PromiseConfirmation,
+  type PromiseHit,
+} from "@/lib/quotes/promiseCheck";
 
 type FollowUpKind = "unviewed" | "unsigned" | "unpaid";
 
@@ -72,9 +66,40 @@ function renderMessageTemplate(template: string, values: Record<string, string>)
   return template.replace(/{{\s*([a-zA-Z]+)\s*}}/g, (_, key: string) => values[key] ?? "");
 }
 
+// Warning-only promise scan above the out-of-band sends (copy-email, SMS
+// link, "I sent it another way"). Publishing and in-app sending stay gated
+// by the server; this only surfaces the same hits the finalize step shows so
+// short-circuit staff see them before the link leaves the app.
+function CoverPromiseWarning({ hits }: { hits: PromiseHit[] }) {
+  if (hits.length === 0) return null;
+  return (
+    <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3" role="note" aria-label="Promise wording warning">
+      <p className="flex items-center gap-2 text-sm font-semibold text-amber-950">
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+        This wording may promise more than the agreement covers
+      </p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-amber-900">
+        {hits.map((hit) => (
+          <li key={`${hit.where} ${hit.phrase} ${hit.textHash}`}>
+            {hit.where} — &ldquo;{hit.phrase}&rdquo;
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-sm text-amber-900">
+        This warning doesn&apos;t block copying, texting, or marking as sent — edit the
+        flagged wording or confirm &ldquo;Keep this wording&rdquo; in the finalize step.
+      </p>
+    </div>
+  );
+}
+
 export default function ProposalCoverLetterDemo() {
   const { brand } = useBrand();
   const { contactInfo } = useProposalContactInfoDemoState();
+  // Read-only mirror of the builder draft: this step never writes assessment
+  // state, it only scans the same client-facing text finalize enforces.
+  const { assessment } = useProposalAssessmentDemoState({ persist: false, syncExternal: true });
+  const [promiseConfirmations, setPromiseConfirmations] = useState<PromiseConfirmation[]>([]);
   const [copied, setCopied] = useState(false);
   const [publicPath, setPublicPath] = useState("");
   const [offerId] = useState<string | null>(() => {
@@ -118,7 +143,7 @@ export default function ProposalCoverLetterDemo() {
         recipientFirstName,
         proposalUrl,
       })
-    : defaultCopyForKind(offerKind, {
+    : defaultCoverEmailForKind(offerKind, {
         brandName: brand.name,
         companyName,
         recipientFirstName,
@@ -127,9 +152,7 @@ export default function ProposalCoverLetterDemo() {
   const subject = kindDefaults.subject;
   const defaultEmailBody = kindDefaults.body;
   const [emailBody, setEmailBody] = useState<string | null>(null);
-  const effectiveEmailBody = emailBody ?? defaultEmailBody;
   const [emailSubject, setEmailSubject] = useState<string | null>(null);
-  const effectiveEmailSubject = emailSubject ?? subject;
   const ownersWithPhones = contactInfo.owners.filter((owner) => owner.phone.trim());
   const ownerNames = ownersWithPhones
     .map((owner) => formatPersonName(owner.firstName, owner.lastName))
@@ -137,14 +160,46 @@ export default function ProposalCoverLetterDemo() {
   const smsRecipients = ownersWithPhones
     .map((owner) => owner.phone.replace(/[^+\d]/g, ""))
     .filter(Boolean);
-  const defaultSmsBody = `Hi ${ownerNames.join(" and ") || "there"},
-
-I put together a bookkeeping proposal for ${companyName}. You can review it here:
-${proposalUrl || "[Publish changes to generate the proposal link]"}
-
-${brand.name}`;
+  const defaultSmsBody = defaultCoverSmsBody({
+    brandName: brand.name,
+    companyName,
+    recipientFirstName: ownerNames.join(" and ") || "there",
+    proposalUrl,
+  });
   const [smsBody, setSmsBody] = useState<string | null>(null);
-  const effectiveSmsBody = smsBody ?? defaultSmsBody;
+  const [storedCoverUrl, setStoredCoverUrl] = useState<string | undefined>(undefined);
+  // The finalize step scans these same bodies: hydrate staff edits made in
+  // this tab earlier, and persist every edit so finalize sees them.
+  useEffect(() => {
+    const overrides = readCoverLetterOverrides();
+    if (!overrides) return;
+    // Hydrate the client-only cover-letter store after the browser is available.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (overrides.emailSubject !== undefined) setEmailSubject(overrides.emailSubject);
+    if (overrides.emailBody !== undefined) setEmailBody(overrides.emailBody);
+    if (overrides.smsBody !== undefined) setSmsBody(overrides.smsBody);
+    setStoredCoverUrl(overrides.proposalUrl);
+  }, []);
+  useEffect(() => {
+    // Follow-up variants are ephemeral reminders, never scanned or persisted.
+    if (followUp) return;
+    if (emailSubject === null && emailBody === null && smsBody === null) return;
+    writeCoverLetterOverrides({
+      ...(emailSubject !== null ? { emailSubject } : {}),
+      ...(emailBody !== null ? { emailBody } : {}),
+      ...(smsBody !== null ? { smsBody } : {}),
+      proposalUrl: proposalUrl || undefined,
+    });
+  }, [followUp, emailSubject, emailBody, smsBody, proposalUrl]);
+  // Persisted bodies keep the link they were written against; re-stamp just
+  // that link to today's URL once the public path loads.
+  const restamp = (text: string) => restampCoverLinks(text, proposalUrl, storedCoverUrl);
+  const effectiveEmailBody = restamp(emailBody ?? defaultEmailBody);
+  const effectiveEmailSubject = restamp(emailSubject ?? subject);
+  const effectiveSmsBody = restamp(smsBody ?? defaultSmsBody);
+  // Spec 07 promise check scans the SMS body in the finalize step, but delivery
+  // here is a client-side `sms:` link the device handles — no server path can
+  // gate it, so the finalize UI scan is the only enforcement.
   const smsHref = proposalUrl && smsRecipients.length
     ? `sms:${smsRecipients.join(",")}?body=${encodeURIComponent(effectiveSmsBody)}`
     : "";
@@ -183,6 +238,11 @@ ${effectiveEmailBody}`;
     });
     void getOfferKindAction(offerId).then((kind) => {
       setOfferKind(kind);
+    });
+    // Hydrate stored "Keep this wording" confirmations so already-confirmed
+    // hits don't warn here either. Warning-only: nothing here blocks.
+    void getOfferPromiseConfirmationsAction(offerId).then((stored) => {
+      if (stored.length > 0) setPromiseConfirmations(stored);
     });
   }, [offerId]);
 
@@ -255,6 +315,21 @@ ${effectiveEmailBody}`;
 
   const canSend = Boolean(recipientEmail) && Boolean(proposalUrl) && sendState.kind !== "sending";
 
+  // The same client-side scan the finalize step enforces, over the exact
+  // bodies shown here. Follow-up variants are ephemeral reminders, never
+  // scanned. Warning-only: the server gates on publish/send are unchanged.
+  const coverWarningHits = useMemo<PromiseHit[]>(() => {
+    if (followUp) return [];
+    return unresolvedPromiseHits(
+      coverPromiseHits(assessment, {
+        emailSubject: effectiveEmailSubject,
+        emailBody: effectiveEmailBody,
+        smsBody: effectiveSmsBody,
+      }),
+      promiseConfirmations,
+    );
+  }, [followUp, assessment, effectiveEmailSubject, effectiveEmailBody, effectiveSmsBody, promiseConfirmations]);
+
   return (
     <main className="min-h-screen">
       <section className="w-full px-5 py-6 lg:px-8">
@@ -311,6 +386,8 @@ ${effectiveEmailBody}`;
               <span className={FIELD_LABEL_CLASS}>Email</span>
               <textarea readOnly rows={17} value={effectiveEmailBody} className={`${INPUT_CLASS_NAME} leading-6`} />
             </label>
+
+            <CoverPromiseWarning hits={coverWarningHits} />
 
             <div className="flex flex-wrap items-center gap-3">
               <button
@@ -405,6 +482,8 @@ ${effectiveEmailBody}`;
                   className={`${INPUT_CLASS_NAME} leading-6`}
                 />
               </label>
+
+              <CoverPromiseWarning hits={coverWarningHits} />
 
               <a
                 href={smsHref || undefined}
