@@ -132,6 +132,18 @@ describe("public proposal HTML", () => {
     expect(html).not.toContain(PRIVATE_SENTINEL);
   });
 
+  it("server HTML paints the cover still and defers the video player", () => {
+    const publicProposal = publicBookkeeping();
+    Object.assign(publicProposal.assessment, {
+      featuredMediaId: "",
+      featuredVideoUrl: "https://customer-abc.cloudflarestream.com/0123abcd/iframe",
+    });
+    const html = renderLiveBookkeeping(publicProposal);
+    expect(html).toContain('src="https://customer-abc.cloudflarestream.com/0123abcd/thumbnails/thumbnail.jpg?height=720"');
+    expect(html).toContain('aria-label="Play video"');
+    expect(html).not.toContain("<iframe");
+  });
+
   it("bookkeeping public HTML omits sentinel internals", () => {
     const publicProposal = publicBookkeeping();
     const html = renderLiveBookkeeping(publicProposal);
