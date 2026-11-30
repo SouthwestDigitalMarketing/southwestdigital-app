@@ -1035,6 +1035,31 @@ function OfferProposalPreviewView({
   const [selectionSubmittingId, setSelectionSubmittingId] = useState<OptionId | null>(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [step, setStep] = useState(startsSigned ? 3 : 0);
+  // A reload keeps the reader on the step they were on (cover or pricing) and starts at
+  // the top. The browser's own scroll restoration put them back at the old offset of a
+  // longer step, so the page jumped down toward the reviews after loading (Tom, 2026-11-30).
+  const stepStorageKey = proposalToken ? `proposal-step:${proposalToken}` : null;
+  useEffect(() => {
+    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+    if (!startsSigned && stepStorageKey) {
+      try {
+        // Session storage only exists after hydration, so the saved step is applied here.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (window.sessionStorage.getItem(stepStorageKey) === "1") setStep(1);
+      } catch {
+        // Storage blocked: start on the cover.
+      }
+    }
+    window.scrollTo(0, 0);
+  }, [startsSigned, stepStorageKey]);
+  useEffect(() => {
+    if (!stepStorageKey) return;
+    try {
+      window.sessionStorage.setItem(stepStorageKey, String(step));
+    } catch {
+      // Storage blocked: nothing to remember.
+    }
+  }, [step, stepStorageKey]);
   // Mobile pricing: tabs above a swipeable row of package cards, kept in sync both ways.
   const packageCarouselRef = useRef<HTMLDivElement | null>(null);
   const packageCardRefs = useRef<Partial<Record<OptionId, HTMLElement | null>>>({});
