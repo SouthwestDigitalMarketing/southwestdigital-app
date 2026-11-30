@@ -21,7 +21,7 @@ describe("How we sized this", () => {
   });
   it("shows open accounts, masked last four, total, basis and fixed-fee terms", () => {
     const html = render(accounts);
-    for (const text of ["How we sized this", "Checking", "Chase ••1234", "123", "Measured", "Total per month", "Proposal terms", "Volume-based pricing.", "Our Firm will recheck"]) expect(html).toContain(text);
+    for (const text of ["How we sized this", "Checking", "Chase ••1234", "123", "Measured", "Total average transactions per month", "Proposal terms", "Volume-based pricing.", "Our Firm will recheck"]) expect(html).toContain(text);
     expect(html).not.toContain("Closed bank");
     expect(html).not.toContain("9,999");
     expect(html).not.toContain("PRIVATE SOURCE");
