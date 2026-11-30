@@ -10,8 +10,9 @@ export type PublicSite = {
 };
 
 /** Extra sites on the Music and Website pages (Tom, 2026-11-28: focus on the wedding band;
- * southernrockguitarist.com and bluesbandforhire.com are left off, thomasgrantmacdonald.com
- * is shown). Business sites come from brand GA4 / BRAND_WEBSITES. */
+ * southernrockguitarist.com and bluesbandforhire.com are left off, music.thomasgrantmacdonald.com
+ * is shown; Tom, 2026-11-29: the music subdomain, not the bare domain). Business sites come
+ * from brand GA4 / BRAND_WEBSITES. */
 export const MUSIC_SITES: PublicSite[] = [
   {
     host: "easyweddingband.com",
@@ -24,8 +25,8 @@ export const MUSIC_SITES: PublicSite[] = [
     ga4PropertyId: "566101201",
   },
   {
-    host: "thomasgrantmacdonald.com",
-    url: "https://thomasgrantmacdonald.com",
+    host: "music.thomasgrantmacdonald.com",
+    url: "https://music.thomasgrantmacdonald.com",
     group: "personal",
     use: "Tom's own site",
     status: "Live",
