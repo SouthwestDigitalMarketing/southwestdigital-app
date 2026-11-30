@@ -2,26 +2,27 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { Save, Send, Upload } from "lucide-react";
+import { useState } from "react";
+import { Send, Upload } from "lucide-react";
 import ProposalAppDemoHeader from "./ProposalAppDemoHeader";
 import CompanyMismatchWarningForOffer from "./CompanyMismatchWarning";
 import PricingSnapshotSidebar from "./PricingSnapshotSidebar";
-import { readProposalBuilderLocalState } from "./ProposalBuilderStorage";
-import type { ContactInfoState } from "./ProposalContactInfoState";
+import { useOfferAutosave } from "./useOfferAutosave";
+import { readOfferBuilderSaveInput } from "./offerBuilderSave";
 import {
-  getProposalPricingSnapshotCleanupCard,
-  getProposalPricingSnapshotPricing,
-  getProposalPricingSnapshotItems,
-  useProposalAssessmentDemoState,
-  type AssessmentState,
-} from "./ProposalCreationWorkspaceDemo";
+  clientUrlFromStatus,
+  finalizeStatusLine,
+  shouldShowUpdateButton,
+} from "./offerLiveView";
 import {
-  getOfferPublicPathAction,
   publishOfferChangesAction,
-  saveOfferDraftAction,
   syncOfferContactsAction,
 } from "../who/actions";
+import {
+  getProposalPricingSnapshotCleanupCard,
+  getProposalPricingSnapshotItems,
+  useProposalAssessmentDemoState,
+} from "./ProposalCreationWorkspaceDemo";
 
 function withQuery(href: string, query: string) {
   if (!query) return href;
@@ -33,112 +34,40 @@ export default function ProposalFinalizeDemo() {
   const query = searchParams.toString();
   const offerId = searchParams.get("offer");
   const { assessment } = useProposalAssessmentDemoState();
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">(offerId ? "saved" : "idle");
-  const [publishStatus, setPublishStatus] = useState<"idle" | "publishing" | "published" | "error">("idle");
-  const [publishedVersion, setPublishedVersion] = useState<number | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [publishError, setPublishError] = useState<string | null>(null);
+  const autosave = useOfferAutosave(offerId);
+  const [updateState, setUpdateState] = useState<"idle" | "updating" | "error">("idle");
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const showUpdateButton = shouldShowUpdateButton(autosave.live);
+  const clientUrl = clientUrlFromStatus(autosave.live);
+  // Never publish stale edits over a newer draft: wait out an in-flight save.
+  const updateDisabled = updateState === "updating" || autosave.phase === "saving";
+
+  async function updateClientProposal() {
     if (!offerId) return;
-    void getOfferPublicPathAction(offerId).then((publicPath) => {
-      if (publicPath) {
-        setSaveStatus("saved");
-        setPublishStatus("published");
-      }
-    });
-  }, [offerId]);
-
-  async function saveDraft() {
-    setSaveStatus("saving");
-    setSaveError(null);
+    setUpdateState("updating");
+    setUpdateError(null);
     try {
-      const localState = readProposalBuilderLocalState();
-      const contactInfo = localState.contactInfo as ContactInfoState | undefined;
-      const people =
-        contactInfo?.owners
-          .map((owner) => ({
-            contactId: owner.crmContactId ?? "",
-            firstName: owner.firstName,
-            lastName: owner.lastName,
-            email: owner.email,
-            phone: owner.phone,
-            roleTitle:
-              contactInfo.primaryContact.ownerId === owner.id
-                ? contactInfo.primaryContact.role
-                : "",
-          }))
-          .filter((person) => person.contactId) ?? [];
-      if (people.length > 0) {
+      const input = readOfferBuilderSaveInput();
+      if (input.people.length > 0) {
         await syncOfferContactsAction({
-          companyName: contactInfo?.companyName ?? "",
-          people,
+          companyName: input.companyName,
+          people: input.people,
         });
       }
-      if (offerId) {
-        await saveOfferDraftAction(offerId, {
-          contactInfo,
-          assessment: localState.assessment,
-          isTestProposal: localState.assessment?.isTestProposal === true,
-          pricing: getProposalPricingSnapshotPricing(localState.assessment as AssessmentState),
-        });
-      }
-      setSaveStatus("saved");
-    } catch (error) {
-      setSaveStatus("error");
-      setSaveError(error instanceof Error ? error.message : "Save failed");
-    }
-  }
-
-  async function publishOffer() {
-    setPublishStatus("publishing");
-    setPublishError(null);
-    try {
-      const localState = readProposalBuilderLocalState();
-      const contactInfo = localState.contactInfo as ContactInfoState | undefined;
-      const people =
-        contactInfo?.owners
-          .map((owner) => ({
-            contactId: owner.crmContactId ?? "",
-            firstName: owner.firstName,
-            lastName: owner.lastName,
-            email: owner.email,
-            phone: owner.phone,
-            roleTitle:
-              contactInfo.primaryContact.ownerId === owner.id
-                ? contactInfo.primaryContact.role
-                : "",
-          }))
-          .filter((person) => person.contactId) ?? [];
-      if (people.length > 0) {
-        await syncOfferContactsAction({
-          companyName: contactInfo?.companyName ?? "",
-          people,
-        });
-      }
-      if (!offerId) throw new Error("Save this proposal as an offer before publishing it.");
-      const result = await publishOfferChangesAction(offerId, {
-        contactInfo,
-        assessment: localState.assessment,
-        isTestProposal: localState.assessment?.isTestProposal === true,
-        pricing: getProposalPricingSnapshotPricing(localState.assessment as AssessmentState),
+      await publishOfferChangesAction(offerId, {
+        contactInfo: input.contactInfo,
+        assessment: input.assessment,
+        isTestProposal: input.isTestProposal,
+        pricing: input.pricing,
       });
-      window.localStorage.setItem(`proposal-public-path:${offerId}`, result.publicPath);
-      setPublishedVersion(result.version);
-      setPublishStatus("published");
+      autosave.refresh();
+      setUpdateState("idle");
     } catch (error) {
-      setPublishStatus("error");
-      setPublishError(error instanceof Error ? error.message : "Publish failed");
+      setUpdateState("error");
+      setUpdateError(error instanceof Error ? error.message : "Update failed");
     }
   }
-
-  const saveDone = saveStatus === "saved";
-  const publishDone = publishStatus === "published";
-
-  const stepButtonClass = (done: boolean) =>
-    done
-      ? "inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100"
-      : "ui-action-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
     <main className="min-h-screen">
@@ -151,68 +80,43 @@ export default function ProposalFinalizeDemo() {
         <div className="mt-4 grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px] 2xl:grid-cols-[minmax(0,1fr)_300px]">
           <div>
             <section className="proposal-builder-card overflow-hidden rounded-[1.5rem] border border-slate-300 shadow-sm">
-              <div className="border-b border-slate-200 bg-white px-5 py-6">
-                <h2 className="text-lg font-semibold tracking-tight text-slate-900">1. Save</h2>
-                <p className="mt-4 text-sm text-slate-500">
-                  Store the current builder state as a draft
-                  {offerId ? (
-                    <>
-                      {" "}for offer <span className="font-mono">{offerId}</span>
-                    </>
-                  ) : (
-                    " (an offer is created on first save)"
-                  )}
-                  .
-                </p>
-                <div className="mt-4 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={() => void saveDraft()}
-                    disabled={saveStatus === "saving"}
-                    className={stepButtonClass(saveDone)}
-                  >
-                    <Save className="h-4 w-4" />
-                    {saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved" : "Save draft"}
-                  </button>
-                </div>
-                {saveStatus === "error" && saveError ? (
-                  <p className="mt-3 text-sm text-rose-700">{saveError}</p>
-                ) : null}
-              </div>
-              <div className="border-b border-slate-200 bg-slate-50 px-5 py-6">
-                <h2 className="text-lg font-semibold tracking-tight text-slate-900">2. Publish</h2>
-                <p className="mt-4 text-sm text-slate-500">
-                  Generate the client-facing proposal link.
-                  Publishing snapshots the current pricing and agreement text.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={() => void publishOffer()}
-                    disabled={!saveDone || publishStatus === "publishing"}
-                    title={!offerId ? "Save this proposal as an offer before publishing it." : !saveDone ? "Save the draft first." : undefined}
-                    className={stepButtonClass(publishDone)}
-                  >
-                    <Upload className="h-4 w-4" />
-                    {publishStatus === "publishing"
-                      ? "Publishing…"
-                      : publishStatus === "published"
-                        ? `Published${publishedVersion ? ` v${publishedVersion}` : ""}`
-                        : "Publish offer"}
-                  </button>
-                </div>
-                {publishStatus === "error" && publishError ? (
-                  <p className="mt-3 text-sm text-rose-700">{publishError}</p>
-                ) : null}
-              </div>
               <div className="bg-white px-5 py-6">
-                <h2 className="text-lg font-semibold tracking-tight text-slate-900">3. Send</h2>
-                <p className="mt-4 text-sm text-slate-500">
-                  Continue to the email step to send the proposal from your connected
-                  mailbox, or mark it as sent if you shared the link another way.
+                <h2 className="text-lg font-semibold tracking-tight text-slate-900">Proposal status</h2>
+                <p role="status" className="mt-4 text-sm text-slate-700">
+                  {finalizeStatusLine(autosave.live)}
                 </p>
-                <div className="mt-4 flex flex-wrap gap-3">
-                  {publishDone ? (
+                {clientUrl ? (
+                  <p className="mt-2 text-sm text-slate-500">
+                    Client link:{" "}
+                    <a href={clientUrl} target="_blank" rel="noreferrer" className="break-all underline">
+                      {clientUrl}
+                    </a>
+                  </p>
+                ) : null}
+                {showUpdateButton ? (
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void updateClientProposal()}
+                      disabled={updateDisabled}
+                      title={autosave.phase === "saving" ? "Wait for the autosave to finish first." : undefined}
+                      className="ui-action-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Upload className="h-4 w-4" />
+                      {updateState === "updating" ? "Updating…" : "Update client's proposal"}
+                    </button>
+                  </div>
+                ) : null}
+                {updateState === "error" && updateError ? (
+                  <p className="mt-3 text-sm text-rose-700">{updateError}</p>
+                ) : null}
+                <div className="mt-6 border-t border-slate-100 pt-6">
+                  <h2 className="text-lg font-semibold tracking-tight text-slate-900">Send</h2>
+                  <p className="mt-4 text-sm text-slate-500">
+                    Continue to the email step to send the proposal from your connected
+                    mailbox, or mark it as sent if you shared the link another way.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-3">
                     <Link
                       href={withQuery("/offers/cover", query)}
                       className="ui-action-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold"
@@ -220,19 +124,8 @@ export default function ProposalFinalizeDemo() {
                       <Send className="h-4 w-4" />
                       Continue to email
                     </Link>
-                  ) : (
-                    <span
-                      title="Publish the offer first."
-                      className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-400 opacity-60"
-                    >
-                      <Send className="h-4 w-4" />
-                      Continue to email
-                    </span>
-                  )}
+                  </div>
                 </div>
-                <p className="mt-3 text-xs text-slate-400">
-                  Tip: the eye icon above opens the full-screen proposal preview.
-                </p>
               </div>
             </section>
           </div>

@@ -1,5 +1,11 @@
 import { isQuoteFrozen } from "@/lib/quotes/isQuoteFrozen";
-import { readAcceptedCopy, readAcceptedCopyLastError } from "@/lib/quotes/acceptedCopy";
+import {
+  readAcceptedCopy,
+  readAcceptedCopyLastError,
+  resolveBrandProposalOrigin,
+} from "@/lib/quotes/acceptedCopy";
+import OfferLinksBlock from "./OfferLinksBlock";
+import { clientProposalPath, staffProposalPath } from "../builder/offerLiveView";
 import { saveAcceptedCopyAction } from "./actions";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -80,7 +86,7 @@ export default async function QuoteDetailPage({ params, searchParams }: PageProp
   const validityDays = proposalValidityDaysFromSnapshot(quote.snapshotJson);
   const expiresLabel = quote.expiresAt
     ? staffDateKey(quote.expiresAt)
-    : "no expiry set yet (stamped on publish or send)";
+    : "no expiry set yet (stamped on first send)";
   const contactSummary = quoteContactSummaryFromSnapshot(quote.snapshotJson, quote.client);
   const replaceContacts = frozen
     ? []
@@ -122,6 +128,22 @@ export default async function QuoteDetailPage({ params, searchParams }: PageProp
         ? { msg: "Quote marked as sent.", tone: "border-blue-200 bg-blue-50 text-blue-800" }
         : null;
 
+  // Proposal links: omitted until the first save mints a token, and when the
+  // brand has no verified proposal host. Self-contained: the later "Mark
+  // credit applied" control gets its own section.
+  let clientLink: string | null = null;
+  let staffLink: string | null = null;
+  if (quote.publicToken) {
+    try {
+      const { origin } = await resolveBrandProposalOrigin(brand.id);
+      clientLink = `${origin}${clientProposalPath(quote.publicToken)}`;
+      staffLink = `${origin}${staffProposalPath(quote.publicToken)}`;
+    } catch {
+      clientLink = null;
+      staffLink = null;
+    }
+  }
+
   return (
     <div className="p-8">
       <div className="mx-auto max-w-3xl space-y-8">
@@ -146,6 +168,10 @@ export default async function QuoteDetailPage({ params, searchParams }: PageProp
             {banner.msg}
           </div>
         )}
+
+        {clientLink && staffLink ? (
+          <OfferLinksBlock clientUrl={clientLink} staffUrl={staffLink} />
+        ) : null}
 
         <StaffCreditNotice onboardingData={quote.engagement?.onboardingData} />
 

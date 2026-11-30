@@ -70,22 +70,13 @@ describe("contactInfoStorageKey", () => {
   });
 });
 
-describe("builder and preview tabs agree", () => {
-  // The preview tab is opened with the builder's params minus `preview`, so the
-  // same search string must produce the same keys on both sides.
-  it("derives identical keys from the forwarded query", () => {
-    const builderSearch = "?offer=offer-123&preview=fullscreen";
-    const forwarded = new URLSearchParams(builderSearch);
-    forwarded.delete("preview");
+describe("builder storage keys", () => {
+  // Spec 11 removed the /offer-preview tab: keys now derive from the builder's
+  // own offer param alone, with no `preview` param to forward or strip.
+  it("derives scoped keys from the offer param", () => {
+    withSearch("?offer=offer-123");
 
-    withSearch(builderSearch);
-    const builderKeys = [assessmentStorageKey(), contactInfoStorageKey()];
-
-    withSearch(`?${forwarded.toString()}`);
-    const previewKeys = [assessmentStorageKey(), contactInfoStorageKey()];
-
-    expect(previewKeys).toEqual(builderKeys);
-    expect(previewKeys).toEqual([
+    expect([assessmentStorageKey(), contactInfoStorageKey()]).toEqual([
       `${ASSESSMENT_STORAGE_KEY}:offer-123`,
       `${CONTACT_INFO_STORAGE_KEY}:crm:offer-123`,
     ]);

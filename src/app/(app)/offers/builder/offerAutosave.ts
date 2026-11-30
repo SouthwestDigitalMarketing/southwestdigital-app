@@ -1,0 +1,210 @@
+import type { OfferLiveStatus } from "@/lib/quotes/offerLiveStatus";
+
+/**
+ * Spec 11 builder autosave core (Builder B).
+ *
+ * Framework-free so the debounce / trailing-save / frozen-stop / backoff
+ * behavior is pinned by node tests with fake timers. The `useOfferAutosave`
+ * hook owns one of these per offer and wires it to builder state changes,
+ * step changes, and pagehide/visibilitychange.
+ */
+
+export const OFFER_AUTOSAVE_DEBOUNCE_MS = 2000;
+export const OFFER_AUTOSAVE_RETRY_MS = 10000;
+const OFFER_AUTOSAVE_MAX_RETRY_MS = 60000;
+
+export type OfferAutosavePhase = "idle" | "saving" | "retrying";
+
+export type OfferAutosaveSnapshot = {
+  /** Last status returned by the server. Null until the first load resolves. */
+  live: OfferLiveStatus | null;
+  phase: OfferAutosavePhase;
+  /** Once true, autosave stops for good: no more saves, no error spam. */
+  frozen: boolean;
+};
+
+/** A frozen quote refuses writes server-side; match it once, then stop. */
+export function isFrozenSaveError(error: unknown): boolean {
+  return error instanceof Error && /frozen/i.test(error.message);
+}
+
+export function autosaveRetryDelayMs(failures: number, baseMs = OFFER_AUTOSAVE_RETRY_MS): number {
+  return Math.min(baseMs * 2 ** Math.max(0, failures - 1), OFFER_AUTOSAVE_MAX_RETRY_MS);
+}
+
+export class OfferAutosave {
+  private live: OfferLiveStatus | null = null;
+  private phase: OfferAutosavePhase = "idle";
+  private cachedSnapshot: OfferAutosaveSnapshot | null = null;
+  private frozen = false;
+  private dirty = false;
+  private inFlight = false;
+  private trailing = false;
+  private failures = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private disposed = false;
+  private listeners = new Set<() => void>();
+
+  constructor(
+    private readonly hooks: {
+      load: () => Promise<OfferLiveStatus>;
+      save: () => Promise<OfferLiveStatus>;
+      debounceMs?: number;
+      retryBaseMs?: number;
+    },
+  ) {}
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  /**
+   * Cached snapshot: `useSyncExternalStore` requires a stable reference, so
+   * the same object is returned until the next mutation rebuilds it.
+   */
+  getSnapshot = (): OfferAutosaveSnapshot => {
+    if (!this.cachedSnapshot) {
+      this.cachedSnapshot = { live: this.live, phase: this.phase, frozen: this.frozen };
+    }
+    return this.cachedSnapshot;
+  };
+
+  private emit() {
+    this.cachedSnapshot = null;
+    for (const listener of this.listeners) listener();
+  }
+
+  private clearTimer() {
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+
+  /** Initial status fetch. Frozen stays frozen; other load errors stay quiet. */
+  async refresh(): Promise<void> {
+    if (this.disposed || this.frozen) return;
+    try {
+      const live = await this.hooks.load();
+      if (this.disposed) return;
+      this.live = live;
+      if (live.state === "frozen") this.stopFrozen();
+      this.emit();
+    } catch (error) {
+      if (this.disposed) return;
+      if (isFrozenSaveError(error)) {
+        this.stopFrozen();
+        this.emit();
+      }
+    }
+  }
+
+  /** A builder change arrived. Debounced; one request in flight at a time. */
+  markDirty(): void {
+    if (this.disposed || this.frozen) return;
+    this.dirty = true;
+    if (this.inFlight) {
+      // Collapse every change during a save into exactly one trailing save.
+      this.trailing = true;
+      return;
+    }
+    this.clearTimer();
+    const debounceMs = this.hooks.debounceMs ?? OFFER_AUTOSAVE_DEBOUNCE_MS;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.doSave();
+    }, debounceMs);
+  }
+
+  /** Best-effort immediate save: step change, pagehide, hidden tab. */
+  flush(): void {
+    if (this.disposed || this.frozen || !this.dirty) return;
+    if (this.inFlight) {
+      this.trailing = true;
+      return;
+    }
+    this.clearTimer();
+    void this.doSave();
+  }
+
+  /** Manual Save button: the same save, forced even when nothing is dirty. */
+  saveNow(): void {
+    if (this.disposed || this.frozen) return;
+    if (this.inFlight) {
+      this.trailing = true;
+      return;
+    }
+    this.clearTimer();
+    this.dirty = true;
+    void this.doSave();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.clearTimer();
+    this.listeners.clear();
+  }
+
+  private stopFrozen() {
+    this.frozen = true;
+    this.phase = "idle";
+    this.dirty = false;
+    this.trailing = false;
+    this.clearTimer();
+  }
+
+  private async doSave(): Promise<void> {
+    if (this.disposed || this.frozen || this.inFlight) return;
+    this.inFlight = true;
+    this.dirty = false;
+    this.phase = "saving";
+    this.emit();
+    try {
+      const live = await this.hooks.save();
+      this.inFlight = false;
+      if (this.disposed) return;
+      this.live = live;
+      this.failures = 0;
+      if (live.state === "frozen") {
+        this.stopFrozen();
+        this.emit();
+        return;
+      }
+      this.phase = "idle";
+      this.emit();
+      if (this.trailing && !this.frozen) {
+        this.trailing = false;
+        this.dirty = true;
+        this.clearTimer();
+        void this.doSave();
+      }
+    } catch (error) {
+      this.inFlight = false;
+      if (this.disposed) return;
+      if (isFrozenSaveError(error)) {
+        this.stopFrozen();
+        this.emit();
+        return;
+      }
+      this.failures += 1;
+      this.phase = "retrying";
+      this.emit();
+      // One quiet retry with backoff. The trailing flag stays set so a save
+      // that failed while newer changes arrived still catches them up.
+      this.clearTimer();
+      const retryMs = autosaveRetryDelayMs(
+        this.failures,
+        this.hooks.retryBaseMs ?? OFFER_AUTOSAVE_RETRY_MS,
+      );
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        if (this.disposed || this.frozen || this.inFlight) return;
+        this.dirty = true;
+        void this.doSave();
+      }, retryMs);
+    }
+  }
+}

@@ -1,0 +1,101 @@
+"use client";
+
+import { useCallback, useSyncExternalStore } from "react";
+import { OfferAutosave, type OfferAutosaveSnapshot } from "./offerAutosave";
+import { saveOfferBuilderNow } from "./offerBuilderSave";
+import { subscribeToProposalBuilderState } from "./ProposalBuilderStorage";
+import { getOfferLiveStatusAction } from "../who/actions";
+
+/**
+ * Spec 11 builder autosave (Builder B).
+ *
+ * One shared `OfferAutosave` per offer id, so the header and the finalize
+ * step on the same page never run two savers. Subscribes to every builder
+ * state change (debounced ~2s), flushes on unmount (step change) and on
+ * pagehide / hidden tab, and stops for good on frozen quotes.
+ *
+ * Lifecycle lives in the `useSyncExternalStore` subscription: mounting when
+ * an offer id is present acquires (or joins) the shared instance, unmounting
+ * releases it, and the last release disposes it.
+ */
+
+const sharedAutosaves = new Map<string, { auto: OfferAutosave; refs: number }>();
+
+function getSharedAutosave(offerId: string): OfferAutosave {
+  const existing = sharedAutosaves.get(offerId);
+  if (existing) {
+    existing.refs += 1;
+    return existing.auto;
+  }
+  const auto = new OfferAutosave({
+    load: () => getOfferLiveStatusAction(offerId),
+    save: () => saveOfferBuilderNow(offerId),
+  });
+  sharedAutosaves.set(offerId, { auto, refs: 1 });
+  return auto;
+}
+
+function releaseSharedAutosave(offerId: string, auto: OfferAutosave) {
+  const existing = sharedAutosaves.get(offerId);
+  if (!existing || existing.auto !== auto) return;
+  existing.refs -= 1;
+  if (existing.refs <= 0) {
+    sharedAutosaves.delete(offerId);
+    auto.dispose();
+  }
+}
+
+const IDLE_SNAPSHOT: OfferAutosaveSnapshot = { live: null, phase: "idle", frozen: false };
+
+function snapshotForOffer(offerId: string | null): OfferAutosaveSnapshot {
+  if (!offerId) return IDLE_SNAPSHOT;
+  return sharedAutosaves.get(offerId)?.auto.getSnapshot() ?? IDLE_SNAPSHOT;
+}
+
+export function useOfferAutosave(offerId: string | null): OfferAutosaveSnapshot & {
+  saveNow: () => void;
+  refresh: () => void;
+} {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (!offerId) return () => {};
+      const auto = getSharedAutosave(offerId);
+      const unsubscribeAutosave = auto.subscribe(() => notify());
+      void auto.refresh();
+      const unsubscribeState = subscribeToProposalBuilderState(() => auto.markDirty());
+      function handlePageHide() {
+        auto.flush();
+      }
+      function handleVisibilityChange() {
+        if (document.visibilityState === "hidden") auto.flush();
+      }
+      window.addEventListener("pagehide", handlePageHide);
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+      return () => {
+        // Unmount means a step change: best-effort flush before leaving.
+        auto.flush();
+        window.removeEventListener("pagehide", handlePageHide);
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+        unsubscribeState();
+        unsubscribeAutosave();
+        releaseSharedAutosave(offerId, auto);
+      };
+    },
+    [offerId],
+  );
+
+  const snapshot = useSyncExternalStore(
+    subscribe,
+    () => snapshotForOffer(offerId),
+    () => IDLE_SNAPSHOT,
+  );
+
+  return {
+    ...snapshot,
+    saveNow: () => sharedAutosaves.get(offerId ?? "")?.auto.saveNow(),
+    refresh: () => {
+      const auto = offerId ? sharedAutosaves.get(offerId)?.auto : undefined;
+      if (auto) void auto.refresh();
+    },
+  };
+}

@@ -10,12 +10,14 @@ import {
   useProposalContactInfoDemoState,
 } from "./ProposalContactInfoState";
 import { useBrand } from "@/lib/brands/context";
-import { getOfferKindAction, getOfferPublicPathAction } from "../who/actions";
+import { getOfferKindAction, getOfferLiveStatusAction } from "../who/actions";
+import type { OfferLiveStatus } from "@/lib/quotes/offerLiveStatus";
+import { clientUrlFromStatus } from "./offerLiveView";
 import { markQuoteSentAction } from "../actions";
 import { MessageTemplateManager, type MessageTemplate } from "./MessageTemplateManager";
 
 function defaultCopyForKind(kind: string | null, args: { brandName: string; companyName: string; recipientFirstName: string; proposalUrl: string }) {
-  const url = args.proposalUrl || "[Publish changes to generate the proposal link]";
+  const url = args.proposalUrl || "Saving…";
   if (kind === "consulting") {
     return {
       subject: `Consulting proposal for ${args.companyName}`,
@@ -40,7 +42,7 @@ type FollowUpKind = "unviewed" | "unsigned" | "unpaid";
 // full proposal pitch. Each variant reflects the client's actual state
 // so the message doesn't sound like a canned reminder.
 function followUpCopy(followUp: FollowUpKind, args: { brandName: string; companyName: string; recipientFirstName: string; proposalUrl: string }) {
-  const url = args.proposalUrl || "[Publish changes to generate the proposal link]";
+  const url = args.proposalUrl || "Saving…";
   if (followUp === "unviewed") {
     return {
       subject: `Following up on your ${args.companyName} proposal`,
@@ -76,7 +78,7 @@ export default function ProposalCoverLetterDemo() {
   const { brand } = useBrand();
   const { contactInfo } = useProposalContactInfoDemoState();
   const [copied, setCopied] = useState(false);
-  const [publicPath, setPublicPath] = useState("");
+  const [liveStatus, setLiveStatus] = useState<OfferLiveStatus | null>(null);
   const [offerId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     return new URLSearchParams(window.location.search).get("offer");
@@ -109,8 +111,7 @@ export default function ProposalCoverLetterDemo() {
     formatPersonName(resolvedPrimaryContact.firstName, resolvedPrimaryContact.lastName) ||
     (fallbackOwner ? formatPersonName(fallbackOwner.firstName, fallbackOwner.lastName) : "");
   const companyName = contactInfo.companyName || "your business";
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const proposalUrl = publicPath ? `${origin}${publicPath}` : "";
+  const proposalUrl = clientUrlFromStatus(liveStatus) ?? "";
   const kindDefaults = followUp
     ? followUpCopy(followUp, {
         brandName: brand.name,
@@ -140,7 +141,7 @@ export default function ProposalCoverLetterDemo() {
   const defaultSmsBody = `Hi ${ownerNames.join(" and ") || "there"},
 
 I put together a bookkeeping proposal for ${companyName}. You can review it here:
-${proposalUrl || "[Publish changes to generate the proposal link]"}
+${proposalUrl || "Saving…"}
 
 ${brand.name}`;
   const [smsBody, setSmsBody] = useState<string | null>(null);
@@ -157,7 +158,7 @@ ${effectiveEmailBody}`;
     firstName: recipientFirstName,
     ownerNames: ownerNames.join(" and ") || "there",
     companyName,
-    proposalUrl: proposalUrl || "[Publish changes to generate the proposal link]",
+    proposalUrl: proposalUrl || "Saving…",
     brandName: brand.name,
   };
 
@@ -178,9 +179,9 @@ ${effectiveEmailBody}`;
 
   useEffect(() => {
     if (!offerId) return;
-    void getOfferPublicPathAction(offerId).then((path) => {
-      setPublicPath(path ?? "");
-    });
+    void getOfferLiveStatusAction(offerId).then((status) => {
+      setLiveStatus(status);
+    }).catch(() => {});
     void getOfferKindAction(offerId).then((kind) => {
       setOfferKind(kind);
     });
@@ -287,7 +288,7 @@ ${effectiveEmailBody}`;
             <label className="grid gap-2">
               <span className={FIELD_LABEL_CLASS}>Proposal Link</span>
               <span className="flex gap-2">
-                <input readOnly value={proposalUrl || "Publish changes to generate a client link."} className={INPUT_CLASS_NAME} />
+                <input readOnly value={proposalUrl || "Saving…"} className={INPUT_CLASS_NAME} />
                 {proposalUrl ? (
                   <a
                     href={`${proposalUrl}${proposalUrl.includes("?") ? "&" : "?"}staffPreview=1`}
