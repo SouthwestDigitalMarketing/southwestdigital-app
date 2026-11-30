@@ -144,8 +144,8 @@ describe("public proposal agreement API", () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.text).toContain("about 10,149 transactions per month across the accounts listed (partly estimated)");
-    expect(body.text).toContain("Southwest will recheck");
-    expect(body.text).toContain("13. Volume-Based Pricing");
+    expect(body.text).toContain("we may update the fee");
+    expect(body.text).toContain("13. Pricing Changes");
     expect(mocks.update).toHaveBeenCalledWith({
       where: { id: "eng", brandId: "brand", signedAt: null, updatedAt: engagementRow().updatedAt,
         onboardingData: { equals: expect.any(Object) } },
@@ -181,7 +181,7 @@ describe("public proposal agreement API", () => {
     });
     const body = await (await call()).json();
     expect(body.text).toContain("Custom agreement for Example LLC");
-    expect(body.text).toContain("VOLUME-BASED PRICING");
+    expect(body.text).toContain("PRICING CHANGES");
     expect(body.text).toContain("about 120 transactions per month");
   });
 

@@ -248,7 +248,7 @@ export function toPublicAccountInventory(raw: unknown): PublicAccountInventory |
   };
 }
 
-export const ESTIMATE_NOTICE_TEXT = "Some counts are estimates. We confirm them in the first 90 days (see Volume-based pricing).";
+export const ESTIMATE_NOTICE_TEXT = "Some counts are estimates until we can count them from your records.";
 
 export function volumeClauseText(input: {
   monthlyTotal?: number | null;
@@ -258,5 +258,6 @@ export function volumeClauseText(input: {
   const volume = typeof input.monthlyTotal === "number" && Number.isFinite(input.monthlyTotal)
     ? `about ${input.monthlyTotal.toLocaleString("en-US")} transactions per month across the accounts listed (${input.basis === "measured" ? "measured" : "partly estimated"})`
     : "the transaction volume across the accounts listed";
-  return `Volume-based pricing. The monthly fee is based on ${volume}. About 90 days after work begins, and once a year after that, ${input.brandName} will recheck the average monthly volume. If it has moved into a different pricing band, the monthly fee moves to that band's price, up or down, with 30 days' written notice. Adding or closing accounts counts toward the recheck.`;
+  // Tom 2026-11-30: no promise to recheck or to lower the fee; we may change it with notice.
+  return `Pricing. The monthly fee is based on ${volume}. If your volume, accounts or needs change, we may update the fee. We will tell you in writing at least 30 days before any change.`;
 }

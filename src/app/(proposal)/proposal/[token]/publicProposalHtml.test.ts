@@ -114,7 +114,7 @@ describe("public proposal HTML", () => {
     expect(html).toContain("Public checking ••1234");
     expect(html).toContain("150");
     expect(html).toContain(ESTIMATE_NOTICE_TEXT);
-    expect(html).toContain("Volume-based pricing.");
+    expect(html).toContain("we may update the fee");
     expect(html).not.toContain("Closed hidden bank");
     expect(html).not.toContain(PRIVATE_SENTINEL);
   });
@@ -128,7 +128,7 @@ describe("public proposal HTML", () => {
     const legacyPublicProposal = { ...publicProposal, accountInventory: null };
     const html = renderLiveBookkeeping(legacyPublicProposal);
     expect(html).not.toContain("How we sized this");
-    expect(html).not.toContain("Volume-based pricing.");
+    expect(html).not.toContain("we may update the fee");
     expect(html).not.toContain(PRIVATE_SENTINEL);
   });
 

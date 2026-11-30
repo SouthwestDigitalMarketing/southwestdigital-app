@@ -267,7 +267,7 @@ function formatCurrency(value: number) {
 /**
  * Insert a numbered clause after the first heading matching one of the
  * anchor titles, renumbering every later clause. Anchor titles are tried
- * in order (e.g. a wrap-up clause goes after "Volume-Based Pricing" when
+ * in order (e.g. a wrap-up clause goes after "Pricing Changes" when
  * present, else after "Service and Price Guarantee"). Returns null when no
  * anchor heading exists so the caller can append the same fallback block.
  */
@@ -445,7 +445,7 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
   const includeVolumeClause = input.includeVolumeClause !== false;
   const volumeClause = includeVolumeClause
     ? volumeClauseText({ monthlyTotal: input.volumeMonthlyTotal, basis: input.volumeBasis, brandName: input.brandName })
-      .replace(/^Volume-based pricing\. /, "")
+      .replace(/^Pricing\. /, "")
     : "";
   // With includeVolumeClause:false the token renders empty and the stored
   // numbering is left untouched: nothing is inserted or removed.
@@ -472,8 +472,8 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
     ? `${rendered}\n\nSELECTED SERVICES AND PAYMENT SCHEDULE\n${DIVIDER}\n${scopeOfWork}\n\n${feeStructure}`
     : rendered;
   if (includeVolumeClause && !template.includes("{{volumeClause}}")) {
-    withSchedule = insertNumberedClauseAfter(withSchedule, ["Service and Price Guarantee"], "Volume-Based Pricing", volumeClause)
-      ?? `${withSchedule}\n\nVOLUME-BASED PRICING\n${DIVIDER}\n${volumeClause}`;
+    withSchedule = insertNumberedClauseAfter(withSchedule, ["Service and Price Guarantee"], "Pricing Changes", volumeClause)
+      ?? `${withSchedule}\n\nPRICING CHANGES\n${DIVIDER}\n${volumeClause}`;
   }
   if (cleanupPlan && cleanupInstallments) {
     // The monthly service rate replaces the $150 file-maintenance fee for
@@ -489,7 +489,7 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
       `${wrapUpLine}\n\n${cleanupExtensionClauseText({ monthlyRate: extensionRate, brandName: input.brandName, mentionFileFee: mentionsFileFee })}`;
     withSchedule = insertNumberedClauseAfter(
       withSchedule,
-      ["Volume-Based Pricing", "Service and Price Guarantee"],
+      ["Pricing Changes", "Service and Price Guarantee"],
       "Cleanup Wrap-Up and Extension",
       cleanupClauseBody,
     ) ?? `${withSchedule}\n\nCLEANUP WRAP-UP AND EXTENSION\n${DIVIDER}\n${cleanupClauseBody}`;
