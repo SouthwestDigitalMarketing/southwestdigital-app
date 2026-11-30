@@ -151,3 +151,18 @@ export async function approveTitleScreen(data: FormData) {
   revalidatePath(`/showrunner/production/${batch}`);
   revalidatePath("/showrunner");
 }
+
+/** More coming / Go ahead (Tom, 2026-11-30): ripley holds before the render until more clips, or carries on. */
+export async function requestHold(data: FormData) {
+  const batch = String(data.get("batch") ?? "");
+  const held = String(data.get("held") ?? "") === "1";
+  if (!/^[A-Za-z0-9-]{1,60}$/.test(batch)) throw new Error("Not a video.");
+  const { brand: active, dataContext } = await requireStaffBrandOrThrow();
+  const brand = await showChannelBrand(active);
+  await withBrandDataTransaction(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId }), (tx) =>
+    tx.showrunnerVideoStatus.updateMany({ where: { brandId: brand.id, batch }, data: { held, holdRequestedAt: new Date() } }),
+  );
+  revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(`/showrunner/production/${batch}`);
+  revalidatePath("/showrunner");
+}

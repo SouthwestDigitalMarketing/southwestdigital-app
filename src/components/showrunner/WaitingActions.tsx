@@ -1,4 +1,24 @@
-import { requestFinish } from "@/app/(app)/showrunner/editor/actions";
+import { requestFinish, requestHold } from "@/app/(app)/showrunner/editor/actions";
+
+/** More coming holds the video before the render; Go ahead lets it carry on (Tom, 2026-11-30). */
+function HoldButton({ batch, held }: { batch: string; held: boolean }) {
+  return (
+    <form action={requestHold}>
+      <input type="hidden" name="batch" value={batch} />
+      <input type="hidden" name="held" value={held ? "0" : "1"} />
+      <button
+        type="submit"
+        className={
+          held
+            ? "rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white"
+            : "rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-900"
+        }
+      >
+        {held ? "Go ahead" : "More coming"}
+      </button>
+    </form>
+  );
+}
 
 /** Add clips at any stage, including published. Finish only while a video is still waiting at the old gate. */
 export function WaitingActions({
@@ -6,11 +26,13 @@ export function WaitingActions({
   finishing,
   waiting = false,
   published = false,
+  held = false,
 }: {
   batch: string;
   finishing: boolean;
   waiting?: boolean;
   published?: boolean;
+  held?: boolean;
 }) {
   if (finishing) {
     return (
@@ -35,7 +57,10 @@ export function WaitingActions({
             ? "Need more b-roll? Add clips and Showrunner will recut this video, take the current YouTube upload down, and publish the new cut."
             : "Need more b-roll? Add clips and this video will recut from here."}
         </p>
-        <div className="mt-3">{addClips}</div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {addClips}
+          {published ? null : <HoldButton batch={batch} held={held} />}
+        </div>
       </div>
     );
   }

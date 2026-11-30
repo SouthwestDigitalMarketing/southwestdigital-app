@@ -1,3 +1,5 @@
+import { HELD_LABEL, stoppedReason } from "./production";
+
 /** Fields the Videos tab needs to decide what to show and in what order. */
 export type VideoListRow = {
   batch: string;
@@ -36,14 +38,22 @@ export function videoListTitle(row: Pick<VideoListRow, "title" | "project">): st
  * so the list matches the production bar.
  */
 export function videoListStatus(
-  row: Pick<VideoListRow, "title" | "project" | "url" | "stage">,
+  row: Pick<VideoListRow, "title" | "project" | "url" | "stage"> & { held?: boolean },
   waiting: boolean,
 ): string {
   if (isInProgressSend(row)) {
     return row.stage?.trim() || "In progress";
   }
   const date = filmedOn(row.project);
-  const state = row.url ? "Published" : waiting ? "Waiting on you" : "In production";
+  const state = row.url
+    ? "Published"
+    : stoppedReason(row.stage) !== null
+      ? "Stopped"
+      : row.held
+        ? HELD_LABEL
+        : waiting
+          ? "Waiting on you"
+          : "In production";
   return [date, state].filter(Boolean).join(" · ");
 }
 

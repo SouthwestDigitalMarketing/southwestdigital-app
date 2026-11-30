@@ -1,4 +1,17 @@
 # SWapp handoff
+## 2026-11-30 — More coming hold and Stopped state (Johnny)
+
+Episode page: next to Add clips, **More coming** sets `ShowrunnerVideoStatus.held=true`
+and `holdRequestedAt=now`; held shows **Waiting for more clips** and a **Go ahead**
+button (`held=false`, `holdRequestedAt=now`). Migration
+`20261130230000_showrunner_hold`. Ripley polls `GET /api/showrunner/hold?brand=<slug>`
+(status token) for `{batch, project, held, holdRequestedAt}`, acts, then
+`POST {brand, batch}` clears the request; `POST {brand, batch, held:false}` when
+Add clips or Finish released it on ripley. A stage line starting `Stopped:` now
+shows red (production bar, episode page, Videos list "Stopped") instead of the
+old step. Ripley half (review timer, autopilot hold, crash Stopped line) is a
+separate showrunner-app change.
+
 ## 2026-11-30 — Japan money steps and fund (Ummon)
 
 The Japan trip's prep tab opens with "Money steps, in order": the 8 debts and

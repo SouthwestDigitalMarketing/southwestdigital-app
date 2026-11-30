@@ -68,3 +68,10 @@ describe("videoListTitle / videoListStatus", () => {
     expect(videoListStatus(row({ url: null, title: null }), false)).toBe("Nov 27, 2026 · In production");
   });
 });
+
+describe("videoListStatus: held and stopped (Tom, 2026-11-30)", () => {
+  it("says Waiting for more clips while held, Stopped after a crash", () => {
+    expect(videoListStatus({ ...row({ url: null }), held: true }, false)).toBe("Nov 27, 2026 · Waiting for more clips");
+    expect(videoListStatus(row({ url: null, stage: "Stopped: ripley ran out of memory" }), false)).toBe("Nov 27, 2026 · Stopped");
+  });
+});
