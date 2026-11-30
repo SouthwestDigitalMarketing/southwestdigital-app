@@ -91,7 +91,7 @@ export default function CompanyBundleSummary(props: CompanyBundleSummaryProps) {
     "priced" in props ? summarize(props.priced, migrationSized) : summarizePublic(props.publicBundle, migrationSized);
   const setupRows = summary.rows.filter((row) => row.setupOneTime > 0);
   return (
-    <section className="my-6 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6" aria-label="Companies in this proposal">
+    <section className="mx-auto my-6 max-w-2xl rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6" aria-label="Companies in this proposal">
       <h2 className="text-lg font-bold">Companies in this proposal</h2>
       {caption ? <p className="mt-1 text-sm text-slate-600">{caption}</p> : null}
       <div className="mt-3 overflow-x-auto">

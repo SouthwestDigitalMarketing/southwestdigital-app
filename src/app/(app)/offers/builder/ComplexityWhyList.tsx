@@ -33,7 +33,7 @@ export default function ComplexityWhyList({
   return (
     <section
       aria-label="Why this price"
-      className="my-6 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6"
+      className="mx-auto my-6 max-w-2xl rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6"
     >
       <h2 className="text-lg font-bold">
         Why this price{tierName ? ` — ${tierName}` : ""}

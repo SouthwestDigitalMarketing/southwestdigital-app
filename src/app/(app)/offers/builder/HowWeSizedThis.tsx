@@ -48,7 +48,7 @@ export default function HowWeSizedThis({
     if (withAccounts.length === 0) return null;
     const hasEstimated = withAccounts.some((company) => company.inventory?.hasEstimated);
     return (
-      <section className="my-6 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6" aria-label="How we sized this">
+      <section className="mx-auto my-6 max-w-2xl rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6" aria-label="How we sized this">
         <h2 className="text-lg font-bold">How we sized this</h2>
         {withAccounts.map((company, index) => (
           <div key={index} className="mt-4 first:mt-3">
@@ -68,7 +68,7 @@ export default function HowWeSizedThis({
   }
   if (!inventory?.accounts.length) return null;
   return (
-    <section className="my-6 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6" aria-label="How we sized this">
+    <section className="mx-auto my-6 max-w-2xl rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6" aria-label="How we sized this">
       <h2 className="text-lg font-bold">How we sized this</h2>
       <CompanyAccountsTable inventory={inventory} />
       {inventory.hasEstimated ? <p className="mt-3 text-sm text-amber-800">{ESTIMATE_NOTICE_TEXT}</p> : null}
