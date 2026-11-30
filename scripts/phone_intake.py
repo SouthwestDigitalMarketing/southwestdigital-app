@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -1766,8 +1767,10 @@ def put_chunk(handler, query, secret, name, size, length):
     except (ConnectionError, BrokenPipeError, OSError):
         left = 1
     if left:
+        # 409 like an offset mismatch: the phone and the page both carry on from "received".
+        # A 400 here made the phone app give up on the file (Tom, 2026-11-30, batch mx2c2zqq-ef14da).
         handler.close_connection = True
-        handler._json(400, upload_state(folder, name, size))
+        handler._json(409, upload_state(folder, name, size))
         return
     if os.path.getsize(final + ".part") >= size:
         receipt = finalize_upload(final, name)
@@ -1862,7 +1865,15 @@ def self_test():
     resume_url = "http://%s:%d/resume?sexp=%d&ssig=%s&size=%d&name=big.mp4" % (host, port, sexp, ssig, len(big))
     with urllib.request.urlopen(resume_url) as response:
         assert json.loads(response.read().decode())["batch"] == "b2"
-    code, state = piece(12, big[12:])
+    # A piece cut off partway keeps what arrived and answers 409 with where to carry on.
+    with socket.create_connection((host, port)) as cut:
+        path = base.split("%d" % port, 1)[1] + "&offset=12"
+        cut.sendall(b"PUT %s HTTP/1.1\r\nHost: x\r\nContent-Length: 18\r\n\r\n" % path.encode() + big[12:18])
+        cut.shutdown(socket.SHUT_WR)
+        reply = cut.makefile("rb").read().decode()
+    assert reply.startswith("HTTP/1.0 409") or reply.startswith("HTTP/1.1 409"), reply
+    assert json.loads(reply.split("\r\n\r\n", 1)[1])["received"] == 18, reply
+    code, state = piece(18, big[18:])
     assert code == 200 and state["done"] and state["receipt"]["sha256"] == hashlib.sha256(big).hexdigest(), state
     # The same video picked again for a new video is not sent twice: ripley reuses its copy.
     os.makedirs(os.path.join(INBOX, "done"), exist_ok=True)
