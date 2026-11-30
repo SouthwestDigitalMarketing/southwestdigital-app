@@ -9,8 +9,8 @@ import type { ContactInfoState } from "./ProposalContactInfoState";
 import {
   saveOfferBuilderStateAction,
   syncOfferContactsAction,
-  type SaveOfferBuilderStateInput,
 } from "../who/actions";
+import type { OfferBuilderState as SaveOfferBuilderStateInput } from "@/lib/quotes/offerLiveStatus";
 
 /**
  * Spec 11 shared builder-save input (Builder B).
