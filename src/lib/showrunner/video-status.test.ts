@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkStatusToken, parseVideoStatus, youtubeVisibilityLabel } from "./video-status";
+import { checkStatusToken, clipStatusLabel, displayClips, parseVideoStatus, youtubeVisibilityLabel } from "./video-status";
 
 const steps = [
   { label: "Sorting the clips: talking and b-roll", state: "done" },
@@ -94,6 +94,21 @@ describe("parseVideoStatus", () => {
     expect(row?.teaserBusy).toBe(true);
   });
 
+  it("keeps the title-screen still, kind and day number", () => {
+    const titleScreen = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    const row = parseVideoStatus({
+      batch: "b9",
+      state: "episode",
+      titleScreen,
+      titleScreenKind: "daily",
+      titleScreenDay: 452,
+    });
+    expect(row?.titleScreen).toBe(titleScreen);
+    expect(row?.titleScreenKind).toBe("daily");
+    expect(row?.titleScreenDay).toBe(452);
+    expect(parseVideoStatus({ batch: "b9", state: "episode", titleScreenKind: "other", titleScreenDay: -1 })?.titleScreenKind).toBeNull();
+  });
+
   it("keeps YouTube privacy and names it plainly", () => {
     const row = parseVideoStatus({
       batch: "b8",
@@ -125,6 +140,27 @@ describe("parseVideoStatus", () => {
     expect(row?.url).toBeNull();
     expect(row?.render).toBeNull();
     expect(row?.steps).toBeNull();
+  });
+
+  it("keeps each clip's send progress and pads up to expected", () => {
+    const row = parseVideoStatus({
+      batch: "mx2c2zqq-ef14da",
+      state: "paused",
+      expected: 10,
+      files: [
+        { name: "PXL_20261128_135750446.mp4", bytes: 1931246991, done: 1410334720, state: "paused" },
+        { name: "", bytes: 1, done: 0, state: "sending" },
+      ],
+    });
+    expect(row?.files).toEqual({
+      expected: 10,
+      clips: [{ name: "PXL_20261128_135750446.mp4", bytes: 1931246991, done: 1410334720, state: "paused" }],
+    });
+    const shown = displayClips(row?.files);
+    expect(shown).toHaveLength(10);
+    expect(shown[0].state).toBe("paused");
+    expect(clipStatusLabel(shown[0])).toBe("Paused · 73%");
+    expect(shown[9]).toEqual({ name: null, bytes: 0, done: 0, state: "waiting" });
   });
 
   it("refuses rows without a valid batch or state", () => {

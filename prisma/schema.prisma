@@ -619,6 +619,8 @@ model Brand {
   showrunnerFeedback      ShowrunnerFeedback[]
   showrunnerStudio        ShowrunnerStudio?
   trips                   Trip[]
+  vanHunt                 VanHunt?
+  musicSetList            MusicSetList?
   operationsClients       OperationsClient[]
   operationsEvidence      OperationsEvidence[]
   serviceRecords          ServiceRecord[]
@@ -2151,6 +2153,8 @@ model ShowrunnerVideoStatus {
   /// data:image/jpeg;base64 thumbnail from ripley, at most 200 KB.
   thumbnail String?   @db.Text
   details   Json?
+  /// Phone clips still arriving: { expected, clips: [{ name, bytes, done, state }] }.
+  files     Json?
   sentAt    DateTime?
   /// The video scorecard from ripley (showrunner_review.py; All Thing sops/sop-video-scorecard.md).
   review    Json?
@@ -2183,6 +2187,16 @@ model ShowrunnerVideoStatus {
   /// Tom picked a new privacy; ripley changes it in Studio and clears this.
   visibilityRequestedAt DateTime?
   visibilityRequest String?
+  /// data:image/jpeg;base64 of the show open card, at most 200 KB.
+  titleScreen String? @db.Text
+  /// daily (wordmark + domain) or series (custom weekly open).
+  titleScreenKind String?
+  titleScreenDay Int?
+  /// Tom approved this still on the episode page.
+  titleScreenApprovedAt DateTime?
+  titleScreenBusy Boolean @default(false)
+  /// Tom approved the still; ripley recuts the show with it and clears this.
+  titleScreenRecutRequestedAt DateTime?
   updatedAt DateTime  @default(now()) @updatedAt
   brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
 
@@ -2222,6 +2236,16 @@ model Trip {
   brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
 
   @@unique([brandId, slug])
+}
+
+/// Van hunt: a single brand-scoped plan, with per-candidate inspection and drive ticks.
+model VanHunt {
+  id        String   @id @default(cuid())
+  brandId   String   @unique
+  plan      Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
 }
 
 model ShowrunnerStudio {
@@ -3644,4 +3668,34 @@ model ScanReviewItem {
   @@unique([review, itemKey])
   @@index([review, status])
   @@map("ScanReviewItem")
+}
+
+/// ChatGPT <-> Herdr Gmail bridge ON/OFF switch (Tom, 2026-11-28). One row, key "chatgpt-bridge".
+/// Tom flips `enabled` in /settings/bridge; ripley's bridged.py reads it through
+/// /api/operations/bridge and reports its heartbeat here. Off = ripley does not touch Gmail.
+model BridgeSwitch {
+  key            String    @id
+  enabled        Boolean   @default(false)
+  changedAt      DateTime?
+  changedBy      String?
+  /// What ripley last reported: off | active | idle | error
+  mode           String?
+  heartbeatAt    DateTime?
+  lastCheckAt    DateTime?
+  lastMessageAt  DateTime?
+  lastMessageUid Int?
+  lastError      String?
+  updatedAt      DateTime  @updatedAt
+
+  @@map("BridgeSwitch")
+}
+
+/// The wedding band's song list (Tom, 2026-11-28): one JSON list per brand, like VanHunt.
+model MusicSetList {
+  id        String   @id @default(cuid())
+  brandId   String   @unique
+  songs     Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
 }

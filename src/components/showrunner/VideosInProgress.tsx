@@ -4,11 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { AudioOptions } from "@/components/showrunner/AudioOptions";
 import { ThumbnailCopy, TranscriptAccordion } from "@/components/showrunner/ThumbnailCopy";
+import { TitleScreen } from "@/components/showrunner/TitleScreen";
 import { WaitingActions } from "@/components/showrunner/WaitingActions";
 import { YouTubeVisibility } from "@/components/showrunner/YouTubeVisibility";
 import { isWaitingForYou } from "@/lib/showrunner/production";
-import type { Teaser, TranscriptCue, VideoDetails, VideoRender, VideoStep, YoutubeVisibility } from "@/lib/showrunner/video-status";
+import type { Teaser, TranscriptCue, VideoClipFiles, VideoDetails, VideoRender, VideoStep, YoutubeVisibility } from "@/lib/showrunner/video-status";
 import { youtubeVisibilityLabel } from "@/lib/showrunner/video-status";
+import { ClipTransfers } from "@/components/showrunner/ClipTransfers";
 
 export type VideoCard = {
   batch: string;
@@ -31,6 +33,12 @@ export type VideoCard = {
   teaserBusy?: boolean;
   visibility?: YoutubeVisibility | null;
   visibilityBusy?: boolean;
+  titleScreen?: string | null;
+  titleScreenKind?: "daily" | "series" | null;
+  titleScreenDay?: number | null;
+  titleScreenApprovedAt?: Date | string | null;
+  titleScreenBusy?: boolean;
+  files?: VideoClipFiles | null;
 };
 
 const MARK: Record<VideoStep["state"], string> = { done: "✓", now: "●", todo: "○", stopped: "✕" };
@@ -160,6 +168,16 @@ export function VideosInProgress({
                     busy={Boolean(video.visibilityBusy)}
                   />
                 ) : null}
+                {copy ? (
+                  <TitleScreen
+                    batch={video.batch}
+                    image={video.titleScreen ?? null}
+                    kind={video.titleScreenKind ?? null}
+                    day={video.titleScreenDay ?? null}
+                    approvedAt={video.titleScreenApprovedAt ?? null}
+                    busy={Boolean(video.titleScreenBusy)}
+                  />
+                ) : null}
                 {copy ? <AudioOptions batch={video.batch} /> : null}
                 {copy ? (
                   <ThumbnailCopy
@@ -189,6 +207,7 @@ export function VideosInProgress({
                 ) : (
                   <Steps video={video} />
                 )}
+                {!video.url ? <ClipTransfers files={video.files} /> : null}
                 {copy ? (
                   <WaitingActions
                     batch={video.batch}

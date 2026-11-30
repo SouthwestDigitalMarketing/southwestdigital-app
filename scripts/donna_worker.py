@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Donna's email desk worker. Webhook and Clean jobs drive work.
 
-Reuses Mailroom's existing account/credential connection. Raw mail and model
+Reuses the mail tool's account/credential connection (SWapp tools/mail). Raw mail and model
 context stay on Ripley. Only request summaries, evidence excerpts and prepared
 replies go to SWapp. Reconcile and incoming jobs are read-only IMAP. A Clean
 job works in steps (Tom, 2026-11-26): step 1 sorts Inbox into buckets and moves
@@ -70,9 +70,12 @@ def thread_identity(message, key):
     return digest((refs or parent or [key])[0])
 
 
+# The mail tool (SWapp tools/mail, installed by tools/mail/install.sh; Mailroom retired 2026-11-28).
+MAIL_BIN = Path(os.environ.get("DONNA_MAIL_BIN", str(Path.home() / ".local/share/swapp-mail/bin/mail")))
+
+
 def mail_module():
-    path = Path.home() / "projects/mailroom-app/bin/mail"
-    loader = importlib.machinery.SourceFileLoader("donna_mailroom", str(path))
+    loader = importlib.machinery.SourceFileLoader("donna_mailroom", str(MAIL_BIN))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
@@ -264,7 +267,7 @@ class LocalStore:
         helper = mail_module()
         config = helper.accounts()
         if "zoho" not in config or config["zoho"]["user"].lower() != address.lower():
-            raise RuntimeError("Mailbox address does not match Mailroom's existing Zoho account.")
+            raise RuntimeError("Mailbox address does not match the mail tool's Zoho account (~/.config/mailroom/accounts.json).")
         conn, _ = helper.connect("zoho")
         folders = []
         gaps = []
@@ -514,7 +517,7 @@ def filing_plan(assessments, messages, contacts, folders):
 
 
 SORT_RULES = Path(os.environ.get(
-    "DONNA_SORT_RULES", str(Path.home() / "projects/mailroom-app/config/mail-sort-rules.json")))
+    "DONNA_SORT_RULES", str(Path.home() / ".config/mailroom/mail-sort-rules.json")))
 CONTACT_FIELDS = ("email", "secondaryEmail", "businessEmail", "personalEmail")
 
 
@@ -539,7 +542,8 @@ def rule_matches(rule, sender, subject):
                          for f in froms):
         return False
     try:
-        return not subjects or any(re.search(p, subject or "", re.IGNORECASE) for p in subjects)
+        # Whole words only (Tom, 2026-11-28): "lien" must not match "client".
+        return not subjects or any(re.search(r"\b(?:%s)\b" % p, subject or "", re.IGNORECASE) for p in subjects)
     except re.error:
         return False
 
@@ -596,7 +600,7 @@ def email_type(assessment, store=None):
 
 # Mailroom's own lists (Tom, 2026-11-26): never-block wins; always-spam senders are known junk.
 NEVER_BLOCK = Path(os.environ.get(
-    "DONNA_NEVER_BLOCK", str(Path.home() / "projects/mailroom-app/config/spam-never-block.json")))
+    "DONNA_NEVER_BLOCK", str(Path.home() / ".config/mailroom/spam-never-block.json")))
 ALWAYS_BLOCK = Path(os.environ.get(
     "DONNA_ALWAYS_BLOCK", str(Path.home() / ".local/state/mailroom/spam-always-block.json")))
 MONEY_TYPES = {"To pay", "Paid", "Receipt", "Bill", "Renewal", "Declined", "Past due", "Legal"}
@@ -625,7 +629,8 @@ def on_never_list(sender, subject, lists):
         if (p.startswith("@") and (domain == p[1:] or domain.endswith("." + p[1:]))) or sender == p:
             return True
     try:
-        return any(re.search(rx, subject or "", re.IGNORECASE) for rx in (lists or {}).get("never_subjects") or [])
+        return any(re.search(r"\b(?:%s)\b" % rx, subject or "", re.IGNORECASE)
+                   for rx in (lists or {}).get("never_subjects") or [])
     except re.error:
         return False
 
@@ -1273,6 +1278,7 @@ def process_job(client, store, work, max_threads, clean_threads=100):
                                              "why": str(why)[:300], "suggest": suggest, "client": client_name,
                                              "type": kind[0], "typeGroup": kind[1], "typeHint": kind[2],
                                              "typeNew": kind[3],
+                                             "body": body_preview(latest_inbound(messages)),
                                              "action": recommended_action(bucket, suggest, client_name, kind[0])})
                     note(progress, subject, "%s%s: %s" % (bucket, " (%s)" % client_name if client_name else "", why))
                 elif is_clean:
@@ -1375,6 +1381,26 @@ SWEPT = ("Spam", "Trash")
 
 
 MARKETING_TYPES = {"News", "Promo", "Invite", "Survey"}
+PREVIEW_CHARS = 1500
+
+
+def body_preview(message):
+    """The start of one email's text for the pop-up on the job screens (Tom, 2026-11-28):
+    plain text only, blank runs squeezed, no attachments."""
+    body = str((message or {}).get("body") or "")
+    lines, blank = [], 0
+    for line in body.replace("\r", "").split("\n"):
+        line = line.rstrip()
+        blank = blank + 1 if not line.strip() else 0
+        if blank <= 1:
+            lines.append(line)
+    text = "\n".join(lines).strip()
+    return text[:PREVIEW_CHARS] + ("…" if len(text) > PREVIEW_CHARS else "")
+
+
+def latest_inbound(messages):
+    inbound = [m for m in messages if not m.get("outgoing")]
+    return (inbound or messages or [None])[-1]
 
 
 def inbox_junk(report, messages, subject, sender, why, kind_label):
@@ -1382,6 +1408,7 @@ def inbox_junk(report, messages, subject, sender, why, kind_label):
     report.setdefault("_junk", []).append({
         "from": sender, "subject": subject, "why": str(why)[:200],
         "unsubscribe": kind_label in MARKETING_TYPES,
+        "body": body_preview(latest_inbound(messages)),
         "keys": [["INBOX", m["key"]] for m in messages
                  if str(m.get("folder", "")).upper() == "INBOX" and not m.get("outgoing")]})
 
@@ -1398,7 +1425,8 @@ def sweep_spam_and_trash(store, job_id, mailbox, threads, contacts, lists, rules
         address = (address or sender_raw or "unknown").lower()
         return groups.setdefault(address, {
             "sender": address, "name": name[:120], "keys": [], "subjects": [],
-            "verdict": None, "why": "", "unsubscribe": False, "protected": False})
+            "verdict": None, "why": "", "unsubscribe": False, "protected": False,
+            "body": "", "bodySubject": ""})
 
     def add(g, folder, key, subject):
         if [folder, key] not in g["keys"]:
@@ -1412,6 +1440,8 @@ def sweep_spam_and_trash(store, job_id, mailbox, threads, contacts, lists, rules
         for folder, key in junk["keys"]:
             add(g, folder, key, junk["subject"])
         g["verdict"], g["why"] = "block", junk["why"]
+        if not g["body"] and junk.get("body"):
+            g["body"], g["bodySubject"] = junk["body"], junk["subject"]
         g["unsubscribe"] = g["unsubscribe"] or junk["unsubscribe"]
     for _, _, messages, _ in threads:
         if inbox_thread(messages):
@@ -1426,6 +1456,8 @@ def sweep_spam_and_trash(store, job_id, mailbox, threads, contacts, lists, rules
                 continue
             g = group(m.get("from"))
             add(g, m["folder"], m["key"], m.get("subject"))
+            if not g["body"]:
+                g["body"], g["bodySubject"] = body_preview(m), str(m.get("subject") or "")[:200]
             if reason:
                 g["protected"], g["verdict"], g["why"] = True, "keep", "%s (now in %s)" % (reason, m["folder"])
     # One review per 25 Spam senders nothing has decided yet.
@@ -1454,7 +1486,8 @@ def sweep_spam_and_trash(store, job_id, mailbox, threads, contacts, lists, rules
                      "samples": g["subjects"], "verdict": verdict, "why": why,
                      "sure": verdict == "block" and not g["protected"],
                      "unsubscribe": bool(g["unsubscribe"]) and verdict == "block",
-                     "where": sorted({f for f, _ in g["keys"]})})
+                     "where": sorted({f for f, _ in g["keys"]}),
+                     "body": g["body"], "bodySubject": g["bodySubject"]})
     store.db.commit()
     report["empty"] = {f: store.db.execute("SELECT COUNT(*) FROM empty_snapshot WHERE job=? AND folder=?",
                                            (job_id, f)).fetchone()[0] for f in SWEPT}

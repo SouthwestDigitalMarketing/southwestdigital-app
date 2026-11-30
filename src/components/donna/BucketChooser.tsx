@@ -22,7 +22,7 @@ const SUMMARY: Record<string, string> = {
   inbox: "put back in Inbox",
   "inbox-never": "put back in Inbox and never block",
 };
-import { EmailCells, EmailHeads, rowTint, td, th } from "./sortTable";
+import { EmailCells, EmailHeads, headTint, rowTint, td, th } from "./sortTable";
 
 /** Donna's pick for one email (from step 1), else her folder, a client tag, or leave. */
 function recommended(item: SortedItem) {
@@ -79,7 +79,7 @@ const select =
 
 /**
  * Step 2, Choose (Tom's turn). Every email has its own action, set to Donna's pick;
- * a ticked email will be done in step 3, an unticked one is left alone. Each bucket
+ * a ticked email will be done in step 4, an unticked one is left alone. Each bucket
  * has a header row: tick all, and set the ticked rows to one action at once.
  */
 export function BucketChooser({
@@ -171,10 +171,10 @@ export function BucketChooser({
   return (
     <form ref={form} action={action} onChange={recount} className="space-y-3">
       <input type="hidden" name="jobId" value={jobId} />
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="donna-ui overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table
           aria-label="Choose what to do"
-          className="w-full min-w-[820px] text-left text-xs"
+          className="donna-cards w-full min-w-[820px] text-left text-xs"
         >
           <thead className="uppercase tracking-wide text-slate-500">
             <tr className="border-b border-slate-200">
@@ -193,10 +193,8 @@ export function BucketChooser({
                 aria-label={`Bucket ${bucket.name}`}
                 className="divide-y divide-slate-100"
               >
-                <tr
-                  className={`border-t-2 border-t-slate-700 ${rowTint(b, 1)}`}
-                >
-                  <td className={td}>
+                <tr className={`border-t-2 border-t-slate-700 ${headTint(b)}`}>
+                  <td data-cell="tick" className={td}>
                     <input
                       type="checkbox"
                       aria-label={`Select all in ${bucket.name}`}
@@ -208,10 +206,14 @@ export function BucketChooser({
                       className="mt-0.5 h-3.5 w-3.5"
                     />
                   </td>
-                  <td colSpan={4} className={`${td} text-sm font-semibold`}>
+                  <td
+                    data-cell="bucket"
+                    colSpan={4}
+                    className={`${td} text-sm font-semibold`}
+                  >
                     {bucket.name} ({count})
                   </td>
-                  <td colSpan={2} className={td}>
+                  <td data-cell="action" colSpan={2} className={td}>
                     <span className="flex items-center gap-1">
                       <select
                         data-bulk={b}
@@ -245,7 +247,7 @@ export function BucketChooser({
                     key={item.thread}
                     className={`align-top ${rowTint(b, i)}`}
                   >
-                    <td className={td}>
+                    <td data-cell="tick" className={td}>
                       <input
                         type="checkbox"
                         name="thread"
@@ -283,8 +285,8 @@ export function BucketChooser({
         <div className="flex flex-wrap items-center gap-3">
           <span className="min-w-0 flex-1 text-slate-700">
             {doing
-              ? `Step 3 will ${summary.map(([what, n]) => `${what}: ${n}`).join("; ")}. Unticked emails stay as they are.`
-              : "Nothing ticked yet. Tick the emails (or a whole bucket) to do in step 3."}
+              ? `Step 4 will ${summary.map(([what, n]) => `${what}: ${n}`).join("; ")}. Unticked emails stay as they are.`
+              : "Nothing ticked yet. Tick the emails (or a whole bucket) to do in step 4."}
           </span>
           {blocked ? (
             <span className="text-xs text-amber-700">{blocked}</span>
@@ -294,7 +296,7 @@ export function BucketChooser({
               disabled={!doing}
               className="rounded-lg bg-slate-900 px-4 py-2 text-white disabled:opacity-40"
             >
-              Start step 3
+              Start step 4
             </button>
           )}
         </div>

@@ -42,7 +42,6 @@ def payload(brand):
     # SWapp). The route takes 50.
     for row in phone_intake.queue_status(phone_intake.INBOX, limit=50)["videos"]:
         row = dict(row)
-        row.pop("files", None)
         if not row.get("stage"):
             row["stage"] = sending_stage(row)
         videos.append(row)

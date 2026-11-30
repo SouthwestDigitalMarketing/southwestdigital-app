@@ -6,6 +6,140 @@
 - New publishes freeze client-facing bonus/option descriptions so catalog edits can't change a live proposal.
 - Brand catalog rows still contain "24/7 priority access" in some descriptions: the check will flag them; clean up in options templates.
 
+## 2026-11-30 — Clip send status on the Videos tab (Johnny)
+
+The episode page lists every clip in a live phone send (Paused/Sending/
+Arrived/Waiting). The Videos list stays one compact card. Branch
+`johnny/clip-list-on-detail`. Do not restart `swapp-phone-intake` while
+`mx2c2zqq-ef14da` still has a `.part`.
+
+## 2026-11-30 — In-progress sends on the Videos tab (Johnny)
+
+The Videos list hid phone sends with no title or project. They now sit at
+the top as **New video** with the stage line (Paused / Sending). Branch
+`johnny/videos-in-progress`. Do not restart `swapp-phone-intake` while
+`mx2c2zqq-ef14da` still has a `.part`.
+
+## 2026-11-29 — Custom instructions when creating a video (Johnny)
+
+New video / send app / send page take an optional instructions box. It rides
+on the upload as `instructions` in `.batch.json`. Pair with showrunner-app
+`johnny/custom-instructions` so ingest copies named extra footage and Johnny
+follows the note. Phone app 3.8. Do not restart `swapp-phone-intake` while
+`mx2c2zqq-ef14da` is still sending.
+
+## 2026-11-28 — Approve title screen recuts the video (Johnny)
+
+Approve sets `titleScreenApprovedAt` and `titleScreenRecutRequestedAt`.
+Ripley `showrunner_review.py --requests` recuts the show with that open
+(private). Page shows “Putting this title screen on the video…”. Pair
+with showrunner-app `johnny/title-recut`.
+
+## 2026-11-28 — YouTube reconnect vs Showrunner (Johnny)
+
+Settings “connected” was Bookkeeping Conroe’s YouTube row; Showrunner
+Overview always reads The Real Estate Bookkeeper (`showChannelBrand`).
+Reconnecting from Settings while on BKC saved a new refresh token on BKC
+and left TREB on the old one (`invalid_grant`). Prod copy 2026-11-28
+17:19Z: TREB ciphertext now matches BKC (channel `UCK8UR3T14CPAH-XeX_eBTKA`).
+Code: reconnect fans the token out to every brand already on that channel;
+disconnect revokes at Google only if no sibling remains; expired analytics
+marks TREB ERROR so Settings can show Needs attention. Branch
+`johnny/youtube-share`.
+
+## 2026-11-28 — Mailroom retired; mail tools live in `tools/mail` (Ummon)
+
+Tom retired Mailroom. PR #357 moved `mail`, `zoho-html-draft`, `text`, `calendar`/`cal`,
+`calendar-notify`, `mail-retain` (+ config, units, 212 tests) into `tools/mail`; install on
+ripley with `tools/mail/install.sh` (→ `~/.local/share/swapp-mail`, `~/.local/bin` wrappers,
+units). Re-run it after any merge touching `tools/mail`. Donna's worker loads the mail tool from
+the install (`DONNA_MAIL_BIN`); Tom's never-block and keep rules now live in `~/.config/mailroom/`.
+The Scanner no longer runs mail-sort, spam sweep/patrol or the spam/newsletter reviews;
+`/scanner/spam` and `/scanner/newsletters` redirect to Donna. `swapp-scan-prod` moved to #357.
+Off and deleted on ripley: spam-patrol, spam-sweep, mail-sort, spam-report, digest-sweep units,
+the Mailroom web app; dalliance's `mail`/`cal` forward to ripley. GitHub `lochsidellc/mailroom-app`
+archived (read-only); local checkouts in the Trash. Left alone: dalliance's old checkout, which holds
+uncommitted `gdrive` (Google Drive) work its `~/.local/bin/gdrive` still runs. Older notes below that
+name `~/projects/mailroom-app` are history.
+
+## 2026-11-28 — Van: tabs, savings bar, one top pick (Donna)
+
+Tom: tabs like Showrunner, swipe between them; open on a savings status bar (target $40,000) and
+ONE top option. Tabs (`van/layout.tsx`, `SectionTabs` + `SwipeBetweenTabs`): **Overview** `/van` ·
+**Vans** `/van/vans` · **Checklist** `/van/checklist` · **Costs** `/van/costs` · **Must-haves**
+`/van/needs`; each page reads the hunt through `van/load.ts` and renders `VanClient` with a `view`.
+Overview: "Savings for the van" (saved, %, progress bar, "$X to go", top pick's cash needed;
+Update savings edits saved and target), then the top pick card. Plan JSON gains `savings`
+({target, saved}, default {40000, 0}) and `topPickId` (cleared if that van is removed; unknown ids
+read as null) — no migration, `parsePlan` fills both. Before a pick is chosen, Overview shows the
+first van not Passed and says so. The shortlist starter makes Donna's #1 (2018 ProMaster, Austin)
+the top pick. "Make top pick" on each van card. Checklist tab: one van's 16 ticks, open, starting
+on the top pick, with a van picker. Actions revalidate `/van` as a layout.
+Saved amount starts at $0: Tom enters it (no bank data is read).
+Checks: tsc clean; lint 0 errors (11 old warnings); vitest 2,508 passed / 5 skipped (52 van);
+`next build` ok (5 van routes). Headless at 412 px with touch on a private local DB (`swapp_van2`,
+port 3126, `connection_limit=3`): starter, savings $10,000 -> 25% (survives reload), swipe left
+Overview -> Vans -> Checklist, Make top pick then Overview shows it, checklist tick saves, swipe
+right on Overview stays, no sideways scroll on any tab, no page errors.
+
+## 2026-11-28 — Van hunt menu (Donna; built by a Codex Worker, finished by Donna)
+
+Tom: a new menu item **Van** for the camper-van hunt, "use your best guess". Brief:
+`ripley:~/Documents/van/codex-brief.md`; research: `~/Documents/van/shortlist.md`. Added **Van**
+(`/van`, Caravan icon, `g v`, aliases van/camper/shortlist), modeled on Travel (#254): `VanHunt`
+is one brand-scoped JSON plan with forced RLS (migration `20261128160000_van_hunt`, additive, one
+table); staff-only reads and actions use the authorized brand transaction; edits lock the row
+before applying one change; status and checklist changes touch only that van; starting never
+overwrites an existing hunt.
+
+`src/lib/van/plan.ts`: must-haves, candidates, costs, seven statuses (Watching · Asked seller ·
+Going to see · Inspected · Offer made · Passed · Bought), 16 inspection / test-drive ticks per van
+(in a closed "Inspection & test drive · n / 16" section), validation, sort (status, then price),
+cash needed = price + 6.25% Texas tax + $33 title ("before registration, inspection, insurance";
+$44,000 -> $46,783), cost totals. `starter.ts`: Donna's 2026-11-28 five vans (3 picks, 2 backups),
+six must-haves, five unquoted cost lines; unknown specs stay blank. Plain listing links only; no
+contact or send features. `formatMoney` shows cents as two digits ($47,845.50, not $47,845.5).
+
+Checks: `tsc` clean; `npm run lint` 0 errors (11 old warnings); `vitest` 2,504 passed / 5 skipped
+(48 van tests); `next build` ok. Headless click-through on a private local DB (`swapp_van`, cloned
+from `swapp_travel`, port 3125, dev bypass): empty page offers the shortlist; starter shows 5 vans;
+status change and a checklist tick both survive reload; cash $46,783 shown; 412 px has no sideways
+scroll; no page errors. Note: the shared local Postgres on :5434 was full (`swapp_live` held 82
+connections from other dev servers); the preview used `connection_limit=3`. Codex's sandbox could
+not run `next build`, headless Chromium or git; those were done outside it.
+
+## 2026-11-28 — Website traffic: domain links + all sites (Johnny)
+
+Traffic overview headings are the bare domain (`bookkeepingconroe.com`) and
+open the live site in a new tab. Combined stays business-only (BKC + TREB).
+After those two, swipe includes the three music sites from `src/lib/sites.ts`
+(easyweddingband.com, southernrockguitarist.com, bluesbandforhire.com). Music
+analytics show an amber "not connected yet" until GA4 is wired. Demo :3118
+`/website`. Music page now imports the same site list.
+
+## 2026-11-28 — Title screen preview + collapsed voice tests (Johnny)
+
+Episode page: Hear the voice is a closed accordion. Every episode shows the
+open-card still (daily: domain + Day N; weekly: custom series open) with
+Approve. Approval is SWapp-only; it does not recut or publish. Demo :3117
+`/showrunner/editor/mwzglzlj-5643aa`. Showrunner worktree
+`showrunner-title-preview` draws the daily card and pushes `titleScreen`.
+
+## 2026-11-27 — Bigger SM7B punch A/B (Johnny)
+
+Tom picked 7, said 5–7 still had no real low-end punch and the differences
+felt tiny. Cause: first EQ was ~+4 dB at 110 Hz, then loudnorm ate it, and
+phones barely play 110 Hz. New clips 8 (180–250 Hz phone punch), 9 (Pixel
+lows grafted under SM7B), 10 (radio wall, too much on purpose). Recut waits
+on 8, 9, 10, or a blend.
+
+## 2026-11-27 — SM7B chest / Stern EQ on the episode page (Johnny)
+
+Tom picked clip 5 (SM7B STS). It was thin on bass. Same take now has 6
+(+5 dB @ 110 Hz chest) and 7 (more proximity bass + radio compression +
+3.5 kHz bite). 5 stays as the uneq'd reference. Recut still waits on 6 or 7.
+Files `public/showrunner/audio-ab/6-sm7b-chest.mp3` and `7-sm7b-stern.mp3`.
+
 ## 2026-11-27 — Proposal builder spec 06: start on the 1st, full first month, credits carry over (Ummon)
 - `src/lib/quotes/serviceStart.ts`: `serviceStartMonth` (default 1st of next month, Chicago; with a cleanup plan always the wrap-up month), frozen at selection. Proposal/agreement/receipt: "Service starts <Month 1, YYYY>. Billing is on the 1st of each month after." Live defaults never shown to clients before selection.
 - "The first month is billed in full..." line; no proration.
@@ -1148,6 +1282,21 @@ private local DB (`swapp_travel`, port 3120): starter, add budget line, tick a c
 (survives reload), edit dates, passport expiry warning, bad link rejected with a plain reason,
 delete trip; 1280 and 412 px, no page errors, no sideways scroll.
 Open: Showrunner tie-in (trip videos to a series) is Johnny's call; not built.
+
+## 2026-11-28 — ChatGPT bridge ON/OFF switch (Ummon)
+
+Tom: an easy switch for the ChatGPT Voice <-> Herdr Gmail bridge, from his phone. Settings > **Bridge**
+tab (platform operators only; `settings/layout.tsx` is now async to know that). `/settings/bridge` shows
+the state (Off / Turning on / On, fast / On, idle / failing / Ripley not answering), when ripley last
+checked in, the last Gmail check, the last bridge message (Gmail UID) and who switched it; one big
+Turn on / Turn off button; refreshes every 10 s. Model `BridgeSwitch` (migration
+`20261128150000_bridge_switch`, additive, no row = off). API `/api/operations/bridge` with the existing
+operations token (no new secret): ripley POSTs its heartbeat and gets `{ enabled }`; `turnOff` only.
+Ripley side: `ripley:~/controllers/chatgpt-bridge` (`bridged.py`). Checks: tsc clean, eslint (one old
+warning in BrandAppearanceForm.tsx), vitest 2452 passed (13 new), `next build` ok; local preview on a
+copy of the dev DB (`swapp_bridge_preview`, port 3141) at 412 px with a real ripley test daemon: tap
+Turn on -> ripley on and Gmail connected within ~15 s, page "On, fast"; test message showed as Gmail
+#147252; Turn off -> ripley closed Gmail 16 s later.
 
 ## Lessons and open follow-ups (Ummon, 2026-11-22 wrapup)
 

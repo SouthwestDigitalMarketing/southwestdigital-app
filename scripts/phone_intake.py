@@ -94,6 +94,10 @@ def batch_options(query):
     picked = [name.strip()[:100] for name in query.get("playlists", [""])[0].split("|") if name.strip()]
     if picked:
         options["playlists"] = picked[:5]
+    # Create-time instructions (Tom, 2026-11-29): what to focus on, extra footage on ripley, a YouTube to include.
+    words = query.get("instructions", [""])[0].strip()[:4000]
+    if words:
+        options["instructions"] = words
     return options
 
 
@@ -1165,9 +1169,11 @@ b{display:block}.ok{color:#15803d}.bad{color:#be123c}small{display:block;color:#
 .bar{height:6px;background:#e2e8f0;border-radius:3px;margin-top:8px}.bar i{display:block;height:6px;background:#0f172a;border-radius:3px}
 .meter{display:flex;align-items:center;gap:10px;margin-top:10px}.meter span{flex:0 0 7.5em;font-size:14px;color:#475569}
 .meter .bar{flex:1;height:10px;margin:0;border-radius:5px}.meter .bar i{height:10px;border-radius:5px}.meter b{flex:0 0 3.2em;text-align:right;font-size:15px}
+textarea{display:block;width:100%;max-width:40em;margin:12px 0 16px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;font:16px/1.4 system-ui,sans-serif;box-sizing:border-box}
 </style></head><body>
 <label for=f>Choose videos and pictures</label>
 <p id=hint style="margin-top:12px">Pick everything for one video at once. Keep this screen open while it sends.</p>
+<textarea id=ins rows=3 placeholder="Instructions for this video (optional). Anything to focus on, extra footage already on ripley, a YouTube video to include."></textarea>
 <p><a id=getapp href="#">Get the phone app</a> (keeps sending through calls and other apps)</p>
 <input id=f type=file accept="video/*,image/*" multiple>
 <p id=msg class=bad></p>
@@ -1176,13 +1182,14 @@ b{display:block}.ok{color:#15803d}.bad{color:#be123c}small{display:block;color:#
 const q=new URLSearchParams(location.search);
 // Same signed link as this page, so the download needs no extra sign-in.
 document.getElementById('getapp').href='/app.apk?'+new URLSearchParams({exp:q.get('exp'),sig:q.get('sig')});
-const f=document.getElementById('f'),queueEl=document.getElementById('queue'),msg=document.getElementById('msg');
+const f=document.getElementById('f'),queueEl=document.getElementById('queue'),msg=document.getElementById('msg'),ins=document.getElementById('ins');
 let chain=Promise.resolve();
 const CHUNK=8*1024*1024;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const auth={sexp:q.get('exp'),ssig:q.get('sig')};
 const addTo=(q.get('addTo')||'').replace(/[^A-Za-z0-9-]/g,'').slice(0,60);
-if(addTo)document.getElementById('hint').textContent='These clips join the video that is waiting. Keep this screen open while it sends.';
+if(q.get('instructions'))ins.value=q.get('instructions');
+if(addTo){document.getElementById('hint').textContent='These clips join the video that is waiting. Keep this screen open while it sends.';ins.style.display='none';}
 f.onchange=async()=>{const files=[...f.files];f.value='';if(!files.length)return;msg.textContent='';
 let batch=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
 try{const r=await(await fetch('/resume?'+new URLSearchParams({...auth,name:files[0].name,size:files[0].size}))).json();if(r.batch)batch=r.batch;}catch(e){}
@@ -1191,6 +1198,8 @@ async function where(base){const r=await fetch('/upload-status?'+new URLSearchPa
 async function send(file,batch,count){
  const base={...auth,size:file.size,name:file.name,batch,count};
  if(addTo)base.addTo=addTo;
+ const note=(ins.value||'').trim().slice(0,4000);
+ if(!addTo&&note)base.instructions=note;
  let received=0,tries=0;
  try{received=(await where(base)).received;}catch(e){}
  while(received<file.size){
@@ -1897,6 +1906,11 @@ def self_test():
     with urllib.request.urlopen(urllib.request.Request(picked, data=body, method="PUT")):
         pass
     assert read_json(os.path.join(INBOX, "b9", ".batch.json"), {})["playlists"] == ["Lessons", "The $10K Month"]
+    noted = "http://%s:%d/upload?sexp=%d&ssig=%s&size=4&name=f.mp4&batch=b10&count=1&auto=1&offset=0&instructions=%s" % (
+        host, port, sexp, ssig, urllib.parse.quote("use the refugee cover"))
+    with urllib.request.urlopen(urllib.request.Request(noted, data=body, method="PUT")):
+        pass
+    assert read_json(os.path.join(INBOX, "b10", ".batch.json"), {})["instructions"] == "use the refugee cover"
     with urllib.request.urlopen(status_url.replace("/status.json", "/playlists.json")) as response:
         assert "Lessons" in json.loads(response.read().decode())["playlists"]
     finish = "http://%s:%d/finish?sexp=%d&ssig=%s&note=%s&batch=" % (host, port, sexp, ssig, urllib.parse.quote("open on the coffee"))

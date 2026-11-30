@@ -43,6 +43,7 @@ import { resolvePreviewCleanupDisplay } from "./previewCleanupPlan";
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { preconnect, preload } from "react-dom";
 import {
   BadgeCheck,
   Check,
@@ -51,6 +52,7 @@ import {
   CircleHelp,
   LineChart,
   Pencil,
+  Play,
   ShieldCheck,
   Sparkles,
   Star,
@@ -128,7 +130,7 @@ import type {
 import { resolveProposalPackageName } from "./proposalPackageNames";
 import { agreementWhatsIncluded, includedServicePackages, proposalServiceAddOns, serviceIsApplicable } from "@/lib/quotes/proposalServices";
 
-type CloudflareStreamEvent = "play" | "pause" | "ended";
+type CloudflareStreamEvent = "play" | "pause" | "ended" | "loadeddata" | "canplay";
 
 export type ProposalPreviewEditTarget =
   | "contact"
@@ -420,16 +422,50 @@ function MobilePackageTabs({
   );
 }
 
-// Cover video with an instant still: the thumbnail paints on first render while the
-// player iframe loads behind it, then fades out once the iframe has loaded.
+// Waits for the page's load event plus an idle moment, so the heavy video player
+// never competes with the first paint on slow devices.
+function useAfterPageLoad(enabled: boolean): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!enabled || ready) return;
+    let idleId: number | null = null;
+    let timeoutId: number | null = null;
+    const schedule = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        idleId = window.requestIdleCallback(() => setReady(true), { timeout: 1500 });
+      } else {
+        timeoutId = window.setTimeout(() => setReady(true), 200);
+      }
+    };
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
+    return () => {
+      window.removeEventListener("load", schedule);
+      if (idleId !== null) window.cancelIdleCallback(idleId);
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    };
+  }, [enabled, ready]);
+  return ready;
+}
+
+// Cover video with an instant still. The still is in the server HTML (preloaded in
+// the head); the player iframe mounts only after the page has loaded (or on a click),
+// and the still stays on top until the player reports it has a picture.
 function CoverVideoFrame({
   embedUrl,
   posterUrl,
   iframeRef,
+  frameMounted,
+  playerReady,
+  onRequestPlay,
 }: {
   embedUrl: string;
   posterUrl: string | null;
   iframeRef: React.RefObject<HTMLIFrameElement | null>;
+  frameMounted: boolean;
+  // null: no player API for this platform, so the iframe's load event stands in.
+  playerReady: boolean | null;
+  onRequestPlay: () => void;
 }) {
   const [frameLoaded, setFrameLoaded] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
@@ -439,27 +475,44 @@ function CoverVideoFrame({
   } catch {
     origin = null;
   }
+  if (origin) preconnect(origin);
+  if (posterUrl) preload(posterUrl, { as: "image", fetchPriority: "high" });
+  const showPicture = frameMounted && (playerReady ?? frameLoaded);
+  const showPoster = Boolean(posterUrl) && !posterFailed;
   return (
     <div className="relative aspect-video bg-slate-100">
-      {origin ? <link rel="preconnect" href={origin} /> : null}
-      <iframe
-        ref={iframeRef}
-        src={embedUrl}
-        onLoad={() => setFrameLoaded(true)}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowFullScreen
-        className="h-full w-full"
-      />
-      {posterUrl && !posterFailed ? (
+      {frameMounted ? (
+        <iframe
+          ref={iframeRef}
+          src={embedUrl}
+          onLoad={() => setFrameLoaded(true)}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+          className="h-full w-full"
+        />
+      ) : null}
+      {showPoster ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={posterUrl}
+          src={posterUrl ?? undefined}
           alt=""
           aria-hidden="true"
           fetchPriority="high"
           onError={() => setPosterFailed(true)}
-          className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${frameLoaded ? "opacity-0" : "opacity-100"}`}
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${showPicture ? "opacity-0" : "opacity-100"}`}
         />
+      ) : null}
+      {!frameMounted ? (
+        <button
+          type="button"
+          onClick={onRequestPlay}
+          aria-label="Play video"
+          className="absolute inset-0 grid place-items-center"
+        >
+          <span aria-hidden="true" className="grid h-16 w-16 place-items-center rounded-full bg-black/60 text-white shadow-lg">
+            <Play className="ml-1 h-7 w-7" />
+          </span>
+        </button>
       ) : null}
     </div>
   );
@@ -1061,14 +1114,17 @@ function OfferProposalPreviewView({
   );
   const introVideoUrl = coverMedia.videoUrl;
   const introEmbedUrl = resolveVideoEmbedUrl(introVideoUrl);
+  const [coverFrameRequested, setCoverFrameRequested] = useState(false);
+  const [coverPlayerReady, setCoverPlayerReady] = useState(false);
+  const coverFrameMounted = useAfterPageLoad(Boolean(introEmbedUrl)) || coverFrameRequested;
 
   useEffect(() => {
-    if (!introEmbedUrl || !isCloudflareStreamEmbed(introEmbedUrl)) return;
+    if (!coverFrameMounted || !introEmbedUrl || !isCloudflareStreamEmbed(introEmbedUrl)) return;
 
     void loadCloudflareStreamSdk()
       .then(() => setStreamSdkReady(true))
       .catch(() => setIntroVideoError("Unable to load the testimonial player. Please refresh and try again."));
-  }, [introEmbedUrl]);
+  }, [introEmbedUrl, coverFrameMounted]);
 
   useEffect(() => {
     const iframe = streamIframeRef.current;
@@ -1082,6 +1138,7 @@ function OfferProposalPreviewView({
       trackEvent({ type: "video_play", step: 0 });
     };
     const handlePauseOrEnded = () => setIsIntroVideoPlaying(false);
+    const handleReady = () => setCoverPlayerReady(true);
 
     const startPlayback = (player: CloudflareStreamPlayer) => {
       void player.play().catch(() => {
@@ -1099,6 +1156,9 @@ function OfferProposalPreviewView({
         const player = Stream(iframe);
         streamPlayerRef.current = player;
         player.addEventListener("play", handlePlay);
+        player.addEventListener("play", handleReady);
+        player.addEventListener("loadeddata", handleReady);
+        player.addEventListener("canplay", handleReady);
         player.addEventListener("pause", handlePauseOrEnded);
         player.addEventListener("ended", handlePauseOrEnded);
         if (playRequestedRef.current) startPlayback(player);
@@ -1108,11 +1168,14 @@ function OfferProposalPreviewView({
     return () => {
       disposed = true;
       streamPlayerRef.current?.removeEventListener("play", handlePlay);
+      streamPlayerRef.current?.removeEventListener("play", handleReady);
+      streamPlayerRef.current?.removeEventListener("loadeddata", handleReady);
+      streamPlayerRef.current?.removeEventListener("canplay", handleReady);
       streamPlayerRef.current?.removeEventListener("pause", handlePauseOrEnded);
       streamPlayerRef.current?.removeEventListener("ended", handlePauseOrEnded);
       streamPlayerRef.current = null;
     };
-  }, [introEmbedUrl, streamSdkReady, trackEvent]);
+  }, [introEmbedUrl, streamSdkReady, trackEvent, coverFrameMounted]);
 
   function toggleIntroVideo() {
     const player = streamPlayerRef.current;
@@ -1128,6 +1191,7 @@ function OfferProposalPreviewView({
     }
 
     playRequestedRef.current = true;
+    setCoverFrameRequested(true);
     setHasStartedIntroVideo(true);
     setIsIntroVideoPlaying(true);
     setIntroVideoError(null);
@@ -2052,6 +2116,9 @@ function OfferProposalPreviewView({
                         embedUrl={embedUrl}
                         posterUrl={imageUrl || resolveVideoPosterUrl(embedUrl)}
                         iframeRef={streamIframeRef}
+                        frameMounted={coverFrameMounted}
+                        playerReady={isCloudflareStreamEmbed(embedUrl) ? coverPlayerReady : null}
+                        onRequestPlay={toggleIntroVideo}
                       />
                     </div>
                   ) : imageUrl ? (

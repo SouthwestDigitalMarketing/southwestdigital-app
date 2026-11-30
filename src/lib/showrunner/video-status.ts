@@ -20,6 +20,12 @@ export type VideoRender = {
 /** Facts about the episode, filled in as the autopilot learns them. */
 export type VideoDetails = { lengthSeconds?: number; graphics?: number; quickbooksScreens?: number };
 
+/** One clip the phone is sending (or still waiting to send). */
+export const CLIP_STATES = ["sending", "paused", "received", "reused", "failed", "waiting"] as const;
+export type ClipState = (typeof CLIP_STATES)[number];
+export type VideoClip = { name: string | null; bytes: number; done: number; state: ClipState };
+export type VideoClipFiles = { expected: number; clips: VideoClip[] };
+
 /** One timed line of the talking-head transcript, for highlighting a teaser. */
 export type TranscriptCue = { start: number; end: number; text: string };
 
@@ -49,6 +55,8 @@ export function youtubeVisibilityLabel(visibility: YoutubeVisibility | null, has
 export const THUMBNAIL_PREFIX = "data:image/jpeg;base64,";
 const THUMBNAIL_MAX = 200 * 1024;
 
+export type TitleScreenKind = "daily" | "series";
+
 export type VideoStatusInput = {
   batch: string;
   project: string | null;
@@ -69,6 +77,10 @@ export type VideoStatusInput = {
   teaserBusy: boolean;
   visibility: YoutubeVisibility | null;
   visibilityBusy: boolean;
+  titleScreen: string | null;
+  titleScreenKind: TitleScreenKind | null;
+  titleScreenDay: number | null;
+  files: VideoClipFiles | null;
   sentAt: Date | null;
 };
 
@@ -87,6 +99,71 @@ function share(value: unknown): number | undefined {
 
 function count(value: unknown): number | undefined {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 100_000 ? value : undefined;
+}
+
+const CLIP_BYTES_MAX = 4 * 1024 * 1024 * 1024;
+const REPORTED_CLIP_STATES = ["sending", "paused", "received", "reused", "failed"] as const;
+
+function clipBytes(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= CLIP_BYTES_MAX ? value : null;
+}
+
+/**
+ * Phone-batch clips from ripley (`files` array + `expected`) or the stored `{ expected, clips }` object.
+ */
+export function parseClipFiles(files: unknown, expectedRaw?: unknown): VideoClipFiles | null {
+  let list: unknown = files;
+  let expectedValue = expectedRaw;
+  if (files && typeof files === "object" && !Array.isArray(files)) {
+    const obj = files as Record<string, unknown>;
+    if (Array.isArray(obj.clips)) {
+      list = obj.clips;
+      expectedValue = obj.expected ?? expectedRaw;
+    }
+  }
+  const clips = Array.isArray(list)
+    ? list.slice(0, 200).flatMap((item): VideoClip[] => {
+        if (!item || typeof item !== "object") return [];
+        const clip = item as Record<string, unknown>;
+        const name = text(clip.name, 120);
+        const bytes = clipBytes(clip.bytes);
+        const done = clipBytes(clip.done) ?? 0;
+        const state =
+          typeof clip.state === "string" && (REPORTED_CLIP_STATES as readonly string[]).includes(clip.state)
+            ? (clip.state as VideoClip["state"])
+            : null;
+        if (!name || bytes === null || !state) return [];
+        return [{ name, bytes, done: Math.min(done, bytes), state }];
+      })
+    : [];
+  const expected =
+    typeof expectedValue === "number" && Number.isInteger(expectedValue) && expectedValue >= 1 && expectedValue <= 200
+      ? expectedValue
+      : clips.length;
+  if (expected < 1 && clips.length === 0) return null;
+  return { expected: Math.max(expected, clips.length), clips };
+}
+
+/** Fill unnamed slots so a 10-clip send shows all 10 before the later files start. */
+export function displayClips(files: VideoClipFiles | null | undefined): VideoClip[] {
+  if (!files) return [];
+  const clips = files.clips.slice(0, files.expected);
+  while (clips.length < files.expected) clips.push({ name: null, bytes: 0, done: 0, state: "waiting" });
+  return clips;
+}
+
+export function clipShare(clip: VideoClip): number {
+  if (clip.state === "received" || clip.state === "reused") return 1;
+  if (clip.bytes < 1) return 0;
+  return Math.min(1, Math.max(0, clip.done / clip.bytes));
+}
+
+export function clipStatusLabel(clip: VideoClip): string {
+  if (clip.state === "waiting") return "Waiting";
+  if (clip.state === "received" || clip.state === "reused") return "Arrived";
+  if (clip.state === "failed") return "Did not arrive";
+  const pct = Math.floor(100 * clipShare(clip));
+  return `${clip.state === "paused" ? "Paused" : "Sending"} · ${pct}%`;
 }
 
 /** Checks one row of ripley's queue.json. Returns null for a row that is not usable. */
@@ -121,13 +198,8 @@ export function parseVideoStatus(raw: unknown): VideoStatusInput | null {
     if (render.total === undefined) render = null;
   }
   const url = typeof row.url === "string" && row.url.startsWith("https://") ? row.url.slice(0, 300) : null;
-  const thumbnail =
-    typeof row.thumbnail === "string" &&
-    row.thumbnail.startsWith(THUMBNAIL_PREFIX) &&
-    row.thumbnail.length <= THUMBNAIL_MAX &&
-    /^[A-Za-z0-9+/=]+$/.test(row.thumbnail.slice(THUMBNAIL_PREFIX.length))
-      ? row.thumbnail
-      : null;
+  const thumbnail = jpeg(row.thumbnail);
+  const titleScreen = jpeg(row.titleScreen);
   let details: VideoDetails | null = null;
   if (row.details && typeof row.details === "object") {
     const d = row.details as Record<string, unknown>;
@@ -187,8 +259,21 @@ export function parseVideoStatus(raw: unknown): VideoStatusInput | null {
     teaserBusy: row.teaserBusy === true,
     visibility: parseVisibility(row.visibility),
     visibilityBusy: row.visibilityBusy === true,
+    titleScreen,
+    titleScreenKind: row.titleScreenKind === "daily" || row.titleScreenKind === "series" ? row.titleScreenKind : null,
+    titleScreenDay: count(row.titleScreenDay) ?? null,
+    files: parseClipFiles(row.files, row.expected),
     sentAt: created && !Number.isNaN(created.getTime()) ? created : null,
   };
+}
+
+function jpeg(value: unknown): string | null {
+  return typeof value === "string" &&
+    value.startsWith(THUMBNAIL_PREFIX) &&
+    value.length <= THUMBNAIL_MAX &&
+    /^[A-Za-z0-9+/=]+$/.test(value.slice(THUMBNAIL_PREFIX.length))
+    ? value
+    : null;
 }
 
 /** The push token from ripley, compared in constant time. 503 when this SWapp has no token set. */
