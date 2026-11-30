@@ -20,6 +20,8 @@ import { isLeadConvertedForDiscount, pickActiveCatalogOffer } from "@/lib/discou
 import { ensureQuoteEngagement } from "@/lib/engagements/fromOffer";
 import { isQuoteFrozen } from "@/lib/quotes/isQuoteFrozen";
 import { resolveQuoteExpiresAtForWrite } from "@/lib/quotes/quoteExpiresAt";
+import { supersedeReplacedOnFirstSend } from "@/lib/quotes/sendExpiry";
+import StaffVersionFollower from "./StaffVersionFollower";
 import {
   expiredPublicNoticeKind,
   promoDeadlineFromSnapshot,
@@ -206,15 +208,40 @@ export default async function PublicProposalPage({
         ...(selfHealExpiresAt ? { expiresAt: selfHealExpiresAt } : {}),
       },
     });
+    // First-send ownership (Spec 11): a real client view that sets
+    // firstSentAt supersedes the replaced quote exactly once, through the
+    // same helper the send paths use.
+    if (!quote.firstSentAt) {
+      try {
+        await supersedeReplacedOnFirstSend({
+          brandId: brand.id,
+          quoteId: quote.id,
+          snapshot: quote.snapshotJson ?? quote.publishedSnapshotJson,
+          firstSentAtBefore: null,
+        });
+      } catch (error) {
+        console.error("[proposal] Could not supersede the replaced quote:", error);
+      }
+    }
   }
   const firstViewedAt = quote?.firstViewedAt ?? (quote ? viewedAt : null);
   const revision = quote && quoteRevisions
     ? await prisma.quoteRevision.findFirst({
         where: { brandId: brand.id, quoteId: quote.id },
         orderBy: { version: "desc" },
-        select: { snapshotJson: true },
+        select: { snapshotJson: true, version: true },
       })
     : null;
+  // Staff tabs follow the builder (Spec 11): mounted only when the internal
+  // marker is present, so client pages never poll. Non-internal renders below
+  // return the exact elements they always have.
+  const staffFollower = isInternalViewer ? (
+    <StaffVersionFollower
+      token={token}
+      initialPublishedAt={(quote?.publishedAt ?? viewedAt).toISOString()}
+      initialVersion={revision?.version ?? 1}
+    />
+  ) : null;
   const revisionSnapshot = revision?.snapshotJson;
   const snapshot = isRecord(revisionSnapshot)
     ? revisionSnapshot
@@ -317,7 +344,7 @@ export default async function PublicProposalPage({
       }
     }
     if (!hourlyCheckout) notFound();
-    return (
+    const hourlyView = (
       <HourlyPublicView
         {...toPublicHourlyProposal({
           snapshot,
@@ -335,6 +362,8 @@ export default async function PublicProposalPage({
         })}
       />
     );
+    if (staffFollower) return <>{hourlyView}{staffFollower}</>;
+    return hourlyView;
   }
 
   const catalogRows = proposalCatalog
@@ -354,7 +383,7 @@ export default async function PublicProposalPage({
       })
     : [];
   const publicProposal = toPublicBookkeepingProposal(snapshot, catalogCopyFromRows(catalogRows));
-  return (
+  const bookkeepingView = (
     <OfferProposalPreview
       publicProposal={publicProposal}
       live
@@ -366,4 +395,6 @@ export default async function PublicProposalPage({
       proposalToken={token}
     />
   );
+  if (staffFollower) return <>{bookkeepingView}{staffFollower}</>;
+  return bookkeepingView;
 }

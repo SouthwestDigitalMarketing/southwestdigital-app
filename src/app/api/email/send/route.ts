@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { asRecord } from "@/lib/engagements/acceptedPayment";
 import { lockQuoteMutation, QuoteMutationConflictError } from "@/lib/quotes/mutationLock";
@@ -10,8 +10,8 @@ import {
   EmailConnectionRegionInvalidError,
   sendFromMembership,
 } from "@/lib/emailConnections/send";
-import { resolveSendExpiry } from "@/lib/quotes/sendExpiry";
-import { supersedeReplacedQuoteOnWrite } from "@/lib/quotes/supersedeReplaced";
+import { resolveSendExpiry, supersedeReplacedOnFirstSend } from "@/lib/quotes/sendExpiry";
+import { getSchemaCapabilities } from "@/lib/database/schemaCapabilities";
 
 function trim(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -70,12 +70,14 @@ export async function POST(request: Request) {
     }), timeout]).finally(() => clearTimeout(deadline));
     delivered = true;
     if (offerId) {
-      let sentSnapshot: Record<string, unknown> = {};
+      let stampedSnapshot: Record<string, unknown> = {};
+      let firstSentAtBefore: Date | null = null;
       await prisma.$transaction(async (tx) => {
         const quote = await lockQuoteMutation(tx, ctx.brand.id, offerId, "finishSend");
         const snapshot = asRecord(quote.snapshotJson);
         if (asRecord(snapshot.proposalSendClaim).id !== claimId) throw new QuoteMutationConflictError("Email send claim changed; check delivery before retrying.");
-        sentSnapshot = snapshot;
+        stampedSnapshot = snapshot;
+        firstSentAtBefore = quote.firstSentAt ?? null;
         const now = new Date();
         const send = await resolveSendExpiry({
           brandId: ctx.brand.id,
@@ -85,14 +87,49 @@ export async function POST(request: Request) {
           publishedAt: quote.publishedAt ?? null,
           at: now,
         });
+        stampedSnapshot = send.snapshot;
+        // A send of a never-published quote must still work: publish first
+        // (token once, stamp the send snapshot as the published copy).
+        const tokenRow = await tx.quote.findFirst({ where: { id: offerId }, select: { publicToken: true } });
+        const needsToken = !tokenRow?.publicToken;
+        const needsPublish = !quote.publishedAt;
+        const publishedAt = quote.publishedAt ?? now;
         await tx.quote.update({ where: { id: offerId }, data: {
           snapshotJson: { ...send.snapshot, proposalSendClaim: { id: claimId, state: "sent", messageId: result.messageId, finishedAt: now.toISOString() } } as Prisma.InputJsonValue,
           status: "sent", sentAt: now, firstSentAt: quote.firstSentAt ?? now,
           lastSentAt: now, lastActivityAt: now, expiresAt: send.expiresAt,
           ...(quote.firstSentAt ? { lastFollowUpAt: now } : {}),
+          ...(needsToken ? { publicToken: tokenRow?.publicToken ?? randomBytes(32).toString("base64url") } : {}),
+          ...(needsPublish ? { publishedAt, publishedSnapshotJson: send.snapshot as Prisma.InputJsonValue } : {}),
         } });
+        if (needsPublish) {
+          const { quoteRevisions } = await getSchemaCapabilities();
+          if (quoteRevisions) {
+            const latestRevision = await tx.quoteRevision.findFirst({
+              where: { brandId: ctx.brand.id, quoteId: offerId },
+              orderBy: { version: "desc" },
+              select: { version: true },
+            });
+            if (!latestRevision) {
+              await tx.quoteRevision.create({
+                data: {
+                  brandId: ctx.brand.id,
+                  quoteId: offerId,
+                  version: 1,
+                  snapshotJson: send.snapshot as Prisma.InputJsonValue,
+                  publishedAt,
+                },
+              });
+            }
+          }
+        }
       });
-      await supersedeReplacedQuoteOnWrite(ctx.brand.id, sentSnapshot, offerId);
+      await supersedeReplacedOnFirstSend({
+        brandId: ctx.brand.id,
+        quoteId: offerId,
+        snapshot: stampedSnapshot,
+        firstSentAtBefore,
+      });
     }
 
     return NextResponse.json({ ok: true, from: result.fromAddress, provider: result.provider });
