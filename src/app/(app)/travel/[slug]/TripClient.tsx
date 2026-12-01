@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type KeyboardEvent } from "react";
 import {
   AUTO_PHOTO_SECTIONS,
+  DAY_TAB_KINDS,
   SECTIONS,
   TRIP_STATUSES,
   TRIP_STATUS_LABELS,
@@ -20,6 +21,7 @@ import {
   optionTotal,
   sortOptions,
   tripDays,
+  type ItemValue,
   type MapPin,
   type OptionSort,
   type Section,
@@ -38,11 +40,16 @@ const MAP_KEYS: SectionKey[] = ["options", "spots", "stays", "places"];
 const TRIP_TABS = [
   { key: "gate", label: "Gate" },
   { key: "overview", label: "Overview" },
+  { key: "lodging", label: "Lodging" },
+  { key: "transit", label: "Transit" },
+  { key: "cafes", label: "Cafes" },
+  { key: "gyms", label: "Gyms" },
+  { key: "music", label: "Music" },
   { key: "prep", label: "Trip-prep checklist" },
   { key: "budget", label: "Budget" },
   { key: "itinerary", label: "Itinerary" },
   { key: "places", label: "Places" },
-  { key: "logistics", label: "Travel & essentials" },
+  { key: "essentials", label: "Essentials" },
   { key: "videos", label: "Videos" },
 ] as const;
 type TripTab = (typeof TRIP_TABS)[number]["key"];
@@ -203,7 +210,7 @@ export function TripClient({
                 <p className="font-semibold">Check these documents</p>
                 <ul className="mt-1 list-disc pl-5">{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
                 {sections.some((section) => section.key === "documents") ? (
-                  <button type="button" className="mt-2 underline" onClick={() => setActiveTab("logistics")}>Go to Documents</button>
+                  <button type="button" className="mt-2 underline" onClick={() => setActiveTab("essentials")}>Go to Documents</button>
                 ) : null}
               </div>
             ) : null}
@@ -212,9 +219,20 @@ export function TripClient({
         ) : null}
         {activeTab === "budget" ? renderSections(["budget"], true) : null}
         {activeTab === "itinerary" ? renderSections(["itinerary"]) : null}
+        {activeTab === "lodging" ? renderSections(["stays"]) : null}
+        {activeTab === "transit" ? renderSections(["travel"]) : null}
+        {activeTab === "cafes" ? (
+          <KindSpots slug={slug} plan={plan} days={days} tab="cafes" title="Cafes" blurb="Places to open the laptop: cafes, lounges and coworking." />
+        ) : null}
+        {activeTab === "gyms" ? (
+          <KindSpots slug={slug} plan={plan} days={days} tab="gyms" title="Gyms" blurb="Where to train: lifting gyms, BJJ and Muay Thai." />
+        ) : null}
+        {activeTab === "music" ? (
+          <KindSpots slug={slug} plan={plan} days={days} tab="music" title="Music" blurb="Jam sessions, open mics and blues shows." />
+        ) : null}
         {activeTab === "places" ? (
           <>
-            {renderSections(["options", "spots", "stays", "places"])}
+            {renderSections(["options", "places"])}
             <details id="map" className="mt-6 rounded-2xl border border-slate-200 bg-white px-4 py-3">
               <summary className="ui-focus-ring cursor-pointer text-sm font-semibold text-slate-800">Map</summary>
               <div className="mt-4">
@@ -224,7 +242,7 @@ export function TripClient({
             </details>
           </>
         ) : null}
-        {activeTab === "logistics" ? renderSections(["travel", "documents", "needs", "entry", "home"], true) : null}
+        {activeTab === "essentials" ? renderSections(["documents", "needs", "entry", "home"], true) : null}
         {activeTab === "videos" ? renderSections(["videos"]) : null}
       </section>
     </div>
@@ -602,6 +620,42 @@ function shortDate(value: string) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(`${value}T12:00:00`));
 }
 
+/** One day-to-day tab (Cafes, Gyms, Music): the spots of its kinds, filed under those kinds. */
+function KindSpots({
+  slug,
+  plan,
+  days,
+  tab,
+  title,
+  blurb,
+}: {
+  slug: string;
+  plan: TripPlan;
+  days: number;
+  tab: keyof typeof DAY_TAB_KINDS;
+  title: string;
+  blurb: string;
+}) {
+  const kinds = DAY_TAB_KINDS[tab];
+  const section = SECTIONS.find((candidate) => candidate.key === "spots")!;
+  const items = plan.sections.spots.filter((item) => (kinds as readonly string[]).includes(String(item.kind ?? "")));
+  const missing =
+    items.filter((item) => !item.photo).length +
+    items.filter(
+      (item) => (typeof item.lat !== "number" || typeof item.lng !== "number") && item.kind !== "Getting around",
+    ).length;
+  return (
+    <SectionBlock
+      slug={slug}
+      section={{ ...section, title, blurb }}
+      items={items}
+      days={days}
+      missing={missing}
+      defaults={{ kind: kinds[0] }}
+    />
+  );
+}
+
 function SectionBlock({
   slug,
   section,
@@ -609,6 +663,7 @@ function SectionBlock({
   days,
   missing,
   tableLayout = false,
+  defaults,
 }: {
   slug: string;
   section: Section;
@@ -616,6 +671,8 @@ function SectionBlock({
   days: number;
   missing: number;
   tableLayout?: boolean;
+  /** Prefilled values for the add form (a day tab files new spots under its kind). */
+  defaults?: Record<string, ItemValue>;
 }) {
   const [adding, setAdding] = useState<string | null>(null);
   const [sort, setSort] = useState<OptionSort>("mine");
@@ -761,7 +818,7 @@ function SectionBlock({
           <ItemForm
             key={adding}
             section={section}
-            item={{ id: adding }}
+            item={{ id: adding, ...defaults }}
             pending={pending}
             onCancel={() => setAdding(null)}
             onSave={(next) => run({ kind: "save", section: section.key, item: next }, () => setAdding(null))}

@@ -1,4 +1,13 @@
 # SWapp handoff
+## 2026-11-30 — Japan day tabs: Lodging, Transit, Cafes, Gyms, Music (Ummon)
+
+Five new tabs after Overview, each showing its slice: stays, travel legs, and
+the matching day-to-day spots (Cafes = Cafe + Work spot; Gyms = Gym + Martial
+arts; Music). Adding from a day tab files the spot under its kind. New "Cafe"
+spot kind. Places keeps options + places to go; "Travel & essentials" is now
+"Essentials" (documents, needs, entry, home). Checks: travel vitest 36 passed,
+tsc 0, eslint 0 errors, next build clean. Branch `ummon/japan-day-tabs`.
+
 ## 2026-11-30 — Japan Gate tab (Ummon)
 
 The money steps have their own first tab, "Gate": opening the Japan trip lands
