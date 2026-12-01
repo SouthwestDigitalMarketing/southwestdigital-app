@@ -1,4 +1,11 @@
 # SWapp handoff
+## 2026-11-30 — Japan Gate tab (Ummon)
+
+The money steps have their own first tab, "Gate": opening the Japan trip lands
+on Gate (target date, fund, the 8 steps in order). The prep tab keeps
+documents and home tasks only. No model, action or test changes; travel vitest
+35 passed, tsc 0, eslint 0 errors, next build clean. Branch `ummon/japan-gate`.
+
 ## 2026-11-30 — More coming hold and Stopped state (Johnny)
 
 Episode page: next to Add clips, **More coming** sets `ShowrunnerVideoStatus.held=true`
