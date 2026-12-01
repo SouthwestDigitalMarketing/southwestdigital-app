@@ -36,6 +36,7 @@ type Details = { title: string; status: TripStatus; destination: string; startsO
 
 const MAP_KEYS: SectionKey[] = ["options", "spots", "stays", "places"];
 const TRIP_TABS = [
+  { key: "gate", label: "Gate" },
   { key: "overview", label: "Overview" },
   { key: "prep", label: "Trip-prep checklist" },
   { key: "budget", label: "Budget" },
@@ -61,7 +62,7 @@ export function TripClient({
   plan: TripPlan;
   today: string;
 }) {
-  const [activeTab, setActiveTab] = useState<TripTab>("overview");
+  const [activeTab, setActiveTab] = useState<TripTab>("gate");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const totals = budgetTotals(plan);
   const docs = documentsReady(plan);
@@ -189,9 +190,14 @@ export function TripClient({
           </>
         ) : null}
 
-        {activeTab === "prep" ? (
+        {activeTab === "gate" ? (
           <>
             <MoneySteps slug={slug} plan={plan} details={details} />
+          </>
+        ) : null}
+
+        {activeTab === "prep" ? (
+          <>
             {warnings.length ? (
               <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
                 <p className="font-semibold">Check these documents</p>
