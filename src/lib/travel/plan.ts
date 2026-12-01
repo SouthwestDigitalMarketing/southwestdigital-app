@@ -21,6 +21,7 @@ export const SPOT_KINDS = [
   "Neighborhood to stay",
   "Rental",
   "Work spot",
+  "Cafe",
   "Gym",
   "Martial arts",
   "Getting around",
@@ -28,6 +29,13 @@ export const SPOT_KINDS = [
   "Groceries",
   "Other",
 ] as const;
+
+/** Which spot kinds each day-to-day tab shows (Tom, 2026-11-30). */
+export const DAY_TAB_KINDS = {
+  cafes: ["Cafe", "Work spot"],
+  gyms: ["Gym", "Martial arts"],
+  music: ["Music"],
+} as const;
 
 export const DOCUMENT_STATUSES = ["Need it", "Applied", "Have it", "Not needed"] as const;
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  DAY_TAB_KINDS,
   MAX_ITEMS_PER_SECTION,
   SECTIONS,
+  SPOT_KINDS,
   budgetTotals,
   documentWarnings,
   documentsReady,
@@ -104,6 +106,16 @@ describe("travel plan", () => {
     expect(plan.sections.itinerary.map((day) => day.title)).toEqual(["Tokyo: about 6 weeks", "Kyoto and Osaka: about 2 weeks"]);
     expect(plan.sections.documents[0]).toMatchObject({ document: "US passport", status: "Need it" });
     expect(parsePlan(JSON.parse(JSON.stringify(plan)))).toEqual(plan);
+  });
+
+  it("files day-to-day spots under the day tabs", () => {
+    expect(SPOT_KINDS).toContain("Cafe");
+    expect(DAY_TAB_KINDS.cafes).toEqual(["Cafe", "Work spot"]);
+    expect(DAY_TAB_KINDS.gyms).toEqual(["Gym", "Martial arts"]);
+    expect(DAY_TAB_KINDS.music).toEqual(["Music"]);
+    for (const kinds of Object.values(DAY_TAB_KINDS)) {
+      for (const kind of kinds) expect(SPOT_KINDS as readonly string[]).toContain(kind);
+    }
   });
 
   it("keeps the money steps in attack order with their amounts", () => {
