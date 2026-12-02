@@ -41,6 +41,7 @@ import {
   X,
   FileText,
   EyeOff,
+  Mic,
 } from "lucide-react";
 import { useBrand } from "@/lib/brands/context";
 import {
@@ -79,6 +80,7 @@ const NAV: Array<{
   { label: "Reviews", href: "/reviews", icon: Star, dividerAfter: true },
   { label: "Contacts", href: "/contacts", icon: Contact },
   { label: "CRM", href: "/pipeline", icon: TrendingUp },
+  { label: "Speaking", href: "/speaking", icon: Mic },
   { label: "Services", href: "/services", icon: Package },
   { label: "Offers", href: "/offers", icon: DollarSign },
   { label: "Agreements", href: "/agreements", icon: ScrollText },

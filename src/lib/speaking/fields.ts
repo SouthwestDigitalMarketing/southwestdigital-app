@@ -1,0 +1,215 @@
+/**
+ * Speaking engagements (Tom, 2026-12-02): field rules shared by the pages, the CSV
+ * import and Donna's API. The field list is Donna's ~/Documents/speaking/swapp-fields.md.
+ * Day fields are firm-local "YYYY-MM-DD" text; the event slot is an instant.
+ */
+import { z } from "zod";
+import { firmDateKey, firmInstant } from "@/lib/operations/schedule";
+
+export const CATEGORIES = [
+  "chamber", "bni", "civic_club", "reia", "landlord_pm", "realtor", "professional",
+  "podcast", "webinar", "meetup", "sbdc_library", "other",
+] as const;
+export const FORMATS = ["in_person", "virtual", "hybrid"] as const;
+export const CHANNELS = ["email", "phone", "form", "dm", "in_person", "referral"] as const;
+export const STATUSES = ["researching", "contacted", "follow_up", "booked", "done", "declined"] as const;
+export const ACTIVITY_KINDS = ["contacted", "replied", "followed_up", "booked", "spoke", "declined", "note"] as const;
+
+export type Category = (typeof CATEGORIES)[number];
+export type Status = (typeof STATUSES)[number];
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  chamber: "Chamber",
+  bni: "BNI",
+  civic_club: "Civic club",
+  reia: "Investor club (REIA)",
+  landlord_pm: "Landlords / property managers",
+  realtor: "Realtors",
+  professional: "Professional group",
+  podcast: "Podcast",
+  webinar: "Webinar",
+  meetup: "Meetup",
+  sbdc_library: "SBDC / library",
+  other: "Other",
+};
+
+export const STATUS_LABEL: Record<Status, string> = {
+  researching: "Researching",
+  contacted: "Contacted",
+  follow_up: "Follow-up due",
+  booked: "Booked",
+  done: "Done",
+  declined: "Declined",
+};
+
+export const FORMAT_LABEL: Record<(typeof FORMATS)[number], string> = {
+  in_person: "In person",
+  virtual: "Virtual",
+  hybrid: "Hybrid",
+};
+
+/** Statuses still being worked; these drive the daily follow-up list. */
+export const OPEN_STATUSES: readonly Status[] = ["researching", "contacted", "follow_up"];
+
+/** Donna stops after three follow-ups; the page then offers "mark declined". */
+export const FOLLOW_UP_LIMIT = 3;
+
+export const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Donna's research wrote format as free text ("virtual (zoom)", "in_person + webcasts").
+ * Mixed answers are hybrid; anything unrecognised is left blank (the importer keeps the
+ * original text in notes).
+ */
+export function normalizeFormat(raw: string | null | undefined): (typeof FORMATS)[number] | null {
+  const text = (raw ?? "").trim().toLowerCase();
+  if (!text) return null;
+  if ((FORMATS as readonly string[]).includes(text)) return text as (typeof FORMATS)[number];
+  const inPerson = /in[_ -]?person|meetups?\b|social events/.test(text);
+  const virtual = /virtual|online|zoom|webinar|webcast/.test(text);
+  if (text.includes("hybrid") || (inPerson && virtual)) return "hybrid";
+  if (inPerson) return "in_person";
+  if (virtual) return "virtual";
+  return null;
+}
+
+function pick<T extends string>(values: readonly T[], raw: string | null | undefined): T | null {
+  const text = (raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return (values as readonly string[]).includes(text) ? (text as T) : null;
+}
+
+export const normalizeCategory = (raw: string | null | undefined): Category => pick(CATEGORIES, raw) ?? "other";
+export const normalizeChannel = (raw: string | null | undefined) => pick(CHANNELS, raw);
+/** "follow-up", "Follow up" and "follow_up" are the same status. */
+export const normalizeStatus = (raw: string | null | undefined): Status | null => pick(STATUSES, raw);
+
+/**
+ * Event slot from text. An explicit offset or Z is an instant; "YYYY-MM-DD HH:MM" (or with
+ * T) is Central wall time; a bare date is noon Central.
+ */
+export function parseEventDate(raw: string | null | undefined): Date | null {
+  const text = (raw ?? "").trim();
+  if (!text) return null;
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(text)) {
+    const at = new Date(text);
+    return Number.isFinite(at.getTime()) ? at : null;
+  }
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(text);
+  if (!match || !validDay(match[1])) return null;
+  const hour = match[2] === undefined ? 12 : Number(match[2]);
+  const minute = match[3] === undefined ? 0 : Number(match[3]);
+  if (hour > 23 || minute > 59) return null;
+  return new Date(firmInstant(match[1], hour).getTime() + minute * 60_000);
+}
+
+export function validDay(text: string): boolean {
+  if (!DAY_KEY.test(text)) return false;
+  const [y, m, d] = text.split("-").map(Number);
+  const at = new Date(Date.UTC(y, m - 1, d));
+  return at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d;
+}
+
+/** A day field from text: "YYYY-MM-DD" (time part dropped) or null. */
+export function parseDay(raw: string | null | undefined): string | null {
+  const text = (raw ?? "").trim().slice(0, 10);
+  return validDay(text) ? text : null;
+}
+
+export function addDays(dateKey: string, days: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** Monday of the firm-local week containing `dateKey` (weeks run Monday to Sunday). */
+export function weekStart(dateKey: string): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return addDays(dateKey, -((weekday + 6) % 7));
+}
+
+/**
+ * The status to show. A researching or contacted row whose follow-up day has come is
+ * "Follow-up due" without anyone setting it.
+ */
+export function effectiveStatus(row: { status: string; nextFollowUp: string | null }, today: string): Status {
+  const status = normalizeStatus(row.status) ?? "researching";
+  if ((status === "researching" || status === "contacted") && row.nextFollowUp && row.nextFollowUp <= today) {
+    return "follow_up";
+  }
+  return status;
+}
+
+type FollowUpRow = { status: string; nextFollowUp: string | null; priority: number; organization: string };
+
+/** Today's outreach list (Donna's view 1): open rows due today or earlier, best fit first, then oldest due. */
+export function dueFollowUps<T extends FollowUpRow>(rows: T[], today: string): T[] {
+  return rows
+    .filter((row) => (OPEN_STATUSES as readonly string[]).includes(row.status) && row.nextFollowUp !== null && row.nextFollowUp <= today)
+    .sort((a, b) => a.priority - b.priority || (a.nextFollowUp ?? "").localeCompare(b.nextFollowUp ?? "") || a.organization.localeCompare(b.organization));
+}
+
+export function daysLate(nextFollowUp: string, today: string): number {
+  const [a, b] = [nextFollowUp, today].map((key) => Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10))));
+  return Math.max(0, Math.round((b - a) / 86_400_000));
+}
+
+type BookedRow = { status: string; eventDate: Date | null };
+
+/** Talks booked (or already given) whose slot falls in the week of `today`, Monday to Sunday, Central. */
+export function talksThisWeek(rows: BookedRow[], today: string): number {
+  const from = weekStart(today);
+  const to = addDays(from, 6);
+  return rows.filter((row) => (row.status === "booked" || row.status === "done") && row.eventDate !== null)
+    .filter((row) => {
+      const day = firmDateKey(row.eventDate as Date);
+      return day >= from && day <= to;
+    }).length;
+}
+
+const text = (max: number) => z.string().trim().max(max).transform((value) => value || null).nullable().optional();
+const url = z.string().trim().max(500).transform((value) => value || null)
+  .refine((value) => value === null || /^https?:\/\//i.test(value), "Links must start with http:// or https://")
+  .nullable().optional();
+const count = z.coerce.number().int().min(0).max(100_000);
+
+/** Fields Tom and Donna edit. Unknown keys are dropped, so brandId or id can never be set this way. */
+export const opportunitySchema = z.object({
+  organization: z.string().trim().min(1, "Organization is required").max(200),
+  category: z.enum(CATEGORIES).default("other"),
+  format: z.enum(FORMATS).nullable().optional(),
+  city: text(200),
+  meetingCadence: text(300),
+  meetingDayTime: text(300),
+  venue: text(500),
+  virtualLink: url,
+  audience: text(1_000),
+  audienceSize: count.nullable().optional(),
+  howTheyBook: text(1_000),
+  contactName: text(200),
+  contactEmail: z.string().trim().max(254).transform((value) => value || null)
+    .refine((value) => value === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "Check the email address").nullable().optional(),
+  contactPhone: text(40),
+  contactFormUrl: url,
+  sourceUrl: url,
+  channel: z.enum(CHANNELS).nullable().optional(),
+  status: z.enum(STATUSES).default("researching"),
+  priority: z.coerce.number().int().min(1).max(3).default(3),
+  talkTitle: text(200),
+  eventDate: z.date().nullable().optional(),
+  eventMinutes: z.coerce.number().int().min(5).max(600).nullable().optional(),
+  lastContactAt: z.string().refine(validDay, "Use YYYY-MM-DD").nullable().optional(),
+  nextFollowUp: z.string().refine(validDay, "Use YYYY-MM-DD").nullable().optional(),
+  nextAction: text(300),
+  followUpCount: count.default(0),
+  leadSource: text(200),
+  leadsGenerated: count.default(0),
+  clientsWon: count.default(0),
+  notes: text(10_000),
+});
+export type OpportunityInput = z.infer<typeof opportunitySchema>;
+
+/** A booked talk needs its slot; Tom saying yes to a date is what "booked" means. */
+export function checkOpportunity(input: OpportunityInput): string | null {
+  if (input.status === "booked" && !input.eventDate) return "A booked talk needs its date and time.";
+  return null;
+}

@@ -1,5 +1,38 @@
 # SWapp handoff
 
+## 2026-12-02 — Speaking engagements (Ummon)
+
+Tom: a Speaking section "to track it all and help us get opportunities and leads and follow ups
+and bookings". Spec `ripley:~/Documents/speaking/swapp-speaking-spec.md` (Tom OK 2026-12-02: 2
+talks a week, one morning line on the calendar, Zoho subscription yes); fields follow Donna's
+`~/Documents/speaking/swapp-fields.md`. Menu **Speaking** (after CRM, `g k`), tabs Today ·
+Opportunities · Calendar · Results; detail at `/speaking/opportunities/<id>`.
+- Migration `20261203000000_speaking` (additive, RLS on all 5 tables): `SpeakingOpportunity`,
+  `SpeakingActivity`, `SpeakingLead` (→ `MeetingLead`), `SpeakingDraft`, `SpeakingSettings`.
+  Enums are text, validated in `src/lib/speaking/fields.ts`; day fields are Central "YYYY-MM-DD".
+- "Follow-up due" is derived (open row with next_follow_up ≤ today). Weekly goal counts booked/done
+  talks dated Mon–Sun Central. Booking needs the slot; booking adds the contact to Contacts.
+- CSV import (Opportunities → Import CSV) and Donna's API `GET/POST /api/speaking` (pipe token;
+  ops upsert, activity, draft, handed_off). Re-import matches id, else organization + city, and
+  keeps SWapp progress fields (status, follow-ups, dates, counts, notes) unless empty. Research
+  text is tidied: "not published" → blank, first email/link pulled out, rest kept in notes.
+- Calendar feed `/api/speaking/feed/<brand>.<user>.<version>.<hmac>.ics` (AUTH_SECRET HMAC; new
+  link bumps version; creator must still be active staff). Talks timed; one all-day line per day
+  ("Speaking: 3 follow-ups, 1 talk", overdue rolls into today). Tom subscribes in Zoho.
+- Drafts never send: no mail/SMS import (a test checks). Approve = Tom's accounts only
+  (`PIN_REQUIRED_EMAILS`); Donna lists approved drafts, makes the Zoho draft, marks handed_off,
+  and sends only on Tom's same-turn "send".
+- Checks: tsc, eslint, vitest 2722 passed (62 Speaking), `next build` ok. Local preview (ripley
+  :3048, local DB): Donna's 154-row CSV imported 154/0 skipped, re-import 0 added/154 updated;
+  follow-up, draft, approve, booking, goal "2 of 2", feed served, old link 404 after a new one;
+  412 px no sideways scroll on all five pages.
+- **Open (main, not this PR):** since #384 `src/app/api/proposal/[engagementId]` and `[token]`
+  are sibling slugs, so `next dev` on main refuses to start ("different slug names for the same
+  dynamic path"). `next build` and Vercel pass. For the preview the `[token]` folder was moved
+  aside and put back. Fix: move `[token]/version` under `[engagementId]` or rename.
+- Not done: Cal.com "Speaking inquiry" event type is not created (store its link in Calendar);
+  Cal.com booking sync and Zoho reply reading are phase 2.
+
 ## 2026-12-02 — Phone app 3.13: the send is a real foreground service (Johnny)
 
 Tom's send `mx6kdmvx-132084` stopped at 65% (15:52, again 15:59): every SWapp WorkManager job sat

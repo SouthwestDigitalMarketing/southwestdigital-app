@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkOpportunity, daysLate, dueFollowUps, effectiveStatus, normalizeCategory, normalizeFormat, normalizeStatus,
+  opportunitySchema, parseDay, parseEventDate, talksThisWeek, weekStart,
+} from "./fields";
+
+describe("normalizeFormat (Donna's 2026-12-02 research wording)", () => {
+  it.each([
+    ["in_person", "in_person"],
+    ["virtual", "virtual"],
+    ["hybrid", "hybrid"],
+    ["virtual (zoom)", "virtual"],
+    ["mostly virtual", "virtual"],
+    ["virtual cle webinars", "virtual"],
+    ["in_person (organized via skool)", "in_person"],
+    ["in_person / cle", "in_person"],
+    ["in_person + webcasts", "hybrid"],
+    ["in_person/virtual", "hybrid"],
+    ["in_person/online/hybrid (tbd)", "hybrid"],
+    ["virtual + annual in_person conference", "hybrid"],
+    ["cle virtual; social events in_person", "hybrid"],
+    ["online (facebook) with occasional meetups", "hybrid"],
+    ["in_person + separate virtual group", "hybrid"],
+    ["not published", null],
+    ["", null],
+  ])("%s → %s", (raw, expected) => {
+    expect(normalizeFormat(raw)).toBe(expected);
+  });
+});
+
+describe("enums", () => {
+  it("accepts spaced or hyphenated statuses and maps unknown categories to other", () => {
+    expect(normalizeStatus("Follow-up")).toBe("follow_up");
+    expect(normalizeStatus("follow up")).toBe("follow_up");
+    expect(normalizeStatus("maybe")).toBeNull();
+    expect(normalizeCategory("Civic club")).toBe("civic_club");
+    expect(normalizeCategory("church")).toBe("other");
+  });
+});
+
+describe("days and times (Central)", () => {
+  it("reads wall time as Central, including across daylight saving", () => {
+    expect(parseEventDate("2026-12-09 12:00")?.toISOString()).toBe("2026-12-09T18:00:00.000Z");
+    expect(parseEventDate("2026-07-09T12:30")?.toISOString()).toBe("2026-07-09T17:30:00.000Z");
+    expect(parseEventDate("2026-12-09")?.toISOString()).toBe("2026-12-09T18:00:00.000Z");
+    expect(parseEventDate("2026-12-09T18:00:00Z")?.toISOString()).toBe("2026-12-09T18:00:00.000Z");
+    expect(parseEventDate("2026-02-30 12:00")).toBeNull();
+    expect(parseEventDate("next tuesday")).toBeNull();
+  });
+  it("keeps only real YYYY-MM-DD days", () => {
+    expect(parseDay("2026-12-03")).toBe("2026-12-03");
+    expect(parseDay("2026-12-03T09:00")).toBe("2026-12-03");
+    expect(parseDay("12/03/2026")).toBeNull();
+  });
+  it("weeks run Monday to Sunday", () => {
+    expect(weekStart("2026-12-02")).toBe("2026-11-30"); // Wednesday
+    expect(weekStart("2026-11-30")).toBe("2026-11-30"); // Monday
+    expect(weekStart("2026-12-06")).toBe("2026-11-30"); // Sunday
+  });
+  it("counts days late", () => {
+    expect(daysLate("2026-12-02", "2026-12-02")).toBe(0);
+    expect(daysLate("2026-11-28", "2026-12-02")).toBe(4);
+  });
+});
+
+describe("status and the daily list", () => {
+  const row = (over: Partial<{ status: string; nextFollowUp: string | null; priority: number; organization: string }>) =>
+    ({ status: "researching", nextFollowUp: null, priority: 3, organization: "A", ...over });
+
+  it("shows Follow-up due when the day has come, without anyone setting it", () => {
+    expect(effectiveStatus(row({ nextFollowUp: "2026-12-02" }), "2026-12-02")).toBe("follow_up");
+    expect(effectiveStatus(row({ status: "contacted", nextFollowUp: "2026-12-01" }), "2026-12-02")).toBe("follow_up");
+    expect(effectiveStatus(row({ nextFollowUp: "2026-12-03" }), "2026-12-02")).toBe("researching");
+    expect(effectiveStatus(row({ status: "booked", nextFollowUp: "2026-12-01" }), "2026-12-02")).toBe("booked");
+  });
+
+  it("lists open rows due today or earlier, best fit first, then oldest", () => {
+    const rows = [
+      row({ organization: "Later", nextFollowUp: "2026-12-03", priority: 1 }),
+      row({ organization: "P3 old", nextFollowUp: "2026-11-20", priority: 3 }),
+      row({ organization: "P1 today", nextFollowUp: "2026-12-02", priority: 1 }),
+      row({ organization: "P1 old", nextFollowUp: "2026-11-30", priority: 1, status: "contacted" }),
+      row({ organization: "Booked", nextFollowUp: "2026-11-30", priority: 1, status: "booked" }),
+      row({ organization: "Declined", nextFollowUp: "2026-11-30", priority: 1, status: "declined" }),
+      row({ organization: "No date", priority: 1 }),
+    ];
+    expect(dueFollowUps(rows, "2026-12-02").map((item) => item.organization)).toEqual(["P1 old", "P1 today", "P3 old"]);
+  });
+
+  it("counts talks booked this week by their Central date (Tom's goal: 2 a week)", () => {
+    const rows = [
+      { status: "booked", eventDate: new Date("2026-11-30T15:00:00Z") }, // Mon
+      { status: "done", eventDate: new Date("2026-12-07T05:30:00Z") }, // Sun 11:30 PM Central
+      { status: "booked", eventDate: new Date("2026-12-07T06:30:00Z") }, // Mon 12:30 AM Central: next week
+      { status: "booked", eventDate: new Date("2026-11-30T05:00:00Z") }, // Sun 11 PM Central: last week
+      { status: "researching", eventDate: new Date("2026-12-01T15:00:00Z") },
+      { status: "booked", eventDate: null },
+    ];
+    expect(talksThisWeek(rows, "2026-12-02")).toBe(2);
+  });
+});
+
+describe("opportunitySchema", () => {
+  it("drops keys it does not know, so brandId cannot be set", () => {
+    const parsed = opportunitySchema.parse({ organization: "Rotary", brandId: "other-brand", id: "x" });
+    expect(parsed).not.toHaveProperty("brandId");
+    expect(parsed).not.toHaveProperty("id");
+    expect(parsed.status).toBe("researching");
+    expect(parsed.priority).toBe(3);
+  });
+  it("rejects bad links and emails", () => {
+    expect(opportunitySchema.safeParse({ organization: "A", sourceUrl: "javascript:alert(1)" }).success).toBe(false);
+    expect(opportunitySchema.safeParse({ organization: "A", contactEmail: "not an email" }).success).toBe(false);
+  });
+  it("a booked talk needs its date", () => {
+    expect(checkOpportunity(opportunitySchema.parse({ organization: "A", status: "booked" }))).toMatch(/date/);
+    expect(checkOpportunity(opportunitySchema.parse({ organization: "A", status: "booked", eventDate: new Date() }))).toBeNull();
+  });
+});
