@@ -4,15 +4,15 @@ import { AddClipsLink } from "@/components/showrunner/AddClipsLink";
 /** More coming holds the video before the render; Go ahead lets it carry on (Tom, 2026-11-30). */
 function HoldButton({ batch, held }: { batch: string; held: boolean }) {
   return (
-    <form action={requestHold}>
+    <form action={requestHold} className="w-full sm:w-auto">
       <input type="hidden" name="batch" value={batch} />
       <input type="hidden" name="held" value={held ? "0" : "1"} />
       <button
         type="submit"
         className={
           held
-            ? "rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white"
-            : "rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-900"
+            ? "w-full rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white sm:w-auto"
+            : "w-full rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 sm:w-auto"
         }
       >
         {held ? "Go ahead" : "More coming"}
@@ -45,7 +45,7 @@ export function WaitingActions({
   const addClips = (
     <AddClipsLink
       batch={batch}
-      className="inline-flex rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-900"
+      className="flex w-full justify-center rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 sm:inline-flex sm:w-auto"
     >
       Add clips
     </AddClipsLink>
@@ -58,7 +58,7 @@ export function WaitingActions({
             ? "Need more b-roll? Add clips and Showrunner will recut this video, take the current YouTube upload down, and publish the new cut."
             : "Need more b-roll? Add clips and this video will recut from here."}
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {addClips}
           {published ? null : <HoldButton batch={batch} held={held} />}
         </div>
@@ -80,9 +80,9 @@ export function WaitingActions({
           className="mt-1 w-full rounded-xl border border-amber-200 bg-white p-2 text-sm text-slate-900"
         />
       </label>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         {addClips}
-        <button type="submit" className="rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white">
+        <button type="submit" className="w-full rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white sm:w-auto">
           Finish
         </button>
       </div>
