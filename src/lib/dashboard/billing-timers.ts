@@ -3,8 +3,8 @@
  * All dates are firm-local (America/Chicago) calendar days.
  *
  * - Payday: clients pay on the 1st of the month.
- * - Invoice reminders: go out 3 days before the last day of the month
- *   (Nov 30 -> Nov 27), warning clients their invoice is coming.
+ * - Reminder Day: the 23rd of every month (Tom, 2026-12-02), about a week
+ *   before the 1st; clients hear their invoice is coming.
  * - Late fees: clients have 7 days from the 1st (the 1st through the 7th);
  *   unpaid invoices get the late fee on the 8th.
  */
@@ -12,7 +12,8 @@
 /** Only Bookkeeping Conroe bills on this calendar (Tom, 2026-11-20). */
 export const BILLING_TIMERS_BRAND_SLUG = "bookkeeping-conroe";
 
-export const REMINDER_DAYS_BEFORE_MONTH_END = 3;
+/** Reminder Day (Tom, 2026-12-02): the same calendar day every month. */
+export const REMINDER_DAY_OF_MONTH = 23;
 export const LATE_FEE_GRACE_DAYS = 7;
 
 export type BillingEvent = "payday" | "reminders" | "late_fees";
@@ -30,14 +31,6 @@ function toKey({ year, month, day }: Ymd): string {
 
 function serial({ year, month, day }: Ymd): number {
   return Date.UTC(year, month - 1, day) / 86_400_000;
-}
-
-function lastDayOf(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-
-function reminderDay(year: number, month: number): Ymd {
-  return { year, month, day: lastDayOf(year, month) - REMINDER_DAYS_BEFORE_MONTH_END };
 }
 
 export type BillingCalendarDay = {
@@ -62,7 +55,7 @@ export function billingCalendarDays(today: string, before: number, after: number
         ? "payday"
         : ymd.day === LATE_FEE_GRACE_DAYS + 1
           ? "late_fees"
-          : ymd.day === reminderDay(ymd.year, ymd.month).day
+          : ymd.day === REMINDER_DAY_OF_MONTH
             ? "reminders"
             : null;
     days.push({

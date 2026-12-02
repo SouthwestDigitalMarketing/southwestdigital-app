@@ -254,13 +254,13 @@ export const PLAYBOOK: Duty[] = [
   },
   {
     id: "monthly-check-in",
-    title: "Day-25 check-in and invoice heads-up",
+    title: "Reminder Day",
     cadence: "monthly",
-    dayOfMonth: 25,
-    when: "The 25th",
+    dayOfMonth: 23,
+    when: "The 23rd",
     scope: "client",
     owner: "Tom",
-    what: "A short personal check-in; mention next month's invoice is coming on the 1st.",
+    what: "Clients hear their invoice is coming on the 1st. What goes out on Reminder Day is being settled (Tom, 2026-12-02).",
     evidence: "Call or message logged",
   },
 ];
