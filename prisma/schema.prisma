@@ -2207,6 +2207,8 @@ model ShowrunnerVideoStatus {
   fullAuto Boolean?
   /// Tom saved instructions or Full auto on the episode page; ripley applies them and clears this.
   settingsRequestedAt DateTime?
+  /// The phone holds the send app back in the background (battery Restricted or background data off).
+  phoneBlocked Boolean @default(false)
   updatedAt DateTime  @default(now()) @updatedAt
   brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
 

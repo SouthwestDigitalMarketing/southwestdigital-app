@@ -35,7 +35,7 @@ class ControlReceiver : BroadcastReceiver() {
                         b.state = "sending"
                         b.items.filter { it.state == "failed" }.forEach { it.state = "waiting"; it.error = "" }
                     }
-                    UploadWorker.start(context, batch)
+                    if (!UploadService.start(context)) UploadWorker.start(context, batch)
                 }
                 "cancel" -> {
                     UploadWorker.stop(context, batch)

@@ -11,6 +11,7 @@ import { HELD_LABEL, isWaitingForYou, stoppedReason } from "@/lib/showrunner/pro
 import type { Teaser, TranscriptCue, VideoClipFiles, VideoDetails, VideoRender, VideoStep, YoutubeVisibility } from "@/lib/showrunner/video-status";
 import { youtubeVisibilityLabel } from "@/lib/showrunner/video-status";
 import { ClipTransfers } from "@/components/showrunner/ClipTransfers";
+import { PhoneBlockedLink } from "@/components/showrunner/PhoneBlockedLink";
 import { StopSendingLink } from "@/components/showrunner/StopSendingLink";
 import { VideoSettings } from "@/components/showrunner/VideoSettings";
 
@@ -48,6 +49,8 @@ export type VideoCard = {
   fullAuto?: boolean;
   /** Saved in SWapp; ripley has not applied it yet. */
   settingsSaving?: boolean;
+  /** The phone holds the send app back in the background (Tom, 2026-12-02). */
+  phoneBlocked?: boolean;
 };
 
 const MARK: Record<VideoStep["state"], string> = { done: "✓", now: "●", todo: "○", stopped: "✕" };
@@ -225,6 +228,7 @@ export function VideosInProgress({
                 ) : (
                   <Steps video={video} />
                 )}
+                {!video.url && video.phoneBlocked && stillSending(video.files) ? <PhoneBlockedLink /> : null}
                 {!video.url ? <ClipTransfers files={video.files} /> : null}
                 {copy && !video.url && stillSending(video.files) ? <StopSendingLink batch={video.batch} /> : null}
                 {copy && !video.url ? (

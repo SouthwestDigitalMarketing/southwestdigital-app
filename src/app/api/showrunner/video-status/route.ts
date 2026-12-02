@@ -70,6 +70,7 @@ export async function POST(request: Request) {
         visibility: row.visibility,
         visibilityBusy: row.visibilityBusy,
         sentAt: row.sentAt,
+        phoneBlocked: row.phoneBlocked,
         ...(pending.has(row.batch)
           ? {}
           : {

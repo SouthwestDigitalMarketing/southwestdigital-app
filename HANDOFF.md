@@ -1,5 +1,17 @@
 # SWapp handoff
 
+## 2026-12-02 — Phone app 3.13: the send is a real foreground service (Johnny)
+
+Tom's send `mx6kdmvx-132084` stopped at 65% (15:52, again 15:59): every SWapp WorkManager job sat
+`BACKGROUND_NOT_RESTRICTED` unsatisfied on the Pixel.
+- App 3.13 (versionCode 16): `UploadService` (dataSync FGS, wake lock) started from the picker hop / splash / resume
+  when Android allows; `UploadWorker` is the fallback; shared `Sender`. 30 s retry, no growing backoff.
+- `blocked=1|0` on every request → `phone_intake.py` keeps `.batch.json` `phoneBlocked` (latest wins, also on
+  upload-status) → `push_video_status.py` → `ShowrunnerVideoStatus.phoneBlocked` (migration
+  `20261202233000_showrunner_phone_blocked`) → episode page "Phone is blocking background uploads — tap to fix"
+  (opens `swappsend://fix`, the app's Android settings page) and the production bar label.
+- Not tested on a device: whether a dataSync FGS keeps running for an app set to battery "Restricted".
+
 ## 2026-12-02 — Instructions and Full auto on the episode page (Johnny)
 
 - `ShowrunnerVideoStatus` + `instructions`, `fullAuto`, `settingsRequestedAt` (migration

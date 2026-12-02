@@ -99,6 +99,11 @@ def batch_options(query):
     words = query.get("instructions", [""])[0].strip()[:4000]
     if words:
         options["instructions"] = words
+    # The phone holds the send app back in the background (battery Restricted or background data off): SWapp
+    # says so on the video (Tom, 2026-12-02). Sent with every piece, so it is the latest word, not the first.
+    blocked = query.get("blocked", [""])[0]
+    if blocked in ("0", "1"):
+        options["phoneBlocked"] = blocked == "1"
     return options
 
 
@@ -119,8 +124,24 @@ def note_batch_file(folder, expected, name, size, options=None):
         meta["expected"] = max(int(meta.get("expected") or 0), expected)
         meta["files"][name] = size
         for key, value in (options or {}).items():
-            meta.setdefault(key, value)
+            if key == "phoneBlocked":
+                meta[key] = value
+            else:
+                meta.setdefault(key, value)
         write_json(meta_path, meta)
+
+
+def note_phone_blocked(folder, query):
+    """upload-status carries the phone's background block too, so a stalled send still reports it."""
+    blocked = batch_options(query).get("phoneBlocked")
+    if blocked is None or not os.path.isfile(os.path.join(folder, ".batch.json")):
+        return
+    with BATCH_LOCK:
+        meta_path = os.path.join(folder, ".batch.json")
+        meta = read_json(meta_path, None) or {}
+        if meta.get("phoneBlocked") is not blocked:
+            meta["phoneBlocked"] = blocked
+            write_json(meta_path, meta)
 
 
 def request_finish(inbox, batch, note):
@@ -1338,6 +1359,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "The batch is not valid."})
                 return
             folder = os.path.join(INBOX, batch)
+            note_phone_blocked(folder, query)
             state = upload_state(folder, name, size)
             head = query.get("head", [""])[0]
             head = head if re.fullmatch(r"[0-9a-f]{64}", head) else ""
@@ -1925,6 +1947,14 @@ def self_test():
     with urllib.request.urlopen(urllib.request.Request(noted, data=body, method="PUT")):
         pass
     assert read_json(os.path.join(INBOX, "b10", ".batch.json"), {})["instructions"] == "use the refugee cover"
+    # The phone's background block is the latest word, not the first (Tom, 2026-12-02).
+    blocked = "http://%s:%d/upload?sexp=%d&ssig=%s&size=4&name=g.mp4&batch=b11&count=1&offset=0&blocked=1" % (host, port, sexp, ssig)
+    with urllib.request.urlopen(urllib.request.Request(blocked, data=body, method="PUT")):
+        pass
+    assert read_json(os.path.join(INBOX, "b11", ".batch.json"), {})["phoneBlocked"] is True
+    with urllib.request.urlopen(blocked.replace("/upload?", "/upload-status?").replace("blocked=1", "blocked=0")):
+        pass
+    assert read_json(os.path.join(INBOX, "b11", ".batch.json"), {})["phoneBlocked"] is False
     with urllib.request.urlopen(status_url.replace("/status.json", "/playlists.json")) as response:
         assert "Lessons" in json.loads(response.read().decode())["playlists"]
     finish = "http://%s:%d/finish?sexp=%d&ssig=%s&note=%s&batch=" % (host, port, sexp, ssig, urllib.parse.quote("open on the coffee"))

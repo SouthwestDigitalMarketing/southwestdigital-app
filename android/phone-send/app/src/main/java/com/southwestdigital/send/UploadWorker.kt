@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.BackoffPolicy
@@ -24,12 +23,9 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import java.io.FileInputStream
-import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-/** Sends one batch to ripley in 8 MiB pieces, in the background, picking up where it stopped. */
+/** WorkManager fallback for a send UploadService could not take (started from the background, or waiting for Wi-Fi). */
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     private val id get() = inputData.getString("batch") ?: ""
@@ -37,88 +33,12 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val batch = Store.get(applicationContext, id) ?: return Result.success()
         if (batch.state == "paused") return Result.success()
-        Store.update(applicationContext, id) { it.state = "sending"; it.message = "" }
         setForeground(foregroundInfo(batch))
-        val count = batch.items.size
-        for (item in batch.items) {
-            if (item.state == "arrived" || item.state == "reused" || item.state == "failed") continue
-            try {
-                send(item, count, Ripley.options(batch))
-            } catch (e: Refused) {
-                mark(item) { it.state = "failed"; it.error = e.message ?: "refused" }
-            } catch (e: IOException) {
-                if (isStopped) return Result.success()
-                Store.update(applicationContext, id) { it.state = "waiting"; it.message = "Lost the connection. Trying again by itself." }
-                return Result.retry()
-            } catch (e: SecurityException) {
-                mark(item) { it.state = "failed"; it.error = "The phone no longer lets the app read this file. Choose it again." }
-            }
-            if (isStopped) return Result.success()
-        }
-        val failed = Store.get(applicationContext, id)?.items?.count { it.state == "failed" } ?: 0
-        Store.update(applicationContext, id) {
-            it.state = if (failed > 0) "failed" else "sent"
-            it.message = if (failed > 0) "$failed file(s) were not sent." else "All sent. ripley is making the video."
-        }
-        return Result.success()
-    }
-
-    private suspend fun send(item: Item, count: Int, options: Map<String, Any>) {
-        val start = Ripley.status(id, item.name, item.size, count, head(item), options)
-        if (start.optBoolean("done")) {
-            mark(item) { it.state = if (start.optBoolean("reused")) "reused" else "arrived"; it.sent = item.size }
-            return
-        }
-        var received = start.optLong("received")
-        mark(item) { it.state = "sending"; it.sent = received }
-        val buffer = ByteArray(Ripley.CHUNK)
-        applicationContext.contentResolver.openFileDescriptor(Uri.parse(item.uri), "r").use { fd ->
-            FileInputStream(fd!!.fileDescriptor).use { input ->
-                val channel = input.channel
-                while (received < item.size) {
-                    if (isStopped) return
-                    channel.position(received)
-                    val want = minOf(Ripley.CHUNK.toLong(), item.size - received).toInt()
-                    var got = 0
-                    while (got < want) {
-                        val n = input.read(buffer, got, want - got)
-                        if (n < 0) break
-                        got += n
-                    }
-                    if (got != want) throw Refused("The file changed size on the phone.")
-                    val began = System.nanoTime()
-                    val reply = Ripley.piece(id, item.name, item.size, count, received, buffer, got, options)
-                    val seconds = (System.nanoTime() - began) / 1e9
-                    received = if (reply.optBoolean("done")) item.size else reply.optLong("received", received)
-                    // A smoothed speed, so the time left does not jump with every piece.
-                    val now = if (seconds > 0) got / seconds else 0.0
-                    mark(item) { it.sent = received; it.rate = if (it.rate > 0) it.rate * 0.7 + now * 0.3 else now }
-                    setForeground(foregroundInfo(Store.get(applicationContext, id) ?: return))
-                }
-            }
-        }
-        mark(item) { it.state = "arrived"; it.sent = item.size }
-    }
-
-    /** SHA-256 of the first MiB: with the size, enough for ripley to spot a file it already has. */
-    private fun head(item: Item): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        applicationContext.contentResolver.openInputStream(Uri.parse(item.uri)).use { input ->
-            val buffer = ByteArray(1024 * 1024)
-            var got = 0
-            while (got < buffer.size) {
-                val n = input!!.read(buffer, got, buffer.size - got)
-                if (n < 0) break
-                got += n
-            }
-            digest.update(buffer, 0, got)
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    private fun mark(item: Item, change: (Item) -> Unit) {
-        change(item)
-        Store.update(applicationContext, id) { b -> b.items.firstOrNull { it.uri == item.uri }?.let(change) }
+        val outcome = Sender(applicationContext, id, { isStopped }) { b ->
+            applicationContext.getSystemService(NotificationManager::class.java).notify(id.hashCode(), progressNotification(applicationContext, b))
+        }.run()
+        // STOPPED: stopped here, or UploadService is sending this batch right now.
+        return if (outcome == Sender.Outcome.RETRY) Result.retry() else Result.success()
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo =

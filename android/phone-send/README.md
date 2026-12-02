@@ -16,7 +16,14 @@ and the ripley page is plain http, so background web APIs are not available.
 - One pick is one batch, and one batch becomes one episode (same as the web page).
 - 8 MiB pieces through `/upload-status` and `PUT /upload?offset=`; a stop resumes
   from what ripley already has.
-- Runs as a WorkManager data-sync foreground job with a progress notification
+- **3.13 (Tom, 2026-12-02):** the send runs in `UploadService`, a real data-sync foreground service started while
+  the app is on screen (the picker hop, the splash), so it keeps going after Tom leaves the app even when Android
+  holds WorkManager jobs back (`BACKGROUND_NOT_RESTRICTED` unsatisfied). Dropped connections wait 30 s, not a
+  growing backoff; ten minutes waiting for Wi-Fi hands the rest to WorkManager. `Sender` is the shared send loop;
+  only one of the service and the worker sends a batch at a time. Every request carries `blocked=1|0`
+  (battery Restricted or background data off); ripley keeps it in `.batch.json` `phoneBlocked` and SWapp shows
+  "Phone is blocking background uploads — tap to fix", which opens `swappsend://fix` (the app's settings page).
+- Fallback: a WorkManager data-sync foreground job with a progress notification
   (tap opens SWapp on that video's page; no buttons). **Stop sending** on SWapp's episode page opens
   `swappsend://cancel?batch=<id>` (3.12+): the app stops the send and calls `POST /cancel`, which deletes the
   half-sent batch on ripley (refused once everything arrived), then returns to SWapp.
