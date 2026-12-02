@@ -6,8 +6,7 @@ import {
 } from "@/lib/quotes/accountInventory";
 
 const COLUMN_TIPS = {
-  kind: "The type of account: checking, credit card, loan, payment app, and so on.",
-  account: "The account name and the last four digits of its number.",
+  account: "The account name, the last four digits of its number, and its type (checking, credit card, loan, and so on).",
   volume: "About how many transactions this account has in a typical month. We use it to size the monthly work.",
   basis: "Measured means we counted it from your books or statements. Estimated means our best guess until we can count it.",
 } as const;
@@ -15,7 +14,7 @@ const COLUMN_TIPS = {
 function ColumnHeader({ label, tip, align = "left", className }: { label: string; tip: string; align?: "left" | "right"; className: string }) {
   return (
     <th scope="col" className={className}>
-      <span className={`group relative inline-flex items-center gap-1 ${align === "right" ? "flex-row-reverse" : ""}`}>
+      <span className={`group relative inline-flex items-center gap-1 whitespace-nowrap ${align === "right" ? "flex-row-reverse" : ""}`}>
         {label}
         <button type="button" aria-label={`What ${label} means`} className="ui-focus-ring rounded-full text-slate-400 hover:text-brandnavy focus:text-brandnavy focus:outline-none">
           <CircleHelp className="h-3.5 w-3.5" />
@@ -29,9 +28,9 @@ function ColumnHeader({ label, tip, align = "left", className }: { label: string
 }
 
 function CompanyAccountsTable({ inventory }: { inventory: PublicAccountInventory }) {
-  // Grouped by kind so like accounts sit together; same-kind rows keep a stable name order.
+  // Busiest accounts first, since they drive the size; ties keep a stable name order.
   const accounts = [...inventory.accounts].sort(
-    (a, b) => a.kindLabel.localeCompare(b.kindLabel) || a.label.localeCompare(b.label),
+    (a, b) => b.monthlyTransactions - a.monthlyTransactions || a.label.localeCompare(b.label),
   );
   return (
     <div className="mt-3 overflow-x-auto">
@@ -39,23 +38,24 @@ function CompanyAccountsTable({ inventory }: { inventory: PublicAccountInventory
         <caption className="sr-only">Open accounts and average monthly transaction counts</caption>
         <thead className="border-b border-slate-200 text-slate-600">
           <tr>
-            <ColumnHeader label="Kind" tip={COLUMN_TIPS.kind} className="py-2 pr-3" />
-            <ColumnHeader label="Account" tip={COLUMN_TIPS.account} className="py-2 pr-3" />
-            <ColumnHeader label="Avg. transactions/mo." tip={COLUMN_TIPS.volume} align="right" className="py-2 pr-3 text-right" />
-            <ColumnHeader label="Basis" tip={COLUMN_TIPS.basis} align="right" className="py-2" />
+            <ColumnHeader label="Account" tip={COLUMN_TIPS.account} className="w-full py-2 pr-3" />
+            <ColumnHeader label="Per month" tip={COLUMN_TIPS.volume} align="right" className="py-2 pr-3 text-right" />
+            <ColumnHeader label="Basis" tip={COLUMN_TIPS.basis} align="right" className="py-2 text-right" />
           </tr>
         </thead>
         <tbody>
           {accounts.map((account, index) => (
-            <tr key={index} className="border-b border-slate-100">
-              <td className="py-2 pr-3">{account.kindLabel}</td>
-              <td className="py-2 pr-3">{account.label}{account.last4 ? ` ••${account.last4}` : ""}</td>
+            <tr key={index} className="border-b border-slate-100 align-top">
+              <td className="py-2 pr-3">
+                <div className="font-medium text-slate-900">{account.label}{account.last4 ? ` ••${account.last4}` : ""}</div>
+                <div className="text-xs text-slate-500">{account.kindLabel}</div>
+              </td>
               <td className="py-2 pr-3 text-right tabular-nums">{account.monthlyTransactions.toLocaleString("en-US")}</td>
-              <td className="py-2">{account.basis === "measured" ? "Measured" : "Estimated"}</td>
+              <td className="whitespace-nowrap py-2 text-right text-xs text-slate-500">{account.basis === "measured" ? "Measured" : "Estimated"}</td>
             </tr>
           ))}
         </tbody>
-        <tfoot><tr className="font-bold"><th scope="row" colSpan={2} className="py-2 pr-3">Total average transactions per month</th><td className="py-2 pr-3 text-right tabular-nums">{inventory.monthlyTotal.toLocaleString("en-US")}</td><td /></tr></tfoot>
+        <tfoot><tr className="font-bold"><th scope="row" className="py-2 pr-3">Total average transactions per month</th><td className="py-2 pr-3 text-right tabular-nums">{inventory.monthlyTotal.toLocaleString("en-US")}</td><td /></tr></tfoot>
       </table>
     </div>
   );
