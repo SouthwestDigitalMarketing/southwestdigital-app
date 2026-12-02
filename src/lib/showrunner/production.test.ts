@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VideoCard } from "@/components/showrunner/VideosInProgress";
-import { HELD_LABEL, episodeHref, isWaitingForYou, productionItem, stageProgress, stoppedReason } from "./production";
+import { HELD_LABEL, addClipsAppHref, episodeHref, isWaitingForYou, barOrder, productionItem, stageProgress, stoppedReason } from "./production";
 
 const base: VideoCard = { batch: "b1", project: "TREB 261125 New Video", state: "episode", stage: null, steps: null, render: null, url: null, title: null, thumbnail: null, details: null };
 
@@ -99,5 +99,29 @@ describe("More coming and ripley crashes (Tom, 2026-11-30)", () => {
     const item = productionItem({ ...base, steps, held: true });
     expect(item).toMatchObject({ label: HELD_LABEL, stopped: false, waiting: true });
     expect(productionItem({ ...base, steps, held: false })?.label).toBe("Adding the show graphics");
+  });
+});
+
+describe("barOrder", () => {
+  it("puts sending and building first, then waiting, then stopped, newest first in each", () => {
+    const item = (batch: string, stopped = false, waiting = false) => ({ batch, name: batch, label: "", step: null, steps: null, progress: 0, stopped, waiting, finishing: false });
+    expect(
+      barOrder([
+        item("mx2c2zqq-ef14da", true),
+        item("mwzglzlj-5643aa", true),
+        item("mx3aaaaa-000000", false, true),
+        item("mx1aaaaa-000000"),
+        item("mx6kdmvx-132084"),
+      ]).map((v) => v.batch),
+    ).toEqual(["mx6kdmvx-132084", "mx1aaaaa-000000", "mx3aaaaa-000000", "mx2c2zqq-ef14da", "mwzglzlj-5643aa"]);
+  });
+});
+
+describe("addClipsAppHref", () => {
+  it("opens the app's Add clips picker, falling back to the web send page", () => {
+    const href = addClipsAppHref("mx6kdmvx-132084", "https://app.example.test/phone?addTo=mx6kdmvx-132084");
+    expect(href).toBe(
+      "intent://add?batch=mx6kdmvx-132084#Intent;scheme=swappsend;package=com.southwestdigital.send;S.browser_fallback_url=https%3A%2F%2Fapp.example.test%2Fphone%3FaddTo%3Dmx6kdmvx-132084;end",
+    );
   });
 });

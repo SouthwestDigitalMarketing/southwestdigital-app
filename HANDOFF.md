@@ -1,4 +1,16 @@
 # SWapp handoff
+
+## 2026-12-02 — Every video in the bar; Add clips opens the app (Johnny)
+
+- Bar: one thin row per video in production (cap 3, then "+N more" to Videos), sending/building first, then
+  waiting, then stopped, newest first in each. It showed only the oldest unpublished row before (upserts bump
+  updatedAt in push order, so the oldest row looked newest).
+- Add clips on Android opens the app (`swappsend://add?batch=`, app 3.10, versionCode 13) instead of ripley's
+  web send page, which stops when the browser leaves the screen (batch mx6kpgni-u8caos stalled at 7 MB).
+  Older apps fall back to the web page.
+- `push_video_status.py` folds Add clips batches into the video they join (files, counts); `phone_intake.py`
+  reports `addTo` for live batches.
+
 ## 2026-11-30 — Japan day tabs: Lodging, Transit, Cafes, Gyms, Music (Ummon)
 
 Five new tabs after Overview, each showing its slice: stays, travel legs, and

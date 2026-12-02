@@ -172,8 +172,11 @@ def live_batches(inbox):
             state = "received"
         else:
             state = "incomplete"
-        out.append({"batch": batch, "created": meta.get("created"), "state": state, "expected": expected,
-                    "received": received, "reused": reused, "bytes": total, "done": done, "files": files})
+        row = {"batch": batch, "created": meta.get("created"), "state": state, "expected": expected,
+               "received": received, "reused": reused, "bytes": total, "done": done, "files": files}
+        if BATCH.match(str(meta.get("addTo") or "")):
+            row["addTo"] = meta["addTo"]
+        out.append(row)
     return out
 
 

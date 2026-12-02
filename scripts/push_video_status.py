@@ -36,15 +36,37 @@ def sending_stage(row):
     return base
 
 
+def fold_added(rows):
+    """Add clips batches show on the video they join, not as videos of their own (Tom, 2026-12-02: clips added to
+    a video still sending were nowhere on its page). Their files follow the video's own; a target ripley does not
+    list keeps the batch as its own row so nothing goes missing."""
+    by_batch = {row["batch"]: row for row in rows}
+    kept = []
+    for row in rows:
+        target = by_batch.get(row.get("addTo") or "")
+        if target is None or target is row:
+            kept.append(row)
+            continue
+        target["files"] = list(target.get("files") or []) + list(row.get("files") or [])
+        # An episode row carries no send counts; its own clips are already on ripley.
+        target["expected"] = (target.get("expected") or len(target["files"]) - len(row.get("files") or [])) + (row.get("expected") or 0)
+        for key in ("bytes", "done", "received"):
+            target[key] = (target.get(key) or 0) + (row.get(key) or 0)
+        if row.get("state") in ("sending", "paused") and target.get("state") in (None, "received", "incomplete", "sending", "paused"):
+            target["state"] = "sending" if "sending" in (row.get("state"), target.get("state")) else "paused"
+    return kept
+
+
 def payload(brand):
-    videos = []
+    rows = []
     # Every video, not the phone list's newest 6 (Tom, 2026-11-25: older videos had no title or thumbnail in
     # SWapp). The route takes 50.
     for row in phone_intake.queue_status(phone_intake.INBOX, limit=50)["videos"]:
-        row = dict(row)
+        rows.append(dict(row))
+    videos = fold_added(rows)
+    for row in videos:
         if not row.get("stage"):
             row["stage"] = sending_stage(row)
-        videos.append(row)
     return {"brand": brand, "videos": videos}
 
 
