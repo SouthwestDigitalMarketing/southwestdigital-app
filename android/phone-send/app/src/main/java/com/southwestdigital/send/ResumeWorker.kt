@@ -32,14 +32,16 @@ class ResumeWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
         /** Paused (older app versions) and failed batches go back to sending; a send already running is left alone. */
         fun resumeAll(context: Context) {
-            for (b in Store.all(context)) {
-                if (b.state == "sent") continue
+            val unsent = Store.all(context).filter { it.state != "sent" }
+            for (b in unsent) {
                 Store.update(context, b.id) { batch ->
                     if (batch.state == "paused" || batch.state == "failed") batch.state = "sending"
                     batch.items.filter { it.state == "failed" }.forEach { it.state = "waiting"; it.error = "" }
                 }
-                UploadWorker.startIfIdle(context, b.id)
             }
+            if (unsent.isEmpty()) return
+            // The foreground service when Android allows it (the app is on screen); WorkManager otherwise.
+            if (!UploadService.start(context)) for (b in unsent) UploadWorker.startIfIdle(context, b.id)
         }
     }
 }

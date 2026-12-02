@@ -77,6 +77,7 @@ def send_settings(row, inbox):
         row["instructions"] = words.strip()[:4000]
     if isinstance(meta.get("auto"), bool):
         row["fullAuto"] = meta["auto"]
+    row["phoneBlocked"] = meta.get("phoneBlocked") is True
     return row
 
 

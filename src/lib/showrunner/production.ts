@@ -50,6 +50,11 @@ export function addClipsAppHref(batch: string, fallback: string, wifiOnly = true
   return appHref("add", { batch, wifi: wifiOnly ? "1" : "0" }, fallback);
 }
 
+/** The app's own Android settings page, where App battery usage → Unrestricted lets sends run (app 3.13+). */
+export function fixPhoneAppHref(): string {
+  return appHref("fix", {});
+}
+
 /** Stop sending this video from the phone (app 3.12+): the app stops, tells ripley, and comes back here. */
 export function stopSendingAppHref(batch: string): string {
   return appHref("cancel", { batch });
@@ -75,6 +80,9 @@ export function isWaitingForYou(
   if (steps?.some((step) => step.state === "now" && step.label.startsWith("Waiting for you"))) return true;
   return Boolean(stage?.includes("Waiting for you"));
 }
+
+/** The bar while the phone holds the send app back in the background (Tom, 2026-12-02). */
+export const PHONE_BLOCKED_LABEL = "Phone is blocking background uploads";
 
 /** What the episode says while More coming holds it (Tom, 2026-11-30). */
 export const HELD_LABEL = "Waiting for more clips";
@@ -119,15 +127,17 @@ export function productionItem(video: VideoCard): ProductionItem | null {
   if (steps.length === 0) {
     const label = video.stage ?? "On its way to ripley";
     const finishing = Boolean(video.finishRequestedAt);
+    // The phone holds the app back, so the send stalls (Tom, 2026-12-02): say so in the bar, amber like waiting.
+    const blocked = Boolean(video.phoneBlocked) && !finishing;
     return {
       batch: video.batch,
       name,
-      label: finishing ? "Starting the build" : label,
+      label: finishing ? "Starting the build" : blocked ? `${PHONE_BLOCKED_LABEL} · ${label}` : label,
       step: null,
       steps: null,
       progress: stageProgress(label),
       stopped: false,
-      waiting: !finishing && isWaitingForYou(null, label),
+      waiting: blocked || (!finishing && isWaitingForYou(null, label)),
       finishing,
     };
   }

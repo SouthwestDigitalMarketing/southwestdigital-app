@@ -46,6 +46,7 @@ function row(over: Partial<VideoStatusRow> = {}): VideoStatusRow {
     instructions: null,
     fullAuto: null,
     settingsRequestedAt: null,
+    phoneBlocked: false,
     ...over,
   };
 }

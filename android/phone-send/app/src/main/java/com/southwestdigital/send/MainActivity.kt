@@ -78,6 +78,12 @@ class MainActivity : Activity() {
                 addTarget = target
                 openPicker()
             }
+            data.host == "fix" -> {
+                // SWapp's "Phone is blocking background uploads": App battery usage → Unrestricted is on this page.
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                finish()
+            }
             data.host == "cancel" && valid -> thread {
                 val into = Store.get(this, target)?.addTo?.ifEmpty { null }
                 ControlReceiver.act(applicationContext, "cancel", target)
@@ -124,12 +130,14 @@ class MainActivity : Activity() {
         val note = if (target.isEmpty()) instructions else ""
         val playlists = if (target.isEmpty()) nextPlaylists else emptyList()
         val fullAuto = auto
+        // The send runs as a foreground service, started now while this is on screen (Tom, 2026-12-02).
+        val service = UploadService.start(applicationContext)
         // Reading each video's length and date takes a moment; SWapp opens on the video right away.
         thread {
             val items = uris.mapNotNull { uri -> describe(uri) }
             Store.put(applicationContext, Batch(id, System.currentTimeMillis(), items = items.toMutableList(), addTo = target,
                 auto = fullAuto, playlists = playlists, instructions = note))
-            UploadWorker.start(applicationContext, id)
+            if (!service) UploadWorker.start(applicationContext, id)
         }
         openSwapp(this, episodePath(target.ifEmpty { id }))
         finish()

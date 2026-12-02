@@ -76,6 +76,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="swappsend" android:host="cancel" />
             </intent-filter>
+            <!-- SWapp's "Phone is blocking background uploads — tap to fix" opens swappsend://fix. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="swappsend" android:host="fix" />
+            </intent-filter>
         </activity>
 
         <receiver android:name=".ControlReceiver" android:exported="false" />
@@ -88,7 +95,13 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
 
-        <!-- WorkManager runs the upload as a data-sync foreground service. -->
+        <!-- The send itself: a data-sync foreground service started while the app is on screen. -->
+        <service
+            android:name=".UploadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- WorkManager runs the fallback upload as a data-sync foreground service. -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

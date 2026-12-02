@@ -20,8 +20,8 @@ android {
         applicationId = "com.southwestdigital.send"
         minSdk = 29
         targetSdk = 35
-        versionCode = 15
-        versionName = "3.12"
+        versionCode = 16
+        versionName = "3.13"
         buildConfigField("String", "RIPLEY_URL", "\"${ripley.getProperty("url", "")}\"")
         buildConfigField("String", "SEND_EXP", "\"${ripley.getProperty("sexp", "")}\"")
         buildConfigField("String", "SEND_SIG", "\"${ripley.getProperty("ssig", "")}\"")

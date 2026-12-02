@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VideoCard } from "@/components/showrunner/VideosInProgress";
-import { HELD_LABEL, addClipsAppHref, newVideoAppHref, stopSendingAppHref, episodeHref, isWaitingForYou, barOrder, productionItem, stageProgress, stoppedReason } from "./production";
+import { HELD_LABEL, PHONE_BLOCKED_LABEL, fixPhoneAppHref, addClipsAppHref, newVideoAppHref, stopSendingAppHref, episodeHref, isWaitingForYou, barOrder, productionItem, stageProgress, stoppedReason } from "./production";
 
 const base: VideoCard = { batch: "b1", project: "TREB 261125 New Video", state: "episode", stage: null, steps: null, render: null, url: null, title: null, thumbnail: null, details: null };
 
@@ -146,5 +146,18 @@ describe("stopSendingAppHref", () => {
     expect(stopSendingAppHref("mx6kdmvx-132084")).toBe(
       "intent://cancel?batch=mx6kdmvx-132084#Intent;scheme=swappsend;package=com.southwestdigital.send;end",
     );
+  });
+});
+
+describe("phone blocking background uploads", () => {
+  it("says so in the bar and keeps the send's percent", () => {
+    const item = productionItem({ batch: "mx6kdmvx-132084", project: null, title: null, url: null, stage: "Paused 1 of 2 — 65%", phoneBlocked: true } as never);
+    expect(item?.label).toBe(`${PHONE_BLOCKED_LABEL} · Paused 1 of 2 — 65%`);
+    expect(item?.progress).toBe(0.65);
+    expect(item?.waiting).toBe(true);
+  });
+
+  it("links to the app's fix", () => {
+    expect(fixPhoneAppHref()).toBe("intent://fix#Intent;scheme=swappsend;package=com.southwestdigital.send;end");
   });
 });
