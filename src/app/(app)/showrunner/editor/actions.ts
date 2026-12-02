@@ -166,3 +166,24 @@ export async function requestHold(data: FormData) {
   revalidatePath(`/showrunner/production/${batch}`);
   revalidatePath("/showrunner");
 }
+
+/**
+ * Instructions and Full auto from the episode page (Tom, 2026-12-02), at any stage before publish, including
+ * while the phone is still sending. Ripley picks them up within a minute (showrunner_review.py --requests).
+ */
+export async function saveVideoSettings(data: FormData) {
+  const batch = String(data.get("batch") ?? "");
+  if (!/^[A-Za-z0-9-]{1,60}$/.test(batch)) throw new Error("Not a video.");
+  const instructions = String(data.get("instructions") ?? "").trim().slice(0, 4000);
+  const fullAuto = String(data.get("fullAuto") ?? "") === "1";
+  const { brand: active, dataContext } = await requireStaffBrandOrThrow();
+  const brand = await showChannelBrand(active);
+  await withBrandDataTransaction(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId }), (tx) =>
+    tx.showrunnerVideoStatus.updateMany({
+      where: { brandId: brand.id, batch, url: null },
+      data: { instructions: instructions || null, fullAuto, settingsRequestedAt: new Date() },
+    }),
+  );
+  revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath("/showrunner");
+}

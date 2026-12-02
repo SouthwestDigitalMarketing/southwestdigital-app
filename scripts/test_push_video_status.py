@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import unittest
@@ -38,6 +39,20 @@ class FoldAdded(unittest.TestCase):
         added = send("mx6kpgni-u8caos", [], 2, add_to="mx0000aa-000000")
         self.assertEqual(push.fold_added([added]), [added])
 
+
+    def test_a_sending_video_carries_its_create_time_settings(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as inbox:
+            os.makedirs(os.path.join(inbox, "mx6kdmvx-132084"))
+            with open(os.path.join(inbox, "mx6kdmvx-132084", ".batch.json"), "w") as handle:
+                json.dump({"auto": False, "instructions": " Open on the coffee shot "}, handle)
+            row = push.send_settings({"batch": "mx6kdmvx-132084", "state": "sending"}, inbox)
+            self.assertEqual(row["instructions"], "Open on the coffee shot")
+            self.assertIs(row["fullAuto"], False)
+            episode = push.send_settings({"batch": "mx6kdmvx-132084", "state": "episode"}, inbox)
+            self.assertNotIn("instructions", episode)
+            missing = push.send_settings({"batch": "mx0000aa-000000", "state": "sending"}, inbox)
+            self.assertEqual(missing, {"batch": "mx0000aa-000000", "state": "sending"})
 
 if __name__ == "__main__":
     unittest.main()

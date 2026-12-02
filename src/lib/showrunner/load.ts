@@ -57,6 +57,9 @@ export type VideoStatusRow = {
   titleScreenRecutRequestedAt: Date | null;
   files: unknown;
   held: boolean;
+  instructions: string | null;
+  fullAuto: boolean | null;
+  settingsRequestedAt: Date | null;
 };
 
 const VIDEO_STATUS_SELECT = {
@@ -92,6 +95,9 @@ const VIDEO_STATUS_SELECT = {
   titleScreenRecutRequestedAt: true,
   files: true,
   held: true,
+  instructions: true,
+  fullAuto: true,
+  settingsRequestedAt: true,
 } as const;
 
 /**
@@ -148,6 +154,9 @@ export function videoCardFromStatus(row: VideoStatusRow): VideoCard {
     titleScreenBusy: row.titleScreenBusy || Boolean(row.titleScreenRecutRequestedAt),
     files: parseClipFiles(row.files),
     held: row.held,
+    instructions: row.instructions ?? "",
+    fullAuto: row.fullAuto ?? true,
+    settingsSaving: Boolean(row.settingsRequestedAt),
   };
 }
 
@@ -179,6 +188,7 @@ export async function loadEpisodes(context: BrandDataContext): Promise<EpisodeRo
         visibility: true, visibilityBusy: true, visibilityRequestedAt: true,
         titleScreen: true, titleScreenKind: true, titleScreenDay: true, titleScreenApprovedAt: true,
         titleScreenBusy: true, titleScreenRecutRequestedAt: true, files: true, held: true,
+        instructions: true, fullAuto: true, settingsRequestedAt: true,
       },
     }),
   );

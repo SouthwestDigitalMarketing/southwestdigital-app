@@ -82,6 +82,9 @@ export type VideoStatusInput = {
   titleScreenDay: number | null;
   files: VideoClipFiles | null;
   sentAt: Date | null;
+  /** What ripley has for the video; undefined when ripley did not say (the stored value stays). */
+  instructions?: string;
+  fullAuto?: boolean;
 };
 
 const STEP_STATES = ["done", "now", "todo", "stopped"];
@@ -264,6 +267,8 @@ export function parseVideoStatus(raw: unknown): VideoStatusInput | null {
     titleScreenDay: count(row.titleScreenDay) ?? null,
     files: parseClipFiles(row.files, row.expected),
     sentAt: created && !Number.isNaN(created.getTime()) ? created : null,
+    ...(typeof row.instructions === "string" ? { instructions: row.instructions.trim().slice(0, 4000) } : {}),
+    ...(typeof row.fullAuto === "boolean" ? { fullAuto: row.fullAuto } : {}),
   };
 }
 

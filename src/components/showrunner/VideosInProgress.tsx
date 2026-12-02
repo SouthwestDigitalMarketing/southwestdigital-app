@@ -12,6 +12,7 @@ import type { Teaser, TranscriptCue, VideoClipFiles, VideoDetails, VideoRender, 
 import { youtubeVisibilityLabel } from "@/lib/showrunner/video-status";
 import { ClipTransfers } from "@/components/showrunner/ClipTransfers";
 import { StopSendingLink } from "@/components/showrunner/StopSendingLink";
+import { VideoSettings } from "@/components/showrunner/VideoSettings";
 
 export type VideoCard = {
   batch: string;
@@ -42,6 +43,11 @@ export type VideoCard = {
   files?: VideoClipFiles | null;
   /** More coming: ripley waits before the render for more clips (Tom, 2026-11-30). */
   held?: boolean;
+  /** Instructions for this video and Full auto (Tom, 2026-12-02), editable on the episode page. */
+  instructions?: string;
+  fullAuto?: boolean;
+  /** Saved in SWapp; ripley has not applied it yet. */
+  settingsSaving?: boolean;
 };
 
 const MARK: Record<VideoStep["state"], string> = { done: "✓", now: "●", todo: "○", stopped: "✕" };
@@ -221,6 +227,15 @@ export function VideosInProgress({
                 )}
                 {!video.url ? <ClipTransfers files={video.files} /> : null}
                 {copy && !video.url && stillSending(video.files) ? <StopSendingLink batch={video.batch} /> : null}
+                {copy && !video.url ? (
+                  <VideoSettings
+                    batch={video.batch}
+                    instructions={video.instructions ?? ""}
+                    fullAuto={video.fullAuto ?? true}
+                    saving={Boolean(video.settingsSaving)}
+                    steps={video.steps}
+                  />
+                ) : null}
                 {copy ? (
                   <WaitingActions
                     batch={video.batch}

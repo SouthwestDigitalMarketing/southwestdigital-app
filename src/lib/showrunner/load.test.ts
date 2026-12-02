@@ -43,6 +43,9 @@ function row(over: Partial<VideoStatusRow> = {}): VideoStatusRow {
     titleScreenRecutRequestedAt: null,
     files: null,
     held: false,
+    instructions: null,
+    fullAuto: null,
+    settingsRequestedAt: null,
     ...over,
   };
 }

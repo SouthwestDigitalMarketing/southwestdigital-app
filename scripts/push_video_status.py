@@ -57,13 +57,36 @@ def fold_added(rows):
     return kept
 
 
+def send_settings(row, inbox):
+    """A video still sending: the instructions and Full auto it was created with, from its .batch.json
+    (Tom, 2026-12-02: the episode page shows and edits them). Episodes get theirs from Showrunner's queue.json."""
+    if row.get("state") == "episode" or row.get("addTo"):
+        return row
+    folder = os.path.join(inbox, str(row.get("batch") or ""))
+    if not phone_intake.BATCH.match(str(row.get("batch") or "")) or not os.path.isdir(folder):
+        return row
+    meta = phone_intake.read_json(os.path.join(folder, ".batch.json"), None) or {}
+    words = meta.get("instructions")
+    if not isinstance(words, str):
+        try:
+            with open(os.path.join(folder, ".instructions.txt"), encoding="utf-8", errors="replace") as handle:
+                words = handle.read()
+        except OSError:
+            words = None
+    if isinstance(words, str):
+        row["instructions"] = words.strip()[:4000]
+    if isinstance(meta.get("auto"), bool):
+        row["fullAuto"] = meta["auto"]
+    return row
+
+
 def payload(brand):
     rows = []
     # Every video, not the phone list's newest 6 (Tom, 2026-11-25: older videos had no title or thumbnail in
     # SWapp). The route takes 50.
     for row in phone_intake.queue_status(phone_intake.INBOX, limit=50)["videos"]:
         rows.append(dict(row))
-    videos = fold_added(rows)
+    videos = [send_settings(row, phone_intake.INBOX) for row in fold_added(rows)]
     for row in videos:
         if not row.get("stage"):
             row["stage"] = sending_stage(row)
