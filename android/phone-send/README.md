@@ -27,6 +27,8 @@ and the ripley page is plain http, so background web APIs are not available.
 - Files ripley already has (same name and byte size) are not sent again; the app
   shows "already on ripley, not sent again".
 - `swappsend://pick` opens the app straight to the picker.
+- **Wi-Fi only** switch (3.11, on by default, saved): sends run only on an unmetered network and the card says
+  "Waiting for Wi-Fi" on mobile data; off, any connection. Changing it re-queues unsent batches.
 - `swappsend://add?batch=<id>` (3.10+) opens the picker for a video's Add clips; the files join that video.
   SWapp's Add clips buttons use it on Android, falling back to ripley's web send page for older apps.
 

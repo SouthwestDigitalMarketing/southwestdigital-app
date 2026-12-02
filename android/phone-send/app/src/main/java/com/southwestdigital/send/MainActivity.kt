@@ -98,6 +98,14 @@ class MainActivity : Activity() {
         })
         describeAuto(prefs.getBoolean("fullAuto", false))
         root.addView(autoNote)
+        root.addView(Switch(this).apply {
+            text = "Wi-Fi only"
+            textSize = 16f
+            setTextColor(ink)
+            isChecked = UploadWorker.wifiOnly(this@MainActivity)
+            setPadding(0, (14 * dp).toInt(), 0, 0)
+            setOnCheckedChangeListener { _, on -> thread { UploadWorker.setWifiOnly(this@MainActivity, on) } }
+        })
         root.addView(text("Instructions for this video", ink, 16f).apply {
             setPadding(0, (16 * dp).toInt(), 0, (4 * dp).toInt())
             setTypeface(typeface, Typeface.BOLD)
@@ -317,11 +325,14 @@ class MainActivity : Activity() {
             val done = b.items.count { it.state == "arrived" || it.state == "reused" }
             val total = b.items.sumOf { it.size }.coerceAtLeast(1)
             val pct = (100 * b.items.sumOf { it.sent } / total).toInt()
-            val head = when (b.state) {
+            val head = when {
+                b.state != "sent" && UploadWorker.waitingForWifi(this) -> "Waiting for Wi-Fi — $done of ${b.items.size} arrived"
+                else -> when (b.state) {
                 "paused" -> "Paused — $done of ${b.items.size} arrived"
                 "sent" -> "All ${b.items.size} arrived"
                 "failed" -> "$done of ${b.items.size} arrived"
                 else -> "Sending — $done of ${b.items.size} arrived"
+                }
             }
             card.addView(text(head, if (b.state == "failed") bad else ink, 17f, bold = true))
             if (b.addTo.isNotEmpty()) {
