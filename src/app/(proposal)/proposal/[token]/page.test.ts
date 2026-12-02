@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   engagementFindFirst: vi.fn(),
   catalogServiceFindMany: vi.fn(),
   ensureQuoteEngagement: vi.fn(),
+  supersede: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -48,7 +49,12 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
+vi.mock("@/lib/quotes/sendExpiry", () => ({
+  supersedeReplacedOnFirstSend: (...args: unknown[]) => mocks.supersede(...args),
+}));
+
 import PublicProposalPage from "./page";
+import StaffVersionFollower, { shouldMountStaffVersionFollower } from "./StaffVersionFollower";
 
 const brand = {
   id: "brand",
@@ -265,6 +271,94 @@ describe("public proposal page lifecycle", () => {
     expect(mocks.quoteUpdateMany).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["accepted", { status: "accepted", engagement: { brandId: "brand", signedAt: null } }],
+    ["signed", { status: "sent", engagement: { brandId: "brand", signedAt: new Date() } }],
+    ["paid", { status: "paid", engagement: { brandId: "brand", signedAt: null } }],
+  ])("never-viewed %s quote opened by the client writes nothing and never supersedes", async (_name, frozen) => {
+    mocks.headersGet.mockReturnValue("firm.example.test");
+    mocks.resolvePublicBrand.mockResolvedValue(brand);
+    mocks.getSchemaCapabilities.mockResolvedValue({
+      quoteRevisions: true,
+      quoteEngagement: true,
+      proposalCatalog: true,
+      catalogProductKind: true,
+      proposalPackageDefaults: true,
+      agreementTemplates: true,
+    });
+    const snapshot = sentinelBookkeepingSnapshot();
+    mocks.quoteFindFirst.mockResolvedValue({
+      ...quoteRow(snapshot),
+      ...frozen,
+      firstViewedAt: null,
+      firstSentAt: null,
+      sentAt: null,
+      lastSentAt: null,
+    });
+    mocks.quoteRevisionFindFirst.mockResolvedValue({ snapshotJson: snapshot });
+    mocks.brandDiscountFindMany.mockResolvedValue([]);
+    mocks.engagementFindFirst.mockResolvedValue({
+      status: "active",
+      isTestProposal: false,
+      signedAt: null,
+      onboardingData: {},
+      agreementText: "Public hourly agreement",
+    });
+    mocks.catalogServiceFindMany.mockResolvedValue(sentinelCatalogRows);
+    const page = await PublicProposalPage({
+      params: Promise.resolve({ token: "token" }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(page).toBeDefined();
+    expect(mocks.quoteUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.supersede).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["quote accepted with no engagement", { status: "accepted", engagement: null }],
+    ["engagement accepted without signedAt", { status: "draft", engagement: { brandId: "brand", status: "accepted", signedAt: null } }],
+    ["engagement signed without signedAt", { status: "draft", engagement: { brandId: "brand", status: "signed", signedAt: null } }],
+    ["engagement onboarding fee PAID without signedAt", { status: "draft", engagement: { brandId: "brand", status: "active", signedAt: null, onboardingFeeStatus: "PAID" } }],
+    ["engagement proposal accepted in onboardingData without signedAt", { status: "draft", engagement: { brandId: "brand", status: "active", signedAt: null, onboardingData: { proposalAcceptance: { acceptedAt: "2026-02-01T00:00:00.000Z" } } } }],
+  ])("never-viewed %s quote opened by the client writes nothing and never supersedes", async (_name, frozen) => {
+    mocks.headersGet.mockReturnValue("firm.example.test");
+    mocks.resolvePublicBrand.mockResolvedValue(brand);
+    mocks.getSchemaCapabilities.mockResolvedValue({
+      quoteRevisions: true,
+      quoteEngagement: true,
+      proposalCatalog: true,
+      catalogProductKind: true,
+      proposalPackageDefaults: true,
+      agreementTemplates: true,
+    });
+    const snapshot = sentinelBookkeepingSnapshot();
+    mocks.quoteFindFirst.mockResolvedValue({
+      ...quoteRow(snapshot),
+      ...frozen,
+      firstViewedAt: null,
+      firstSentAt: null,
+      sentAt: null,
+      lastSentAt: null,
+    });
+    mocks.quoteRevisionFindFirst.mockResolvedValue({ snapshotJson: snapshot });
+    mocks.brandDiscountFindMany.mockResolvedValue([]);
+    mocks.engagementFindFirst.mockResolvedValue({
+      status: "active",
+      isTestProposal: false,
+      signedAt: null,
+      onboardingData: {},
+      agreementText: "Public hourly agreement",
+    });
+    mocks.catalogServiceFindMany.mockResolvedValue(sentinelCatalogRows);
+    const page = await PublicProposalPage({
+      params: Promise.resolve({ token: "token" }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(page).toBeDefined();
+    expect(mocks.quoteUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.supersede).not.toHaveBeenCalled();
+  });
+
   it("first view on a live sent quote still stamps the origin/main self-heal fields", async () => {
     mocks.headersGet.mockReturnValue("firm.example.test");
     mocks.resolvePublicBrand.mockResolvedValue(brand);
@@ -300,6 +394,8 @@ describe("public proposal page lifecycle", () => {
     });
     expect(page).toBeDefined();
     expect(mocks.quoteUpdateMany).toHaveBeenCalledTimes(1);
+    // Already sent: the self-heal stamps the view but never re-supersedes.
+    expect(mocks.supersede).not.toHaveBeenCalled();
   });
 
   it("staff preview does not revive a revoked token or suspended brand", async () => {
@@ -313,6 +409,160 @@ describe("public proposal page lifecycle", () => {
     mocks.resolvePublicBrand.mockResolvedValue(brand);
     mocks.quoteFindFirst.mockResolvedValue(null);
     await expect(openOffer({ staffPreview: "1" })).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("first real view on a never-sent quote supersedes the replaced quote exactly once", async () => {
+    mocks.headersGet.mockReturnValue("firm.example.test");
+    mocks.resolvePublicBrand.mockResolvedValue(brand);
+    mocks.getSchemaCapabilities.mockResolvedValue({
+      quoteRevisions: true,
+      quoteEngagement: true,
+      proposalCatalog: true,
+      catalogProductKind: true,
+      proposalPackageDefaults: true,
+      agreementTemplates: true,
+    });
+    const snapshot = sentinelBookkeepingSnapshot();
+    mocks.quoteFindFirst.mockResolvedValue({
+      ...quoteRow(snapshot),
+      status: "draft",
+      firstViewedAt: null,
+      firstSentAt: null,
+      sentAt: null,
+      lastSentAt: null,
+      engagement: { brandId: "brand", signedAt: null },
+    });
+    mocks.quoteRevisionFindFirst.mockResolvedValue({ snapshotJson: snapshot, version: 1 });
+    mocks.brandDiscountFindMany.mockResolvedValue([]);
+    mocks.engagementFindFirst.mockResolvedValue({
+      status: "active",
+      isTestProposal: false,
+      signedAt: null,
+      onboardingData: {},
+      agreementText: "Public hourly agreement",
+    });
+    mocks.catalogServiceFindMany.mockResolvedValue(sentinelCatalogRows);
+    mocks.quoteUpdateMany.mockResolvedValue({ count: 1 });
+    const page = await PublicProposalPage({
+      params: Promise.resolve({ token: "token" }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(page).toBeDefined();
+    expect(mocks.quoteUpdateMany).toHaveBeenCalledTimes(1);
+    expect(mocks.supersede).toHaveBeenCalledOnce();
+    expect(mocks.supersede.mock.calls[0][0]).toMatchObject({
+      brandId: "brand",
+      quoteId: "quote",
+      firstSentAtBefore: null,
+    });
+  });
+
+  it("an internal staff view never triggers self-heal writes or supersede", async () => {
+    mocks.headersGet.mockReturnValue("firm.example.test");
+    mocks.resolvePublicBrand.mockResolvedValue(brand);
+    mocks.getSchemaCapabilities.mockResolvedValue({
+      quoteRevisions: true,
+      quoteEngagement: true,
+      proposalCatalog: true,
+      catalogProductKind: true,
+      proposalPackageDefaults: true,
+      agreementTemplates: true,
+    });
+    const snapshot = sentinelBookkeepingSnapshot();
+    mocks.quoteFindFirst.mockResolvedValue({
+      ...quoteRow(snapshot),
+      status: "draft",
+      firstViewedAt: null,
+      firstSentAt: null,
+      sentAt: null,
+      lastSentAt: null,
+      engagement: { brandId: "brand", signedAt: null },
+    });
+    mocks.quoteRevisionFindFirst.mockResolvedValue({ snapshotJson: snapshot, version: 1 });
+    mocks.brandDiscountFindMany.mockResolvedValue([]);
+    mocks.engagementFindFirst.mockResolvedValue({
+      status: "active",
+      isTestProposal: false,
+      signedAt: null,
+      onboardingData: {},
+      agreementText: "Public hourly agreement",
+    });
+    mocks.catalogServiceFindMany.mockResolvedValue(sentinelCatalogRows);
+    const page = await PublicProposalPage({
+      params: Promise.resolve({ token: "token" }),
+      searchParams: Promise.resolve({ internal: "1" }),
+    });
+    expect(page).toBeDefined();
+    expect(mocks.quoteUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.supersede).not.toHaveBeenCalled();
+  });
+
+  it("mounts the staff follower only for internal viewers; client pages never poll", async () => {
+    async function renderWith(search: Record<string, string>, cookie: string | null) {
+      mocks.headersGet.mockImplementation((name: string) => {
+        if (name === "cookie") return cookie;
+        if (name === "x-hostname") return "firm.example.test";
+        return null;
+      });
+      mocks.resolvePublicBrand.mockResolvedValue(brand);
+      mocks.getSchemaCapabilities.mockResolvedValue({
+        quoteRevisions: true,
+        quoteEngagement: true,
+        proposalCatalog: true,
+        catalogProductKind: true,
+        proposalPackageDefaults: true,
+        agreementTemplates: true,
+      });
+      const snapshot = sentinelBookkeepingSnapshot();
+      mocks.quoteFindFirst.mockResolvedValue(quoteRow(snapshot));
+      mocks.quoteRevisionFindFirst.mockResolvedValue({ snapshotJson: snapshot, version: 2 });
+      mocks.brandDiscountFindMany.mockResolvedValue([]);
+      mocks.engagementFindFirst.mockResolvedValue({
+        status: "active",
+        isTestProposal: false,
+        signedAt: null,
+        onboardingData: {},
+        agreementText: "Public hourly agreement",
+      });
+      mocks.catalogServiceFindMany.mockResolvedValue(sentinelCatalogRows);
+      return PublicProposalPage({
+        params: Promise.resolve({ token: "token" }),
+        searchParams: Promise.resolve(search),
+      });
+    }
+    const plain = await renderWith({}, null) as { props: { children?: unknown } };
+    expect(findInTree(plain, StaffVersionFollower)).toBeNull();
+
+    const viaQuery = await renderWith({ internal: "1" }, null);
+    const followerByQuery = findInTree(viaQuery, StaffVersionFollower) as { props: Record<string, unknown> };
+    expect(followerByQuery).not.toBeNull();
+    expect(followerByQuery.props).toMatchObject({ token: "token", initialVersion: 2 });
+
+    const viaCookie = await renderWith({}, "swapp_internal_viewer=1");
+    expect(findInTree(viaCookie, StaffVersionFollower)).not.toBeNull();
+  });
+});
+
+function findInTree(element: unknown, type: unknown): unknown {
+  if (!element || typeof element !== "object") return null;
+  if ((element as { type?: unknown }).type === type) return element;
+  const children = (element as { props?: { children?: unknown } }).props?.children;
+  if (Array.isArray(children)) {
+    for (const child of children) {
+      const found = findInTree(child, type);
+      if (found) return found;
+    }
+    return null;
+  }
+  return children ? findInTree(children, type) : null;
+}
+
+describe("staff version follower mount gate", () => {
+  it("mounts on the query marker or the cookie, never otherwise", () => {
+    expect(shouldMountStaffVersionFollower({ internalParam: "1", cookieHeader: null })).toBe(true);
+    expect(shouldMountStaffVersionFollower({ internalParam: undefined, cookieHeader: "swapp_internal_viewer=1" })).toBe(true);
+    expect(shouldMountStaffVersionFollower({ internalParam: undefined, cookieHeader: null })).toBe(false);
+    expect(shouldMountStaffVersionFollower({ internalParam: "0", cookieHeader: "other=1" })).toBe(false);
   });
 });
 

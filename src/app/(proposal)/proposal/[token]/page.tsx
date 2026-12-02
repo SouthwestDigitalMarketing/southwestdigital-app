@@ -18,8 +18,10 @@ import {
 import OfferProposalPreview from "@/app/(app)/offers/builder/OfferProposalPreview";
 import { isLeadConvertedForDiscount, pickActiveCatalogOffer } from "@/lib/discounts/eligibility";
 import { ensureQuoteEngagement } from "@/lib/engagements/fromOffer";
-import { isQuoteFrozen } from "@/lib/quotes/isQuoteFrozen";
+import { isQuoteFrozen, quoteFreezeSelect } from "@/lib/quotes/isQuoteFrozen";
 import { resolveQuoteExpiresAtForWrite } from "@/lib/quotes/quoteExpiresAt";
+import { supersedeReplacedOnFirstSend } from "@/lib/quotes/sendExpiry";
+import StaffVersionFollower from "./StaffVersionFollower";
 import {
   expiredPublicNoticeKind,
   promoDeadlineFromSnapshot,
@@ -164,18 +166,28 @@ export default async function PublicProposalPage({
       firstSentAt: true,
       sentAt: true,
       lastSentAt: true,
-      status: true,
+      // Canonical freeze fields: isQuoteFrozen also freezes on engagement
+      // status, onboardingFeeStatus === "PAID", and proposalAcceptance in
+      // onboardingData — a narrow signedAt-only select would let a client
+      // open self-heal (and supersede) a frozen record.
+      ...quoteFreezeSelect,
       offerCode: true,
       engagementId: true,
       expiresAt: true,
-      engagement: { select: { signedAt: true } },
     },
   });
   if (!quote) notFound();
   const viewedAt = new Date();
   // A completed (paid) quote keeps the origin/main stamps: a first view after
-  // payment must not write first-view/send fields or flip status.
-  if (canRead && quote && quote.status !== "completed" && !quote.firstViewedAt && !isAuthorizedStaffPreview && !isInternalViewer) {
+  // payment must not write first-view/send fields or flip status. Frozen
+  // (accepted/signed/paid) quotes never self-heal at all: a backoffice
+  // accept on a never-viewed quote must not be rewritten — or superseded —
+  // by the client's first open.
+  // The re-read above selects the canonical quoteFreezeSelect, so both
+  // isQuoteFrozen calls below see every freeze reason (quote/engagement
+  // status, signedAt, onboardingFeeStatus, proposalAcceptance).
+  const frozenForSelfHeal = quote ? isQuoteFrozen(quote) : false;
+  if (canRead && quote && quote.status !== "completed" && !frozenForSelfHeal && !quote.firstViewedAt && !isAuthorizedStaffPreview && !isInternalViewer) {
     // Self-heal: a real client view is proof the URL made it out somehow,
     // so stamp firstSentAt (if not already) and flip status to "sent". This
     // keeps DB filters (Draft/Sent/Completed) consistent with the derived
@@ -185,7 +197,7 @@ export default async function PublicProposalPage({
     // source the staff validity control writes — so a post-publish validity
     // edit applies here (the published copy keeps its publish-time stamp).
     const selfHealExpiresAt =
-      !quote.expiresAt && !isQuoteFrozen({ status: quote.status, engagement: quote.engagement })
+      !quote.expiresAt && !isQuoteFrozen(quote)
         ? resolveQuoteExpiresAtForWrite({
             at: viewedAt,
             snapshot: quote.snapshotJson ?? quote.publishedSnapshotJson,
@@ -206,15 +218,40 @@ export default async function PublicProposalPage({
         ...(selfHealExpiresAt ? { expiresAt: selfHealExpiresAt } : {}),
       },
     });
+    // First-send ownership (Spec 11): a real client view that sets
+    // firstSentAt supersedes the replaced quote exactly once, through the
+    // same helper the send paths use.
+    if (!quote.firstSentAt) {
+      try {
+        await supersedeReplacedOnFirstSend({
+          brandId: brand.id,
+          quoteId: quote.id,
+          snapshot: quote.snapshotJson ?? quote.publishedSnapshotJson,
+          firstSentAtBefore: null,
+        });
+      } catch (error) {
+        console.error("[proposal] Could not supersede the replaced quote:", error);
+      }
+    }
   }
   const firstViewedAt = quote?.firstViewedAt ?? (quote ? viewedAt : null);
   const revision = quote && quoteRevisions
     ? await prisma.quoteRevision.findFirst({
         where: { brandId: brand.id, quoteId: quote.id },
         orderBy: { version: "desc" },
-        select: { snapshotJson: true },
+        select: { snapshotJson: true, version: true },
       })
     : null;
+  // Staff tabs follow the builder (Spec 11): mounted only when the internal
+  // marker is present, so client pages never poll. Non-internal renders below
+  // return the exact elements they always have.
+  const staffFollower = isInternalViewer ? (
+    <StaffVersionFollower
+      token={token}
+      initialPublishedAt={(quote?.publishedAt ?? viewedAt).toISOString()}
+      initialVersion={revision?.version ?? 1}
+    />
+  ) : null;
   const revisionSnapshot = revision?.snapshotJson;
   const snapshot = isRecord(revisionSnapshot)
     ? revisionSnapshot
@@ -317,7 +354,7 @@ export default async function PublicProposalPage({
       }
     }
     if (!hourlyCheckout) notFound();
-    return (
+    const hourlyView = (
       <HourlyPublicView
         {...toPublicHourlyProposal({
           snapshot,
@@ -335,6 +372,8 @@ export default async function PublicProposalPage({
         })}
       />
     );
+    if (staffFollower) return <>{hourlyView}{staffFollower}</>;
+    return hourlyView;
   }
 
   const catalogRows = proposalCatalog
@@ -354,7 +393,7 @@ export default async function PublicProposalPage({
       })
     : [];
   const publicProposal = toPublicBookkeepingProposal(snapshot, catalogCopyFromRows(catalogRows));
-  return (
+  const bookkeepingView = (
     <OfferProposalPreview
       publicProposal={publicProposal}
       live
@@ -366,4 +405,6 @@ export default async function PublicProposalPage({
       proposalToken={token}
     />
   );
+  if (staffFollower) return <>{bookkeepingView}{staffFollower}</>;
+  return bookkeepingView;
 }

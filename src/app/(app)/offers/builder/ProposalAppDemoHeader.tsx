@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Check, Eye, LogOut, Maximize2, Save } from "lucide-react";
+import { Check, Copy, ExternalLink, LogOut, Save } from "lucide-react";
 
 import { Modal } from "@/components/Modal";
 import ProposalAppDemoStepper, { type ProposalAppDemoStep } from "./ProposalAppDemoStepper";
@@ -11,23 +11,23 @@ import {
   readProposalBuilderLocalState,
   subscribeToProposalBuilderState,
 } from "./ProposalBuilderStorage";
-import {
-  getOfferBuilderContextAction,
-  saveOfferDraftAction,
-  syncOfferContactsAction,
-} from "../who/actions";
+import { getOfferBuilderContextAction } from "../who/actions";
 import {
   formatPersonName,
   resolvePrimaryContact,
   type ContactInfoState,
 } from "./ProposalContactInfoState";
+import { useOfferAutosave } from "./useOfferAutosave";
+import { saveOfferBuilderNow } from "./offerBuilderSave";
 import {
-  getProposalPricingSnapshotPricing,
-  type AssessmentState,
-} from "./ProposalCreationWorkspaceDemo";
+  autosaveIndicatorText,
+  hasLiveUrls,
+  staffUrlFromStatus,
+  unlinkedButtonLabel,
+} from "./offerLiveView";
 
-/** Named target so repeat Preview clicks reuse one tab. */
-const PROPOSAL_PREVIEW_WINDOW_NAME = "proposal-live-preview";
+/** Named target so repeat "Open proposal" clicks reuse one tab. */
+const PROPOSAL_WINDOW_NAME = "proposal-live-preview";
 
 export default function ProposalAppDemoHeader({
   currentStep,
@@ -37,9 +37,17 @@ export default function ProposalAppDemoHeader({
   const searchParams = useSearchParams();
   const router = useRouter();
   const offerId = searchParams.get("offer");
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const autosave = useOfferAutosave(offerId);
+  const staffUrl = staffUrlFromStatus(autosave.live);
+  const linksReady = hasLiveUrls(autosave.live);
+  // A frozen quote with no published link never gets one: label the
+  // disabled buttons as locked instead of "Saving…".
+  const pendingLabel = unlinkedButtonLabel(autosave.live, autosave.frozen);
   const [isExitDialogOpen, setIsExitDialogOpen] = useState(false);
-  const previewWindowRef = useRef<Window | null>(null);
+  const [isExiting, setIsExiting] = useState(false);
+  const [exitError, setExitError] = useState<string | null>(null);
+  const [staffLinkCopied, setStaffLinkCopied] = useState(false);
+  const proposalWindowRef = useRef<Window | null>(null);
   const [builderContext, setBuilderContext] = useState({
     offerCode: offerId ?? "",
     contactName: "",
@@ -94,51 +102,35 @@ export default function ProposalAppDemoHeader({
   }, [offerId]);
 
   useEffect(() => {
-    if (saveStatus !== "saved") return;
+    if (!staffLinkCopied) return;
 
-    const timeoutId = window.setTimeout(() => setSaveStatus("idle"), 2000);
+    const timeoutId = window.setTimeout(() => setStaffLinkCopied(false), 2000);
     return () => window.clearTimeout(timeoutId);
-  }, [saveStatus]);
+  }, [staffLinkCopied]);
 
-  async function saveProposalBuilderState() {
-    setSaveStatus("saving");
+  function openStaffProposal() {
+    if (!staffUrl) return;
+    // Already open: just focus it instead of navigating away from the reader.
+    const openProposal = proposalWindowRef.current;
+    if (openProposal && !openProposal.closed) {
+      openProposal.focus();
+      return;
+    }
+    // A named target means repeat clicks reuse the same tab, and opening from
+    // the click handler keeps it working under popup blockers.
+    const proposalWindow = window.open(staffUrl, PROPOSAL_WINDOW_NAME);
+    if (!proposalWindow) return;
+    proposalWindowRef.current = proposalWindow;
+    proposalWindow.focus();
+  }
+
+  async function copyStaffLink() {
+    if (!staffUrl) return;
     try {
-      const localState = readProposalBuilderLocalState();
-      const contactInfo = localState.contactInfo as ContactInfoState | undefined;
-      const people =
-        contactInfo?.owners
-          .map((owner) => ({
-            contactId: owner.crmContactId ?? "",
-            firstName: owner.firstName,
-            lastName: owner.lastName,
-            email: owner.email,
-            phone: owner.phone,
-            roleTitle:
-              contactInfo.primaryContact.ownerId === owner.id
-                ? contactInfo.primaryContact.role
-                : "",
-          }))
-          .filter((person) => person.contactId) ?? [];
-      if (people.length > 0) {
-        await syncOfferContactsAction({
-          companyName: contactInfo?.companyName ?? "",
-          people,
-        });
-      }
-      const offerId = searchParams.get("offer");
-      if (offerId) {
-        await saveOfferDraftAction(offerId, {
-          contactInfo,
-          assessment: localState.assessment,
-          isTestProposal: localState.assessment?.isTestProposal === true,
-          pricing: getProposalPricingSnapshotPricing(localState.assessment as AssessmentState),
-        });
-      }
-      setSaveStatus("saved");
-      return true;
+      await navigator.clipboard.writeText(staffUrl);
+      setStaffLinkCopied(true);
     } catch {
-      setSaveStatus("error");
-      return false;
+      // Clipboard access can fail in an insecure browser context.
     }
   }
 
@@ -147,62 +139,43 @@ export default function ProposalAppDemoHeader({
   }
 
   function requestExit() {
+    setExitError(null);
     setIsExitDialogOpen(true);
   }
 
   async function saveAndExit() {
-    if (!(await saveProposalBuilderState())) return;
-    setIsExitDialogOpen(false);
-    exitToOffers();
-  }
-
-  function openLiveProposalPreviewTab() {
-    // Already open: just focus it. Re-opening the same URL would navigate the
-    // tab, discarding the reader's scroll position and step — and the mirror is
-    // already live, so there is nothing to refresh.
-    const openPreview = previewWindowRef.current;
-    if (openPreview && !openPreview.closed) {
-      openPreview.focus();
+    if (!offerId) {
+      setIsExitDialogOpen(false);
+      exitToOffers();
       return;
     }
-
-    // Forward the builder's audience params — the preview derives its storage
-    // keys from them, so without these it would read the wrong draft.
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("preview");
-
-    const query = params.toString();
-    // A named target means repeat clicks reuse the same tab instead of piling
-    // up, and must stay inside the click handler to survive popup blockers.
-    const previewWindow = window.open(
-      query ? `/offer-preview?${query}` : "/offer-preview",
-      PROPOSAL_PREVIEW_WINDOW_NAME,
-    );
-
-    if (!previewWindow) {
-      // Blocked. Falling back keeps the button useful instead of silently
-      // doing nothing.
-      openFullscreenProposalPreview();
+    // Nothing changed since the last successful save: skip the server call.
+    // A never-saved offer still saves so the staff link exists. (This only
+    // tracks in-session edits — localStorage content older than the session
+    // is not compared.)
+    const needsSave = autosave.dirty || !autosave.live || autosave.live.state === "new";
+    if (!needsSave) {
+      setIsExitDialogOpen(false);
+      exitToOffers();
       return;
     }
-
-    previewWindowRef.current = previewWindow;
-    previewWindow.focus();
-  }
-
-  function openFullscreenProposalPreview() {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("preview", "fullscreen");
-
-    // Fullscreen must be requested directly from the user's click. Keeping the
-    // document fullscreen across the client-side route change lets the Preview
-    // step replace it with the proposal-only surface without opening a new tab.
-    if (!document.fullscreenElement) {
-      void document.documentElement.requestFullscreen().catch(() => {});
+    setIsExiting(true);
+    setExitError(null);
+    try {
+      await saveOfferBuilderNow(offerId);
+      setIsExitDialogOpen(false);
+      exitToOffers();
+    } catch (error) {
+      setExitError(error instanceof Error ? error.message : "Save failed");
+    } finally {
+      setIsExiting(false);
     }
-
-    router.push(`/offers/intro?${params.toString()}`);
   }
+
+  const saveIndicator = autosave.frozen
+    ? "Locked"
+    : autosaveIndicatorText(autosave.phase, autosave.dirty) || (autosave.live ? "Saved" : "");
+  const saving = autosave.phase === "saving";
 
   return (
     <header className="proposal-builder-header pb-4 [&_a]:cursor-pointer [&_button:not(:disabled)]:cursor-pointer [&_button:disabled]:cursor-not-allowed">
@@ -220,50 +193,51 @@ export default function ProposalAppDemoHeader({
         <div className="flex h-11 items-center gap-2">
           <button
             type="button"
-            onClick={openLiveProposalPreviewTab}
-            disabled={saveStatus === "saving"}
-            aria-label="Open live preview in a new tab"
-            title="Open live preview in a new tab"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:text-slate-900 hover:opacity-75 disabled:opacity-40"
+            onClick={openStaffProposal}
+            disabled={!linksReady}
+            aria-label={linksReady ? "Open proposal" : pendingLabel}
+            title={linksReady ? "Open the staff proposal link (does not count as a view)" : pendingLabel}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-slate-500 transition hover:text-slate-900 disabled:opacity-40"
           >
-            <Eye className="h-4 w-4" />
+            <ExternalLink className="h-4 w-4" />
+            {linksReady ? "Open proposal" : pendingLabel}
           </button>
           <button
             type="button"
-            onClick={openFullscreenProposalPreview}
-            disabled={saveStatus === "saving"}
-            aria-label="Preview fullscreen in this tab"
-            title="Preview fullscreen in this tab"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:text-slate-900 hover:opacity-75 disabled:opacity-40"
+            onClick={() => void copyStaffLink()}
+            disabled={!linksReady}
+            aria-label={linksReady ? (staffLinkCopied ? "Copied!" : "Copy staff link") : pendingLabel}
+            title={linksReady ? "Copy the staff proposal link (does not count as a view)" : pendingLabel}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-slate-500 transition hover:text-slate-900 disabled:opacity-40"
           >
-            <Maximize2 className="h-4 w-4" />
+            {staffLinkCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            {staffLinkCopied ? "Copied!" : linksReady ? "Copy staff link" : pendingLabel}
           </button>
           <button
             type="button"
-            onClick={() => void saveProposalBuilderState()}
-            disabled={saveStatus === "saving"}
-            aria-label={saveStatus === "saving" ? "Saving" : saveStatus === "saved" ? "Saved" : saveStatus === "error" ? "Save failed" : "Save"}
-            title={saveStatus === "saving" ? "Saving" : saveStatus === "saved" ? "Saved" : saveStatus === "error" ? "Save failed" : "Save"}
+            onClick={() => autosave.saveNow()}
+            disabled={saving || autosave.frozen}
+            aria-label={saving ? "Saving" : autosave.frozen ? "Locked" : "Save"}
+            title={saving ? "Saving" : autosave.frozen ? "Locked" : "Save"}
             className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-[0px] font-semibold transition hover:opacity-75 disabled:opacity-40 ${
-              saveStatus === "saved"
-                ? "text-emerald-700"
-                : saveStatus === "error"
-                  ? "text-rose-700"
+              autosave.phase === "retrying"
+                ? "text-rose-700"
                 : "text-slate-500 hover:text-slate-900"
             }`}
             aria-live="polite"
           >
-            {saveStatus === "saved" ? (
-              <Check className="h-4 w-4" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            {saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved" : saveStatus === "error" ? "Save failed" : "Save"}
+            <Save className="h-4 w-4" />
+            {saving ? "Saving…" : autosave.frozen ? "Locked" : "Save"}
           </button>
+          {saveIndicator ? (
+            <span aria-live="polite" className="text-xs font-medium text-slate-500">
+              {saveIndicator}
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={requestExit}
-            disabled={saveStatus === "saving"}
+            disabled={saving}
             aria-label="Exit"
             title="Exit"
             className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:text-slate-900 hover:opacity-75 disabled:opacity-40"
@@ -279,13 +253,16 @@ export default function ProposalAppDemoHeader({
         </div>
       </div>
       {isExitDialogOpen ? (
-        <Modal onClose={() => setIsExitDialogOpen(false)} labelledBy="exit-dialog-title" className="!w-fit max-w-[calc(100vw-2rem)]" busy={saveStatus === "saving"}>
+        <Modal onClose={() => setIsExitDialogOpen(false)} labelledBy="exit-dialog-title" className="!w-fit max-w-[calc(100vw-2rem)]" busy={isExiting || saving}>
           <div className="p-5 sm:p-6">
             <h2 id="exit-dialog-title" className="text-xl font-semibold text-slate-950">Save before exiting?</h2>
+            {exitError ? (
+              <p className="mt-3 text-sm text-rose-700">{exitError}</p>
+            ) : null}
             <div className="mt-6 flex flex-nowrap items-stretch justify-end gap-2">
               <button type="button" onClick={() => setIsExitDialogOpen(false)} className="whitespace-nowrap rounded-lg px-3 py-2 text-base font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">Continue editing</button>
               <button type="button" onClick={() => { setIsExitDialogOpen(false); exitToOffers(); }} className="whitespace-nowrap rounded-lg border border-slate-300 px-3 py-2 text-base font-semibold text-slate-700 transition hover:bg-slate-50">Exit without saving</button>
-              <button type="button" onClick={() => void saveAndExit()} disabled={saveStatus === "saving"} className="ui-action-primary whitespace-nowrap rounded-lg px-3 py-2 text-base font-semibold transition disabled:opacity-50">{saveStatus === "saving" ? "Saving…" : "Save & exit"}</button>
+              <button type="button" onClick={() => void saveAndExit()} disabled={isExiting || saving} className="ui-action-primary whitespace-nowrap rounded-lg px-3 py-2 text-base font-semibold transition disabled:opacity-50">{isExiting ? "Saving…" : "Save & exit"}</button>
             </div>
           </div>
         </Modal>

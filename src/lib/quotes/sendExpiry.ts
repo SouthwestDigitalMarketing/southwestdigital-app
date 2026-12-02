@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { quoteContactSummaryFromSnapshot } from "./clientInfo";
 import { assertQuoteNotFrozen, type QuoteFreezeState } from "./isQuoteFrozen";
+import { supersedeReplacedQuoteOnWrite } from "./supersedeReplaced";
 import {
   catalogDiscountWhereForQuote,
   expiresAtForQuotePublish,
@@ -63,4 +64,21 @@ export async function resolveSendExpiry(input: {
     expiresAt: resolveQuoteExpiresAtForWrite({ at: input.at, snapshot, promoDeadline }),
     snapshot,
   };
+}
+
+/**
+ * Exactly-once first-send ownership (Spec 11). Only the transition that sets
+ * `firstSentAt` supersedes the replaced quote; sending an already-sent quote
+ * again never re-supersedes. `supersedeReplacedQuoteOnWrite` is freeze-safe
+ * (a frozen — accepted/signed/paid — old quote is left alone and reported as
+ * `skipped-frozen`), so the public-page self-heal shares this helper.
+ */
+export async function supersedeReplacedOnFirstSend(input: {
+  brandId: string;
+  quoteId: string;
+  snapshot: unknown;
+  firstSentAtBefore: Date | null | undefined;
+}): Promise<void> {
+  if (input.firstSentAtBefore) return;
+  await supersedeReplacedQuoteOnWrite(input.brandId, input.snapshot, input.quoteId);
 }
