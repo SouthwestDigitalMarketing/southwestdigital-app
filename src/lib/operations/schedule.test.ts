@@ -49,7 +49,7 @@ describe("occurrences", () => {
     const saturday = new Date("2026-11-21T18:00:00Z");
     expect(latestPeriod(duty("daily-bank-feeds"), saturday)).toBe("2026-11-20");
     expect(latestPeriod(duty("monthly-close"), saturday)).toBe("2026-11-20");
-    expect(latestPeriod(duty("monthly-check-in"), saturday)).toBe("2026-10-25");
+    expect(latestPeriod(duty("monthly-check-in"), saturday)).toBe("2026-10-23");
   });
 
   it("rejects a period the duty is not due on", () => {

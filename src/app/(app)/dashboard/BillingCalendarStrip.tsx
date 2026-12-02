@@ -18,8 +18,8 @@ const EVENT_STYLE: Record<BillingEvent, { dot: string; text: string; label: stri
     // Light green with the payday green as its border (Tom, 2026-11-24).
     dot: "border-2 border-emerald-600 bg-emerald-50 text-emerald-800",
     text: "text-emerald-700",
-    label: "Invoice reminders go out",
-    detail: "3 days before the last day of the month. Clients hear their invoice is coming.",
+    label: "Reminder Day",
+    detail: "The 23rd. Clients hear their invoice is coming on the 1st.",
   },
   late_fees: {
     dot: "bg-rose-600 text-white",
