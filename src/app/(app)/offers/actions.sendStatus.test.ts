@@ -217,6 +217,49 @@ describe("markQuoteSentAction / resendQuoteAction token-once", () => {
     expect(mocks.supersede.mock.calls[0][0]).toMatchObject({ firstSentAtBefore: null });
   });
 
+  it("revoked before first send, then edited: mark-as-sent publishes the send snapshot and refreshes the latest revision", async () => {
+    const edited = { kind: "consulting", pricing: { total: 999 } };
+    mocks.quoteFindFirst.mockResolvedValue(unsentRow({ publishedAt: new Date("2026-01-15T00:00:00.000Z"), snapshotJson: edited }));
+    mocks.txQuoteFindFirst.mockResolvedValue({
+      publicToken: null,
+      firstSentAt: null,
+      publishedAt: new Date("2026-01-15T00:00:00.000Z"),
+    });
+    mocks.txRevisionFindFirst.mockResolvedValue({ id: "rev1" });
+
+    await markQuoteSentAction(idForm());
+
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(typeof data.publicToken).toBe("string");
+    expect(data.publishedSnapshotJson).toEqual(data.snapshotJson);
+    expect(data.publishedAt).toEqual(NOW);
+    expect(mocks.txRevisionUpdate).toHaveBeenCalledOnce();
+    expect(mocks.txRevisionUpdate.mock.calls[0][0]).toMatchObject({ where: { id: "rev1" } });
+    expect(mocks.txRevisionUpdate.mock.calls[0][0].data.snapshotJson).toEqual(data.snapshotJson);
+    expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
+  });
+
+  it("revoked after it was sent: resend re-opens the link only, published copy and revision untouched", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(unsentRow({
+      status: "sent",
+      firstSentAt: new Date("2026-02-01T00:00:00.000Z"),
+      publishedAt: new Date("2026-01-15T00:00:00.000Z"),
+    }));
+    mocks.txQuoteFindFirst.mockResolvedValue({
+      publicToken: null,
+      firstSentAt: new Date("2026-02-01T00:00:00.000Z"),
+      publishedAt: new Date("2026-01-15T00:00:00.000Z"),
+    });
+
+    await resendQuoteAction(idForm());
+
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(typeof data.publicToken).toBe("string");
+    expect(data).not.toHaveProperty("publishedSnapshotJson");
+    expect(mocks.txRevisionUpdate).not.toHaveBeenCalled();
+    expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
+  });
+
   it("resend reuses a concurrently stored token instead of minting", async () => {
     mocks.quoteFindFirst.mockResolvedValue(unsentRow({ status: "sent" }));
     mocks.txQuoteFindFirst.mockResolvedValue({

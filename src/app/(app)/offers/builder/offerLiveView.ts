@@ -36,8 +36,9 @@ export function hasLiveUrls(status: OfferLiveStatus | null | undefined): boolean
 export function unlinkedButtonLabel(
   live: OfferLiveStatus | null | undefined,
   frozen: boolean,
-): "Locked — no proposal link" | "Saving…" {
+): "Locked — no proposal link" | "Link revoked — send to re-open" | "Saving…" {
   if (frozen || live?.state === "frozen") return "Locked — no proposal link";
+  if (live?.state === "new" && live.linkRevoked) return "Link revoked — send to re-open";
   return "Saving…";
 }
 
@@ -71,6 +72,7 @@ export function formatClientSeenDate(publishedAt: string | null | undefined): st
 
 /** Finalize-step status line for each live state. */
 export function finalizeStatusLine(status: OfferLiveStatus | null | undefined): string {
+  if (status?.state === "new" && status.linkRevoked) return "Link revoked — sending re-opens it";
   if (!status || status.state === "new") return "Saving…";
   if (status.state === "live") return "Live — the client link shows every change";
   if (status.state === "sent") {

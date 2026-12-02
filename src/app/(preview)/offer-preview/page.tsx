@@ -24,10 +24,13 @@ export default async function OfferPreviewPage({ searchParams }: PageProps) {
     select: { publicToken: true },
   });
   if (!quote?.publicToken) redirect("/offers");
+  // redirect() throws NEXT_REDIRECT, so it must stay outside the try/catch.
+  let origin: string | null = null;
   try {
-    const { origin } = await resolveBrandProposalOrigin(brand.id);
-    redirect(`${origin}${offerPreviewRedirectTarget(quote.publicToken)}`);
+    ({ origin } = await resolveBrandProposalOrigin(brand.id));
   } catch {
-    redirect("/offers");
+    origin = null;
   }
+  if (!origin) redirect("/offers");
+  redirect(`${origin}${offerPreviewRedirectTarget(quote.publicToken)}`);
 }

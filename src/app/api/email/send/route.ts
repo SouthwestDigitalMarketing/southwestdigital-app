@@ -12,6 +12,7 @@ import {
 } from "@/lib/emailConnections/send";
 import { resolveSendExpiry, supersedeReplacedOnFirstSend } from "@/lib/quotes/sendExpiry";
 import { getSchemaCapabilities } from "@/lib/database/schemaCapabilities";
+import { sendPublishPlan, upsertSendRevision } from "@/lib/quotes/sendPublish";
 
 function trim(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -92,8 +93,12 @@ export async function POST(request: Request) {
         // (token once, stamp the send snapshot as the published copy).
         const tokenRow = await tx.quote.findFirst({ where: { id: offerId }, select: { publicToken: true } });
         const needsToken = !tokenRow?.publicToken;
-        const needsPublish = !quote.publishedAt;
-        const publishedAt = quote.publishedAt ?? now;
+        const { publishContent: needsPublish } = sendPublishPlan({
+          publicToken: tokenRow?.publicToken ?? null,
+          publishedAt: quote.publishedAt ?? null,
+          firstSentAt: quote.firstSentAt ?? null,
+        });
+        const publishedAt = needsPublish ? now : (quote.publishedAt ?? now);
         await tx.quote.update({ where: { id: offerId }, data: {
           snapshotJson: { ...send.snapshot, proposalSendClaim: { id: claimId, state: "sent", messageId: result.messageId, finishedAt: now.toISOString() } } as Prisma.InputJsonValue,
           status: "sent", sentAt: now, firstSentAt: quote.firstSentAt ?? now,
@@ -105,22 +110,7 @@ export async function POST(request: Request) {
         if (needsPublish) {
           const { quoteRevisions } = await getSchemaCapabilities();
           if (quoteRevisions) {
-            const latestRevision = await tx.quoteRevision.findFirst({
-              where: { brandId: ctx.brand.id, quoteId: offerId },
-              orderBy: { version: "desc" },
-              select: { version: true },
-            });
-            if (!latestRevision) {
-              await tx.quoteRevision.create({
-                data: {
-                  brandId: ctx.brand.id,
-                  quoteId: offerId,
-                  version: 1,
-                  snapshotJson: send.snapshot as Prisma.InputJsonValue,
-                  publishedAt,
-                },
-              });
-            }
+            await upsertSendRevision(tx, { brandId: ctx.brand.id, quoteId: offerId, snapshot: send.snapshot, publishedAt });
           }
         }
       });

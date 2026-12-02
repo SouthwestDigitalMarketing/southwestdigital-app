@@ -217,6 +217,41 @@ describe("saveOfferBuilderStateAction sent save", () => {
     expect(data.publishedSnapshotJson).toEqual(data.snapshotJson);
   });
 
+  it("sent quote with a revoked link saves the draft only and stays unlinked", async () => {
+    const published = draftSnapshot();
+    mocks.quoteFindFirst.mockResolvedValue(existingRow({
+      status: "sent",
+      firstSentAt: SENT_AT,
+      publishedAt: PUBLISHED_AT,
+      publicToken: null,
+      publishedSnapshotJson: published,
+    }));
+    const status = await saveOfferBuilderStateAction("quote", { assessment: { tier: "changed" } });
+
+    expect(status).toEqual({ state: "new", linkRevoked: true });
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data).toHaveProperty("snapshotJson");
+    expect(data).not.toHaveProperty("publicToken");
+    expect(data).not.toHaveProperty("publishedSnapshotJson");
+    expect(data).not.toHaveProperty("publishedAt");
+    expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
+    expect(mocks.txRevisionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("unsent quote with a revoked link does not re-open it on save", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(existingRow({
+      publishedAt: PUBLISHED_AT,
+      publicToken: null,
+      publishedSnapshotJson: draftSnapshot(),
+    }));
+    const status = await saveOfferBuilderStateAction("quote", { assessment: { tier: "b" } });
+
+    expect(status).toEqual({ state: "new", linkRevoked: true });
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data).not.toHaveProperty("publicToken");
+    expect(data).not.toHaveProperty("publishedSnapshotJson");
+  });
+
   it("sent-but-never-published backstop preserves the send's promo stamp", async () => {
     const stamped = { ...draftSnapshot(), proposalPromoExpiresAt: "2026-03-01T00:00:00.000Z" };
     mocks.quoteFindFirst.mockResolvedValue(existingRow({

@@ -600,6 +600,7 @@ export async function saveOfferBuilderStateAction(
         publicToken: string;
         firstSentAt: Date | null;
       }
+    | { branch: "unlinked" }
     | {
         branch: "draft";
         publishedAt: Date;
@@ -628,10 +629,29 @@ export async function saveOfferBuilderStateAction(
       // lockQuoteMutation re-read this row and refused frozen ones; a send
       // that landed between our first read and the lock shows up here.
 
-      // A sent quote with no public token was never published (legacy direct
-      // send): recover by publishing the draft once, then report sent. New
-      // send paths publish first, so this is a backstop, not the normal path.
-      if (!fresh.firstSentAt || !fresh.publicToken || !fresh.publishedAt) {
+      // Published before but the link is gone (revoked, or archived and
+      // restored): save the draft only and stay unlinked. Autosave must never
+      // quietly re-open a revoked link or push an unreviewed draft to it.
+      if (!fresh.publicToken && fresh.publishedAt) {
+        const draftSnapshot = fresh.firstSentAt ? preserveSendStamps(fresh.snapshotJson, snapshot) : snapshot;
+        const clientId = await ensureExclusiveQuoteClient(tx, {
+          brandId: brand.id,
+          quoteId: existing.id,
+          clientId: existing.clientId,
+          snapshot: draftSnapshot,
+          fallbackClient: existing.client,
+        });
+        await tx.quote.update({
+          where: { id: existing.id },
+          data: { clientId, snapshotJson: draftSnapshot as Prisma.InputJsonValue },
+        });
+        return { branch: "unlinked" };
+      }
+
+      // Unsent: every save publishes. A sent quote that was never published
+      // (legacy direct send) recovers by publishing the draft once. New send
+      // paths publish first, so that second case is a backstop.
+      if (!fresh.firstSentAt || !fresh.publishedAt) {
         const publishedAt = new Date();
         // Concurrent first saves reuse the token the winner already stored.
         const publicToken = fresh.publicToken ?? randomBytes(32).toString("base64url");
@@ -665,6 +685,9 @@ export async function saveOfferBuilderStateAction(
         where: { id: existing.id },
         data: { clientId, snapshotJson: draftSnapshot as Prisma.InputJsonValue },
       });
+      // Unreachable: a null token with publishedAt set returned "unlinked" above,
+      // and a null publishedAt published above. Narrows the type for TS.
+      if (!fresh.publicToken) throw new Error("Offer link state changed; try again.");
       return {
         branch: "draft",
         publishedAt: fresh.publishedAt,
@@ -677,6 +700,12 @@ export async function saveOfferBuilderStateAction(
   } catch (error) {
     if (isFrozenConflict(error)) return frozenOfferStatus(brand.id, existing.publicToken);
     throw error;
+  }
+
+  if (outcome.branch === "unlinked") {
+    revalidatePath("/offers");
+    revalidatePath(`/offers/${existing.id}`);
+    return { state: "new", linkRevoked: true };
   }
 
   if (outcome.branch === "published") {
@@ -743,6 +772,7 @@ export async function getOfferLiveStatusAction(offerId: string): Promise<OfferLi
   if (!quote) throw new Error("Offer not found.");
   if (quote.status === "archived") throw new Error("This offer is archived.");
   if (isQuoteFrozen(quote)) return frozenOfferStatus(brand.id, quote.publicToken);
+  if (!quote.publicToken && quote.publishedAt) return { state: "new", linkRevoked: true };
   if (!quote.publicToken || !quote.publishedAt) return { state: "new" };
   const { origin } = await resolveBrandProposalOrigin(brand.id);
   const { clientUrl, staffUrl } = buildProposalUrls(origin, quote.publicToken);

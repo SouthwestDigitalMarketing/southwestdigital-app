@@ -9,7 +9,7 @@
 // never request Host).
 
 export type OfferLiveStatus =
-  | { state: "new" }
+  | { state: "new"; linkRevoked?: true }
   | {
       state: "live";
       publishedAt: string;

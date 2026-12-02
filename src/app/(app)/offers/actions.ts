@@ -16,6 +16,7 @@ import {
   quoteClientDetailsFromSnapshot,
 } from "@/lib/quotes/clientInfo";
 import { resolveSendExpiry, supersedeReplacedOnFirstSend } from "@/lib/quotes/sendExpiry";
+import { sendPublishPlan, upsertSendRevision } from "@/lib/quotes/sendPublish";
 export async function markQuoteSentAction(formData: FormData) {
   const { brand } = await requireQuoteStaffOrThrow();
   const id = (formData.get("id") as string | null)?.trim() ?? "";
@@ -55,8 +56,8 @@ export async function markQuoteSentAction(formData: FormData) {
     });
     if (!fresh) throw new Error("Not found");
     const publicToken = fresh.publicToken ?? randomBytes(32).toString("base64url");
-    const needsPublish = !fresh.publicToken || !fresh.publishedAt;
-    const publishedAt = fresh.publishedAt ?? now;
+    const { needsLink: needsPublish, publishContent } = sendPublishPlan(fresh);
+    const publishedAt = publishContent ? now : (fresh.publishedAt ?? now);
     await tx.quote.update({
     where: { id: quote.id },
     data: {
@@ -71,28 +72,13 @@ export async function markQuoteSentAction(formData: FormData) {
         ? {
             publicToken,
             publishedAt,
-            publishedSnapshotJson: send.snapshot as Prisma.InputJsonValue,
+            ...(publishContent ? { publishedSnapshotJson: send.snapshot as Prisma.InputJsonValue } : {}),
           }
         : {}),
     },
     });
-    if (needsPublish && quoteRevisions) {
-      const latestRevision = await tx.quoteRevision.findFirst({
-        where: { brandId: brand.id, quoteId: quote.id },
-        orderBy: { version: "desc" },
-        select: { version: true },
-      });
-      if (!latestRevision) {
-        await tx.quoteRevision.create({
-          data: {
-            brandId: brand.id,
-            quoteId: quote.id,
-            version: 1,
-            snapshotJson: send.snapshot as Prisma.InputJsonValue,
-            publishedAt,
-          },
-        });
-      }
+    if (publishContent && quoteRevisions) {
+      await upsertSendRevision(tx, { brandId: brand.id, quoteId: quote.id, snapshot: send.snapshot, publishedAt });
     }
     return { publicToken, firstSentAtBefore: fresh.firstSentAt };
   });
@@ -144,8 +130,8 @@ export async function resendQuoteAction(formData: FormData) {
     });
     if (!fresh) throw new Error("Not found");
     const publicToken = fresh.publicToken ?? randomBytes(32).toString("base64url");
-    const needsPublish = !fresh.publicToken || !fresh.publishedAt;
-    const publishedAt = fresh.publishedAt ?? now;
+    const { needsLink: needsPublish, publishContent } = sendPublishPlan(fresh);
+    const publishedAt = publishContent ? now : (fresh.publishedAt ?? now);
     await tx.quote.update({
     where: { id: quote.id },
     data: {
@@ -161,28 +147,13 @@ export async function resendQuoteAction(formData: FormData) {
         ? {
             publicToken,
             publishedAt,
-            publishedSnapshotJson: send.snapshot as Prisma.InputJsonValue,
+            ...(publishContent ? { publishedSnapshotJson: send.snapshot as Prisma.InputJsonValue } : {}),
           }
         : {}),
     },
     });
-    if (needsPublish && quoteRevisions) {
-      const latestRevision = await tx.quoteRevision.findFirst({
-        where: { brandId: brand.id, quoteId: quote.id },
-        orderBy: { version: "desc" },
-        select: { version: true },
-      });
-      if (!latestRevision) {
-        await tx.quoteRevision.create({
-          data: {
-            brandId: brand.id,
-            quoteId: quote.id,
-            version: 1,
-            snapshotJson: send.snapshot as Prisma.InputJsonValue,
-            publishedAt,
-          },
-        });
-      }
+    if (publishContent && quoteRevisions) {
+      await upsertSendRevision(tx, { brandId: brand.id, quoteId: quote.id, snapshot: send.snapshot, publishedAt });
     }
     return { firstSentAtBefore: fresh.firstSentAt };
   });
@@ -625,9 +596,11 @@ export async function setOfferStatusAction(formData: FormData) {
         })
       : null;
     if (sentAt && !fresh) throw new Error("Not found");
-    const token = fresh?.publicToken ?? quote.publicToken ?? randomBytes(32).toString("base64url");
-    const needsPublish = Boolean(sentAt) && (!fresh?.publicToken || !fresh?.publishedAt);
-    const publishedAt = fresh?.publishedAt ?? sentAt ?? new Date();
+    const token = fresh?.publicToken ?? randomBytes(32).toString("base64url");
+    const plan = fresh ? sendPublishPlan(fresh) : { needsLink: false, publishContent: false };
+    const needsPublish = Boolean(sentAt) && plan.needsLink;
+    const publishContent = Boolean(sentAt) && plan.publishContent;
+    const publishedAt = publishContent ? (sentAt ?? new Date()) : (fresh?.publishedAt ?? sentAt ?? new Date());
     await tx.quote.update({
     where: { id: quote.id },
     data: {
@@ -644,30 +617,15 @@ export async function setOfferStatusAction(formData: FormData) {
               ? {
                   publicToken: token,
                   publishedAt,
-                  publishedSnapshotJson: send.snapshot as Prisma.InputJsonValue,
+                  ...(publishContent ? { publishedSnapshotJson: send.snapshot as Prisma.InputJsonValue } : {}),
                 }
               : {}),
           }
         : {}),
     },
     });
-    if (needsPublish && sentAt && quoteRevisions) {
-      const latestRevision = await tx.quoteRevision.findFirst({
-        where: { brandId: brand.id, quoteId: quote.id },
-        orderBy: { version: "desc" },
-        select: { version: true },
-      });
-      if (!latestRevision) {
-        await tx.quoteRevision.create({
-          data: {
-            brandId: brand.id,
-            quoteId: quote.id,
-            version: 1,
-            snapshotJson: send?.snapshot as Prisma.InputJsonValue,
-            publishedAt,
-          },
-        });
-      }
+    if (publishContent && sentAt && send && quoteRevisions) {
+      await upsertSendRevision(tx, { brandId: brand.id, quoteId: quote.id, snapshot: send.snapshot, publishedAt });
     }
     return { publicToken: token, firstSentAtBefore: fresh?.firstSentAt ?? null, didPublish: needsPublish };
   });
