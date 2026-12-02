@@ -1,5 +1,17 @@
 # SWapp handoff
 
+## 2026-12-02 — Instructions and Full auto on the episode page (Johnny)
+
+- `ShowrunnerVideoStatus` + `instructions`, `fullAuto`, `settingsRequestedAt` (migration
+  `20261202230000_showrunner_video_settings`).
+- Episode page (`VideoSettings`, unpublished videos, also while sending): instructions textarea + Save, Full auto
+  switch (saves on tap). `saveVideoSettings` sets `settingsRequestedAt`; ripley's `showrunner_review.py --requests`
+  reads `GET /api/showrunner/settings`, applies, and POSTs to clear it. "Applies from the next build or Add clips"
+  shows once the b-roll step is done.
+- Video status push carries ripley's `instructions`/`fullAuto` (episodes from `gate.json` via queue.json; sending
+  batches from `.batch.json` in `scripts/push_video_status.py`) but never overwrites a pending save.
+- Pairs with showrunner-app #220.
+
 ## 2026-12-02 — Phone app 3.12: no screen of its own (Johnny)
 
 Tom: status shows only on SWapp's navy episode page; the white New video screen in the app must go.

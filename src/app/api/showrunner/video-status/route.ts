@@ -37,6 +37,16 @@ export async function POST(request: Request) {
   const complete = body.videos.length <= 50;
   const context = createBrandDataContext({ brandId: brand.id, actorUserId: auth.actorUserId });
   await withBrandDataTransaction(context, async (tx) => {
+    // Settings Tom saved on the episode page and ripley has not applied yet: ripley's older values must not
+    // overwrite them (Tom, 2026-12-02).
+    const pending = new Set(
+      (
+        await tx.showrunnerVideoStatus.findMany({
+          where: { brandId: brand.id, batch: { in: rows.map((row) => row.batch) }, settingsRequestedAt: { not: null } },
+          select: { batch: true },
+        })
+      ).map((row) => row.batch),
+    );
     for (const row of rows) {
       const data = {
         project: row.project,
@@ -60,6 +70,12 @@ export async function POST(request: Request) {
         visibility: row.visibility,
         visibilityBusy: row.visibilityBusy,
         sentAt: row.sentAt,
+        ...(pending.has(row.batch)
+          ? {}
+          : {
+              ...(row.instructions !== undefined ? { instructions: row.instructions || null } : {}),
+              ...(row.fullAuto !== undefined ? { fullAuto: row.fullAuto } : {}),
+            }),
       };
       const withTitle = row.titleScreen
         ? {

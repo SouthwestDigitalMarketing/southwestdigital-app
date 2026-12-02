@@ -2201,6 +2201,12 @@ model ShowrunnerVideoStatus {
   held Boolean @default(false)
   /// Tom tapped More coming or Go ahead; ripley acts on held and clears this.
   holdRequestedAt DateTime?
+  /// Instructions for this video (Tom, 2026-12-02): set at create, editable on the episode page.
+  instructions String? @db.Text
+  /// Full auto: off, ripley stops after the cut and waits for more clips or Finish.
+  fullAuto Boolean?
+  /// Tom saved instructions or Full auto on the episode page; ripley applies them and clears this.
+  settingsRequestedAt DateTime?
   updatedAt DateTime  @default(now()) @updatedAt
   brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
 
