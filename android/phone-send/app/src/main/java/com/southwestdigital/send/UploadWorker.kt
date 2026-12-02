@@ -182,7 +182,10 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val sent = batch.items.sumOf { it.sent }
             val done = batch.items.count { it.state == "arrived" || it.state == "reused" }
             val pct = (100 * sent / total).toInt()
-            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            // Tap: SWapp on this video's page, the one place status shows (Tom, 2026-12-02).
+            val page = MainActivity.episodePath(batch.addTo.ifEmpty { batch.id })
+            val open = PendingIntent.getActivity(context, batch.id.hashCode(), MainActivity.swappIntent(context, page),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             return NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_upload)
                 .setContentTitle("Sending to ripley: $done of ${batch.items.size} files")

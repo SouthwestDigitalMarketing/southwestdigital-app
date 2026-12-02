@@ -1,5 +1,19 @@
 # SWapp handoff
 
+## 2026-12-02 — Phone app 3.12: no screen of its own (Johnny)
+
+Tom: status shows only on SWapp's navy episode page; the white New video screen in the app must go.
+- App 3.12 (versionCode 15): `MainActivity` is a translucent hop, excluded from recents. `swappsend://pick`
+  (with `auto`, `wifi`, `instructions`) → playlists question → picker → queue → SWapp on the new video's page.
+  `swappsend://add?batch=` → picker → back on that video. `swappsend://cancel?batch=` stops the send, calls
+  ripley `/cancel`, back to SWapp. Any other open goes straight to SWapp. Notification tap opens the video's page.
+  Long-press shortcut opens SWapp `/showrunner/new`. Store/batch format unchanged, so running sends carry on.
+- SWapp: Full auto and Wi-Fi only switches on `/showrunner/new` (localStorage, both on by default), passed to the
+  app in the link; Add clips passes Wi-Fi only too. Episode page: Stop sending (Android) while clips are still
+  sending; an unknown new batch id shows "On its way to ripley" and refreshes until ripley lists it.
+- APK published on ripley (`send-to-ripley.apk`, `/app/version` 15); v14 kept as `*.bak-v14`.
+- Gap: "Waiting for Wi-Fi" now shows nowhere (it was on the app screen); ripley cannot see it.
+
 ## 2026-12-02 — Every video in the bar; Add clips opens the app (Johnny)
 
 - Bar: one thin row per video in production (cap 3, then "+N more" to Videos), sending/building first, then

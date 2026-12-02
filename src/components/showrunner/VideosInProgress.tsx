@@ -11,6 +11,7 @@ import { HELD_LABEL, isWaitingForYou, stoppedReason } from "@/lib/showrunner/pro
 import type { Teaser, TranscriptCue, VideoClipFiles, VideoDetails, VideoRender, VideoStep, YoutubeVisibility } from "@/lib/showrunner/video-status";
 import { youtubeVisibilityLabel } from "@/lib/showrunner/video-status";
 import { ClipTransfers } from "@/components/showrunner/ClipTransfers";
+import { StopSendingLink } from "@/components/showrunner/StopSendingLink";
 
 export type VideoCard = {
   batch: string;
@@ -219,6 +220,7 @@ export function VideosInProgress({
                   <Steps video={video} />
                 )}
                 {!video.url ? <ClipTransfers files={video.files} /> : null}
+                {copy && !video.url && stillSending(video.files) ? <StopSendingLink batch={video.batch} /> : null}
                 {copy ? (
                   <WaitingActions
                     batch={video.batch}
@@ -245,4 +247,9 @@ export function VideosInProgress({
       })}
     </section>
   );
+}
+
+/** Some clip is not on ripley yet, so the phone is still sending (or waiting to). */
+function stillSending(files: VideoCard["files"]): boolean {
+  return Boolean(files?.clips.some((clip) => clip.state === "sending" || clip.state === "paused" || clip.state === "waiting"));
 }

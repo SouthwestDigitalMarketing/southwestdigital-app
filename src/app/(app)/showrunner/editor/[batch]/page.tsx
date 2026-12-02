@@ -7,6 +7,7 @@ import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { loadEpisodes, videoCardFromStatus } from "@/lib/showrunner/load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import { requestReview } from "../actions";
+import { OnItsWay } from "@/components/showrunner/OnItsWay";
 import { Scorecard } from "./Scorecard";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,20 @@ export default async function EditEpisodePage({ params }: { params: Promise<{ ba
   const brand = await showChannelBrand(active);
   const episode = (await loadEpisodes(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId })))
     .find((row) => row.batch === batch);
-  if (!episode) notFound();
+  if (!episode) {
+    // The app opens this page right after a pick, before ripley has listed the batch (Tom, 2026-12-02).
+    if (!/^[a-z0-9]{6,12}-[a-z0-9]{6}$/.test(batch)) notFound();
+    return (
+      <div className="px-4 py-5 sm:p-8">
+        <Link href="/showrunner/editor" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600">
+          <ChevronLeft size={16} aria-hidden="true" /> All episodes
+        </Link>
+        <div className="mt-3">
+          <OnItsWay />
+        </div>
+      </div>
+    );
+  }
   const video = videoCardFromStatus(episode);
   return (
     <div className="px-4 py-5 sm:p-8 [&_section]:mt-3">

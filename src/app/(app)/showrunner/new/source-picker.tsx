@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { newVideoAppHref, type SendSettings } from "@/lib/showrunner/production";
+import { parseSendSettings, saveSendSettings, storedSendSettings } from "@/lib/showrunner/send-settings";
 
 type Source = "phone" | "canon" | "ripley";
 
@@ -10,11 +12,25 @@ const sources: { id: Source; title: string; detail: string }[] = [
   { id: "ripley", title: "Already on ripley", detail: "Files that have already been copied to the video computer" },
 ];
 
+function noSubscribe() {
+  return () => {};
+}
+
 export function SourcePicker() {
   const [source, setSource] = useState<Source | null>(null);
   const [onPhone, setOnPhone] = useState(false);
   const [origin, setOrigin] = useState("");
   const [instructions, setInstructions] = useState("");
+  // Full auto and Wi-Fi only live here, not on a screen in the app (Tom, 2026-12-02).
+  const stored = useSyncExternalStore(noSubscribe, storedSendSettings, () => null);
+  const [chosen, setChosen] = useState<SendSettings | null>(null);
+  const settings = chosen ?? parseSendSettings(stored);
+
+  function toggle(key: keyof SendSettings) {
+    const next = { ...settings, [key]: !settings[key] };
+    setChosen(next);
+    saveSendSettings(next);
+  }
 
   function phoneHref() {
     const note = instructions.trim().slice(0, 4000);
@@ -34,6 +50,20 @@ export function SourcePicker() {
           className="mt-3 w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
         />
       </label>
+      <div className="mt-5 max-w-xl space-y-3">
+        <Toggle
+          on={settings.auto}
+          onClick={() => toggle("auto")}
+          title="Full auto"
+          detail={settings.auto ? "Builds and publishes on its own once everything arrives." : "Starts on the talking head, then waits for more clips or Finish."}
+        />
+        <Toggle
+          on={settings.wifiOnly}
+          onClick={() => toggle("wifiOnly")}
+          title="Wi-Fi only"
+          detail={settings.wifiOnly ? "Waits for Wi-Fi; never sends over mobile data." : "Sends over mobile data too."}
+        />
+      </div>
       <div className="mt-6 grid gap-3 lg:grid-cols-3">
         {sources.map((item) => (
           <button
@@ -50,7 +80,7 @@ export function SourcePicker() {
                 if (phone) {
                   const web = phoneHref();
                   window.location.href = /Android/i.test(navigator.userAgent)
-                    ? `intent://pick#Intent;scheme=swappsend;package=com.southwestdigital.send;S.browser_fallback_url=${encodeURIComponent(web)};end`
+                    ? newVideoAppHref(settings, instructions, web)
                     : web.replace(window.location.origin, "");
                   return;
                 }
@@ -88,5 +118,19 @@ export function SourcePicker() {
         <p className="mt-6 rounded-2xl bg-slate-50 p-5 text-sm text-slate-700">The ripley file picker is still being connected to this screen.</p>
       ) : null}
     </section>
+  );
+}
+
+function Toggle({ on, onClick, title, detail }: { on: boolean; onClick: () => void; title: string; detail: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={onClick} className="flex w-full items-center gap-4 text-left">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold text-slate-900">{title}</span>
+        <span className="block text-sm text-slate-600">{detail}</span>
+      </span>
+      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-teal-600" : "bg-slate-300"}`} aria-hidden="true">
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
+      </span>
+    </button>
   );
 }

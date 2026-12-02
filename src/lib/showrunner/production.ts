@@ -20,12 +20,39 @@ export function episodeHref(batch: string): string {
   return `/showrunner/editor/${encodeURIComponent(batch)}`;
 }
 
+const APP_INTENT = "#Intent;scheme=swappsend;package=com.southwestdigital.send";
+
+/** A swappsend:// link Chrome hands to the SWapp app; [fallback] opens when the app is missing or too old. */
+function appHref(host: string, params: Record<string, string>, fallback?: string): string {
+  const query = new URLSearchParams(params).toString();
+  const tail = fallback ? `;S.browser_fallback_url=${encodeURIComponent(fallback)}` : "";
+  return `intent://${host}${query ? `?${query}` : ""}${APP_INTENT}${tail};end`;
+}
+
+/** How the next phone send goes (Tom, 2026-12-02: set in SWapp, not on a screen in the app). */
+export type SendSettings = { auto: boolean; wifiOnly: boolean };
+
+/** The SWapp app's picker for a new video, carrying Full auto, Wi-Fi only and the instructions. */
+export function newVideoAppHref(settings: SendSettings, instructions: string, fallback: string): string {
+  const note = instructions.trim().slice(0, 4000);
+  return appHref(
+    "pick",
+    { auto: settings.auto ? "1" : "0", wifi: settings.wifiOnly ? "1" : "0", ...(note ? { instructions: note } : {}) },
+    fallback,
+  );
+}
+
 /**
  * The SWapp app's Add clips picker for this video (app 3.10+, swappsend://add). Older apps do not claim that link,
  * so Chrome opens [fallback], the web send page.
  */
-export function addClipsAppHref(batch: string, fallback: string): string {
-  return `intent://add?batch=${encodeURIComponent(batch)}#Intent;scheme=swappsend;package=com.southwestdigital.send;S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
+export function addClipsAppHref(batch: string, fallback: string, wifiOnly = true): string {
+  return appHref("add", { batch, wifi: wifiOnly ? "1" : "0" }, fallback);
+}
+
+/** Stop sending this video from the phone (app 3.12+): the app stops, tells ripley, and comes back here. */
+export function stopSendingAppHref(batch: string): string {
+  return appHref("cancel", { batch });
 }
 
 /**
