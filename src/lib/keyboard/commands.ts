@@ -50,6 +50,7 @@ export const NAV_DESTINATIONS: Array<{
   { id: "nav.reviews", title: "Reviews", href: "/reviews", keys: "g r" },
   { id: "nav.contacts", title: "Contacts", href: "/contacts", keys: "g c", aliases: ["people", "leads"] },
   { id: "nav.pipeline", title: "CRM", href: "/pipeline", keys: "g p", aliases: ["crm", "pipeline", "deals"] },
+  { id: "nav.speaking", title: "Speaking", href: "/speaking", keys: "g k", aliases: ["talks", "speaking engagements", "presentations", "events"] },
   { id: "nav.services", title: "Services", href: "/services", keys: "g s", aliases: ["catalog", "catalogue"] },
   { id: "nav.offers", title: "Offers", href: "/offers", keys: "g o", aliases: ["proposals", "quotes"] },
   { id: "nav.agreements", title: "Agreements", href: "/agreements", keys: "g a", aliases: ["contracts"] },

@@ -620,6 +620,8 @@ model Brand {
   showrunnerStudio        ShowrunnerStudio?
   trips                   Trip[]
   vanHunt                 VanHunt?
+  speakingOpportunities   SpeakingOpportunity[]
+  speakingSettings        SpeakingSettings?
   musicSetList            MusicSetList?
   operationsClients       OperationsClient[]
   operationsEvidence      OperationsEvidence[]
@@ -1525,6 +1527,7 @@ model Contact {
   engagements    Engagement[]
   serviceRecords ServiceRecord[]
   scorecardEvents ScorecardEvent[]
+  speakingOpportunities SpeakingOpportunity[]
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 
@@ -1762,6 +1765,7 @@ model MeetingLead {
   meetings                 TeamMeetingLead[]
   contacts                 LeadContact[]
   pipelineItems            PipelineItem[]
+  speakingTalks            SpeakingLead[]
   createdAt                DateTime                @default(now())
   updatedAt                DateTime                @updatedAt
 
@@ -2251,6 +2255,119 @@ model Trip {
 }
 
 /// Van hunt: a single brand-scoped plan, with per-candidate inspection and drive ticks.
+/// Speaking engagements (Tom, 2026-12-02). One row per organization or show we could
+/// speak to; Donna's swapp-fields.md is the field list and her CSV uses the same names.
+/// Category, format, channel and status are validated in src/lib/speaking/fields.ts,
+/// not by the DB. Day fields are firm-local "YYYY-MM-DD" text, like MeetingLead.nextDue.
+model SpeakingOpportunity {
+  id             String            @id @default(uuid())
+  brandId        String
+  organization   String
+  category       String            @default("other")
+  format         String?
+  city           String?
+  meetingCadence String?
+  meetingDayTime String?
+  venue          String?
+  virtualLink    String?
+  audience       String?
+  audienceSize   Int?
+  howTheyBook    String?
+  contactName    String?
+  contactEmail   String?
+  contactPhone   String?
+  contactFormUrl String?
+  sourceUrl      String?
+  channel        String?
+  status         String            @default("researching")
+  priority       Int               @default(3)
+  talkTitle      String?
+  /// The booked slot; null until Tom has said yes to a date.
+  eventDate      DateTime?
+  eventMinutes   Int?
+  lastContactAt  String?
+  nextFollowUp   String?
+  nextAction     String?
+  followUpCount  Int               @default(0)
+  leadSource     String?
+  leadsGenerated Int               @default(0)
+  clientsWon     Int               @default(0)
+  notes          String?
+  contactId      String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  brand          Brand             @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  contact        Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  activities     SpeakingActivity[]
+  leads          SpeakingLead[]
+  drafts         SpeakingDraft[]
+
+  @@index([brandId, status, nextFollowUp])
+  @@index([brandId, eventDate])
+  @@index([brandId, organization])
+}
+
+model SpeakingActivity {
+  id            String              @id @default(cuid())
+  brandId       String
+  opportunityId String
+  /// contacted | replied | followed_up | booked | spoke | declined | note | imported | status
+  kind          String
+  note          String?
+  actor         String?
+  at            DateTime            @default(now())
+  opportunity   SpeakingOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, opportunityId, at])
+}
+
+/// A CRM lead that came from a talk.
+model SpeakingLead {
+  id            String              @id @default(cuid())
+  brandId       String
+  opportunityId String
+  leadId        String
+  createdAt     DateTime            @default(now())
+  opportunity   SpeakingOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  lead          MeetingLead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([opportunityId, leadId])
+  @@index([brandId, leadId])
+}
+
+/// Outreach drafts. SWapp never sends: "approved" means Tom said yes to the words and
+/// Donna may put it in Zoho as a draft; sending still waits for Tom's same-turn "send".
+model SpeakingDraft {
+  id               String              @id @default(cuid())
+  brandId          String
+  opportunityId    String
+  toEmail          String?
+  subject          String
+  body             String
+  /// draft | approved | handed_off | discarded
+  status           String              @default("draft")
+  approvedAt       DateTime?
+  approvedByUserId String?
+  handedOffAt      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  opportunity      SpeakingOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, status])
+}
+
+/// Per-brand speaking settings. The calendar feed URL is signed with AUTH_SECRET over
+/// (brand, feedUserId, feedVersion); bumping feedVersion revokes every old link.
+model SpeakingSettings {
+  brandId      String   @id
+  weeklyTarget Int      @default(2)
+  feedVersion  Int      @default(0)
+  feedUserId   String?
+  bookingUrl   String?
+  updatedAt    DateTime @updatedAt
+  brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
 model VanHunt {
   id        String   @id @default(cuid())
   brandId   String   @unique

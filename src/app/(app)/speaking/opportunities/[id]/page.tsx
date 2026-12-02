@@ -1,0 +1,92 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { pinRequired } from "@/lib/app-lock/policy";
+import { requireStaffBrand } from "@/lib/brands/staff";
+import { firmDateKey } from "@/lib/operations/schedule";
+import { CATEGORY_LABEL, FORMAT_LABEL, effectiveStatus, type Category } from "@/lib/speaking/fields";
+import { getOpportunity, getSettings, listLeadChoices } from "@/lib/speaking/store";
+import { card, localInputValue, talkTime } from "../../format";
+import { ActivityForm, DraftCard, EditOpportunity, NewDraft, StatusPill, TalkLeads } from "../../SpeakingParts";
+
+export const dynamic = "force-dynamic";
+
+function Fact({ label, value }: { label: string; value: React.ReactNode }) {
+  if (value === null || value === undefined || value === "") return null;
+  return <div className="min-w-0"><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</dt><dd className="mt-0.5 break-words">{value}</dd></div>;
+}
+
+function LinkOut({ href, children }: { href: string | null; children?: React.ReactNode }) {
+  return href ? <a className="underline underline-offset-2" href={href} target="_blank" rel="noopener noreferrer">{children ?? href}</a> : null;
+}
+
+export default async function SpeakingOpportunityPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { dataContext, session } = await requireStaffBrand();
+  const [row, leadChoices, settings] = await Promise.all([getOpportunity(dataContext, id), listLeadChoices(dataContext), getSettings(dataContext)]);
+  if (!row) notFound();
+  const today = firmDateKey(new Date());
+  const status = effectiveStatus(row, today);
+  const edit: Record<string, string> = Object.fromEntries(Object.entries(row).flatMap(([key, value]) =>
+    value === null || typeof value === "object" ? [] : [[key, String(value)]]));
+  edit.eventDate = localInputValue(row.eventDate);
+  return (
+    <div className="mx-auto max-w-4xl p-4 text-base text-slate-900 sm:p-8">
+      <Link href="/speaking/opportunities" className="text-sm text-slate-600 underline underline-offset-2">All opportunities</Link>
+      <header className="mt-2 flex flex-wrap items-center gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight">{row.organization}</h1>
+        <StatusPill status={status} />
+        <span className="text-sm text-slate-500">Priority {row.priority}</span>
+      </header>
+      <p className="mt-1 text-slate-600">{CATEGORY_LABEL[row.category as Category] ?? row.category}{row.format ? ` · ${FORMAT_LABEL[row.format as keyof typeof FORMAT_LABEL] ?? row.format}` : ""}{row.city ? ` · ${row.city}` : ""}</p>
+
+      <section className={`${card} mt-4`}>
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Fact label="Talk" value={row.eventDate ? talkTime(row.eventDate) : null} />
+          <Fact label="Next follow-up" value={row.nextFollowUp ? `${row.nextFollowUp}${row.nextAction ? ` · ${row.nextAction}` : ""}` : null} />
+          <Fact label="Contact" value={row.contactName || row.contactEmail || row.contactPhone ? <>
+            {row.contact ? <Link className="underline underline-offset-2" href={`/contacts/${row.contact.id}`}>{row.contactName ?? row.contact.name}</Link> : row.contactName}
+            {row.contactEmail ? <span className="block text-sm text-slate-600">{row.contactEmail}</span> : null}
+            {row.contactPhone ? <span className="block text-sm text-slate-600">{row.contactPhone}</span> : null}
+          </> : null} />
+          <Fact label="Contact form" value={<LinkOut href={row.contactFormUrl}>Open form</LinkOut>} />
+          <Fact label="How they book" value={row.howTheyBook} />
+          <Fact label="Meets" value={[row.meetingCadence, row.meetingDayTime].filter(Boolean).join(" · ")} />
+          <Fact label="Venue" value={row.venue} />
+          <Fact label="Video link" value={<LinkOut href={row.virtualLink} />} />
+          <Fact label="Audience" value={[row.audience, row.audienceSize ? `about ${row.audienceSize}` : null].filter(Boolean).join(" · ")} />
+          <Fact label="Talk title" value={row.talkTitle} />
+          <Fact label="Follow-ups so far" value={row.followUpCount ? String(row.followUpCount) : null} />
+          <Fact label="Last contact" value={row.lastContactAt} />
+          <Fact label="Found through" value={row.leadSource} />
+          <Fact label="Source" value={<LinkOut href={row.sourceUrl}>Where the contact came from</LinkOut>} />
+          <Fact label="Results" value={row.status === "done" ? `${row.leadsGenerated} leads · ${row.clientsWon} clients won` : null} />
+        </dl>
+        {row.notes ? <p className="mt-4 whitespace-pre-line text-sm text-slate-700">{row.notes}</p> : null}
+        <div className="mt-4"><EditOpportunity id={row.id} initial={edit} /></div>
+      </section>
+
+      <section className={`${card} mt-6`}>
+        <h2 className="text-xl font-semibold">Log what happened</h2>
+        <div className="mt-3"><ActivityForm id={row.id} followUpCount={row.followUpCount} /></div>
+        <ul className="mt-5 divide-y divide-slate-100 text-sm">
+          {row.activities.map((activity) => <li key={activity.id} className="py-2">
+            <span className="text-slate-500">{talkTime(activity.at)}</span> · <span className="font-medium">{activity.kind.replace("_", " ")}</span>{activity.note ? ` · ${activity.note}` : ""}{activity.actor ? <span className="text-slate-500"> · {activity.actor}</span> : null}
+          </li>)}
+        </ul>
+      </section>
+
+      <section className={`${card} mt-6`}>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold">Outreach drafts</h2><NewDraft opportunityId={row.id} defaultTo={row.contactEmail} bookingUrl={settings.bookingUrl} /></div>
+        <p className="mt-1 text-sm text-slate-600">Nothing here sends. Approved words go to Donna, who sends only when you say “send”.</p>
+        <div className="mt-3 grid gap-3">
+          {row.drafts.map((draft) => <DraftCard key={draft.id} canApprove={pinRequired(session.user.email)} draft={{ id: draft.id, opportunityId: row.id, toEmail: draft.toEmail, subject: draft.subject, body: draft.body, status: draft.status }} />)}
+        </div>
+      </section>
+
+      <section className={`${card} mt-6`}>
+        <h2 className="text-xl font-semibold">Leads from this talk</h2>
+        <div className="mt-3"><TalkLeads id={row.id} linked={row.leads.map((link) => link.lead)} choices={leadChoices} /></div>
+      </section>
+    </div>
+  );
+}

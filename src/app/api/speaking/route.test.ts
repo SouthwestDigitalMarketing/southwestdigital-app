@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  auth: vi.fn(), resolveBrand: vi.fn(), createContext: vi.fn(),
+  list: vi.fn(), settings: vi.fn(), drafts: vi.fn(), importRows: vi.fn(), log: vi.fn(), saveDraft: vi.fn(), setDraftStatus: vi.fn(),
+}));
+vi.mock("@/lib/pipe/contacts", () => {
+  class PipeBrandError extends Error {}
+  return { PipeBrandError, authenticatePipeRequest: mocks.auth, resolveBrand: mocks.resolveBrand };
+});
+vi.mock("@/lib/simpleRateLimit", () => ({ checkRateLimit: () => ({ allowed: true, remaining: 1 }) }));
+vi.mock("@/lib/tenancy/context", () => ({ createBrandDataContext: mocks.createContext }));
+vi.mock("@/lib/speaking/store", () => ({
+  listOpportunities: mocks.list, getSettings: mocks.settings, listDrafts: mocks.drafts, importOpportunities: mocks.importRows,
+  logActivity: mocks.log, saveDraft: mocks.saveDraft, setDraftStatus: mocks.setDraftStatus,
+}));
+import { GET, POST } from "./route";
+
+const post = (body: unknown) => new Request("http://x/api/speaking", { method: "POST", headers: { authorization: "Bearer t" }, body: JSON.stringify(body) });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.auth.mockReturnValue({ ok: true, actorUserId: "donna-user" });
+  mocks.resolveBrand.mockResolvedValue({ id: "brand-a", slug: "bookkeeping-conroe" });
+  mocks.createContext.mockImplementation((input) => input);
+  mocks.importRows.mockResolvedValue({ created: 2, updated: 0 });
+  mocks.settings.mockResolvedValue({ weeklyTarget: 2 });
+  mocks.list.mockResolvedValue([]);
+});
+
+describe("/api/speaking (Donna, pipe token)", () => {
+  it("answers 401 / 503 / 400 without touching data", async () => {
+    mocks.auth.mockReturnValue({ ok: false, status: 401 });
+    expect((await GET(new Request("http://x/api/speaking?brand=b"))).status).toBe(401);
+    mocks.auth.mockReturnValue({ ok: false, status: 503 });
+    expect((await POST(post({ brand: "b", op: "upsert", rows: [] }))).status).toBe(503);
+    mocks.auth.mockReturnValue({ ok: true, actorUserId: "u" });
+    expect((await GET(new Request("http://x/api/speaking"))).status).toBe(400);
+    expect(mocks.list).not.toHaveBeenCalled();
+    expect(mocks.importRows).not.toHaveBeenCalled();
+  });
+
+  it("scopes every call to the named brand with the pipe actor", async () => {
+    await GET(new Request("http://x/api/speaking?brand=bookkeeping-conroe"));
+    expect(mocks.resolveBrand).toHaveBeenCalledWith("bookkeeping-conroe");
+    expect(mocks.createContext).toHaveBeenCalledWith({ brandId: "brand-a", actorUserId: "donna-user" });
+    expect(mocks.list.mock.calls[0][0]).toEqual({ brandId: "brand-a", actorUserId: "donna-user" });
+  });
+
+  it("upserts snake_case rows and reports bad ones", async () => {
+    const response = await POST(post({ brand: "bookkeeping-conroe", op: "upsert", rows: [
+      { organization: "Rotary", next_follow_up: "2026-12-03", priority: 1 },
+      { organization: "Lions", status: "booked" },
+      { organization: "Kiwanis", id: "5f0c9a7e-1b2c-4d3e-8f90-123456789abc" },
+    ] }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ created: 2, updated: 0, problems: [{ index: 1, error: "A booked talk needs its date and time." }] });
+    const rows = mocks.importRows.mock.calls[0][1];
+    expect(rows[0].input).toMatchObject({ organization: "Rotary", nextFollowUp: "2026-12-03", priority: 1 });
+    expect(rows[1].id).toBe("5f0c9a7e-1b2c-4d3e-8f90-123456789abc");
+    expect(mocks.importRows.mock.calls[0][2]).toBe("Donna");
+  });
+
+  it("logs activity and marks a draft handed off; unknown ops are refused", async () => {
+    expect((await POST(post({ brand: "b", op: "activity", id: "o1", kind: "followed_up", next_follow_up: "2026-12-09" }))).status).toBe(200);
+    expect(mocks.log.mock.calls[0][1]).toMatchObject({ id: "o1", kind: "followed_up", nextFollowUp: "2026-12-09", actor: "Donna" });
+    expect((await POST(post({ brand: "b", op: "activity", id: "o1", kind: "booked", event_date: "whenever" }))).status).toBe(400);
+    expect((await POST(post({ brand: "b", op: "handed_off", draft_id: "d1" }))).status).toBe(200);
+    expect(mocks.setDraftStatus.mock.calls[0].slice(1, 3)).toEqual(["d1", "handed_off"]);
+    expect((await POST(post({ brand: "b", op: "approve", draft_id: "d1" }))).status).toBe(400);
+  });
+
+  it("Donna can propose a draft but cannot approve one", async () => {
+    expect((await POST(post({ brand: "b", op: "draft", opportunity_id: "o1", to: "pat@example.org", subject: "Speaker for January?", body: "Hi Pat" }))).status).toBe(200);
+    expect(mocks.saveDraft.mock.calls[0][1]).toEqual({ opportunityId: "o1", draftId: null, toEmail: "pat@example.org", subject: "Speaker for January?", body: "Hi Pat" });
+    expect(mocks.setDraftStatus).not.toHaveBeenCalled();
+  });
+});

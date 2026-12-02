@@ -1,0 +1,25 @@
+const ZONE = "America/Chicago";
+
+/** "Tue, Dec 9, 12:00 PM" in Central time. */
+export function talkTime(at: Date | string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
+}
+
+/** "Tue, Dec 9" for a firm-local day key. */
+export function dayLabel(key: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+/** "2026-12-09T12:00" in Central, for a datetime-local input. */
+export function localInputValue(at: Date | string | null): string {
+  if (!at) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+// Shared classes; kept out of the client module so server pages get plain strings.
+export const button = "ui-action-secondary ui-focus-ring min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50";
+export const primary = "ui-action-primary ui-focus-ring min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50";
+export const card = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5";
