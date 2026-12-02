@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Long-press the SWapp icon: straight to a new video. -->
+<!-- Long-press the SWapp icon: SWapp's New video page, where Full auto and Wi-Fi only are set. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="new_video"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
         android:shortcutShortLabel="@string/new_video">
-        <intent android:action="android.intent.action.VIEW" android:data="swappsend://pick"
+        <intent android:action="android.intent.action.VIEW" android:data="https://app.bookkeepingconroe.com/showrunner/new"
             android:targetPackage="com.southwestdigital.send"
-            android:targetClass="com.southwestdigital.send.MainActivity" />
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" />
     </shortcut>
 </shortcuts>

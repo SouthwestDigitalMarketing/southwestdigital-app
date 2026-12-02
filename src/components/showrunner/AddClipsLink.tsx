@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { addClipsAppHref } from "@/lib/showrunner/production";
+import { readSendSettings } from "@/lib/showrunner/send-settings";
 
 /**
  * Add clips on a phone opens the SWapp app's picker (Tom, 2026-12-02): ripley's web send page stops when the
@@ -16,7 +17,7 @@ export function AddClipsLink({ batch, className, children }: { batch: string; cl
       onClick={(event) => {
         if (!/Android/i.test(navigator.userAgent)) return;
         event.preventDefault();
-        window.location.href = addClipsAppHref(batch, window.location.origin + web);
+        window.location.href = addClipsAppHref(batch, window.location.origin + web, readSendSettings().wifiOnly);
       }}
     >
       {children}

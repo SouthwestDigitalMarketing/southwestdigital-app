@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VideoCard } from "@/components/showrunner/VideosInProgress";
-import { HELD_LABEL, addClipsAppHref, episodeHref, isWaitingForYou, barOrder, productionItem, stageProgress, stoppedReason } from "./production";
+import { HELD_LABEL, addClipsAppHref, newVideoAppHref, stopSendingAppHref, episodeHref, isWaitingForYou, barOrder, productionItem, stageProgress, stoppedReason } from "./production";
 
 const base: VideoCard = { batch: "b1", project: "TREB 261125 New Video", state: "episode", stage: null, steps: null, render: null, url: null, title: null, thumbnail: null, details: null };
 
@@ -118,10 +118,33 @@ describe("barOrder", () => {
 });
 
 describe("addClipsAppHref", () => {
-  it("opens the app's Add clips picker, falling back to the web send page", () => {
+  it("opens the app's Add clips picker with Wi-Fi only, falling back to the web send page", () => {
     const href = addClipsAppHref("mx6kdmvx-132084", "https://app.example.test/phone?addTo=mx6kdmvx-132084");
     expect(href).toBe(
-      "intent://add?batch=mx6kdmvx-132084#Intent;scheme=swappsend;package=com.southwestdigital.send;S.browser_fallback_url=https%3A%2F%2Fapp.example.test%2Fphone%3FaddTo%3Dmx6kdmvx-132084;end",
+      "intent://add?batch=mx6kdmvx-132084&wifi=1#Intent;scheme=swappsend;package=com.southwestdigital.send;S.browser_fallback_url=https%3A%2F%2Fapp.example.test%2Fphone%3FaddTo%3Dmx6kdmvx-132084;end",
+    );
+    expect(addClipsAppHref("b1", "https://x.test/phone", false)).toContain("?batch=b1&wifi=0#Intent");
+  });
+});
+
+describe("newVideoAppHref", () => {
+  it("carries Full auto, Wi-Fi only and trimmed instructions to the app's picker", () => {
+    const href = newVideoAppHref({ auto: true, wifiOnly: true }, "  Use the Refugee cover  ", "https://x.test/phone");
+    expect(href.startsWith("intent://pick?auto=1&wifi=1&instructions=Use+the+Refugee+cover#Intent;scheme=swappsend;")).toBe(true);
+    expect(href.endsWith(";S.browser_fallback_url=https%3A%2F%2Fx.test%2Fphone;end")).toBe(true);
+  });
+
+  it("leaves out empty instructions and caps them at 4000 characters", () => {
+    expect(newVideoAppHref({ auto: false, wifiOnly: false }, " ", "https://x.test/phone")).toContain("intent://pick?auto=0&wifi=0#Intent");
+    const long = newVideoAppHref({ auto: true, wifiOnly: true }, "a".repeat(5000), "https://x.test/phone");
+    expect(new URLSearchParams(long.slice("intent://pick?".length, long.indexOf("#"))).get("instructions")).toHaveLength(4000);
+  });
+});
+
+describe("stopSendingAppHref", () => {
+  it("opens the app's cancel with no web fallback", () => {
+    expect(stopSendingAppHref("mx6kdmvx-132084")).toBe(
+      "intent://cancel?batch=mx6kdmvx-132084#Intent;scheme=swappsend;package=com.southwestdigital.send;end",
     );
   });
 });

@@ -17,18 +17,23 @@ and the ripley page is plain http, so background web APIs are not available.
 - 8 MiB pieces through `/upload-status` and `PUT /upload?offset=`; a stop resumes
   from what ripley already has.
 - Runs as a WorkManager data-sync foreground job with a progress notification
-  (tap opens the app; no buttons). Cancel is in the app only and calls `POST /cancel`,
-  which deletes the half-sent batch on ripley (refused once everything arrived).
+  (tap opens SWapp on that video's page; no buttons). **Stop sending** on SWapp's episode page opens
+  `swappsend://cancel?batch=<id>` (3.12+): the app stops the send and calls `POST /cancel`, which deletes the
+  half-sent batch on ripley (refused once everything arrived), then returns to SWapp.
 - No Pause or Resume (Tom, 2026-11-30: a stray Pause left a send stuck at 73% for a day).
   `ResumeWorker` starts every batch that is not all sent, each time the app opens and
   every 15 minutes, and gives failed files another try. A send already running or
-  waiting to retry is left alone (`ExistingWorkPolicy.KEEP`). Batches paused by older
+  running is left alone; one waiting out its retry delay starts again at once (3.12). Batches paused by older
   versions resume on the first open of 3.9 (versionCode 12).
-- Files ripley already has (same name and byte size) are not sent again; the app
-  shows "already on ripley, not sent again".
-- `swappsend://pick` opens the app straight to the picker.
-- **Wi-Fi only** switch (3.11, on by default, saved): sends run only on an unmetered network and the card says
-  "Waiting for Wi-Fi" on mobile data; off, any connection. Changing it re-queues unsent batches.
+- Files ripley already has (same name and byte size) are not sent again.
+- **No screen of its own (3.12, Tom 2026-12-02):** status shows only on SWapp's episode page. `MainActivity`
+  is a translucent hop, excluded from recents: picker, queue the send, open SWapp on the video's page, finish.
+  Opened any other way (recents, a stray link) it goes straight to SWapp. The long-press shortcut opens SWapp's
+  New video page.
+- `swappsend://pick?auto=1|0&wifi=1|0&instructions=…` opens the playlists question, then the picker. Full auto,
+  Wi-Fi only and the instructions are set on SWapp's New video page (remembered there in localStorage).
+- **Wi-Fi only** (3.11, on by default, saved in the app too): sends run only on an unmetered network; off, any
+  connection. A `wifi` value in a swappsend link that differs from the saved one re-queues unsent batches.
 - `swappsend://add?batch=<id>` (3.10+) opens the picker for a video's Add clips; the files join that video.
   SWapp's Add clips buttons use it on Android, falling back to ripley's web send page for older apps.
 

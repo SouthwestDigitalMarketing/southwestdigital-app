@@ -20,6 +20,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -156,8 +157,20 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
         fun start(context: Context, batch: String) = enqueue(context, batch, ExistingWorkPolicy.REPLACE)
 
-        /** Starts the batch unless its send is already running or waiting to retry. */
-        fun startIfIdle(context: Context, batch: String) = enqueue(context, batch, ExistingWorkPolicy.KEEP)
+        /**
+         * Starts the batch unless its send is running right now. A send waiting out its retry delay starts over at
+         * once: the linear backoff grows with every dropped connection, and after a day of café Wi-Fi and an app
+         * update it held a send for longer than Tom would wait (Tom, 2026-12-02).
+         */
+        fun startIfIdle(context: Context, batch: String) {
+            val running = try {
+                WorkManager.getInstance(context).getWorkInfosForUniqueWork(batch).get()
+                    .any { it.state == WorkInfo.State.RUNNING }
+            } catch (e: Exception) {
+                false
+            }
+            if (!running) start(context, batch)
+        }
 
         private fun enqueue(context: Context, batch: String, policy: ExistingWorkPolicy) {
             val request = OneTimeWorkRequestBuilder<UploadWorker>()
@@ -182,7 +195,10 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val sent = batch.items.sumOf { it.sent }
             val done = batch.items.count { it.state == "arrived" || it.state == "reused" }
             val pct = (100 * sent / total).toInt()
-            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            // Tap: SWapp on this video's page, the one place status shows (Tom, 2026-12-02).
+            val page = MainActivity.episodePath(batch.addTo.ifEmpty { batch.id })
+            val open = PendingIntent.getActivity(context, batch.id.hashCode(), MainActivity.swappIntent(context, page),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             return NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_upload)
                 .setContentTitle("Sending to ripley: $done of ${batch.items.size} files")
