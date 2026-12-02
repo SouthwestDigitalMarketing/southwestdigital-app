@@ -1,4 +1,5 @@
 import { requestFinish, requestHold } from "@/app/(app)/showrunner/editor/actions";
+import { AddClipsLink } from "@/components/showrunner/AddClipsLink";
 
 /** More coming holds the video before the render; Go ahead lets it carry on (Tom, 2026-11-30). */
 function HoldButton({ batch, held }: { batch: string; held: boolean }) {
@@ -42,12 +43,12 @@ export function WaitingActions({
     );
   }
   const addClips = (
-    <a
-      href={`/phone?addTo=${encodeURIComponent(batch)}`}
+    <AddClipsLink
+      batch={batch}
       className="inline-flex rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-900"
     >
       Add clips
-    </a>
+    </AddClipsLink>
   );
   if (!waiting) {
     return (

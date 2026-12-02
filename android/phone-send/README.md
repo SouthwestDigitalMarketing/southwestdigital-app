@@ -27,6 +27,8 @@ and the ripley page is plain http, so background web APIs are not available.
 - Files ripley already has (same name and byte size) are not sent again; the app
   shows "already on ripley, not sent again".
 - `swappsend://pick` opens the app straight to the picker.
+- `swappsend://add?batch=<id>` (3.10+) opens the picker for a video's Add clips; the files join that video.
+  SWapp's Add clips buttons use it on Android, falling back to ripley's web send page for older apps.
 
 ## Build (on ripley)
 

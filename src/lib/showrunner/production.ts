@@ -20,6 +20,26 @@ export function episodeHref(batch: string): string {
   return `/showrunner/editor/${encodeURIComponent(batch)}`;
 }
 
+/**
+ * The SWapp app's Add clips picker for this video (app 3.10+, swappsend://add). Older apps do not claim that link,
+ * so Chrome opens [fallback], the web send page.
+ */
+export function addClipsAppHref(batch: string, fallback: string): string {
+  return `intent://add?batch=${encodeURIComponent(batch)}#Intent;scheme=swappsend;package=com.southwestdigital.send;S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
+}
+
+/**
+ * Bar order (Tom, 2026-12-02: the bar showed only an old stopped video): sending or building first, then waiting,
+ * then stopped; newest first within each. Batch ids start with the send time in base 36.
+ */
+export function barOrder(items: ProductionItem[]): ProductionItem[] {
+  const group = (item: ProductionItem) => (item.stopped ? 2 : item.waiting ? 1 : 0);
+  return [...items].sort((a, b) => group(a) - group(b) || (a.batch < b.batch ? 1 : a.batch > b.batch ? -1 : 0));
+}
+
+/** Rows the bar shows before a "+N more" row to the Videos tab. */
+export const BAR_ROWS = 3;
+
 /** True while the autopilot is at the gate waiting for more clips or Finish. */
 export function isWaitingForYou(
   steps?: { state: string; label: string }[] | null,

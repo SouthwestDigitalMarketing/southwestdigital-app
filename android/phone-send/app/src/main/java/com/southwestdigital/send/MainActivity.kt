@@ -175,10 +175,19 @@ class MainActivity : Activity() {
         finish()
     }
 
-    /** SWapp's My phone button opens swappsend://pick: go straight to the picker. */
+    /**
+     * SWapp's My phone button opens swappsend://pick: go straight to the picker. A video's Add clips opens
+     * swappsend://add?batch=<id>: the picker, and the files join that video (Tom, 2026-12-02).
+     */
     private fun handle(intent: Intent?) {
-        if (intent?.data?.scheme == "swappsend") {
-            intent.data = null
+        val data = intent?.data ?: return
+        if (data.scheme != "swappsend") return
+        intent.data = null
+        val target = data.getQueryParameter("batch").orEmpty()
+        if (data.host == "add" && Regex("^[A-Za-z0-9-]{1,40}$").matches(target)) {
+            addTarget = target
+            openPicker()
+        } else {
             choosePlaylists()
         }
     }

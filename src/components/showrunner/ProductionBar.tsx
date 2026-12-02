@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { requestFinish } from "@/app/(app)/showrunner/editor/actions";
-import { episodeHref, type ProductionItem } from "@/lib/showrunner/production";
+import { AddClipsLink } from "@/components/showrunner/AddClipsLink";
+import { BAR_ROWS, episodeHref, type ProductionItem } from "@/lib/showrunner/production";
 
 /**
  * One thin row on every page while ripley is making a video (Tom, 2026-11-25): the step it is on and a progress
@@ -41,29 +42,41 @@ export function ProductionBar() {
     };
   }, [pathname]);
 
-  const video = videos[0];
-  if (!video) return null;
+  if (videos.length === 0) return null;
+  // One row per video in production, in the route's bar order (Tom, 2026-12-02: a new send hid behind "+1 more").
+  const more = videos.length - BAR_ROWS;
+  return (
+    <div className="shrink-0">
+      {videos.slice(0, BAR_ROWS).map((video) => (
+        <ProductionRow key={video.batch} video={video} current={pathname === episodeHref(video.batch)} />
+      ))}
+      {more > 0 ? (
+        <Link
+          href="/showrunner/editor"
+          className="block border-b border-slate-200 bg-slate-50 px-4 py-1 text-xs text-slate-600 hover:opacity-80"
+        >
+          +{more} more
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+function ProductionRow({ video, current }: { video: ProductionItem; current: boolean }) {
   const href = episodeHref(video.batch);
   const pct = Math.floor(video.progress * 100);
   const countLabel = video.step && video.steps ? `${video.step} of ${video.steps}` : null;
-  const extra = videos.length > 1 ? `+${videos.length - 1} more` : null;
-  const aria = [
-    video.name,
-    video.stopped ? `Stopped: ${video.label}` : video.label,
-    countLabel,
-    extra,
-    `${pct}%`,
-  ]
+  const aria = [video.name, video.stopped ? `Stopped: ${video.label}` : video.label, countLabel, `${pct}%`]
     .filter(Boolean)
     .join(". ");
   const track = video.stopped ? "bg-rose-600" : video.waiting ? "bg-amber-500" : "bg-slate-600";
   const dot = video.stopped ? "bg-rose-600" : video.waiting ? "bg-amber-500" : "animate-pulse bg-slate-500";
   const control = "rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100";
   return (
-    <div className="relative flex shrink-0 items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-1">
+    <div className="relative flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-1">
       <Link
         href={href}
-        aria-current={pathname === href ? "page" : undefined}
+        aria-current={current ? "page" : undefined}
         className="flex min-w-0 flex-1 items-center gap-2 text-xs hover:opacity-80"
         aria-label={`${aria}. Open production details.`}
       >
@@ -75,13 +88,12 @@ export function ProductionBar() {
           · {video.stopped ? "Stopped: " : ""}
           {video.label}
           {countLabel ? ` · ${countLabel}` : ""}
-          {extra ? ` · ${extra}` : ""}
         </span>
         <span className="shrink-0 font-semibold tabular-nums text-slate-900">{pct}%</span>
       </Link>
-      <Link href={`/phone?addTo=${encodeURIComponent(video.batch)}`} className={control}>
+      <AddClipsLink batch={video.batch} className={control}>
         Add clips
-      </Link>
+      </AddClipsLink>
       {video.waiting ? (
         <form action={requestFinish}>
           <input type="hidden" name="batch" value={video.batch} />
