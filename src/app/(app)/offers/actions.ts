@@ -43,17 +43,26 @@ export async function markQuoteSentAction(formData: FormData) {
   // A send of a never-published quote must still work: publish first (token
   // once, stamp the send snapshot as the published copy, revision 1 once).
   const { quoteRevisions } = await getSchemaCapabilities();
-  const needsPublish = !quote.publicToken || !quote.publishedAt;
-  const publicToken = quote.publicToken ?? randomBytes(32).toString("base64url");
-  const publishedAt = quote.publishedAt ?? now;
-  await prisma.$transaction(async (tx) => {
+  // Two near-simultaneous sends each minted a token pre-tx and the last
+  // writer orphaned the loser's link. The token comes from the re-read row
+  // instead: the winner's stored token is reused, and only a still tokenless
+  // row mints once.
+  const { firstSentAtBefore } = await prisma.$transaction(async (tx) => {
     await lockQuoteMutation(tx, brand.id, quote.id, "edit");
+    const fresh = await tx.quote.findFirst({
+      where: { id: quote.id },
+      select: { publicToken: true, firstSentAt: true, publishedAt: true },
+    });
+    if (!fresh) throw new Error("Not found");
+    const publicToken = fresh.publicToken ?? randomBytes(32).toString("base64url");
+    const needsPublish = !fresh.publicToken || !fresh.publishedAt;
+    const publishedAt = fresh.publishedAt ?? now;
     await tx.quote.update({
     where: { id: quote.id },
     data: {
       status: "sent",
       sentAt: now,
-      firstSentAt: quote.firstSentAt ?? now,
+      firstSentAt: fresh.firstSentAt ?? now,
       lastSentAt: now,
       lastActivityAt: now,
       expiresAt: send.expiresAt,
@@ -85,13 +94,14 @@ export async function markQuoteSentAction(formData: FormData) {
         });
       }
     }
+    return { publicToken, firstSentAtBefore: fresh.firstSentAt };
   });
 
   await supersedeReplacedOnFirstSend({
     brandId: brand.id,
     quoteId: quote.id,
     snapshot: send.snapshot,
-    firstSentAtBefore: quote.firstSentAt,
+    firstSentAtBefore,
   });
   revalidatePath("/offers");
   redirect(`/offers/${id}?sent=1`);
@@ -124,17 +134,24 @@ export async function resendQuoteAction(formData: FormData) {
   // Backstop like markQuoteSentAction: a resent quote with no public token
   // still needs a readable client link.
   const { quoteRevisions } = await getSchemaCapabilities();
-  const needsPublish = !quote.publicToken || !quote.publishedAt;
-  const publicToken = quote.publicToken ?? randomBytes(32).toString("base64url");
-  const publishedAt = quote.publishedAt ?? now;
-  await prisma.$transaction(async (tx) => {
+  // Same token-once rule as markQuoteSentAction: the token comes from the
+  // re-read row so a concurrent send's token wins.
+  const { firstSentAtBefore } = await prisma.$transaction(async (tx) => {
     await lockQuoteMutation(tx, brand.id, quote.id, "edit");
+    const fresh = await tx.quote.findFirst({
+      where: { id: quote.id },
+      select: { publicToken: true, firstSentAt: true, publishedAt: true },
+    });
+    if (!fresh) throw new Error("Not found");
+    const publicToken = fresh.publicToken ?? randomBytes(32).toString("base64url");
+    const needsPublish = !fresh.publicToken || !fresh.publishedAt;
+    const publishedAt = fresh.publishedAt ?? now;
     await tx.quote.update({
     where: { id: quote.id },
     data: {
       status: "sent",
       sentAt: now,
-      firstSentAt: quote.firstSentAt ?? now,
+      firstSentAt: fresh.firstSentAt ?? now,
       lastSentAt: now,
       lastActivityAt: now,
       lastFollowUpAt: now,
@@ -167,13 +184,14 @@ export async function resendQuoteAction(formData: FormData) {
         });
       }
     }
+    return { firstSentAtBefore: fresh.firstSentAt };
   });
 
   await supersedeReplacedOnFirstSend({
     brandId: brand.id,
     quoteId: quote.id,
     snapshot: send.snapshot,
-    firstSentAtBefore: quote.firstSentAt,
+    firstSentAtBefore,
   });
   revalidatePath("/offers");
   revalidatePath(`/offers/${id}`);
@@ -251,12 +269,31 @@ export async function reassignQuoteContactAction(formData: FormData) {
   // never the published copy, no revision); an unsent quote takes the
   // pre-send live path (latest revision updated in place, no expiry or promo
   // stamp, no supersede). Frozen quotes already threw above.
-  const sent = quote.firstSentAt !== null;
-  const publishedAt = quote.publishedAt ?? new Date();
-  const publicToken = quote.publicToken ?? randomBytes(32).toString("base64url");
+  //
+  // The branch decision is re-read INSIDE the transaction after the row lock:
+  // a send that lands between our first read and the lock takes the sent
+  // (draft-only) branch, and a freeze that lands meanwhile throws with no
+  // quote write. The token also comes from the fresh row, so a concurrent
+  // send's token wins instead of being orphaned by a second mint.
+  const sentBeforeTx = quote.firstSentAt !== null;
 
-  await prisma.$transaction(async (tx) => {
-  await lockQuoteMutation(tx, brand.id, quote.id, sent ? "edit" : "publish");
+  const { nowSent, liveToken } = await prisma.$transaction(async (tx) => {
+  await lockQuoteMutation(tx, brand.id, quote.id, sentBeforeTx ? "edit" : "publish");
+  const fresh = await tx.quote.findFirst({
+    where: { id: quote.id },
+    select: {
+      ...quoteFreezeSelect,
+      status: true,
+      firstSentAt: true,
+      publicToken: true,
+      publishedAt: true,
+    },
+  });
+  if (!fresh) throw new Error("Not found");
+  assertQuoteNotFrozen(fresh);
+  const nowSent = fresh.firstSentAt !== null;
+  const liveToken = fresh.publicToken ?? randomBytes(32).toString("base64url");
+  const liveAt = fresh.publishedAt ?? new Date();
   const clientRecord = await tx.quoteClient.create({
     data: {
       brandId: brand.id,
@@ -267,7 +304,7 @@ export async function reassignQuoteContactAction(formData: FormData) {
     select: { id: true },
   });
 
-  if (sent) {
+  if (nowSent) {
     await tx.quote.update({
       where: { id: quote.id },
       data: {
@@ -282,9 +319,9 @@ export async function reassignQuoteContactAction(formData: FormData) {
         clientId: clientRecord.id,
         snapshotJson: snapshot,
         publishedSnapshotJson: snapshot,
-        publicToken,
-        publishedAt,
-        lastActivityAt: publishedAt,
+        publicToken: liveToken,
+        publishedAt: liveAt,
+        lastActivityAt: liveAt,
       },
     });
   } else {
@@ -298,7 +335,7 @@ export async function reassignQuoteContactAction(formData: FormData) {
       // place, stamping when it went live.
       await tx.quoteRevision.update({
         where: { id: latestRevision.id },
-        data: { snapshotJson: snapshot, publishedAt },
+        data: { snapshotJson: snapshot, publishedAt: liveAt },
       });
     } else {
       await tx.quoteRevision.create({
@@ -307,7 +344,7 @@ export async function reassignQuoteContactAction(formData: FormData) {
           quoteId: quote.id,
           version: 1,
           snapshotJson: snapshot,
-          publishedAt,
+          publishedAt: liveAt,
         },
       });
     }
@@ -317,9 +354,9 @@ export async function reassignQuoteContactAction(formData: FormData) {
         clientId: clientRecord.id,
         snapshotJson: snapshot,
         publishedSnapshotJson: snapshot,
-        publicToken,
-        publishedAt,
-        lastActivityAt: publishedAt,
+        publicToken: liveToken,
+        publishedAt: liveAt,
+        lastActivityAt: liveAt,
       },
     });
   }
@@ -335,12 +372,13 @@ export async function reassignQuoteContactAction(formData: FormData) {
         },
     }, tx);
   }
+  return { nowSent, liveToken };
   });
 
   revalidatePath("/offers");
   revalidatePath(`/offers/${quote.id}`);
-  if (!sent) {
-    revalidatePath(`/proposal/${publicToken}`);
+  if (!nowSent) {
+    revalidatePath(`/proposal/${liveToken}`);
   }
 }
 
@@ -571,14 +609,25 @@ export async function setOfferStatusAction(formData: FormData) {
   // stamped send snapshot as the published copy, revision 1 once) — the same
   // block markQuoteSentAction uses — so the next builder save hits the normal
   // sent path instead of the never-published backstop.
-  const needsPublish = Boolean(sentAt) && (!quote.publicToken || !quote.publishedAt);
-  const { quoteRevisions } = needsPublish
+  //
+  // The token comes from the re-read row inside the transaction: two
+  // near-simultaneous sends reuse the winner's stored token instead of each
+  // minting one and orphaning the loser's link.
+  const { quoteRevisions } = sentAt
     ? await getSchemaCapabilities()
     : { quoteRevisions: false };
-  const publicToken = quote.publicToken ?? randomBytes(32).toString("base64url");
-  const publishedAt = quote.publishedAt ?? sentAt ?? new Date();
-  await prisma.$transaction(async (tx) => {
+  const { publicToken, firstSentAtBefore, didPublish } = await prisma.$transaction(async (tx) => {
     await lockQuoteMutation(tx, brand.id, quote.id, status === "archived" ? "edit" : "restore");
+    const fresh = sentAt
+      ? await tx.quote.findFirst({
+          where: { id: quote.id },
+          select: { publicToken: true, firstSentAt: true, sentAt: true, publishedAt: true },
+        })
+      : null;
+    if (sentAt && !fresh) throw new Error("Not found");
+    const token = fresh?.publicToken ?? quote.publicToken ?? randomBytes(32).toString("base64url");
+    const needsPublish = Boolean(sentAt) && (!fresh?.publicToken || !fresh?.publishedAt);
+    const publishedAt = fresh?.publishedAt ?? sentAt ?? new Date();
     await tx.quote.update({
     where: { id: quote.id },
     data: {
@@ -587,13 +636,13 @@ export async function setOfferStatusAction(formData: FormData) {
       ...(sentAt && send
         ? {
             sentAt,
-            firstSentAt: quote.firstSentAt ?? quote.sentAt ?? sentAt,
+            firstSentAt: fresh?.firstSentAt ?? fresh?.sentAt ?? sentAt,
             lastSentAt: sentAt,
             expiresAt: send.expiresAt,
             snapshotJson: send.snapshot as Prisma.InputJsonValue,
             ...(needsPublish
               ? {
-                  publicToken,
+                  publicToken: token,
                   publishedAt,
                   publishedSnapshotJson: send.snapshot as Prisma.InputJsonValue,
                 }
@@ -620,6 +669,7 @@ export async function setOfferStatusAction(formData: FormData) {
         });
       }
     }
+    return { publicToken: token, firstSentAtBefore: fresh?.firstSentAt ?? null, didPublish: needsPublish };
   });
 
   if (sentAt) {
@@ -627,12 +677,12 @@ export async function setOfferStatusAction(formData: FormData) {
       brandId: brand.id,
       quoteId: quote.id,
       snapshot: send?.snapshot ?? quote.snapshotJson,
-      firstSentAtBefore: quote.firstSentAt ?? null,
+      firstSentAtBefore,
     });
   }
   revalidatePath("/offers");
   revalidatePath(`/offers/${id}`);
-  if (needsPublish) {
+  if (didPublish) {
     revalidatePath(`/proposal/${publicToken}`);
   } else if (revokePublicLink && quote.publicToken) {
     revalidatePath(`/proposal/${quote.publicToken}`);

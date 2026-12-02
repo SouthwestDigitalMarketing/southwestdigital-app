@@ -10,6 +10,7 @@ import {
   shouldShowUpdateButton,
   staffProposalPath,
   staffUrlFromStatus,
+  unlinkedButtonLabel,
 } from "./offerLiveView";
 import type { OfferLiveStatus } from "@/lib/quotes/offerLiveStatus";
 
@@ -120,6 +121,22 @@ describe("autosave indicator", () => {
   it("shows unsaved changes while dirty and idle", () => {
     expect(autosaveIndicatorText("idle", true)).toBe("Unsaved changes");
     expect(autosaveIndicatorText("saving", true)).toBe("Saving…");
+  });
+});
+
+describe("unlinked header button label", () => {
+  it("shows Saving… while a save may still land", () => {
+    expect(unlinkedButtonLabel(null, false)).toBe("Saving…");
+    expect(unlinkedButtonLabel({ state: "new" }, false)).toBe("Saving…");
+    expect(unlinkedButtonLabel(LIVE, false)).toBe("Saving…");
+  });
+
+  it("shows the frozen label when no link will ever come", () => {
+    expect(unlinkedButtonLabel(null, true)).toBe("Locked — no proposal link");
+    expect(unlinkedButtonLabel({ state: "new" }, true)).toBe("Locked — no proposal link");
+    expect(unlinkedButtonLabel({ state: "frozen", clientUrl: null, staffUrl: null }, false)).toBe(
+      "Locked — no proposal link",
+    );
   });
 });
 

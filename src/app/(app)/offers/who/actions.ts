@@ -813,7 +813,9 @@ export async function publishOfferChangesAction(
     pricing: state.pricing ?? previous.pricing,
     isTestProposal: state.isTestProposal ?? previous.isTestProposal,
   });
-  const publicToken = existing.publicToken ?? randomBytes(32).toString("base64url");
+  // Token-once like the send paths: the token comes from the re-read row
+  // inside each transaction, so a concurrent publish/send reuses the
+  // winner's stored token instead of minting a second one.
   const { quoteRevisions, quoteEngagement } = await getSchemaCapabilities();
   const publishedAt = new Date();
   const primaryContactId = quoteContactSummaryFromSnapshot(baseSnapshot).contactId;
@@ -830,8 +832,14 @@ export async function publishOfferChangesAction(
   const expiresAt = resolveQuoteExpiresAtForWrite({ at: publishedAt, snapshot, promoDeadline });
 
   if (!quoteRevisions) {
-    await prisma.$transaction(async (tx) => {
+    const publicToken = await prisma.$transaction(async (tx) => {
       await lockQuoteMutation(tx, brand.id, existing.id, "publish");
+      const freshTokenRow = await tx.quote.findFirst({
+        where: { id: existing.id },
+        select: { publicToken: true },
+      });
+      if (!freshTokenRow) throw new Error("Offer not found.");
+      const publicToken = freshTokenRow.publicToken ?? randomBytes(32).toString("base64url");
       const clientId = await ensureExclusiveQuoteClient(tx, {
         brandId: brand.id,
         quoteId: existing.id,
@@ -863,6 +871,7 @@ export async function publishOfferChangesAction(
         },
       }, tx);
     }
+    return publicToken;
     });
     await supersedeReplacedQuoteOnWrite(brand.id, snapshot, existing.id);
     revalidatePath("/offers");
@@ -871,8 +880,14 @@ export async function publishOfferChangesAction(
     return { publicPath: `/proposal/${publicToken}`, version: 1 };
   }
 
-  const version = await prisma.$transaction(async (tx) => {
+  const { version, publicToken } = await prisma.$transaction(async (tx) => {
     await lockQuoteMutation(tx, brand.id, existing.id, "publish");
+    const freshTokenRow = await tx.quote.findFirst({
+      where: { id: existing.id },
+      select: { publicToken: true },
+    });
+    if (!freshTokenRow) throw new Error("Offer not found.");
+    const publicToken = freshTokenRow.publicToken ?? randomBytes(32).toString("base64url");
   const latestRevision = await tx.quoteRevision.findFirst({
     where: { brandId: brand.id, quoteId: existing.id },
     orderBy: { version: "desc" },
@@ -924,7 +939,7 @@ export async function publishOfferChangesAction(
       },
     }, tx);
   }
-  return version;
+  return { version, publicToken };
   });
 
   await supersedeReplacedQuoteOnWrite(brand.id, snapshot, existing.id);

@@ -314,6 +314,51 @@ describe("public proposal page lifecycle", () => {
     expect(mocks.supersede).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["quote accepted with no engagement", { status: "accepted", engagement: null }],
+    ["engagement accepted without signedAt", { status: "draft", engagement: { brandId: "brand", status: "accepted", signedAt: null } }],
+    ["engagement signed without signedAt", { status: "draft", engagement: { brandId: "brand", status: "signed", signedAt: null } }],
+    ["engagement onboarding fee PAID without signedAt", { status: "draft", engagement: { brandId: "brand", status: "active", signedAt: null, onboardingFeeStatus: "PAID" } }],
+    ["engagement proposal accepted in onboardingData without signedAt", { status: "draft", engagement: { brandId: "brand", status: "active", signedAt: null, onboardingData: { proposalAcceptance: { acceptedAt: "2026-02-01T00:00:00.000Z" } } } }],
+  ])("never-viewed %s quote opened by the client writes nothing and never supersedes", async (_name, frozen) => {
+    mocks.headersGet.mockReturnValue("firm.example.test");
+    mocks.resolvePublicBrand.mockResolvedValue(brand);
+    mocks.getSchemaCapabilities.mockResolvedValue({
+      quoteRevisions: true,
+      quoteEngagement: true,
+      proposalCatalog: true,
+      catalogProductKind: true,
+      proposalPackageDefaults: true,
+      agreementTemplates: true,
+    });
+    const snapshot = sentinelBookkeepingSnapshot();
+    mocks.quoteFindFirst.mockResolvedValue({
+      ...quoteRow(snapshot),
+      ...frozen,
+      firstViewedAt: null,
+      firstSentAt: null,
+      sentAt: null,
+      lastSentAt: null,
+    });
+    mocks.quoteRevisionFindFirst.mockResolvedValue({ snapshotJson: snapshot });
+    mocks.brandDiscountFindMany.mockResolvedValue([]);
+    mocks.engagementFindFirst.mockResolvedValue({
+      status: "active",
+      isTestProposal: false,
+      signedAt: null,
+      onboardingData: {},
+      agreementText: "Public hourly agreement",
+    });
+    mocks.catalogServiceFindMany.mockResolvedValue(sentinelCatalogRows);
+    const page = await PublicProposalPage({
+      params: Promise.resolve({ token: "token" }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(page).toBeDefined();
+    expect(mocks.quoteUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.supersede).not.toHaveBeenCalled();
+  });
+
   it("first view on a live sent quote still stamps the origin/main self-heal fields", async () => {
     mocks.headersGet.mockReturnValue("firm.example.test");
     mocks.resolvePublicBrand.mockResolvedValue(brand);

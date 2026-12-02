@@ -27,6 +27,20 @@ export function hasLiveUrls(status: OfferLiveStatus | null | undefined): boolean
   return Boolean(clientUrlFromStatus(status) && staffUrlFromStatus(status));
 }
 
+/**
+ * Builder header label for the link buttons while there is no link to open.
+ * A frozen quote with no published link is labeled as locked — never
+ * "Saving…", which would imply a save is still coming (autosave has stopped
+ * for good on frozen quotes). Only used when `hasLiveUrls` is false.
+ */
+export function unlinkedButtonLabel(
+  live: OfferLiveStatus | null | undefined,
+  frozen: boolean,
+): "Locked — no proposal link" | "Saving…" {
+  if (frozen || live?.state === "frozen") return "Locked — no proposal link";
+  return "Saving…";
+}
+
 /** Staff path for a public token. The origin is prepended by the caller. */
 export function staffProposalPath(publicToken: string): string {
   return `/proposal/${encodeURIComponent(publicToken)}?internal=1`;

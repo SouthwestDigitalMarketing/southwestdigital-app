@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   staff: vi.fn(),
   quoteFindFirst: vi.fn(),
+  txQuoteFindFirst: vi.fn(),
   txQuoteUpdate: vi.fn(),
   txQuoteClientCreate: vi.fn(),
   txRevisionFindFirst: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock("@/lib/prisma", () => ({
     brandDiscount: { findMany: mocks.discountFindMany },
     $transaction: (fn: (tx: unknown) => unknown) =>
       fn({
-        quote: { update: mocks.txQuoteUpdate },
+        quote: { findFirst: mocks.txQuoteFindFirst, update: mocks.txQuoteUpdate },
         quoteClient: { create: mocks.txQuoteClientCreate },
         quoteRevision: {
           findFirst: mocks.txRevisionFindFirst,
@@ -52,9 +53,15 @@ vi.mock("@/lib/quotes/sendExpiry", async (importOriginal) => {
   return { ...actual, supersedeReplacedOnFirstSend: (...args: unknown[]) => mocks.supersede(...args) };
 });
 
-import { reassignQuoteContactAction, setOfferStatusAction } from "./actions";
+import { markQuoteSentAction, reassignQuoteContactAction, resendQuoteAction, setOfferStatusAction } from "./actions";
 
 const NOW = new Date("2026-03-01T00:00:00.000Z");
+
+function idForm() {
+  const data = new FormData();
+  data.set("id", "quote");
+  return data;
+}
 
 function statusForm(status: string) {
   const data = new FormData();
@@ -79,6 +86,8 @@ beforeEach(() => {
   mocks.lock.mockResolvedValue({});
   mocks.txQuoteClientCreate.mockResolvedValue({ id: "client-new" });
   mocks.discountFindMany.mockResolvedValue([]);
+  // Steady state: the in-tx re-read sees the same row the action first read.
+  mocks.txQuoteFindFirst.mockImplementation(async () => mocks.quoteFindFirst());
   mocks.contactFindFirst.mockResolvedValue({
     id: "contact",
     name: "Bea New",
@@ -143,6 +152,85 @@ describe("setOfferStatusAction → sent", () => {
     expect(data).not.toHaveProperty("publishedAt");
     expect(data).not.toHaveProperty("publicToken");
     expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
+  });
+
+  it("a concurrent send's token wins: status send reuses the fresh row's token", async () => {
+    mocks.quoteFindFirst.mockResolvedValue({
+      id: "quote",
+      status: "draft",
+      sentAt: null,
+      firstSentAt: null,
+      publicToken: null,
+      expiresAt: null,
+      snapshotJson: { kind: "consulting" },
+      publishedAt: null,
+      engagement: null,
+    });
+    // A parallel send committed first: the re-read sees its token.
+    mocks.txQuoteFindFirst.mockResolvedValue({
+      publicToken: "send-winner",
+      firstSentAt: null,
+      sentAt: null,
+      publishedAt: null,
+    });
+    mocks.txRevisionFindFirst.mockResolvedValue(null);
+
+    await setOfferStatusAction(statusForm("sent"));
+
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.publicToken).toBe("send-winner");
+    expect(data.publishedSnapshotJson).toEqual(data.snapshotJson);
+    expect(mocks.revalidate).toHaveBeenCalledWith("/proposal/send-winner");
+  });
+});
+
+describe("markQuoteSentAction / resendQuoteAction token-once", () => {
+  function unsentRow(overrides: Record<string, unknown> = {}) {
+    return {
+      id: "quote",
+      status: "draft",
+      firstSentAt: null,
+      publicToken: null,
+      expiresAt: null,
+      snapshotJson: { kind: "consulting" },
+      publishedAt: null,
+      engagement: null,
+      ...overrides,
+    };
+  }
+
+  it("mark-as-sent reuses a concurrently stored token instead of minting", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(unsentRow());
+    mocks.txQuoteFindFirst.mockResolvedValue({
+      publicToken: "send-winner",
+      firstSentAt: null,
+      publishedAt: null,
+    });
+    mocks.txRevisionFindFirst.mockResolvedValue(null);
+
+    await markQuoteSentAction(idForm());
+
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.publicToken).toBe("send-winner");
+    expect(data.firstSentAt).toEqual(NOW);
+    expect(mocks.supersede).toHaveBeenCalledOnce();
+    expect(mocks.supersede.mock.calls[0][0]).toMatchObject({ firstSentAtBefore: null });
+  });
+
+  it("resend reuses a concurrently stored token instead of minting", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(unsentRow({ status: "sent" }));
+    mocks.txQuoteFindFirst.mockResolvedValue({
+      publicToken: "send-winner",
+      firstSentAt: null,
+      publishedAt: null,
+    });
+    mocks.txRevisionFindFirst.mockResolvedValue(null);
+
+    await resendQuoteAction(idForm());
+
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.publicToken).toBe("send-winner");
+    expect(mocks.supersede).toHaveBeenCalledOnce();
   });
 });
 
@@ -216,5 +304,52 @@ describe("reassignQuoteContactAction Spec 11 routing", () => {
     expect(data.publishedSnapshotJson).toEqual(data.snapshotJson);
     expect(data.publishedAt).toEqual(NOW);
     expect(data).not.toHaveProperty("expiresAt");
+  });
+
+  it("a send landing mid-reassign takes the draft-only branch: no published write, no revision, no revalidate", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(quoteRow());
+    // A concurrent send committed between the first read and the row lock.
+    mocks.txQuoteFindFirst.mockResolvedValue(quoteRow({
+      status: "sent",
+      firstSentAt: new Date("2026-02-15T00:00:00.000Z"),
+      publishedAt: new Date("2026-02-15T00:00:00.000Z"),
+      publicToken: "send-winner",
+    }));
+
+    await reassignQuoteContactAction(reassignForm());
+
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(Object.keys(data).sort()).toEqual(["clientId", "snapshotJson"]);
+    expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
+    expect(mocks.txRevisionUpdate).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalledWith(expect.stringMatching(/^\/proposal\//));
+  });
+
+  it("a concurrent send's token wins: the reassign reuses the fresh row's token instead of minting", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(quoteRow());
+    mocks.txQuoteFindFirst.mockResolvedValue(quoteRow({
+      firstSentAt: null,
+      publishedAt: null,
+      publicToken: "send-winner",
+    }));
+    mocks.txRevisionFindFirst.mockResolvedValue(null);
+
+    await reassignQuoteContactAction(reassignForm());
+
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.publicToken).toBe("send-winner");
+    expect(mocks.revalidate).toHaveBeenCalledWith("/proposal/send-winner");
+  });
+
+  it("a freeze landing mid-reassign throws with no quote write and no client write", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(quoteRow());
+    // A backoffice accept committed between the first read and the row lock.
+    mocks.txQuoteFindFirst.mockResolvedValue(quoteRow({
+      engagement: { signedAt: new Date("2026-02-15T00:00:00.000Z") },
+    }));
+
+    await expect(reassignQuoteContactAction(reassignForm())).rejects.toThrow("frozen");
+    expect(mocks.txQuoteUpdate).not.toHaveBeenCalled();
+    expect(mocks.txQuoteClientCreate).not.toHaveBeenCalled();
   });
 });

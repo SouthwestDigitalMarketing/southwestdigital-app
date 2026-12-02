@@ -10,8 +10,8 @@ import {
   useProposalContactInfoDemoState,
 } from "./ProposalContactInfoState";
 import { useBrand } from "@/lib/brands/context";
-import { getOfferKindAction, getOfferLiveStatusAction } from "../who/actions";
-import type { OfferLiveStatus } from "@/lib/quotes/offerLiveStatus";
+import { getOfferKindAction } from "../who/actions";
+import { useOfferAutosave } from "./useOfferAutosave";
 import { clientUrlFromStatus } from "./offerLiveView";
 import { markQuoteSentAction } from "../actions";
 import { MessageTemplateManager, type MessageTemplate } from "./MessageTemplateManager";
@@ -78,11 +78,14 @@ export default function ProposalCoverLetterDemo() {
   const { brand } = useBrand();
   const { contactInfo } = useProposalContactInfoDemoState();
   const [copied, setCopied] = useState(false);
-  const [liveStatus, setLiveStatus] = useState<OfferLiveStatus | null>(null);
   const [offerId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     return new URLSearchParams(window.location.search).get("offer");
   });
+  // Shared autosave status (same instance the header joins): the link and
+  // Send enable as soon as the first save lands, not after a reload.
+  const autosave = useOfferAutosave(offerId);
+  const liveStatus = autosave.live;
   const [followUp] = useState<FollowUpKind | null>(() => {
     if (typeof window === "undefined") return null;
     const raw = new URLSearchParams(window.location.search).get("followUp");
@@ -179,9 +182,6 @@ ${effectiveEmailBody}`;
 
   useEffect(() => {
     if (!offerId) return;
-    void getOfferLiveStatusAction(offerId).then((status) => {
-      setLiveStatus(status);
-    }).catch(() => {});
     void getOfferKindAction(offerId).then((kind) => {
       setOfferKind(kind);
     });

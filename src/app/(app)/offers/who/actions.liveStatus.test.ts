@@ -346,6 +346,26 @@ describe("publishOfferChangesAction stays the full Update publish", () => {
     expect(data.expiresAt).toBeInstanceOf(Date);
     expect(mocks.supersede).toHaveBeenCalledOnce();
   });
+
+  it("reuses a concurrently stored token instead of minting a second one", async () => {
+    const published = draftSnapshot();
+    mocks.quoteFindFirst.mockResolvedValue(existingRow({
+      status: "sent",
+      firstSentAt: SENT_AT,
+      publishedAt: PUBLISHED_AT,
+      publicToken: null,
+      snapshotJson: published,
+      publishedSnapshotJson: published,
+    }));
+    // A parallel send committed first: the in-tx re-read sees its token.
+    mocks.txQuoteFindFirst.mockResolvedValue({ publicToken: "send-winner" });
+    mocks.txRevisionFindFirst.mockResolvedValue({ version: 2 });
+    const result = await publishOfferChangesAction("quote", {});
+
+    expect(result).toMatchObject({ publicPath: "/proposal/send-winner", version: 3 });
+    const data = mocks.txQuoteUpdate.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.publicToken).toBe("send-winner");
+  });
 });
 
 describe("getOfferLiveStatusAction", () => {

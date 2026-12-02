@@ -23,6 +23,7 @@ import {
   autosaveIndicatorText,
   hasLiveUrls,
   staffUrlFromStatus,
+  unlinkedButtonLabel,
 } from "./offerLiveView";
 
 /** Named target so repeat "Open proposal" clicks reuse one tab. */
@@ -39,6 +40,9 @@ export default function ProposalAppDemoHeader({
   const autosave = useOfferAutosave(offerId);
   const staffUrl = staffUrlFromStatus(autosave.live);
   const linksReady = hasLiveUrls(autosave.live);
+  // A frozen quote with no published link never gets one: label the
+  // disabled buttons as locked instead of "Saving…".
+  const pendingLabel = unlinkedButtonLabel(autosave.live, autosave.frozen);
   const [isExitDialogOpen, setIsExitDialogOpen] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
   const [exitError, setExitError] = useState<string | null>(null);
@@ -191,23 +195,23 @@ export default function ProposalAppDemoHeader({
             type="button"
             onClick={openStaffProposal}
             disabled={!linksReady}
-            aria-label={linksReady ? "Open proposal" : "Saving…"}
-            title={linksReady ? "Open the staff proposal link (does not count as a view)" : "Saving…"}
+            aria-label={linksReady ? "Open proposal" : pendingLabel}
+            title={linksReady ? "Open the staff proposal link (does not count as a view)" : pendingLabel}
             className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-slate-500 transition hover:text-slate-900 disabled:opacity-40"
           >
             <ExternalLink className="h-4 w-4" />
-            {linksReady ? "Open proposal" : "Saving…"}
+            {linksReady ? "Open proposal" : pendingLabel}
           </button>
           <button
             type="button"
             onClick={() => void copyStaffLink()}
             disabled={!linksReady}
-            aria-label={linksReady ? (staffLinkCopied ? "Copied!" : "Copy staff link") : "Saving…"}
-            title={linksReady ? "Copy the staff proposal link (does not count as a view)" : "Saving…"}
+            aria-label={linksReady ? (staffLinkCopied ? "Copied!" : "Copy staff link") : pendingLabel}
+            title={linksReady ? "Copy the staff proposal link (does not count as a view)" : pendingLabel}
             className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-slate-500 transition hover:text-slate-900 disabled:opacity-40"
           >
             {staffLinkCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            {staffLinkCopied ? "Copied!" : "Copy staff link"}
+            {staffLinkCopied ? "Copied!" : linksReady ? "Copy staff link" : pendingLabel}
           </button>
           <button
             type="button"
