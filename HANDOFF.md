@@ -8,6 +8,8 @@
 - Add clips on Android opens the app (`swappsend://add?batch=`, app 3.10, versionCode 13) instead of ripley's
   web send page, which stops when the browser leaves the screen (batch mx6kpgni-u8caos stalled at 7 MB).
   Older apps fall back to the web page.
+- App 3.11 (versionCode 14, published to ripley's /app.apk): **Wi-Fi only** switch next to Full auto, on by
+  default; sends need an unmetered network ("Waiting for Wi-Fi" on mobile data). Not yet installed on Tom's phone.
 - `push_video_status.py` folds Add clips batches into the video they join (files, counts); `phone_intake.py`
   reports `addTo` for live batches.
 

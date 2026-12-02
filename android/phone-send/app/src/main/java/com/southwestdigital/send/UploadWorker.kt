@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -134,6 +136,24 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         const val CHANNEL = "uploads"
 
+        /** Wi-Fi only (Tom, 2026-12-02): on by default, so a big send never runs over mobile data. */
+        fun wifiOnly(context: Context): Boolean =
+            context.getSharedPreferences("send", Context.MODE_PRIVATE).getBoolean("wifiOnly", true)
+
+        fun setWifiOnly(context: Context, on: Boolean) {
+            context.getSharedPreferences("send", Context.MODE_PRIVATE).edit().putBoolean("wifiOnly", on).apply()
+            // Queued and running sends take the new network rule; a send cut mid-piece carries on from what ripley has.
+            for (b in Store.all(context)) if (b.state != "sent") start(context, b.id)
+        }
+
+        /** True when Wi-Fi only is on and the phone is on mobile data (or nothing), so sends wait. */
+        fun waitingForWifi(context: Context): Boolean {
+            if (!wifiOnly(context)) return false
+            val manager = context.getSystemService(ConnectivityManager::class.java)
+            val caps = manager.getNetworkCapabilities(manager.activeNetwork) ?: return true
+            return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        }
+
         fun start(context: Context, batch: String) = enqueue(context, batch, ExistingWorkPolicy.REPLACE)
 
         /** Starts the batch unless its send is already running or waiting to retry. */
@@ -142,7 +162,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private fun enqueue(context: Context, batch: String, policy: ExistingWorkPolicy) {
             val request = OneTimeWorkRequestBuilder<UploadWorker>()
                 .setInputData(workDataOf("batch" to batch))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder()
+                    .setRequiredNetworkType(if (wifiOnly(context)) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
