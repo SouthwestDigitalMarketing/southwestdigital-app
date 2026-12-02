@@ -23,7 +23,7 @@ and the ripley page is plain http, so background web APIs are not available.
 - No Pause or Resume (Tom, 2026-11-30: a stray Pause left a send stuck at 73% for a day).
   `ResumeWorker` starts every batch that is not all sent, each time the app opens and
   every 15 minutes, and gives failed files another try. A send already running or
-  waiting to retry is left alone (`ExistingWorkPolicy.KEEP`). Batches paused by older
+  running is left alone; one waiting out its retry delay starts again at once (3.12). Batches paused by older
   versions resume on the first open of 3.9 (versionCode 12).
 - Files ripley already has (same name and byte size) are not sent again.
 - **No screen of its own (3.12, Tom 2026-12-02):** status shows only on SWapp's episode page. `MainActivity`
