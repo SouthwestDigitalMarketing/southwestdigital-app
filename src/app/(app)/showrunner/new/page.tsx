@@ -9,6 +9,8 @@ import { createBrandDataContext } from "@/lib/tenancy/context";
 import { ConceptForm, RefineForm } from "@/components/showrunner/PlanForms";
 import { FoldText } from "@/components/showrunner/FoldText";
 import { PlanView } from "@/components/showrunner/PlanView";
+import { ScriptPanel } from "@/components/showrunner/ScriptPanel";
+import { scriptInstructions } from "@/lib/showrunner/script";
 import { deletePlan, startFilming } from "../plan/actions";
 import { NewVideoSteps } from "./steps";
 
@@ -39,7 +41,10 @@ export default async function NewVideoPage({
     planId ? [] : listPlans(context),
   ]);
   const current = saved?.versions.at(-1);
-  const instructions = saved && current ? planInstructions(saved.id, current.plan, saved.picked) : "";
+  // The script rides along under the plan, so ripley knows what Tom meant to say in each clip.
+  const instructions = saved && current
+    ? [planInstructions(saved.id, current.plan, saved.picked), saved.script ? scriptInstructions(saved.script) : ""].filter(Boolean).join("\n").slice(0, 50000)
+    : "";
   const title = current?.plan.options[Math.min(saved?.picked ?? 0, current.plan.options.length - 1)]?.title ?? null;
   const step = one(params.step) === "settings" ? "settings" : "plan";
 
@@ -52,6 +57,7 @@ export default async function NewVideoPage({
           <PlanView plan={current.plan} picked={saved.picked} planId={saved.id} />
         </div>
       </section>
+      <ScriptPanel planId={saved.id} script={saved.script} />
       <form action={startFilming.bind(null, saved.id)}>
         <button type="submit" className="w-full rounded-xl bg-[#ff0000] px-4 py-3 text-base font-semibold text-white hover:bg-red-700">
           Use this plan · Next

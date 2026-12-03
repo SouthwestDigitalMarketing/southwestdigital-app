@@ -182,7 +182,7 @@ export function planText(plan: Plan): string {
 /** gpt-5.5 without reasoning: about 15 seconds a plan on 2026-12-03 (gpt-5.5 low took ~21 s, gpt-5.4 low ~28 s). */
 export const PLAN_MODEL_DEFAULT = "gpt-5.5";
 
-function outputText(response: unknown): string | null {
+export function outputText(response: unknown): string | null {
   if (!response || typeof response !== "object") return null;
   const value = response as { status?: unknown; output_text?: unknown; output?: unknown };
   if (value.status !== "completed") return null;

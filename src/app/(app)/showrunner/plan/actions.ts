@@ -8,6 +8,7 @@ import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
 import { isIdeaId } from "@/lib/showrunner/ideas";
 import { directPlan, parseVersions, withEditedOption, type PlanVersion } from "@/lib/showrunner/plan";
+import { parseScript, withEditedPart, writeScript } from "@/lib/showrunner/script";
 
 export type PlanFormState = { error: string | null };
 
@@ -121,6 +122,55 @@ export async function editOption(_state: PlanFormState, data: FormData): Promise
     return { error: message(error) };
   }
   revalidatePath("/showrunner/new");
+  return { error: null };
+}
+
+/** Write the script beat by beat (Tom, 2026-12-03), or rewrite it with Tom's ask. */
+export async function makeScript(_state: PlanFormState, data: FormData): Promise<PlanFormState> {
+  const id = String(data.get("id") ?? "");
+  const ask = String(data.get("ask") ?? "").trim().slice(0, 50000);
+  const context = await planContext();
+  try {
+    limit(context.actorUserId);
+    const row = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerPlan.findFirst({ where: { id, brandId: context.brandId }, select: { concept: true, versions: true, picked: true, script: true } }),
+    );
+    if (!row) return { error: "That plan is gone." };
+    const current = parseVersions(row.versions).at(-1);
+    if (!current) return { error: "That plan has no version yet." };
+    const script = await writeScript({ concept: row.concept, plan: current.plan, picked: row.picked, current: ask ? parseScript(row.script) : null, ask });
+    await withBrandDataTransaction(context, (tx) => tx.showrunnerPlan.updateMany({ where: { id, brandId: context.brandId }, data: { script } }));
+  } catch (error) {
+    return { error: message(error) };
+  }
+  revalidatePath("/showrunner/new");
+  revalidatePath(`/showrunner/script/${id}`);
+  return { error: null };
+}
+
+/** Tom's own words for one part of the script. */
+export async function editScriptPart(_state: PlanFormState, data: FormData): Promise<PlanFormState> {
+  const id = String(data.get("id") ?? "");
+  const index = Number(data.get("index"));
+  const say = String(data.get("say") ?? "");
+  const context = await planContext();
+  try {
+    const result = await withBrandDataTransaction(context, async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ShowrunnerPlan" WHERE "id" = ${id} FOR UPDATE`;
+      const row = await tx.showrunnerPlan.findFirst({ where: { id, brandId: context.brandId }, select: { script: true } });
+      const script = parseScript(row?.script);
+      if (!script) return { error: "Write the script first." };
+      const edited = withEditedPart(script, index, say);
+      if ("error" in edited) return edited;
+      await tx.showrunnerPlan.update({ where: { id }, data: { script: edited.script } });
+      return { error: null };
+    });
+    if (result.error) return result;
+  } catch (error) {
+    return { error: message(error) };
+  }
+  revalidatePath("/showrunner/new");
+  revalidatePath(`/showrunner/script/${id}`);
   return { error: null };
 }
 

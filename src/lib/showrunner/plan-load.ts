@@ -3,6 +3,7 @@ import "server-only";
 import type { BrandDataContext } from "@/lib/tenancy/context";
 import { withBrandDataTransaction } from "@/lib/tenancy/context";
 import { parseVersions, type PlanVersion } from "./plan";
+import { parseScript, type Script } from "./script";
 
 export type SavedPlan = {
   id: string;
@@ -10,14 +11,15 @@ export type SavedPlan = {
   versions: PlanVersion[];
   picked: number;
   startedAt: Date | null;
+  script: Script | null;
   createdAt: Date;
   updatedAt: Date;
 };
 
-const select = { id: true, concept: true, versions: true, picked: true, startedAt: true, createdAt: true, updatedAt: true } as const;
+const select = { id: true, concept: true, versions: true, picked: true, startedAt: true, script: true, createdAt: true, updatedAt: true } as const;
 
-function shape(row: { id: string; concept: string; versions: unknown; picked: number; startedAt: Date | null; createdAt: Date; updatedAt: Date }): SavedPlan {
-  return { ...row, versions: parseVersions(row.versions) };
+function shape(row: { id: string; concept: string; versions: unknown; picked: number; startedAt: Date | null; script: unknown; createdAt: Date; updatedAt: Date }): SavedPlan {
+  return { ...row, versions: parseVersions(row.versions), script: parseScript(row.script) };
 }
 
 export async function loadPlan(context: BrandDataContext, id: string): Promise<SavedPlan | null> {

@@ -2661,3 +2661,7 @@ inventory and migration gates are in
 ## New video stepper (Johnny, 2026-12-03)
 
 Tom: Plan a video should not be its own button; New video is a stepper. `/showrunner/new` = 1 Plan (ConceptForm / PlanView + RefineForm, or Skip) → 2 Settings (instructions, Full auto, Wi-Fi only) → 3 Files (source picker). `src/app/(app)/showrunner/new/steps.tsx` holds the step bar. `/showrunner/plan` and `/showrunner/plan/[id]` now redirect into it; plan actions redirect/revalidate `/showrunner/new` (Use this plan → `?plan=<id>&step=settings`). Overview shows only New video. Ideas Plan it → `/showrunner/new?idea=<id>`.
+
+## Beat-by-beat script and beat cards (Johnny, 2026-12-03)
+
+Tom has no teleprompter budget, so he films one beat at a time. On New video's Plan step, **Script** → Write the script (`makeScript`, gpt-5.5 via `writeScript` in `src/lib/showrunner/script.ts`, ~8 s): cold open (starts with the picked first line), fixed intro line, one part per beat (50-120 words), ending; each part editable (`editScriptPart`), whole script rewritable by ask. Stored in `ShowrunnerPlan.script` (migration `20261203210000_showrunner_plan_script`). **Film beat by beat** opens `/showrunner/script/[id]` (BeatCards: one part per screen, big text A-/A+, wake lock, place remembered per phone). The script is appended to the video instructions (`scriptInstructions`) so ripley knows each clip's intended words.
