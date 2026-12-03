@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkStatusToken, clipStatusLabel, displayClips, parseVideoStatus, youtubeVisibilityLabel } from "./video-status";
+import {
+  changeStatusLabel,
+  checkStatusToken,
+  clipStatusLabel,
+  episodeClips,
+  parseChanges, displayClips, parseVideoStatus, youtubeVisibilityLabel } from "./video-status";
 
 const steps = [
   { label: "Sorting the clips: talking and b-roll", state: "done" },
@@ -184,3 +189,65 @@ describe("checkStatusToken", () => {
     expect(checkStatusToken(`Bearer ${"x".repeat(40)}`, { SHOWRUNNER_STATUS_TOKEN: "x".repeat(40) })).toEqual({ ok: true, actorUserId: "showrunner-ripley" });
   });
 });
+
+describe("change requests and clips on the video", () => {
+  it("keeps ripley's change status and drops unknown states", () => {
+    const row = parseVideoStatus({
+      batch: "mx2c2zqq-ef14da",
+      state: "episode",
+      changes: {
+        at: "2026-12-03T01:00:00Z",
+        text: " Cut the car part ",
+        state: "done",
+        message: "Done",
+        summary: "Cut 0:42-0:58.",
+        cannot: ["Add a song", 3],
+        newUrl: "https://www.youtube.com/watch?v=new",
+        oldVideo: "Old private video deleted.",
+      },
+      footage: [{ name: "Pixel_9/a.mp4", bytes: 2048 }, { name: "", bytes: 1 }, { name: "b.mp4", bytes: -1 }],
+    })!;
+    expect(row.changes).toEqual({
+      at: "2026-12-03T01:00:00Z",
+      text: "Cut the car part",
+      state: "done",
+      message: "Done",
+      summary: "Cut 0:42-0:58.",
+      oldVideo: "Old private video deleted.",
+      cannot: ["Add a song"],
+      newUrl: "https://www.youtube.com/watch?v=new",
+    });
+    expect(row.footage).toEqual([{ name: "Pixel_9/a.mp4", bytes: 2048 }]);
+    expect(parseChanges({ text: "x", state: "thinking" })).toBeNull();
+    expect(parseVideoStatus({ batch: "mx2c2zqq-ef14da", state: "episode" })!.changes).toBeNull();
+  });
+
+  it("says where a change request is in plain words", () => {
+    const base = { at: null, text: "x", message: "" };
+    expect(changeStatusLabel(null, true)).toMatch(/Sent to ripley/);
+    expect(changeStatusLabel({ ...base, state: "rebuilding" }, false)).toBe("Working on your changes");
+    expect(changeStatusLabel({ ...base, state: "uploading" }, false)).toBe("Re-uploading");
+    expect(changeStatusLabel({ ...base, state: "done" }, false)).toBe("Done — new video is up");
+    expect(changeStatusLabel({ ...base, state: "error", message: "Johnny could not work out the changes." }, false)).toBe(
+      "Johnny could not work out the changes.",
+    );
+    expect(changeStatusLabel(null, false)).toBeNull();
+  });
+
+  it("lists clips on ripley, then clips still sending or waiting, once each", () => {
+    const clips = episodeClips([{ name: "Pixel_9/a.mp4", bytes: 100 }], {
+      expected: 3,
+      clips: [
+        { name: "a.mp4", bytes: 100, done: 100, state: "received" },
+        { name: "b.mp4", bytes: 200, done: 50, state: "sending" },
+      ],
+    });
+    expect(clips.map((clip) => [clip.name, clip.label])).toEqual([
+      ["Pixel_9/a.mp4", "On ripley"],
+      ["b.mp4", "Sending · 25%"],
+      ["Clip still to send", "Waiting"],
+    ]);
+    expect(episodeClips(null, null)).toEqual([]);
+  });
+});
+

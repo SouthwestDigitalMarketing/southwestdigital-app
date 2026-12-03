@@ -46,4 +46,12 @@ describe("/api/showrunner/video-status settings", () => {
     expect("instructions" in update).toBe(false);
     expect("fullAuto" in update).toBe(false);
   });
+
+  it("stores ripley's change status and the episode's footage", async () => {
+    await push([{ batch: "mx2c2zqq-ef14da", state: "episode", changes: { text: "Cut it", state: "uploading" },
+      footage: [{ name: "Pixel_9/a.mp4", bytes: 5 }] }]);
+    const update = mocks.upsert.mock.calls[0]![0].update;
+    expect(update.changes).toMatchObject({ text: "Cut it", state: "uploading" });
+    expect(update.footage).toEqual([{ name: "Pixel_9/a.mp4", bytes: 5 }]);
+  });
 });

@@ -2213,6 +2213,14 @@ model ShowrunnerVideoStatus {
   settingsRequestedAt DateTime?
   /// The phone holds the send app back in the background (battery Restricted or background data off).
   phoneBlocked Boolean @default(false)
+  /// Request changes (Tom, 2026-12-02): what Tom asked to change after watching the upload.
+  changeRequest String? @db.Text
+  /// Tom tapped Send; ripley records the request, clears this, and reports progress in `changes`.
+  changeRequestedAt DateTime?
+  /// Ripley's latest change request and its status: { at, text, state, message, summary?, cannot?, newUrl?, ... }.
+  changes Json?
+  /// Every video file of the episode already on ripley: [{ name, bytes }] (Clips on this video).
+  footage Json?
   updatedAt DateTime  @default(now()) @updatedAt
   brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
 
