@@ -1,3 +1,5 @@
+import { daysLate } from "@/lib/speaking/fields";
+
 const ZONE = "America/Chicago";
 
 /** "Tue, Dec 9, 12:00 PM" in Central time. */
@@ -17,6 +19,15 @@ export function localInputValue(at: Date | string | null): string {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at));
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+/** "Due today", "3 days late" or "Due Mon, Dec 8": when the next step is due, apart from the step itself. */
+export function dueText(nextFollowUp: string | null, today: string): { text: string; late: boolean } | null {
+  if (!nextFollowUp) return null;
+  if (nextFollowUp > today) return { text: `Due ${dayLabel(nextFollowUp)}`, late: false };
+  if (nextFollowUp === today) return { text: "Due today", late: false };
+  const days = daysLate(nextFollowUp, today);
+  return { text: `${days} day${days === 1 ? "" : "s"} late`, late: true };
 }
 
 // Shared classes; kept out of the client module so server pages get plain strings.

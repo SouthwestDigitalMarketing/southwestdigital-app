@@ -4,11 +4,11 @@ import { pinRequired } from "@/lib/app-lock/policy";
 import { requireStaffBrand } from "@/lib/brands/staff";
 import { firmDateKey } from "@/lib/operations/schedule";
 import {
-  ADMISSION_LABEL, CATEGORY_LABEL, FORMAT_LABEL, INTENT_LABEL, RECORDING_LABEL, REGION_LABEL, TOPIC_LABEL, effectiveStatus,
+  ADMISSION_LABEL, CATEGORY_LABEL, FORMAT_LABEL, NEXT_STEP, OPEN_STATUSES, STATUS_LABEL, funnelStep, INTENT_LABEL, RECORDING_LABEL, REGION_LABEL, TOPIC_LABEL, funnelStatus,
   type Category,
 } from "@/lib/speaking/fields";
 import { getOpportunity, getSettings, listContactChoices, listLeadChoices } from "@/lib/speaking/store";
-import { card, localInputValue, talkTime } from "../../format";
+import { card, dueText, localInputValue, talkTime } from "../../format";
 import { ActivityForm, DraftCard, EditOpportunity, NewDraft, ReachOut, StatusPill, TalkLeads } from "../../SpeakingParts";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,9 @@ export default async function SpeakingOpportunityPage({ params }: { params: Prom
   const [row, leadChoices, settings, contacts] = await Promise.all([getOpportunity(dataContext, id), listLeadChoices(dataContext), getSettings(dataContext), listContactChoices(dataContext)]);
   if (!row) notFound();
   const today = firmDateKey(new Date());
-  const status = effectiveStatus(row, today);
+  const status = funnelStatus(row);
+  const step = funnelStep(status);
+  const due = OPEN_STATUSES.includes(status) ? dueText(row.nextFollowUp, today) : null;
   const edit: Record<string, string> = Object.fromEntries(Object.entries(row).flatMap(([key, value]) =>
     value === null || typeof value === "object" ? [] : [[key, String(value)]]));
   edit.eventDate = localInputValue(row.eventDate);
@@ -45,7 +47,11 @@ export default async function SpeakingOpportunityPage({ params }: { params: Prom
       <p className="mt-1 text-slate-600">{CATEGORY_LABEL[row.category as Category] ?? row.category}{row.format ? ` · ${FORMAT_LABEL[row.format as keyof typeof FORMAT_LABEL] ?? row.format}` : ""}{row.city ? ` · ${row.city}` : ""}</p>
 
       <section className={`${card} mt-4`} aria-label="Reach out">
-        {row.nextFollowUp ? <p className="mb-3 font-semibold">{row.nextAction ?? "Reach out"} <span className="font-normal text-slate-500">· due {row.nextFollowUp}</span></p> : null}
+        {step ? <div className="mb-3" aria-label={`Step ${step} of 5`}>
+          <div className="flex gap-1" aria-hidden>{[1, 2, 3, 4, 5].map((n) => <span key={n} className={`h-2 flex-1 rounded-full ${n <= step ? "bg-emerald-600" : "bg-slate-200"}`} />)}</div>
+          <p className="mt-2 text-sm text-slate-600">Step {step} of 5 · {STATUS_LABEL[status]}. To move on: {NEXT_STEP[status].toLowerCase()}.</p>
+        </div> : null}
+        <p className="mb-3 font-semibold">{row.nextAction ?? NEXT_STEP[status]}{due ? <span className={`font-normal ${due.late ? "text-red-700" : "text-slate-500"}`}> · {due.text}</span> : null}</p>
         {row.introducedBy ? <p className="mb-3 text-sm font-medium text-emerald-800">Warm intro: {row.introducedBy.name}</p> : null}
         <ReachOut id={row.id} phone={row.contactPhone} email={row.contactEmail} site={row.contactFormUrl ?? row.sourceUrl} contacted={row.status !== "researching"} />
       </section>

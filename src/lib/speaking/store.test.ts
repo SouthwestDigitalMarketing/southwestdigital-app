@@ -197,6 +197,15 @@ describe("logActivity", () => {
     expect(tx.contact.create.mock.calls[0][0].data).toMatchObject({ brandId: "brand-a", email: "pat@example.org", company: "Rotary" });
   });
 
+  it("they replied moves the record to Talking; reaching out again never moves it back", async () => {
+    await logActivity(context, { ...base, kind: "replied" });
+    expect(tx.speakingOpportunity.update.mock.calls[0][0].data).toMatchObject({ status: "talking", lastContactAt: "2026-12-02" });
+    tx.speakingOpportunity.findFirst.mockResolvedValue({ id: "o1", status: "talking", followUpCount: 1, contactId: "c9", organization: "Rotary", contactName: null, contactEmail: null, contactPhone: null });
+    await logActivity(context, { ...base, kind: "followed_up" });
+    expect(tx.speakingOpportunity.update.mock.calls[1][0].data).not.toHaveProperty("status");
+    expect(tx.speakingOpportunity.update.mock.calls[1][0].data).toMatchObject({ followUpCount: 2 });
+  });
+
   it("refuses another brand's record", async () => {
     tx.speakingOpportunity.findFirst.mockResolvedValue(null);
     await expect(logActivity(context, { ...base, kind: "note" })).rejects.toThrow(/not found/);

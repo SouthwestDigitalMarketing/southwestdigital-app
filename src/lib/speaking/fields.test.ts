@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  callList, checkOpportunity, daysLate, deadlineSoon, dueFollowUps, effectiveStatus, normalizeAdmission, normalizeCategory,
+  FUNNEL, callList, checkOpportunity, daysLate, deadlineSoon, dueFollowUps, funnelStatus, funnelStep, normalizeAdmission, normalizeCategory,
   normalizeFormat, normalizeIntent, normalizeRegion, normalizeStatus,
   opportunitySchema, parseDay, parseEventDate, talksThisWeek, weekStart,
 } from "./fields";
@@ -31,8 +31,10 @@ describe("normalizeFormat (Donna's 2026-12-02 research wording)", () => {
 
 describe("enums", () => {
   it("accepts spaced or hyphenated statuses and maps unknown categories to other", () => {
-    expect(normalizeStatus("Follow-up")).toBe("follow_up");
-    expect(normalizeStatus("follow up")).toBe("follow_up");
+    expect(normalizeStatus("Talking")).toBe("talking");
+    expect(normalizeStatus("Follow-up")).toBe("contacted");
+    expect(normalizeStatus("follow up")).toBe("contacted");
+    expect(normalizeStatus("replied")).toBe("talking");
     expect(normalizeStatus("maybe")).toBeNull();
     expect(normalizeCategory("Civic club")).toBe("civic_club");
     expect(normalizeCategory("church")).toBe("other");
@@ -68,11 +70,17 @@ describe("status and the daily list", () => {
   const row = (over: Partial<{ status: string; nextFollowUp: string | null; priority: number; organization: string }>) =>
     ({ status: "researching", nextFollowUp: null, priority: 3, organization: "A", ...over });
 
-  it("shows Follow-up due when the day has come, without anyone setting it", () => {
-    expect(effectiveStatus(row({ nextFollowUp: "2026-12-02" }), "2026-12-02")).toBe("follow_up");
-    expect(effectiveStatus(row({ status: "contacted", nextFollowUp: "2026-12-01" }), "2026-12-02")).toBe("follow_up");
-    expect(effectiveStatus(row({ nextFollowUp: "2026-12-03" }), "2026-12-02")).toBe("researching");
-    expect(effectiveStatus(row({ status: "booked", nextFollowUp: "2026-12-01" }), "2026-12-02")).toBe("booked");
+  it("a due day never changes the funnel step (Tom: Not contacted must not read as follow-up)", () => {
+    expect(funnelStatus(row({ nextFollowUp: "2026-12-02" }))).toBe("researching");
+    expect(funnelStatus(row({ status: "follow_up" }))).toBe("contacted");
+    expect(funnelStatus(row({ status: "booked", nextFollowUp: "2026-12-01" }))).toBe("booked");
+    expect(FUNNEL.map(funnelStep)).toEqual([1, 2, 3, 4, 5]);
+    expect(funnelStep("declined")).toBeNull();
+  });
+
+  it("an old follow_up row and a talking row are still on the daily list", () => {
+    const list = dueFollowUps([row({ status: "follow_up", nextFollowUp: "2026-12-01", organization: "Old" }), row({ status: "talking", nextFollowUp: "2026-12-02", organization: "Chat" })], "2026-12-02");
+    expect(list.map((item) => item.organization)).toEqual(["Old", "Chat"]);
   });
 
   it("lists open rows due today or earlier, best fit first, then oldest", () => {

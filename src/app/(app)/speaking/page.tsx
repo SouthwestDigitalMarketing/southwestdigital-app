@@ -1,11 +1,11 @@
 import { pinRequired } from "@/lib/app-lock/policy";
-import { addDays, callList, daysLate, deadlineSoon, talksThisWeek } from "@/lib/speaking/fields";
+import { addDays, callList, daysLate, deadlineSoon, funnelStatus, talksThisWeek } from "@/lib/speaking/fields";
 import { firmDateKey } from "@/lib/operations/schedule";
 import { outreachCounts } from "@/lib/speaking/store";
 import { loadSpeaking } from "./load";
 import { card, talkTime } from "./format";
 import { ListTable } from "./ListTable";
-import { DraftCard, GoalTargets } from "./SpeakingParts";
+import { DraftCard, GoalTargets, StatusPill } from "./SpeakingParts";
 
 export const dynamic = "force-dynamic";
 
@@ -49,16 +49,15 @@ export default async function SpeakingTodayPage() {
 
       <h2 className="mt-8 text-xl font-semibold">Call list <span className="text-slate-400">{calls.length}</span></h2>
       <p className="mt-1 text-sm text-slate-600">Due today or late, nearest first. Tap one for the number and the call buttons.</p>
-      <ListTable heads={["Who", "Due"]} empty="Nothing due today." items={calls.map((row) => {
+      <ListTable heads={["Who", "Step"]} empty="Nothing due today." items={calls.map((row) => {
         const late = daysLate(row.nextFollowUp as string, today);
         const deadline = deadlineSoon(row.applicationDeadline, today);
         return {
           id: row.id,
           title: row.organization,
           sub: row.introducedBy ? `Warm intro: ${row.introducedBy.name}` : row.nextAction ?? row.city,
-          right: late ? `${late} day${late === 1 ? "" : "s"} late` : "Today",
-          rightSub: deadline !== null ? `Apply in ${deadline} d` : row.contactPhone ? "Has phone" : null,
-          urgent: late > 0 || deadline !== null,
+          right: <StatusPill status={funnelStatus(row)} />,
+          rightSub: deadline !== null ? `Apply in ${deadline} days` : late ? `${late} day${late === 1 ? "" : "s"} late` : "Due today",
         };
       })} />
 

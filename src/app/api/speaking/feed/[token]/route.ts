@@ -34,7 +34,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     const settings = await tx.speakingSettings.findUnique({ where: { brandId: brand.id } });
     if (!settings || settings.feedVersion !== read.version || settings.feedUserId !== read.userId) return null;
     const rows = await tx.speakingOpportunity.findMany({
-      where: { brandId: brand.id, OR: [{ status: { in: ["booked", "done"] }, eventDate: { not: null } }, { status: { in: ["researching", "contacted", "follow_up"] }, nextFollowUp: { not: null } }] },
+      where: { brandId: brand.id, OR: [{ status: { in: ["booked", "done"] }, eventDate: { not: null } }, { status: { in: ["researching", "contacted", "talking", "follow_up"] }, nextFollowUp: { not: null } }] },
       select: { id: true, organization: true, status: true, nextFollowUp: true, eventDate: true, eventMinutes: true, venue: true, virtualLink: true, talkTitle: true, contactName: true },
     });
     return rows;

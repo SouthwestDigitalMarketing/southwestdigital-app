@@ -1,5 +1,16 @@
 # SWapp handoff
 
+## 2026-12-03 — Speaking is a 5-step funnel (Ummon)
+
+Tom (Silver Fox showed "Follow-up due" though nobody had reached out): "a funnel … similar to our leads
+funnel". `src/lib/speaking/fields.ts`: statuses are the steps 1 Not contacted (researching) → 2 Waiting on
+reply (contacted) → 3 Talking (new `talking`) → 4 Booked → 5 Talk given (done), plus Declined. `FUNNEL`,
+`funnelStep`, `NEXT_STEP`. The old `follow_up` status and `effectiveStatus` are gone: being due is shown
+apart from the step (`dueText` in `format.ts`); old `follow_up` rows read as contacted (`funnelStatus`).
+`logActivity` only moves forward: replied → talking; contacted/followed_up never pull a talking row back.
+Quick buttons on the opportunity page: Left a message / Emailed (step 2), Talked to them (step 3).
+Opportunities page: step chips with counts as the filter; detail page: 5-segment progress bar + "to move on".
+
 ## 2026-12-03 — Speaking lists fit the phone (Ummon)
 
 Tom (phone screenshot of Opportunities): no sideways scrolling; a table with little in it, tap a row for the
