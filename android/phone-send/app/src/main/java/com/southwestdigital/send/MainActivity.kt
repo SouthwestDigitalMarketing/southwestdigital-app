@@ -104,6 +104,7 @@ class MainActivity : Activity() {
     private fun openPicker() {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             type = "*/*"
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "image/*"))
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
@@ -132,15 +133,23 @@ class MainActivity : Activity() {
         val fullAuto = auto
         // The send runs as a foreground service, started now while this is on screen (Tom, 2026-12-02).
         val service = UploadService.start(applicationContext)
-        // Reading each video's length and date takes a moment; SWapp opens on the video right away.
+        // Keep read access now, while the picker's grant is still live: it ends with this screen, and reading
+        // a file after that crashed the app on Done (3.13, 2026-12-02).
+        for (uri in uris) try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: SecurityException) {}
+        // Reading each video's length and date takes a moment; off the screen's thread, and this screen stays
+        // open until it is done so a file without a lasting grant can still be read.
         thread {
-            val items = uris.mapNotNull { uri -> describe(uri) }
+            val items = uris.mapNotNull { uri -> try { describe(uri) } catch (e: Exception) { null } }
             Store.put(applicationContext, Batch(id, System.currentTimeMillis(), items = items.toMutableList(), addTo = target,
                 auto = fullAuto, playlists = playlists, instructions = note))
             if (!service) UploadWorker.start(applicationContext, id)
+            runOnUiThread {
+                openSwapp(this, episodePath(target.ifEmpty { id }))
+                finish()
+            }
         }
-        openSwapp(this, episodePath(target.ifEmpty { id }))
-        finish()
     }
 
     /**
