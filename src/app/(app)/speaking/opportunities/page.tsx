@@ -1,4 +1,4 @@
-import { effectiveStatus } from "@/lib/speaking/fields";
+import { funnelStatus } from "@/lib/speaking/fields";
 import { listContactChoices } from "@/lib/speaking/store";
 import { loadSpeaking } from "../load";
 import { ImportCsv, NewOpportunity, OpportunityTable } from "../SpeakingParts";
@@ -14,8 +14,8 @@ export default async function SpeakingOpportunitiesPage() {
         <h1 className="text-3xl font-semibold tracking-tight">Opportunities <span className="text-slate-400">{rows.length}</span></h1>
         <div className="flex flex-wrap gap-2"><ImportCsv /><NewOpportunity contacts={contacts} /></div>
       </div>
-      <OpportunityTable rows={rows.map((row) => ({
-        id: row.id, organization: row.organization, category: row.category, city: row.city, status: effectiveStatus(row, today),
+      <OpportunityTable today={today} rows={rows.map((row) => ({
+        id: row.id, organization: row.organization, category: row.category, city: row.city, status: funnelStatus(row),
         priority: row.priority, nextFollowUp: row.nextFollowUp, nextAction: row.nextAction, eventDate: row.eventDate?.toISOString() ?? null,
         contactName: row.contactName, leads: row._count.leads,
       }))} />

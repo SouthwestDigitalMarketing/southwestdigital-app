@@ -78,10 +78,11 @@ export async function logActivityAction(raw: unknown): Promise<Result> {
   } catch (error) { return { error: reason(error) }; }
 }
 
+/** Left a message or emailed: step 2 (waiting on reply). Talked to them: step 3 (talking). */
 const QUICK = {
-  called: { note: "Called", days: 7 },
-  left_message: { note: "Left a message", days: 3 },
-  emailed: { note: "Emailed", days: 5 },
+  left_message: { kind: "contacted", note: "Left a message", days: 3 },
+  emailed: { kind: "contacted", note: "Emailed", days: 5 },
+  talked: { kind: "replied", note: "Talked to them", days: 7 },
 } as const;
 
 /**
@@ -91,10 +92,10 @@ const QUICK = {
 export async function quickLogAction(id: string, outcome: keyof typeof QUICK, alreadyContacted: boolean): Promise<Result> {
   const { dataContext, actor } = await staff();
   try {
-    const step = QUICK[z.enum(["called", "left_message", "emailed"]).parse(outcome)];
+    const step = QUICK[z.enum(["left_message", "emailed", "talked"]).parse(outcome)];
     const now = new Date();
     await logActivity(dataContext, {
-      id: z.string().min(1).max(64).parse(id), kind: alreadyContacted ? "followed_up" : "contacted", note: step.note,
+      id: z.string().min(1).max(64).parse(id), kind: step.kind === "contacted" && alreadyContacted ? "followed_up" : step.kind, note: step.note,
       nextFollowUp: addDays(firmDateKey(now), step.days), nextAction: null, eventDate: null, actor, now,
     });
     done(id);

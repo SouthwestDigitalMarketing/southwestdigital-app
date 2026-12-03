@@ -5,7 +5,7 @@ import { firmDateKey, firmInstant } from "@/lib/operations/schedule";
 import { samePerson, splitPipeName, toE164 } from "@/lib/pipe/contacts";
 import { withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
 import type { ImportRow } from "./csv";
-import { ACTIVITY_KINDS, STATUS_LABEL, type OpportunityInput } from "./fields";
+import { ACTIVITY_KINDS, STATUS_LABEL, funnelStatus, type OpportunityInput } from "./fields";
 
 type Tx = Prisma.TransactionClient;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
@@ -303,16 +303,21 @@ export async function logActivity(context: BrandDataContext, args: {
   id: string; kind: ActivityKind; note: string | null; nextFollowUp: string | null; nextAction: string | null; eventDate: Date | null; actor: string; now: Date;
 }) {
   return withBrandDataTransaction(context, async (tx) => {
-    const row = await tx.speakingOpportunity.findFirst({ where: { id: args.id, brandId: context.brandId }, select: { id: true, followUpCount: true, contactId: true, organization: true, contactName: true, contactEmail: true, contactPhone: true } });
+    const row = await tx.speakingOpportunity.findFirst({ where: { id: args.id, brandId: context.brandId }, select: { id: true, status: true, followUpCount: true, contactId: true, organization: true, contactName: true, contactEmail: true, contactPhone: true } });
     if (!row) throw new Error("That opportunity was not found.");
     const today = firmDateKey(args.now);
     const data: Prisma.SpeakingOpportunityUpdateInput = {};
+    // Logging moves a record forward through the funnel, never back.
+    const step = funnelStatus(row);
     if (args.kind === "contacted" || args.kind === "followed_up") {
-      data.status = "contacted";
+      if (step === "researching" || step === "contacted") data.status = "contacted";
       data.lastContactAt = today;
       if (args.kind === "followed_up") data.followUpCount = row.followUpCount + 1;
     }
-    if (args.kind === "replied") data.lastContactAt = today;
+    if (args.kind === "replied") {
+      if (step === "researching" || step === "contacted") data.status = "talking";
+      data.lastContactAt = today;
+    }
     if (args.kind === "booked") {
       if (!args.eventDate) throw new Error("A booked talk needs its date and time.");
       data.status = "booked";

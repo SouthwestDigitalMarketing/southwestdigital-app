@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import {
-  ACTIVITY_KINDS, ADMISSIONS, ADMISSION_LABEL, CATEGORIES, CATEGORY_LABEL, CHANNELS, FOLLOW_UP_LIMIT, FORMATS, FORMAT_LABEL,
+  ACTIVITY_KINDS, ADMISSIONS, ADMISSION_LABEL, CATEGORIES, CATEGORY_LABEL, CHANNELS, FOLLOW_UP_LIMIT, FORMATS, FORMAT_LABEL, FUNNEL,
+  OPEN_STATUSES, funnelStep,
   INTENTS, INTENT_LABEL, RECORDING, RECORDING_LABEL, REGIONS, REGION_LABEL, STATUSES, STATUS_LABEL, TOPICS, TOPIC_LABEL,
   type Status,
 } from "@/lib/speaking/fields";
@@ -12,7 +13,7 @@ import type { ImportReport, OrganizerResult } from "@/lib/speaking/store";
 import {
   importCsvAction, logActivityAction, quickLogAction, saveDraftAction, saveOpportunityAction, saveSettingsAction, setDraftStatusAction, setTalkLeadAction,
 } from "./actions";
-import { button, card, dayLabel, primary, talkTime } from "./format";
+import { button, card, dueText, primary, talkTime } from "./format";
 import { ListTable } from "./ListTable";
 
 const input = "ui-focus-ring min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900";
@@ -43,14 +44,16 @@ function ErrorLine({ error }: { error: string | null }) {
 const STATUS_STYLE: Record<Status, string> = {
   researching: "bg-slate-100 text-slate-700",
   contacted: "bg-blue-50 text-blue-800",
-  follow_up: "bg-amber-50 text-amber-800",
+  talking: "bg-violet-50 text-violet-800",
   booked: "bg-emerald-50 text-emerald-800",
   done: "bg-emerald-600 text-white",
   declined: "bg-slate-200 text-slate-500",
 };
 
+/** The funnel step: "2 · Waiting on reply". */
 export function StatusPill({ status }: { status: Status }) {
-  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[status]}`}>{STATUS_LABEL[status]}</span>;
+  const step = funnelStep(status);
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[status]}`}>{step ? `${step} · ` : ""}{STATUS_LABEL[status]}</span>;
 }
 
 export type ListRow = {
@@ -58,37 +61,46 @@ export type ListRow = {
   nextFollowUp: string | null; nextAction: string | null; eventDate: string | null; contactName: string | null; leads: number;
 };
 
-/** Opportunities: one table, filter by status, search by name or city. */
-export function OpportunityTable({ rows }: { rows: ListRow[] }) {
+/**
+ * Opportunities as a funnel (Tom, 2026-12-03): the five steps across the top with counts,
+ * tap one to see who is on it; each row shows its step and when the next move is due.
+ */
+export function OpportunityTable({ rows, today }: { rows: ListRow[]; today: string }) {
   const [status, setStatus] = useState<Status | "all" | "open">("open");
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return rows.filter((row) => status === "all" || (status === "open" ? ["researching", "contacted", "follow_up"].includes(row.status) : row.status === status))
+    return rows.filter((row) => status === "all" || (status === "open" ? OPEN_STATUSES.includes(row.status) : row.status === status))
       .filter((row) => words.every((word) => `${row.organization} ${row.city ?? ""} ${row.contactName ?? ""}`.toLowerCase().includes(word)));
   }, [rows, status, query]);
-  const counts = useMemo(() => Object.fromEntries(STATUSES.map((value) => [value, rows.filter((row) => row.status === value).length])), [rows]);
+  const counts = useMemo(() => Object.fromEntries(STATUSES.map((value) => [value, rows.filter((row) => row.status === value).length])) as Record<Status, number>, [rows]);
+  const chip = (value: typeof status, text: string, count: number) => (
+    <button key={value} type="button" onClick={() => setStatus(value)} aria-pressed={status === value}
+      className={`ui-focus-ring min-h-11 rounded-xl border px-3 py-2 text-left text-sm ${status === value ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-800"}`}>
+      <span className="font-semibold tabular-nums">{count}</span> {text}
+    </button>
+  );
   return (
     <section className="mt-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <label className={`${label} sm:w-56`}>Show
-          <select className={input} value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>
-            <option value="open">Still working ({counts.researching + counts.contacted + counts.follow_up})</option>
-            <option value="all">All ({rows.length})</option>
-            {STATUSES.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]} ({counts[value]})</option>)}
-          </select>
-        </label>
-        <label className={`${label} flex-1`}>Search
-          <input className={input} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Organization, city or contact" />
-        </label>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" aria-label="Funnel">
+        {FUNNEL.map((value, index) => chip(value, `${index + 1} · ${STATUS_LABEL[value]}`, counts[value]))}
+        {chip("declined", STATUS_LABEL.declined, counts.declined)}
+        {chip("open", "Still working (1-3)", OPEN_STATUSES.reduce((sum, value) => sum + counts[value], 0))}
+        {chip("all", "All", rows.length)}
       </div>
-      <ListTable heads={["Organization", "Status"]} empty="Nothing matches." items={shown.map((row) => ({
-        id: row.id,
-        title: row.organization,
-        sub: [row.city, row.nextAction].filter(Boolean).join(" · ") || null,
-        right: <StatusPill status={row.status} />,
-        rightSub: row.eventDate ? talkTime(row.eventDate) : row.nextFollowUp ? dayLabel(row.nextFollowUp) : null,
-      }))} />
+      <label className={`${label} mt-3`}>Search
+        <input className={input} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Organization, city or contact" />
+      </label>
+      <ListTable heads={["Organization", "Step"]} empty="Nothing on this step." items={shown.map((row) => {
+        const due = OPEN_STATUSES.includes(row.status) ? dueText(row.nextFollowUp, today) : null;
+        return {
+          id: row.id,
+          title: row.organization,
+          sub: [row.city, row.nextAction].filter(Boolean).join(" · ") || null,
+          right: <StatusPill status={row.status} />,
+          rightSub: row.eventDate ? talkTime(row.eventDate) : due?.text ?? null,
+        };
+      })} />
     </section>
   );
 }
@@ -266,7 +278,7 @@ export function EditOpportunity({ id, initial, contacts }: { id: string; initial
 
 /**
  * Top of the opportunity page (Tom, 2026-12-03): Call and Email open the phone's own apps;
- * the "I just…" buttons only record what Tom did and set the next follow-up.
+ * the "I just…" buttons record what Tom did, move the funnel step and set the next follow-up.
  */
 export function ReachOut({ id, phone, email, site, contacted }: { id: string; phone: string | null; email: string | null; site: string | null; contacted: boolean }) {
   const { pending, error, run } = useAction();
@@ -280,9 +292,9 @@ export function ReachOut({ id, phone, email, site, contacted }: { id: string; ph
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold text-slate-600">I just…</span>
-        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "called", contacted))}>Called</button>
-        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "left_message", contacted))}>Left message</button>
+        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "left_message", contacted))}>Left a message</button>
         <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "emailed", contacted))}>Emailed</button>
+        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "talked", contacted))}>Talked to them</button>
       </div>
       <ErrorLine error={error} />
     </div>
@@ -292,7 +304,7 @@ export function ReachOut({ id, phone, email, site, contacted }: { id: string; ph
 const KIND_LABEL: Record<(typeof ACTIVITY_KINDS)[number], string> = {
   contacted: "We reached out",
   followed_up: "We followed up",
-  replied: "They replied",
+  replied: "They replied / we talked",
   booked: "Booked a date (Tom said yes)",
   spoke: "Tom gave the talk",
   declined: "Declined / gone cold",

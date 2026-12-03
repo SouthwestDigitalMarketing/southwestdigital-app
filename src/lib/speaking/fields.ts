@@ -12,7 +12,11 @@ export const CATEGORIES = [
 ] as const;
 export const FORMATS = ["in_person", "virtual", "hybrid"] as const;
 export const CHANNELS = ["email", "phone", "form", "dm", "in_person", "referral"] as const;
-export const STATUSES = ["researching", "contacted", "follow_up", "booked", "done", "declined"] as const;
+/**
+ * The speaking funnel (Tom, 2026-12-03: "similar to our leads funnel"): five numbered steps,
+ * each a fact about where we are, plus declined. Being due is shown on its own, never as a step.
+ */
+export const STATUSES = ["researching", "contacted", "talking", "booked", "done", "declined"] as const;
 export const ACTIVITY_KINDS = ["contacted", "replied", "followed_up", "booked", "spoke", "declined", "note"] as const;
 
 export const INTENTS = ["pitch", "attend", "both"] as const;
@@ -43,13 +47,31 @@ export const CATEGORY_LABEL: Record<Category, string> = {
 };
 
 export const STATUS_LABEL: Record<Status, string> = {
-  researching: "Researching",
-  contacted: "Contacted",
-  follow_up: "Follow-up due",
+  researching: "Not contacted",
+  contacted: "Waiting on reply",
+  talking: "Talking",
   booked: "Booked",
-  done: "Done",
+  done: "Talk given",
   declined: "Declined",
 };
+
+/** Funnel steps 1-5 in order; declined is off the funnel. */
+export const FUNNEL: readonly Status[] = ["researching", "contacted", "talking", "booked", "done"];
+
+/** What moves a record to the next step. */
+export const NEXT_STEP: Record<Status, string> = {
+  researching: "Reach out",
+  contacted: "Follow up until they answer",
+  talking: "Agree a date",
+  booked: "Give the talk",
+  done: "Log the leads it brought in",
+  declined: "Revisit later",
+};
+
+export function funnelStep(status: Status): number | null {
+  const index = FUNNEL.indexOf(status);
+  return index < 0 ? null : index + 1;
+}
 
 export const FORMAT_LABEL: Record<(typeof FORMATS)[number], string> = {
   in_person: "In person",
@@ -150,7 +172,7 @@ export function normalizeRecording(raw: string | null | undefined): (typeof RECO
 }
 
 /** Statuses still being worked; these drive the daily follow-up list. */
-export const OPEN_STATUSES: readonly Status[] = ["researching", "contacted", "follow_up"];
+export const OPEN_STATUSES: readonly Status[] = ["researching", "contacted", "talking"];
 
 /** Donna stops after three follow-ups; the page then offers "mark declined". */
 export const FOLLOW_UP_LIMIT = 3;
@@ -181,8 +203,16 @@ export function pick<T extends string>(values: readonly T[], raw: string | null 
 
 export const normalizeCategory = (raw: string | null | undefined): Category => pick(CATEGORIES, raw) ?? "other";
 export const normalizeChannel = (raw: string | null | undefined) => pick(CHANNELS, raw);
-/** "follow-up", "Follow up" and "follow_up" are the same status. */
-export const normalizeStatus = (raw: string | null | undefined): Status | null => pick(STATUSES, raw);
+/**
+ * Funnel step from text. "follow_up" was a status before the funnel (2026-12-03); it meant
+ * we had reached out, so it reads as contacted. "replied" means a conversation: talking.
+ */
+export function normalizeStatus(raw: string | null | undefined): Status | null {
+  const text = (raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (text === "follow_up" || text === "followed_up") return "contacted";
+  if (text === "replied") return "talking";
+  return pick(STATUSES, text);
+}
 
 /**
  * Event slot from text. An explicit offset or Z is an instant; "YYYY-MM-DD HH:MM" (or with
@@ -233,16 +263,9 @@ export function weekStart(dateKey: string): string {
   return addDays(dateKey, -((weekday + 6) % 7));
 }
 
-/**
- * The status to show. A researching or contacted row whose follow-up day has come is
- * "Follow-up due" without anyone setting it.
- */
-export function effectiveStatus(row: { status: string; nextFollowUp: string | null }, today: string): Status {
-  const status = normalizeStatus(row.status) ?? "researching";
-  if ((status === "researching" || status === "contacted") && row.nextFollowUp && row.nextFollowUp <= today) {
-    return "follow_up";
-  }
-  return status;
+/** The funnel step a stored row is on (old "follow_up" rows read as contacted). */
+export function funnelStatus(row: { status: string }): Status {
+  return normalizeStatus(row.status) ?? "researching";
 }
 
 type FollowUpRow = { status: string; nextFollowUp: string | null; priority: number; organization: string };
@@ -250,7 +273,7 @@ type FollowUpRow = { status: string; nextFollowUp: string | null; priority: numb
 /** Today's outreach list (Donna's view 1): open rows due today or earlier, best fit first, then oldest due. */
 export function dueFollowUps<T extends FollowUpRow>(rows: T[], today: string): T[] {
   return rows
-    .filter((row) => (OPEN_STATUSES as readonly string[]).includes(row.status) && row.nextFollowUp !== null && row.nextFollowUp <= today)
+    .filter((row) => OPEN_STATUSES.includes(funnelStatus(row)) && row.nextFollowUp !== null && row.nextFollowUp <= today)
     .sort((a, b) => a.priority - b.priority || (a.nextFollowUp ?? "").localeCompare(b.nextFollowUp ?? "") || a.organization.localeCompare(b.organization));
 }
 

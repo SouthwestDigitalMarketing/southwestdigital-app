@@ -4,7 +4,7 @@ import { firmDateKey } from "@/lib/operations/schedule";
 import { PipeBrandError, authenticatePipeRequest, resolveBrand } from "@/lib/pipe/contacts";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { toInput, type ImportRow } from "@/lib/speaking/csv";
-import { ACTIVITY_KINDS, dueFollowUps, effectiveStatus, parseEventDate, talksThisWeek, validDay } from "@/lib/speaking/fields";
+import { ACTIVITY_KINDS, dueFollowUps, funnelStatus, parseEventDate, talksThisWeek, validDay } from "@/lib/speaking/fields";
 import {
   getSettings, importOpportunities, listDrafts, listOpportunities, logActivity, saveDraft, setDraftStatus,
 } from "@/lib/speaking/store";
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
   }
   const [rows, settings] = await Promise.all([listOpportunities(checked.context), getSettings(checked.context)]);
   const today = firmDateKey(new Date());
-  const present = (row: (typeof rows)[number]) => ({ ...row, _count: undefined, linkedLeads: row._count.leads, status: effectiveStatus(row, today), storedStatus: row.status });
+  const present = (row: (typeof rows)[number]) => ({ ...row, _count: undefined, linkedLeads: row._count.leads, status: funnelStatus(row), storedStatus: row.status });
   if (view === "all") return NextResponse.json({ today, opportunities: rows.map(present) });
   return NextResponse.json({
     today,

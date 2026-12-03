@@ -5,7 +5,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { firmDateKey } from "@/lib/operations/schedule";
-import { addDays, OPEN_STATUSES } from "./fields";
+import { addDays, funnelStatus, OPEN_STATUSES } from "./fields";
 
 export const FEED_DAYS_AHEAD = 60;
 const DEFAULT_TALK_MINUTES = 60;
@@ -59,7 +59,7 @@ export function morningLines(followUps: FeedFollowUp[], talks: Pick<FeedTalk, "e
     counts.set(key, entry);
   };
   for (const row of followUps) {
-    if (!row.nextFollowUp || !(OPEN_STATUSES as readonly string[]).includes(row.status)) continue;
+    if (!row.nextFollowUp || !OPEN_STATUSES.includes(funnelStatus(row))) continue;
     const key = row.nextFollowUp < today ? today : row.nextFollowUp;
     if (key <= last) bump(key, "followUps");
   }
