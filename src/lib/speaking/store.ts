@@ -170,6 +170,21 @@ async function linkOrganizer(tx: Tx, brandId: string, contacts: Known[], input: 
   return { result: "created", contactId: created.id, name };
 }
 
+/**
+ * A placeholder organizer ("Unknown Speaker Booker - …") counts as a blank: once research
+ * gives a person's name, the same Contact takes it (Tom, 2026-12-03: "a person to talk to").
+ * A Contact with a real name is never renamed.
+ */
+async function namePlaceholder(tx: Tx, contacts: Known[], contactId: string, input: OpportunityInput): Promise<string | null> {
+  const known = contacts.find((c) => c.id === contactId);
+  const person = input.contactName && !isPlaceholder(input.contactName) ? input.contactName.trim() : null;
+  if (!known || !person || !isPlaceholder(known.name)) return known?.name ?? null;
+  const [firstName, lastName] = splitPipeName(person);
+  const updated = await tx.contact.update({ where: { id: known.id }, data: { name: person, firstName, lastName }, select: knownSelect });
+  Object.assign(known, updated);
+  return person;
+}
+
 function loadContacts(tx: Tx, brandId: string): Promise<Known[]> {
   return tx.contact.findMany({ where: { brandId, isActive: true }, select: knownSelect, orderBy: { createdAt: "asc" } });
 }
@@ -202,6 +217,7 @@ export async function saveOpportunity(context: BrandDataContext, id: string | nu
     const introducer = findIntroducer(contacts, introducedBy);
     if (introducer.problem) throw new Error(introducer.problem);
     const contactId = existing?.contactId ?? (await linkOrganizer(tx, context.brandId, contacts, input, firmDateKey(now))).contactId;
+    if (existing?.contactId) await namePlaceholder(tx, contacts, existing.contactId, input);
     const data = { ...fields, contactId, introducedById: introducer.id };
     if (existing) {
       await tx.speakingOpportunity.update({ where: { id: existing.id }, data });
@@ -268,7 +284,7 @@ export async function importOpportunities(context: BrandDataContext, rows: Impor
         const { introducedBy, fields } = splitInput(row.input);
         const introducer = findIntroducer(contacts, introducedBy);
         const organizer: OrganizerOutcome = match?.contactId
-          ? { result: "kept", contactId: match.contactId, name: contacts.find((c) => c.id === match.contactId)?.name ?? null }
+          ? { result: "kept", contactId: match.contactId, name: await namePlaceholder(tx, contacts, match.contactId, row.input) }
           : await linkOrganizer(tx, context.brandId, contacts, row.input, today);
         report.contacts[organizer.result] += 1;
         const links = { contactId: organizer.contactId, ...(introducer.id ? { introducedById: introducer.id } : {}) };

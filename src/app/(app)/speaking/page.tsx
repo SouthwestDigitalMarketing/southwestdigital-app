@@ -55,7 +55,7 @@ export default async function SpeakingTodayPage() {
         return {
           id: row.id,
           title: row.organization,
-          sub: row.introducedBy ? `Warm intro: ${row.introducedBy.name}` : row.nextAction ?? row.city,
+          sub: row.nextAction ?? row.city,
           right: <StatusPill status={funnelStatus(row)} />,
           rightSub: deadline !== null ? `Apply in ${deadline} days` : late ? `${late} day${late === 1 ? "" : "s"} late` : "Due today",
         };

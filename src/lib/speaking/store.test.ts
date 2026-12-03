@@ -161,6 +161,25 @@ describe("importOpportunities", () => {
     expect(report.rows[1].problem).toMatch(/no Contact found/);
   });
 
+  it("a placeholder organizer takes the real name once research finds one; a real name is never replaced", async () => {
+    tx.speakingOpportunity.findMany.mockResolvedValue([
+      { id: "sf", organization: "Silver Fox Advisors - Lunch & Learns", city: "Houston", contactId: "p1", status: "researching" },
+      { id: "ro", organization: "Rotary", city: "Conroe", contactId: "r1", status: "researching" },
+    ]);
+    tx.contact.findMany.mockResolvedValue([
+      known({ id: "p1", name: "Unknown Speaker Booker - Silver Fox Advisors" }),
+      known({ id: "r1", name: "Pat Chair" }),
+    ]);
+    tx.contact.update.mockImplementation(async ({ data }) => known({ id: "p1", ...data }));
+    const report = await importOpportunities(context, [
+      { line: 2, id: "sf", input: opportunitySchema.parse({ organization: "Silver Fox Advisors - Lunch & Learns", city: "Houston", contactName: "David Neuberger" }) },
+      { line: 3, id: "ro", input: opportunitySchema.parse({ organization: "Rotary", city: "Conroe", contactName: "Someone Else" }) },
+    ], "Tom", { now });
+    expect(tx.contact.update).toHaveBeenCalledTimes(1);
+    expect(tx.contact.update.mock.calls[0][0]).toEqual({ where: { id: "p1" }, data: { name: "David Neuberger", firstName: "David", lastName: "Neuberger" }, select: expect.any(Object) });
+    expect(report.rows.map((row) => row.organizer.name)).toEqual(["David Neuberger", "Pat Chair"]);
+  });
+
   it("a dry run does everything, reports it, and rolls it all back", async () => {
     let committed = true;
     mocks.transaction.mockImplementation(async (_context, operation) => {
