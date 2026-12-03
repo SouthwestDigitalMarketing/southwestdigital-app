@@ -69,8 +69,8 @@ function Bar({ label, share }: { label: string; share: number }) {
         <span className="min-w-0 truncate">{label}</span>
         <span className="shrink-0 font-semibold tabular-nums text-slate-900">{pct}%</span>
       </div>
-      <div className="mt-1 h-2.5 rounded-full bg-slate-200">
-        <div className="h-2.5 rounded-full bg-slate-900" style={{ width: `${pct}%` }} />
+      <div className="progress-track mt-1 h-2.5 rounded-full bg-slate-200">
+        <div className="progress-fill h-2.5 rounded-full bg-slate-900" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

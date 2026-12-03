@@ -694,6 +694,15 @@ body {
   --tw-ring-color: color-mix(in srgb, var(--theme-ink) 30%, transparent);
 }
 
+/* Progress bars (Tom, 2026-12-02): on the navy page the light track read as a full bar at 0%. */
+[data-theme] .progress-track {
+  background-color: var(--border);
+}
+
+[data-theme] .progress-fill {
+  background-color: var(--text-primary);
+}
+
 [data-theme] .bg-slate-950 {
   background-color: var(--surface-inverse);
 }
