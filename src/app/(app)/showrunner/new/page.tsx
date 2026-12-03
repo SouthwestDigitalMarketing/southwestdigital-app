@@ -7,6 +7,7 @@ import { planInstructions } from "@/lib/showrunner/plan";
 import { listPlans, loadPlan } from "@/lib/showrunner/plan-load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import { ConceptForm, RefineForm } from "@/components/showrunner/PlanForms";
+import { FoldText } from "@/components/showrunner/FoldText";
 import { PlanView } from "@/components/showrunner/PlanView";
 import { deletePlan, startFilming } from "../plan/actions";
 import { NewVideoSteps } from "./steps";
@@ -45,7 +46,7 @@ export default async function NewVideoPage({
   const planStep = saved && current ? (
     <div className="space-y-4">
       <section className="rounded-2xl border border-slate-200 bg-white p-4">
-        <p className="text-sm text-slate-600">&ldquo;{saved.concept}&rdquo;</p>
+        <FoldText label="Your idea" text={saved.concept} />
         {current.plan.changed ? <p className="mt-2 rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900">Johnny: {current.plan.changed}</p> : null}
         <div className="mt-3">
           <PlanView plan={current.plan} picked={saved.picked} planId={saved.id} />
