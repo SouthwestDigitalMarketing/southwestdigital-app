@@ -10,7 +10,7 @@ vi.mock("@/lib/pipe/contacts", () => ({
   splitPipeName: (name: string) => name.split(" ") as [string, string],
 }));
 import {
-  findOrganizer, importOpportunities, importUpdate, logActivity, organizerCompany, placeholderName, saveDraft, setDraftStatus, setTalkLead,
+  findOrganizer, importOpportunities, importUpdate, logActivity, organizerCompany, placeholderName, researchedPerson, saveDraft, setDraftStatus, setTalkLead,
 } from "./store";
 import { opportunitySchema } from "./fields";
 
@@ -66,6 +66,16 @@ describe("findOrganizer", () => {
   });
   it("nothing fits: none", () => {
     expect(findOrganizer([known({ email: "other@x.org" })], silverFox)).toEqual({ result: "none", contactId: null, name: null });
+  });
+});
+
+describe("researchedPerson", () => {
+  it("keeps one person, with the bracketed part as the role", () => {
+    expect(researchedPerson("Graeme Ward (Owner/President); Jim Robertson (contract facilitator)")).toEqual({ name: "Graeme Ward", role: "Owner/President" });
+    expect(researchedPerson("Emily Hilton (staff liaison, may be dated)")).toEqual({ name: "Emily Hilton", role: "staff liaison, may be dated" });
+    expect(researchedPerson("Jennifer O'Neal")).toEqual({ name: "Jennifer O'Neal", role: null });
+    expect(researchedPerson("Unknown Speaker Booker - X")).toBeNull();
+    expect(researchedPerson("")).toBeNull();
   });
 });
 

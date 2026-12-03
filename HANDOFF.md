@@ -1,5 +1,14 @@
 # SWapp handoff
 
+## 2026-12-03 — Speaking: phone-first; one person per Contact (Ummon)
+
+Tom changed course: no email campaign; call the groups with a phone number to learn what members want.
+Batch `~/Documents/speaking/phone-first-batch.csv`: 50 open rows with a phone (25 distinct numbers), Silver
+Fox Lunch & Learn left out (already in SWapp; re-import would blank David's name). `researchedPerson` in
+`store.ts`: "Graeme Ward (Owner/President); Jim Robertson (…)" → Contact "Graeme Ward", roleTitle
+"Owner/President"; the full researched text stays on the opportunity. Call questions draft:
+`~/Documents/speaking/discovery-call.md`.
+
 ## 2026-12-03 — Speaking: stacked buttons; API op=edit (Ummon)
 
 Tom: the call/log buttons looked scattered; asked for full width, stacked. `ReachOut` is now one column:
