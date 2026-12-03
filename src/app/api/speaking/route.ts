@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
  * Tom to approve in SWapp, and "handed_off" records that Donna made the Zoho draft.
  *
  * GET  ?brand=<slug>&view=today|all|drafts
- * POST { brand, op: "upsert", rows: [{ organization, ... snake_case as the CSV }] }
+ * POST { brand, op: "upsert", rows: [{ organization, ... snake_case as the CSV }], dry_run?: true }
+ *      dry_run does the whole import and rolls it back: the report is what saving would do.
  * POST { brand, op: "activity", id, kind, note?, next_follow_up?, next_action?, event_date? }
  * POST { brand, op: "draft", opportunity_id, to?, subject, body }
  * POST { brand, op: "handed_off", draft_id }
@@ -96,8 +97,10 @@ export async function POST(request: Request) {
         if ("error" in result) problems.push({ index, error: result.error });
         else rows.push({ line: index, id: /^[0-9a-f-]{36}$/i.test(fields.id ?? "") ? fields.id.toLowerCase() : null, input: result.input });
       });
-      const counts = rows.length ? await importOpportunities(checked.context, rows, actor) : { created: 0, updated: 0 };
-      return NextResponse.json({ ...counts, problems });
+      const report = rows.length
+        ? await importOpportunities(checked.context, rows, actor, { dryRun: body.dry_run === true })
+        : { dryRun: body.dry_run === true, created: 0, updated: 0, contacts: {}, rows: [] };
+      return NextResponse.json({ ...report, problems });
     }
     if (body.op === "activity") {
       const input = activitySchema.parse(body);

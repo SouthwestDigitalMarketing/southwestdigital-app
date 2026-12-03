@@ -1501,37 +1501,38 @@ model CampaignContact {
 // ─── Contacts & CRM ──────────────────────────────────────────────────────────
 
 model Contact {
-  id             String               @id @default(cuid())
-  brandId        String
-  name           String
-  firstName      String?
-  lastName       String?
-  email          String?
-  secondaryEmail String?
-  phoneE164      String?
-  businessEmail  String?
-  personalEmail  String?
-  phoneNumber    String?
-  company        String?
-  notes          String?
-  roleTitle      String?
-  isActive       Boolean              @default(true)
-  brand          Brand                @relation("CrmBrandContacts", fields: [brandId], references: [id], onDelete: Cascade)
-  clientLinks    ClientContact[]
-  customerLinks  CustomerContact[]
-  leadLinks      LeadContact[]
-  meetings       TeamMeetingContact[]
-  campaignLinks  CampaignContact[]
-  reviewRequests ReviewRequest[]
-  tagLinks       ContactTagLink[]
-  brandLinks     ContactBrandLink[]
-  brandDiscounts BrandDiscount[]      @relation("BrandDiscountContact")
-  engagements    Engagement[]
-  serviceRecords ServiceRecord[]
-  scorecardEvents ScorecardEvent[]
-  speakingOpportunities SpeakingOpportunity[]
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  id                    String                @id @default(cuid())
+  brandId               String
+  name                  String
+  firstName             String?
+  lastName              String?
+  email                 String?
+  secondaryEmail        String?
+  phoneE164             String?
+  businessEmail         String?
+  personalEmail         String?
+  phoneNumber           String?
+  company               String?
+  notes                 String?
+  roleTitle             String?
+  isActive              Boolean               @default(true)
+  brand                 Brand                 @relation("CrmBrandContacts", fields: [brandId], references: [id], onDelete: Cascade)
+  clientLinks           ClientContact[]
+  customerLinks         CustomerContact[]
+  leadLinks             LeadContact[]
+  meetings              TeamMeetingContact[]
+  campaignLinks         CampaignContact[]
+  reviewRequests        ReviewRequest[]
+  tagLinks              ContactTagLink[]
+  brandLinks            ContactBrandLink[]
+  brandDiscounts        BrandDiscount[]       @relation("BrandDiscountContact")
+  engagements           Engagement[]
+  serviceRecords        ServiceRecord[]
+  scorecardEvents       ScorecardEvent[]
+  speakingOpportunities SpeakingOpportunity[] @relation("SpeakingOrganizer")
+  speakingIntroductions SpeakingOpportunity[] @relation("SpeakingIntroducer")
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
 
   @@unique([brandId, id])
   @@index([brandId, isActive, name])
@@ -2004,8 +2005,8 @@ model DonnaRequest {
   nextAction      String
   evidence        Json            @default("[]")
   draft           Json?
-  draftEdited     Boolean  @default(false)
-  draftStale      Boolean  @default(false)
+  draftEdited     Boolean         @default(false)
+  draftStale      Boolean         @default(false)
   direction       String?
   dueAt           DateTime?
   followUpAt      DateTime?
@@ -2146,87 +2147,87 @@ model StrategyNote {
 /// and the YouTube link once published. Ripley pushes it (POST /api/showrunner/video-status);
 /// the Showrunner page shows it. One row per brand and batch, replaced on every push.
 model ShowrunnerVideoStatus {
-  id        String    @id @default(cuid())
-  brandId   String
-  batch     String
-  project   String?
-  state     String
-  stage     String?   @db.Text
-  steps     Json?
-  render    Json?
-  url       String?
-  title     String?   @db.Text
+  id                          String    @id @default(cuid())
+  brandId                     String
+  batch                       String
+  project                     String?
+  state                       String
+  stage                       String?   @db.Text
+  steps                       Json?
+  render                      Json?
+  url                         String?
+  title                       String?   @db.Text
   /// data:image/jpeg;base64 thumbnail from ripley, at most 200 KB.
-  thumbnail String?   @db.Text
-  details   Json?
+  thumbnail                   String?   @db.Text
+  details                     Json?
   /// Phone clips still arriving: { expected, clips: [{ name, bytes, done, state }] }.
-  files     Json?
-  sentAt    DateTime?
+  files                       Json?
+  sentAt                      DateTime?
   /// The video scorecard from ripley (showrunner_review.py; All Thing sops/sop-video-scorecard.md).
-  review    Json?
+  review                      Json?
   /// Run review tapped in SWapp; ripley clears it when it sends the new review.
-  reviewRequestedAt DateTime?
+  reviewRequestedAt           DateTime?
   /// Finish tapped in SWapp while the video waits for Tom; ripley writes .finish.json and clears this.
-  finishRequestedAt DateTime?
-  finishNote String? @db.Text
+  finishRequestedAt           DateTime?
+  finishNote                  String?   @db.Text
   /// Full episode transcript from ripley, for the production-page accordion.
-  transcript String? @db.Text
+  transcript                  String?   @db.Text
   /// Current thumbnail wording ("SOLID / REPORTING").
-  thumbnailText String?
+  thumbnailText               String?
   /// Three to five other wordings Tom can tap; remakes the thumbnail.
-  thumbnailOptions Json?
-  thumbnailBusy Boolean @default(false)
+  thumbnailOptions            Json?
+  thumbnailBusy               Boolean   @default(false)
   /// Tom picked new thumbnail words; ripley remakes the picture and clears this.
-  thumbnailRequestedAt DateTime?
-  thumbnailRequestText String?
+  thumbnailRequestedAt        DateTime?
+  thumbnailRequestText        String?
   /// Timed talking-head cues so the transcript can highlight the teaser.
-  transcriptCues Json?
+  transcriptCues              Json?
   /// {wanted, start, end, text} — teaser before the title, or start on the title.
-  teaser Json?
-  teaserBusy Boolean @default(false)
+  teaser                      Json?
+  teaserBusy                  Boolean   @default(false)
   /// Tom picked a teaser range or turned it off; ripley splices the show and clears this.
-  teaserRequestedAt DateTime?
-  teaserRequest Json?
+  teaserRequestedAt           DateTime?
+  teaserRequest               Json?
   /// YouTube privacyStatus: private, unlisted, public, or scheduled.
-  visibility String?
-  visibilityBusy Boolean @default(false)
+  visibility                  String?
+  visibilityBusy              Boolean   @default(false)
   /// Tom picked a new privacy; ripley changes it in Studio and clears this.
-  visibilityRequestedAt DateTime?
-  visibilityRequest String?
+  visibilityRequestedAt       DateTime?
+  visibilityRequest           String?
   /// data:image/jpeg;base64 of the show open card, at most 200 KB.
-  titleScreen String? @db.Text
+  titleScreen                 String?   @db.Text
   /// daily (wordmark + domain) or series (custom weekly open).
-  titleScreenKind String?
-  titleScreenDay Int?
+  titleScreenKind             String?
+  titleScreenDay              Int?
   /// Tom approved this still on the episode page.
-  titleScreenApprovedAt DateTime?
-  titleScreenBusy Boolean @default(false)
+  titleScreenApprovedAt       DateTime?
+  titleScreenBusy             Boolean   @default(false)
   /// Tom approved the still; ripley recuts the show with it and clears this.
   titleScreenRecutRequestedAt DateTime?
   /// More coming (Tom, 2026-11-30): ripley stops before the render and waits for Add clips or Go ahead.
-  held Boolean @default(false)
+  held                        Boolean   @default(false)
   /// Tom tapped More coming or Go ahead; ripley acts on held and clears this.
-  holdRequestedAt DateTime?
+  holdRequestedAt             DateTime?
   /// Instructions for this video (Tom, 2026-12-02): set at create, editable on the episode page.
-  instructions String? @db.Text
+  instructions                String?   @db.Text
   /// Full auto: off, ripley stops after the cut and waits for more clips or Finish.
-  fullAuto Boolean?
+  fullAuto                    Boolean?
   /// Original audio (Tom, 2026-12-02): the camera sound as recorded, no voice clean-up. Null = ripley has not said.
-  originalAudio Boolean?
+  originalAudio               Boolean?
   /// Tom saved instructions, Full auto or Original audio on the episode page; ripley applies them and clears this.
-  settingsRequestedAt DateTime?
+  settingsRequestedAt         DateTime?
   /// The phone holds the send app back in the background (battery Restricted or background data off).
-  phoneBlocked Boolean @default(false)
+  phoneBlocked                Boolean   @default(false)
   /// Request changes (Tom, 2026-12-02): what Tom asked to change after watching the upload.
-  changeRequest String? @db.Text
+  changeRequest               String?   @db.Text
   /// Tom tapped Send; ripley records the request, clears this, and reports progress in `changes`.
-  changeRequestedAt DateTime?
+  changeRequestedAt           DateTime?
   /// Ripley's latest change request and its status: { at, text, state, message, summary?, cannot?, newUrl?, ... }.
-  changes Json?
+  changes                     Json?
   /// Every video file of the episode already on ripley: [{ name, bytes }] (Clips on this video).
-  footage Json?
-  updatedAt DateTime  @default(now()) @updatedAt
-  brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  footage                     Json?
+  updatedAt                   DateTime  @default(now()) @updatedAt
+  brand                       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
 
   @@unique([brandId, batch])
   @@index([brandId, updatedAt])
@@ -2272,47 +2273,67 @@ model Trip {
 /// Category, format, channel and status are validated in src/lib/speaking/fields.ts,
 /// not by the DB. Day fields are firm-local "YYYY-MM-DD" text, like MeetingLead.nextDue.
 model SpeakingOpportunity {
-  id             String            @id @default(uuid())
-  brandId        String
-  organization   String
-  category       String            @default("other")
-  format         String?
-  city           String?
-  meetingCadence String?
-  meetingDayTime String?
-  venue          String?
-  virtualLink    String?
-  audience       String?
-  audienceSize   Int?
-  howTheyBook    String?
-  contactName    String?
-  contactEmail   String?
-  contactPhone   String?
-  contactFormUrl String?
-  sourceUrl      String?
-  channel        String?
-  status         String            @default("researching")
-  priority       Int               @default(3)
-  talkTitle      String?
+  id                  String             @id @default(uuid())
+  brandId             String
+  organization        String
+  category            String             @default("other")
+  format              String?
+  city                String?
+  meetingCadence      String?
+  meetingDayTime      String?
+  venue               String?
+  virtualLink         String?
+  audience            String?
+  audienceSize        Int?
+  howTheyBook         String?
+  contactName         String?
+  contactEmail        String?
+  contactPhone        String?
+  contactFormUrl      String?
+  sourceUrl           String?
+  channel             String?
+  status              String             @default("researching")
+  priority            Int                @default(3)
+  talkTitle           String?
   /// The booked slot; null until Tom has said yes to a date.
-  eventDate      DateTime?
-  eventMinutes   Int?
-  lastContactAt  String?
-  nextFollowUp   String?
-  nextAction     String?
-  followUpCount  Int               @default(0)
-  leadSource     String?
-  leadsGenerated Int               @default(0)
-  clientsWon     Int               @default(0)
-  notes          String?
-  contactId      String?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-  brand          Brand             @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  contact        Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  activities     SpeakingActivity[]
-  leads          SpeakingLead[]
-  drafts         SpeakingDraft[]
+  eventDate           DateTime?
+  eventMinutes        Int?
+  lastContactAt       String?
+  nextFollowUp        String?
+  nextAction          String?
+  followUpCount       Int                @default(0)
+  leadSource          String?
+  leadsGenerated      Int                @default(0)
+  clientsWon          Int                @default(0)
+  notes               String?
+  /// Phase 2 (Tom, 2026-12-03): pitch | attend | both.
+  intent              String?
+  /// rental_books | ai_owners | succession (Tom's three talks).
+  topic               String?
+  /// conroe_montgomery | woodlands_spring | houston | austin | dfw | san_antonio | texas | national | online.
+  region              String?
+  /// The group's next meeting (eventDate stays our booked talk).
+  nextEventAt         DateTime?
+  applicationDeadline String?
+  applicationUrl      String?
+  /// free | discounted | paid | unknown.
+  speakerAdmission    String?
+  costNotes           String?
+  audienceFit         Int?
+  /// unknown | asked | allowed | not_allowed. Film only with permission.
+  recording           String?
+  /// The organizer, in Contacts (the one address book).
+  contactId           String?
+  /// Who gives the warm introduction (a Contact), e.g. Giorgio for Silver Fox.
+  introducedById      String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  brand               Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  contact             Contact?           @relation("SpeakingOrganizer", fields: [contactId], references: [id], onDelete: SetNull)
+  introducedBy        Contact?           @relation("SpeakingIntroducer", fields: [introducedById], references: [id], onDelete: SetNull)
+  activities          SpeakingActivity[]
+  leads               SpeakingLead[]
+  drafts              SpeakingDraft[]
 
   @@index([brandId, status, nextFollowUp])
   @@index([brandId, eventDate])
@@ -2371,13 +2392,16 @@ model SpeakingDraft {
 /// Per-brand speaking settings. The calendar feed URL is signed with AUTH_SECRET over
 /// (brand, feedUserId, feedVersion); bumping feedVersion revokes every old link.
 model SpeakingSettings {
-  brandId      String   @id
-  weeklyTarget Int      @default(2)
-  feedVersion  Int      @default(0)
-  feedUserId   String?
-  bookingUrl   String?
-  updatedAt    DateTime @updatedAt
-  brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  brandId              String   @id
+  weeklyTarget         Int      @default(2)
+  feedVersion          Int      @default(0)
+  feedUserId           String?
+  bookingUrl           String?
+  /// Benchmarks, not quotas (Tom, 2026-12-03): 5 calls a day, 25 organizers a month.
+  dailyCallTarget      Int      @default(5)
+  monthlyContactTarget Int      @default(25)
+  updatedAt            DateTime @updatedAt
+  brand                Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
 }
 
 model VanHunt {
@@ -2390,17 +2414,17 @@ model VanHunt {
 }
 
 model ShowrunnerStudio {
-  id              String   @id @default(cuid())
-  brandId         String   @unique
-  mountainCurrent Int?
-  showDollars     Boolean  @default(false)
-  episodes        Json     @default("[]")
-  storylines      Json     @default("[]")
-  milestoneOverrides Json @default("{}")
+  id                 String   @id @default(cuid())
+  brandId            String   @unique
+  mountainCurrent    Int?
+  showDollars        Boolean  @default(false)
+  episodes           Json     @default("[]")
+  storylines         Json     @default("[]")
+  milestoneOverrides Json     @default("{}")
   /// The Sunday wrap-up week pushed from ripley (POST /api/showrunner/weekly).
-  weekly          Json?
-  updatedAt       DateTime @updatedAt
-  brand           Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  weekly             Json?
+  updatedAt          DateTime @updatedAt
+  brand              Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
 }
 
 /// Plan a video (Tom, 2026-12-03): Johnny's pre-production plan from Tom's concept, refined by chat.
@@ -3728,17 +3752,17 @@ model ScorecardEvent {
 /// Scorecard collector heartbeat per source (quo | zoho | reports): proves how
 /// fresh the numbers are on the live view.
 model ScorecardSync {
-  id          String   @id @default(cuid())
-  brandId     String
-  source      String
-  lastRunAt   DateTime
+  id         String    @id @default(cuid())
+  brandId    String
+  source     String
+  lastRunAt  DateTime
   /// Newest source item the collector saw (e.g. newest Quo message time).
-  coveredTo   DateTime?
-  eventsSent  Int      @default(0)
-  ok          Boolean  @default(true)
-  note        String?
-  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  updatedAt   DateTime @updatedAt
+  coveredTo  DateTime?
+  eventsSent Int       @default(0)
+  ok         Boolean   @default(true)
+  note       String?
+  brand      Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  updatedAt  DateTime  @updatedAt
 
   @@unique([brandId, source])
 }
@@ -3831,21 +3855,21 @@ model ScanQuestion {
 /// commands and reports back. review "newsletter-undo" rows are undo requests.
 /// Nothing here deletes mail for good: confirmed spam stays in Spam.
 model ScanReviewItem {
-  id          String    @id @default(cuid())
-  review      String
-  itemKey     String
-  data        Json
+  id         String    @id @default(cuid())
+  review     String
+  itemKey    String
+  data       Json
   /// pending (waiting for Tom) | answered (waiting for ripley) | applied | failed | gone
-  status      String    @default("pending")
+  status     String    @default("pending")
   /// spam: "spam" | "not-spam"; newsletter: "keep" | "clear"; undo: "undo"
-  answer      String?
-  answeredBy  String?
-  answeredAt  DateTime?
-  appliedAt   DateTime?
-  result      String?
-  lastSeenAt  DateTime  @default(now())
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  answer     String?
+  answeredBy String?
+  answeredAt DateTime?
+  appliedAt  DateTime?
+  result     String?
+  lastSeenAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   @@unique([review, itemKey])
   @@index([review, status])

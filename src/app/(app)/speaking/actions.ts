@@ -6,9 +6,10 @@ import { z } from "zod";
 import { pinRequired } from "@/lib/app-lock/policy";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { readOpportunityCsv, toInput } from "@/lib/speaking/csv";
-import { ACTIVITY_KINDS, parseEventDate, validDay } from "@/lib/speaking/fields";
+import { ACTIVITY_KINDS, addDays, parseEventDate, validDay } from "@/lib/speaking/fields";
+import { firmDateKey } from "@/lib/operations/schedule";
 import {
-  importOpportunities, logActivity, saveDraft, saveOpportunity, saveSettings, setDraftStatus, setTalkLead,
+  importOpportunities, logActivity, type ImportReport, saveDraft, saveOpportunity, saveSettings, setDraftStatus, setTalkLead,
 } from "@/lib/speaking/store";
 
 type Result = { error?: string };
@@ -41,14 +42,18 @@ export async function saveOpportunityAction(id: string | null, fields: Record<st
   } catch (error) { return { error: reason(error) }; }
 }
 
-export async function importCsvAction(text: string): Promise<Result & { created?: number; updated?: number; problems?: Array<{ line: number; organization: string; error: string }> }> {
+/**
+ * Import Donna's CSV. `dryRun` (the default first step on the page) does the whole import
+ * and rolls it back, so the preview is exactly what saving would do.
+ */
+export async function importCsvAction(text: string, dryRun = true): Promise<Result & { report?: ImportReport; problems?: Array<{ line: number; organization: string; error: string }> }> {
   const { dataContext, actor } = await staff();
   try {
     if (typeof text !== "string" || text.length > 5_000_000) return { error: "That file is too large." };
     const { rows, problems } = readOpportunityCsv(text);
-    const counts = rows.length ? await importOpportunities(dataContext, rows, actor) : { created: 0, updated: 0 };
-    done();
-    return { ...counts, problems };
+    const report = rows.length ? await importOpportunities(dataContext, rows, actor, { dryRun: dryRun !== false }) : undefined;
+    if (dryRun === false) done();
+    return { report, problems };
   } catch (error) { return { error: reason(error) }; }
 }
 
@@ -69,6 +74,30 @@ export async function logActivityAction(raw: unknown): Promise<Result> {
     if (input.eventDate && !eventDate) return { error: "Check the talk date and time." };
     await logActivity(dataContext, { ...input, eventDate, actor, now: new Date() });
     done(input.id);
+    return {};
+  } catch (error) { return { error: reason(error) }; }
+}
+
+const QUICK = {
+  called: { note: "Called", days: 7 },
+  left_message: { note: "Left a message", days: 3 },
+  emailed: { note: "Emailed", days: 5 },
+} as const;
+
+/**
+ * One tap from the call list: logs the outreach Tom just did by hand and sets the next
+ * follow-up. Records only; SWapp does not call or email anyone.
+ */
+export async function quickLogAction(id: string, outcome: keyof typeof QUICK, alreadyContacted: boolean): Promise<Result> {
+  const { dataContext, actor } = await staff();
+  try {
+    const step = QUICK[z.enum(["called", "left_message", "emailed"]).parse(outcome)];
+    const now = new Date();
+    await logActivity(dataContext, {
+      id: z.string().min(1).max(64).parse(id), kind: alreadyContacted ? "followed_up" : "contacted", note: step.note,
+      nextFollowUp: addDays(firmDateKey(now), step.days), nextAction: null, eventDate: null, actor, now,
+    });
+    done(id);
     return {};
   } catch (error) { return { error: reason(error) }; }
 }
@@ -116,6 +145,8 @@ export async function setDraftStatusAction(draftId: string, to: "approved" | "dr
 
 const settingsSchema = z.object({
   weeklyTarget: z.coerce.number().int().min(0).max(50).optional(),
+  dailyCallTarget: z.coerce.number().int().min(0).max(100).optional(),
+  monthlyContactTarget: z.coerce.number().int().min(0).max(1_000).optional(),
   bookingUrl: z.string().trim().max(500).transform((value) => value || null)
     .refine((value) => value === null || /^https:\/\//i.test(value), "The booking link must start with https://").optional(),
   newFeedLink: z.boolean().optional(),

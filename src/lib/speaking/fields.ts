@@ -15,7 +15,16 @@ export const CHANNELS = ["email", "phone", "form", "dm", "in_person", "referral"
 export const STATUSES = ["researching", "contacted", "follow_up", "booked", "done", "declined"] as const;
 export const ACTIVITY_KINDS = ["contacted", "replied", "followed_up", "booked", "spoke", "declined", "note"] as const;
 
+export const INTENTS = ["pitch", "attend", "both"] as const;
+export const TOPICS = ["rental_books", "ai_owners", "succession"] as const;
+export const REGIONS = [
+  "conroe_montgomery", "woodlands_spring", "houston", "austin", "dfw", "san_antonio", "texas", "national", "online",
+] as const;
+export const ADMISSIONS = ["free", "discounted", "paid", "unknown"] as const;
+export const RECORDING = ["unknown", "asked", "allowed", "not_allowed"] as const;
+
 export type Category = (typeof CATEGORIES)[number];
+export type Region = (typeof REGIONS)[number];
 export type Status = (typeof STATUSES)[number];
 
 export const CATEGORY_LABEL: Record<Category, string> = {
@@ -48,6 +57,98 @@ export const FORMAT_LABEL: Record<(typeof FORMATS)[number], string> = {
   hybrid: "Hybrid",
 };
 
+export const INTENT_LABEL: Record<(typeof INTENTS)[number], string> = {
+  pitch: "Pitch a talk",
+  attend: "Attend to meet people",
+  both: "Attend and pitch",
+};
+
+export const TOPIC_LABEL: Record<(typeof TOPICS)[number], string> = {
+  rental_books: "Rental property books / QuickBooks",
+  ai_owners: "AI for business owners",
+  succession: "Ready to sell or hand on the business",
+};
+
+export const REGION_LABEL: Record<Region, string> = {
+  conroe_montgomery: "Conroe / Montgomery",
+  woodlands_spring: "Woodlands / Spring",
+  houston: "Houston",
+  austin: "Austin",
+  dfw: "Dallas / Fort Worth",
+  san_antonio: "San Antonio",
+  texas: "Texas",
+  national: "National",
+  online: "Online",
+};
+
+export const ADMISSION_LABEL: Record<(typeof ADMISSIONS)[number], string> = {
+  free: "Free for speakers",
+  discounted: "Discounted for speakers",
+  paid: "Speakers pay",
+  unknown: "Not known",
+};
+
+export const RECORDING_LABEL: Record<(typeof RECORDING)[number], string> = {
+  unknown: "Not asked yet",
+  asked: "Asked, waiting",
+  allowed: "Allowed",
+  not_allowed: "Not allowed",
+};
+
+/** Work outward from home (Tom, 2026-12-03): Conroe first, national and online last. */
+export const REGION_ORDER: Record<Region, number> = {
+  conroe_montgomery: 0, woodlands_spring: 1, houston: 2, austin: 3, dfw: 3, san_antonio: 3, texas: 4, national: 5, online: 5,
+};
+
+const REGION_WORDS: Array<[RegExp, Region]> = [
+  [/conroe|montgomery|willis|magnolia|lake conroe/, "conroe_montgomery"],
+  [/woodlands|spring|shenandoah|tomball|kingwood|humble/, "woodlands_spring"],
+  [/houston|katy|sugar land|pearland|cypress|pasadena|league city|bay area/, "houston"],
+  [/austin|round rock/, "austin"],
+  [/dallas|fort worth|dfw|plano|frisco|arlington|irving/, "dfw"],
+  [/san antonio/, "san_antonio"],
+  [/online|virtual|zoom|podcast|webinar/, "online"],
+  [/national|nationwide|usa|u\.s\./, "national"],
+  [/texas/, "texas"],
+];
+
+/** The region as written, or a guess from the city; null when nothing fits. */
+export function normalizeRegion(raw: string | null | undefined, city?: string | null): Region | null {
+  const given = pick(REGIONS, raw);
+  if (given) return given;
+  const text = `${raw ?? ""} ${city ?? ""}`.toLowerCase();
+  return REGION_WORDS.find(([pattern]) => pattern.test(text))?.[1] ?? null;
+}
+
+/** Donna writes "pitch-to-speak", "attend-to-network", "both". */
+export function normalizeIntent(raw: string | null | undefined): (typeof INTENTS)[number] | null {
+  const text = (raw ?? "").trim().toLowerCase();
+  if (!text) return null;
+  if (text.includes("both")) return "both";
+  if (/attend|network/.test(text)) return "attend";
+  if (/pitch|speak/.test(text)) return "pitch";
+  return null;
+}
+
+export const normalizeTopic = (raw: string | null | undefined) => pick(TOPICS, raw);
+
+export function normalizeAdmission(raw: string | null | undefined): (typeof ADMISSIONS)[number] | null {
+  const text = (raw ?? "").trim().toLowerCase();
+  if (!text) return null;
+  const exact = pick(ADMISSIONS, text);
+  if (exact) return exact;
+  if (/discount/.test(text)) return "discounted";
+  if (/^free|complimentary|comped/.test(text)) return "free";
+  if (/paid|\$\d/.test(text)) return "paid";
+  return null;
+}
+
+export function normalizeRecording(raw: string | null | undefined): (typeof RECORDING)[number] | null {
+  const text = (raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (!text) return null;
+  return pick(RECORDING, text) ?? (/^(yes|ok|permitted)/.test(text) ? "allowed" : /^no/.test(text) ? "not_allowed" : null);
+}
+
 /** Statuses still being worked; these drive the daily follow-up list. */
 export const OPEN_STATUSES: readonly Status[] = ["researching", "contacted", "follow_up"];
 
@@ -73,7 +174,7 @@ export function normalizeFormat(raw: string | null | undefined): (typeof FORMATS
   return null;
 }
 
-function pick<T extends string>(values: readonly T[], raw: string | null | undefined): T | null {
+export function pick<T extends string>(values: readonly T[], raw: string | null | undefined): T | null {
   const text = (raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   return (values as readonly string[]).includes(text) ? (text as T) : null;
 }
@@ -85,7 +186,8 @@ export const normalizeStatus = (raw: string | null | undefined): Status | null =
 
 /**
  * Event slot from text. An explicit offset or Z is an instant; "YYYY-MM-DD HH:MM" (or with
- * T) is Central wall time; a bare date is noon Central.
+ * T, optionally "6:00 PM") is Central wall time; a bare date is noon Central. Words after
+ * the time are ignored ("2026-12-05 6:00 PM (holiday party)").
  */
 export function parseEventDate(raw: string | null | undefined): Date | null {
   const text = (raw ?? "").trim();
@@ -94,9 +196,13 @@ export function parseEventDate(raw: string | null | undefined): Date | null {
     const at = new Date(text);
     return Number.isFinite(at.getTime()) ? at : null;
   }
-  const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(text);
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2})(?:\s*([ap])\.?m\.?\b)?)?/i.exec(text);
   if (!match || !validDay(match[1])) return null;
-  const hour = match[2] === undefined ? 12 : Number(match[2]);
+  let hour = match[2] === undefined ? 12 : Number(match[2]);
+  if (match[4]) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (match[4].toLowerCase() === "p" ? 12 : 0);
+  }
   const minute = match[3] === undefined ? 0 : Number(match[3]);
   if (hour > 23 || minute > 59) return null;
   return new Date(firmInstant(match[1], hour).getTime() + minute * 60_000);
@@ -146,6 +252,25 @@ export function dueFollowUps<T extends FollowUpRow>(rows: T[], today: string): T
   return rows
     .filter((row) => (OPEN_STATUSES as readonly string[]).includes(row.status) && row.nextFollowUp !== null && row.nextFollowUp <= today)
     .sort((a, b) => a.priority - b.priority || (a.nextFollowUp ?? "").localeCompare(b.nextFollowUp ?? "") || a.organization.localeCompare(b.organization));
+}
+
+type CallRow = FollowUpRow & { region: string | null };
+
+/**
+ * The phone call list (Tom, 2026-12-03): what is due today, nearest first (Conroe, then
+ * Woodlands, Houston, the rest of Texas, national/online), then best fit, then oldest due.
+ */
+export function callList<T extends CallRow>(rows: T[], today: string): T[] {
+  const tier = (row: CallRow) => REGION_ORDER[row.region as Region] ?? 6;
+  return dueFollowUps(rows, today).sort((a, b) => tier(a) - tier(b) || a.priority - b.priority
+    || (a.nextFollowUp ?? "").localeCompare(b.nextFollowUp ?? "") || a.organization.localeCompare(b.organization));
+}
+
+/** Days until an application deadline, or null when none or already past. */
+export function deadlineSoon(deadline: string | null, today: string, within = 21): number | null {
+  if (!deadline || deadline < today) return null;
+  const left = daysLate(today, deadline);
+  return left <= within ? left : null;
 }
 
 export function daysLate(nextFollowUp: string, today: string): number {
@@ -205,6 +330,18 @@ export const opportunitySchema = z.object({
   leadsGenerated: count.default(0),
   clientsWon: count.default(0),
   notes: text(10_000),
+  intent: z.enum(INTENTS).nullable().optional(),
+  topic: z.enum(TOPICS).nullable().optional(),
+  region: z.enum(REGIONS).nullable().optional(),
+  nextEventAt: z.date().nullable().optional(),
+  applicationDeadline: z.string().refine(validDay, "Use YYYY-MM-DD").nullable().optional(),
+  applicationUrl: url,
+  speakerAdmission: z.enum(ADMISSIONS).nullable().optional(),
+  costNotes: text(500),
+  audienceFit: z.coerce.number().int().min(1).max(5).nullable().optional(),
+  recording: z.enum(RECORDING).nullable().optional(),
+  /** A Contact id, or a name the store looks up; never written as-is. */
+  introducedBy: text(200),
 });
 export type OpportunityInput = z.infer<typeof opportunitySchema>;
 

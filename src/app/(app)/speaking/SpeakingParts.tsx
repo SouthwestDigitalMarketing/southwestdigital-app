@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import {
-  ACTIVITY_KINDS, CATEGORIES, CATEGORY_LABEL, CHANNELS, FOLLOW_UP_LIMIT, FORMATS, FORMAT_LABEL, STATUSES, STATUS_LABEL,
+  ACTIVITY_KINDS, ADMISSIONS, ADMISSION_LABEL, CATEGORIES, CATEGORY_LABEL, CHANNELS, FOLLOW_UP_LIMIT, FORMATS, FORMAT_LABEL,
+  INTENTS, INTENT_LABEL, RECORDING, RECORDING_LABEL, REGIONS, REGION_LABEL, STATUSES, STATUS_LABEL, TOPICS, TOPIC_LABEL,
   type Status,
 } from "@/lib/speaking/fields";
+import type { ImportReport, OrganizerResult } from "@/lib/speaking/store";
 import {
-  importCsvAction, logActivityAction, saveDraftAction, saveOpportunityAction, saveSettingsAction, setDraftStatusAction, setTalkLeadAction,
+  importCsvAction, logActivityAction, quickLogAction, saveDraftAction, saveOpportunityAction, saveSettingsAction, setDraftStatusAction, setTalkLeadAction,
 } from "./actions";
 import { button, card, dayLabel, primary, talkTime } from "./format";
 
@@ -100,31 +102,58 @@ export function OpportunityTable({ rows }: { rows: ListRow[] }) {
   );
 }
 
-/** Import Donna's CSV. Rows with problems are listed and skipped; the rest are saved. */
+const ORGANIZER_LABEL: Record<OrganizerResult, string> = {
+  matched: "Matches a Contact",
+  created: "New Contact",
+  ambiguous: "Pick by hand",
+  none: "No organizer yet",
+  kept: "Already linked",
+};
+
+/**
+ * Import Donna's CSV in two steps: a preview that saves nothing, then "Save" on the same
+ * file. The preview runs the real import and rolls it back, so the counts are exact.
+ */
 export function ImportCsv() {
   const { pending, error, run } = useAction();
   const [open, setOpen] = useState(false);
-  const [report, setReport] = useState<string | null>(null);
+  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [preview, setPreview] = useState<ImportReport | null>(null);
+  const [saved, setSaved] = useState<ImportReport | null>(null);
   const [problems, setProblems] = useState<Array<{ line: number; organization: string; error: string }>>([]);
   if (!open) return <button className={button} onClick={() => setOpen(true)}>Import CSV</button>;
+  const shown = saved ?? preview;
   return (
     <div className={`${card} mt-3 w-full`}>
       <h2 className="text-lg font-semibold">Import Donna&apos;s CSV</h2>
-      <p className="mt-1 text-sm text-slate-600">Columns as in swapp-fields.md. A row already here (same id, or same organization and city) is updated; its status and follow-ups stay as they are in SWapp.</p>
+      <p className="mt-1 text-sm text-slate-600">First you see what it would do; nothing is saved until you press Save. Organizers go into Contacts with the Speaking tag. A Contact already there only gets empty fields filled.</p>
       <input className="mt-3 block w-full text-sm" type="file" accept=".csv,text/csv" disabled={pending} onChange={async (event) => {
-        const file = event.target.files?.[0];
-        if (!file) return;
-        const text = await file.text();
-        run(() => importCsvAction(text), (result) => {
-          setReport(`${result.created ?? 0} added, ${result.updated ?? 0} updated, ${result.problems?.length ?? 0} skipped.`);
-          setProblems(result.problems ?? []);
-        });
+        const chosen = event.target.files?.[0];
+        if (!chosen) return;
+        const text = await chosen.text();
+        setFile({ name: chosen.name, text });
+        setSaved(null);
+        run(() => importCsvAction(text, true), (result) => { setPreview(result.report ?? null); setProblems(result.problems ?? []); });
       }} />
-      {pending ? <p className="mt-2 text-sm text-slate-500">Importing…</p> : null}
-      {report ? <p role="status" className="mt-2 text-sm font-medium">{report}</p> : null}
+      {pending ? <p className="mt-2 text-sm text-slate-500">Checking…</p> : null}
+      {shown ? <div className="mt-3" role="status">
+        <p className="font-semibold">{saved ? "Saved" : "Preview, nothing saved yet"}: {shown.created} new, {shown.updated} updated, {problems.length} skipped.</p>
+        <p className="text-sm text-slate-600">Contacts: {shown.contacts.created} new, {shown.contacts.matched} matched, {shown.contacts.kept} already linked, {shown.contacts.ambiguous} to pick by hand, {shown.contacts.none} with no organizer yet.</p>
+        <ul className="mt-2 max-h-96 divide-y divide-slate-100 overflow-y-auto text-sm">
+          {shown.rows.map((row) => <li key={`${row.line}-${row.organization}`} className="py-2">
+            <span className="font-medium">{row.organization}</span> <span className="text-slate-500">({row.action === "add" ? "new" : "update"})</span>
+            <span className="block text-slate-600">{ORGANIZER_LABEL[row.organizer.result]}{row.organizer.name ? `: ${row.organizer.name}` : ""}{row.organizer.note ? ` · ${row.organizer.note}` : ""}</span>
+            {row.introducedBy ? <span className="block text-slate-600">Introduced by {row.introducedBy}</span> : null}
+            {row.problem ? <span className="block text-amber-800">{row.problem}</span> : null}
+          </li>)}
+        </ul>
+      </div> : null}
       {problems.length ? <ul className="mt-2 list-disc pl-5 text-sm text-red-800">{problems.map((problem) => <li key={problem.line}>Line {problem.line} {problem.organization}: {problem.error}</li>)}</ul> : null}
       <ErrorLine error={error} />
-      <button className={`${button} mt-3`} onClick={() => setOpen(false)}>Close</button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {preview && file && !saved ? <button className={primary} disabled={pending} onClick={() => run(() => importCsvAction(file.text, false), (result) => setSaved(result.report ?? null))}>Save {preview.created + preview.updated} from {file.name}</button> : null}
+        <button className={button} onClick={() => { setOpen(false); setPreview(null); setSaved(null); setFile(null); }}>Close</button>
+      </div>
     </div>
   );
 }
@@ -145,6 +174,10 @@ const FIELDS: Array<{ key: string; label: string; type?: "text" | "url" | "email
   { key: "contactPhone", label: "Contact phone" },
   { key: "contactFormUrl", label: "Contact form", type: "url" },
   { key: "sourceUrl", label: "Where the contact came from", type: "url" },
+  { key: "nextEventAt", label: "Their next event (Central)", type: "datetime" },
+  { key: "applicationDeadline", label: "Speaker application deadline", type: "date" },
+  { key: "applicationUrl", label: "Speaker application link", type: "url" },
+  { key: "costNotes", label: "Costs (registration, travel)" },
   { key: "talkTitle", label: "Talk" },
   { key: "eventDate", label: "Talk date and time (Central)", type: "datetime" },
   { key: "eventMinutes", label: "Length (minutes)", type: "number" },
@@ -159,7 +192,9 @@ const FIELDS: Array<{ key: string; label: string; type?: "text" | "url" | "email
 ];
 
 /** Add or edit one opportunity. */
-export function OpportunityForm({ id, initial, onDone }: { id: string | null; initial: Editable; onDone?: () => void }) {
+export type ContactChoice = { id: string; name: string; company: string | null };
+
+export function OpportunityForm({ id, initial, contacts, onDone }: { id: string | null; initial: Editable; contacts: ContactChoice[]; onDone?: () => void }) {
   const router = useRouter();
   const { pending, error, run } = useAction();
   return (
@@ -186,6 +221,27 @@ export function OpportunityForm({ id, initial, onDone }: { id: string | null; in
       <label className={label}>Priority (1 = best fit)
         <select className={input} name="priority" defaultValue={initial.priority || "3"}>{["1", "2", "3"].map((value) => <option key={value} value={value}>{value}</option>)}</select>
       </label>
+      <label className={label}>Area
+        <select className={input} name="region" defaultValue={initial.region ?? ""}><option value="">Not set</option>{REGIONS.map((value) => <option key={value} value={value}>{REGION_LABEL[value]}</option>)}</select>
+      </label>
+      <label className={label}>Attend or pitch
+        <select className={input} name="intent" defaultValue={initial.intent ?? ""}><option value="">Not set</option>{INTENTS.map((value) => <option key={value} value={value}>{INTENT_LABEL[value]}</option>)}</select>
+      </label>
+      <label className={label}>Best talk
+        <select className={input} name="topic" defaultValue={initial.topic ?? ""}><option value="">Not set</option>{TOPICS.map((value) => <option key={value} value={value}>{TOPIC_LABEL[value]}</option>)}</select>
+      </label>
+      <label className={label}>Audience fit (5 = best)
+        <select className={input} name="audienceFit" defaultValue={initial.audienceFit ?? ""}><option value="">Not set</option>{["5", "4", "3", "2", "1"].map((value) => <option key={value} value={value}>{value}</option>)}</select>
+      </label>
+      <label className={label}>Speaker admission
+        <select className={input} name="speakerAdmission" defaultValue={initial.speakerAdmission ?? ""}><option value="">Not set</option>{ADMISSIONS.map((value) => <option key={value} value={value}>{ADMISSION_LABEL[value]}</option>)}</select>
+      </label>
+      <label className={label}>Recording (ask first)
+        <select className={input} name="recording" defaultValue={initial.recording ?? ""}><option value="">Not set</option>{RECORDING.map((value) => <option key={value} value={value}>{RECORDING_LABEL[value]}</option>)}</select>
+      </label>
+      <label className={label}>Introduced by
+        <select className={input} name="introducedBy" defaultValue={initial.introducedById ?? ""}><option value="">Nobody</option>{contacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}{contact.company ? ` · ${contact.company}` : ""}</option>)}</select>
+      </label>
       <label className={label}>How we reach them
         <select className={input} name="channel" defaultValue={initial.channel ?? ""}><option value="">Not set</option>{CHANNELS.map((value) => <option key={value} value={value}>{value.replace("_", " ")}</option>)}</select>
       </label>
@@ -205,16 +261,59 @@ export function OpportunityForm({ id, initial, onDone }: { id: string | null; in
   );
 }
 
-export function NewOpportunity() {
+export function NewOpportunity({ contacts }: { contacts: ContactChoice[] }) {
   const [open, setOpen] = useState(false);
   if (!open) return <button className={primary} onClick={() => setOpen(true)}>Add opportunity</button>;
-  return <div className={`${card} mt-3 w-full`}><h2 className="mb-3 text-lg font-semibold">New opportunity</h2><OpportunityForm id={null} initial={{}} onDone={() => setOpen(false)} /></div>;
+  return <div className={`${card} mt-3 w-full`}><h2 className="mb-3 text-lg font-semibold">New opportunity</h2><p className="mb-3 text-sm text-slate-600">The organizer is matched in Contacts, or added with the Speaking tag when there is a name, email or phone.</p><OpportunityForm id={null} initial={{}} contacts={contacts} onDone={() => setOpen(false)} /></div>;
 }
 
-export function EditOpportunity({ id, initial }: { id: string; initial: Editable }) {
+export function EditOpportunity({ id, initial, contacts }: { id: string; initial: Editable; contacts: ContactChoice[] }) {
   const [open, setOpen] = useState(false);
   if (!open) return <button className={button} onClick={() => setOpen(true)}>Edit details</button>;
-  return <div className={`${card} mt-3`}><OpportunityForm id={id} initial={initial} onDone={() => setOpen(false)} /></div>;
+  return <div className={`${card} mt-3`}><OpportunityForm id={id} initial={initial} contacts={contacts} onDone={() => setOpen(false)} /></div>;
+}
+
+export type CallItem = {
+  id: string; organization: string; contactName: string | null; contactId: string | null; phone: string | null; email: string | null;
+  site: string | null; city: string | null; region: string | null; nextEvent: string | null; status: Status; nextAction: string | null;
+  due: string; late: number; deadlineIn: number | null; introducedBy: string | null; contacted: boolean;
+};
+
+/**
+ * One card per call on the phone (Tom, 2026-12-03). Call and Email open the phone's own
+ * apps; the three buttons only record what Tom did and set the next follow-up.
+ */
+export function CallCard({ item }: { item: CallItem }) {
+  const { pending, error, run } = useAction();
+  const tel = item.phone ? `tel:${item.phone.replace(/[^\d+]/g, "")}` : null;
+  return (
+    <article className={`${card} flex flex-col gap-2`}>
+      <div className="flex items-start justify-between gap-2">
+        <Link className="min-w-0 break-words text-lg font-semibold underline-offset-2 hover:underline" href={`/speaking/opportunities/${item.id}`}>{item.organization}</Link>
+        <StatusPill status={item.status} />
+      </div>
+      <p className="text-sm text-slate-600">
+        {item.contactId ? <Link className="underline underline-offset-2" href={`/contacts/${item.contactId}`}>{item.contactName ?? "Organizer"}</Link> : item.contactName ?? "Organizer not known yet"}
+        {item.city ? ` · ${item.city}` : item.region ? ` · ${REGION_LABEL[item.region as keyof typeof REGION_LABEL] ?? item.region}` : ""}
+      </p>
+      {item.introducedBy ? <p className="text-sm font-medium text-emerald-800">Warm intro: {item.introducedBy}</p> : null}
+      <p className="text-sm"><span className="font-medium">{item.nextAction ?? "Reach out"}</span> · <span className={item.late ? "font-semibold text-red-700" : "text-slate-600"}>{item.late ? `${item.late} day${item.late === 1 ? "" : "s"} late` : "due today"}</span></p>
+      {item.nextEvent ? <p className="text-sm text-slate-600">Their next event: {item.nextEvent}</p> : null}
+      {item.deadlineIn !== null ? <p className="text-sm font-semibold text-amber-800">Speaker application due in {item.deadlineIn} day{item.deadlineIn === 1 ? "" : "s"}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        {tel ? <a className={primary} href={tel}>Call {item.phone}</a> : null}
+        {item.email ? <a className={button} href={`mailto:${item.email}`}>Email</a> : null}
+        {item.site ? <a className={button} href={item.site} target="_blank" rel="noopener noreferrer">Website</a> : null}
+      </div>
+      <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2">
+        <span className="w-full text-xs font-semibold uppercase tracking-wide text-slate-500">I just…</span>
+        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(item.id, "called", item.contacted))}>Called</button>
+        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(item.id, "left_message", item.contacted))}>Left message</button>
+        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(item.id, "emailed", item.contacted))}>Emailed</button>
+      </div>
+      <ErrorLine error={error} />
+    </article>
+  );
 }
 
 const KIND_LABEL: Record<(typeof ACTIVITY_KINDS)[number], string> = {
@@ -330,17 +429,20 @@ export function NewDraft({ opportunityId, defaultTo, bookingUrl }: { opportunity
   return <DraftEditor opportunityId={opportunityId} defaultTo={defaultTo} bookingUrl={bookingUrl} onDone={() => setOpen(false)} />;
 }
 
-/** Weekly target (Tom, 2026-12-02: 2 a week). */
-export function WeeklyTarget({ target }: { target: number }) {
+/** Goals (Tom: 2 talks a week; 5 calls a day and 25 organizers a month are benchmarks). */
+export function GoalTargets({ weekly, daily, monthly }: { weekly: number; daily: number; monthly: number }) {
   const { pending, error, run } = useAction();
   const [open, setOpen] = useState(false);
-  if (!open) return <button className="text-sm text-slate-600 underline underline-offset-2" onClick={() => setOpen(true)}>Change target</button>;
+  if (!open) return <button className="text-sm text-slate-600 underline underline-offset-2" onClick={() => setOpen(true)}>Change goals</button>;
   return (
-    <form className="mt-2 flex items-end gap-2" onSubmit={(event) => {
+    <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(event) => {
       event.preventDefault();
-      run(() => saveSettingsAction({ weeklyTarget: Number(new FormData(event.currentTarget).get("weeklyTarget")) }), () => setOpen(false));
+      const data = new FormData(event.currentTarget);
+      run(() => saveSettingsAction({ weeklyTarget: Number(data.get("weeklyTarget")), dailyCallTarget: Number(data.get("dailyCallTarget")), monthlyContactTarget: Number(data.get("monthlyContactTarget")) }), () => setOpen(false));
     }}>
-      <label className={label}>Talks a week<input className={`${input} w-24`} name="weeklyTarget" type="number" min={0} max={50} defaultValue={target} /></label>
+      <label className={label}>Talks a week<input className={`${input} w-24`} name="weeklyTarget" type="number" min={0} max={50} defaultValue={weekly} /></label>
+      <label className={label}>Calls a day<input className={`${input} w-24`} name="dailyCallTarget" type="number" min={0} max={100} defaultValue={daily} /></label>
+      <label className={label}>Organizers a month<input className={`${input} w-24`} name="monthlyContactTarget" type="number" min={0} max={1000} defaultValue={monthly} /></label>
       <button className={primary} disabled={pending}>Save</button>
       <button className={button} type="button" onClick={() => setOpen(false)}>Cancel</button>
       <ErrorLine error={error} />

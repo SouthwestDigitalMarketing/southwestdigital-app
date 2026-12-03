@@ -47,6 +47,11 @@ describe("/api/speaking (Donna, pipe token)", () => {
     expect(mocks.list.mock.calls[0][0]).toEqual({ brandId: "brand-a", actorUserId: "donna-user" });
   });
 
+  it("dry_run: true passes through, so Donna can preview without saving", async () => {
+    await POST(post({ brand: "bookkeeping-conroe", op: "upsert", dry_run: true, rows: [{ organization: "Silver Fox Advisors" }] }));
+    expect(mocks.importRows.mock.calls[0][3]).toEqual({ dryRun: true });
+  });
+
   it("upserts snake_case rows and reports bad ones", async () => {
     const response = await POST(post({ brand: "bookkeeping-conroe", op: "upsert", rows: [
       { organization: "Rotary", next_follow_up: "2026-12-03", priority: 1 },
@@ -55,6 +60,7 @@ describe("/api/speaking (Donna, pipe token)", () => {
     ] }));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ created: 2, updated: 0, problems: [{ index: 1, error: "A booked talk needs its date and time." }] });
+    expect(mocks.importRows.mock.calls[0][3]).toEqual({ dryRun: false });
     const rows = mocks.importRows.mock.calls[0][1];
     expect(rows[0].input).toMatchObject({ organization: "Rotary", nextFollowUp: "2026-12-03", priority: 1 });
     expect(rows[1].id).toBe("5f0c9a7e-1b2c-4d3e-8f90-123456789abc");

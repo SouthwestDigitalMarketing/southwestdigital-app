@@ -46,10 +46,16 @@ describe("Speaking actions (mocks, no database)", () => {
     expect(await saveOpportunityAction(null, { organization: "" })).toHaveProperty("error");
   });
 
-  it("imports good rows and reports skipped ones", async () => {
+  it("previews by default (dry run) and reports skipped rows", async () => {
     const result = await importCsvAction("organization,status\nRotary,researching\nBad,maybe\n");
-    expect(result).toMatchObject({ created: 1, updated: 0, problems: [{ line: 3, organization: "Bad" }] });
+    expect(result).toMatchObject({ report: { created: 1, updated: 0 }, problems: [{ line: 3, organization: "Bad" }] });
     expect(mocks.importOpportunities.mock.calls[0][1]).toHaveLength(1);
+    expect(mocks.importOpportunities.mock.calls[0][3]).toEqual({ dryRun: true });
+  });
+
+  it("saves only when asked with dryRun false", async () => {
+    await importCsvAction("organization\nRotary\n", false);
+    expect(mocks.importOpportunities.mock.calls[0][3]).toEqual({ dryRun: false });
   });
 
   it("booking from the log needs a real date", async () => {

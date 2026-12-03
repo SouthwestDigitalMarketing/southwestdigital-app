@@ -19,6 +19,36 @@ certain ones so they're at the top." Showrunner tabs are now Overview, **Ideas**
   --exit-code` clean. Headless 412 px on a private DB copy (dropped after): add x3, star moves to top, note saves,
   archive + Undo, archive survives reload, Show archived, Plan it prefill, Planned badge, New video card; 0 px
   sideways scroll, no page errors. Not run locally: a real plan created from an idea (no OpenAI key in local env).
+## 2026-12-03 — Speaking phase 2: Contacts as the record, phone call list (Ummon)
+
+Tom's requirements via ChatGPT (`~/Documents/speaking/2026-12-03-requirements-from-tom-via-chatgpt.md`,
+board 33ccdc5f6ea5); plan `~/Documents/speaking/swapp-speaking-phase2-plan.md`. No Asana.
+
+- **Organizer = Contact.** `src/lib/speaking/store.ts` `findOrganizer` (pure): email in any of the
+  4 email fields → phone where names fit → same name + same company; 2+ hits = `ambiguous`
+  (left for a person). `linkOrganizer` fills blanks only, adds one provenance line
+  (`Speaking <date>: <org> (<source>)`), tags `speaking` (CUSTOM, so no funnel/pipeline
+  automation). No person name → placeholder `Unknown Speaker Booker - <company>` (Donna's
+  rule, never an invented name). No name/email/phone → no Contact, reported "No organizer yet".
+  Company = organization text before " - ".
+- **Dry run.** `importOpportunities(..., { dryRun })` runs the real import in the transaction and
+  throws a sentinel to roll back; the report (counts + per-row organizer outcome + introducer)
+  is exact. Import CSV screen previews first, then "Save"; API `op=upsert` takes `dry_run: true`.
+- **New fields** (migration `20261203200000_speaking_contacts`, additive): intent, topic, region,
+  nextEventAt, applicationDeadline/Url, speakerAdmission, costNotes, audienceFit, recording,
+  introducedById (→ Contact, relation `SpeakingIntroducer`; organizer relation renamed
+  `SpeakingOrganizer`, no DB change). Settings: dailyCallTarget 5, monthlyContactTarget 25.
+  CSV accepts Donna's research-expansion names (engagement_intent, next_event_date, cost);
+  unreadable research wording goes to notes, never rejects a row. `parseEventDate` reads "6:00 PM".
+- **Today page** = goals (talks/week, calls today, organizers reached this month, booked · given),
+  call list cards (region tier → priority → due; tap call/email/site; "I just called / left
+  message / emailed" logs and sets follow-up +7/+3/+5 days), talks next 7 days, drafts.
+- Checks: vitest 2763 passed / 5 skipped (Speaking 80); tsc clean apart from `leaflet` missing in
+  the shared local node_modules (main's dependency, CI installs it); eslint 0 errors. Local dry run
+  of `~/Documents/speaking/silver-fox-test.csv`: 1 new opportunity, 1 new Contact, Contacts 14 → 14
+  (rolled back). Not checked on screen: local `next dev` still fails on the #384 slug clash.
+- Open: Tom's yes for the live Silver Fox import (one row), then the 154; Tom to decide whether
+  form-only rows (106) get placeholder Contacts.
 
 ## 2026-12-03 — Plan a video: the director before filming (Johnny)
 

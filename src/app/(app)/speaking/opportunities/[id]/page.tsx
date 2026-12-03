@@ -3,8 +3,11 @@ import { notFound } from "next/navigation";
 import { pinRequired } from "@/lib/app-lock/policy";
 import { requireStaffBrand } from "@/lib/brands/staff";
 import { firmDateKey } from "@/lib/operations/schedule";
-import { CATEGORY_LABEL, FORMAT_LABEL, effectiveStatus, type Category } from "@/lib/speaking/fields";
-import { getOpportunity, getSettings, listLeadChoices } from "@/lib/speaking/store";
+import {
+  ADMISSION_LABEL, CATEGORY_LABEL, FORMAT_LABEL, INTENT_LABEL, RECORDING_LABEL, REGION_LABEL, TOPIC_LABEL, effectiveStatus,
+  type Category,
+} from "@/lib/speaking/fields";
+import { getOpportunity, getSettings, listContactChoices, listLeadChoices } from "@/lib/speaking/store";
 import { card, localInputValue, talkTime } from "../../format";
 import { ActivityForm, DraftCard, EditOpportunity, NewDraft, StatusPill, TalkLeads } from "../../SpeakingParts";
 
@@ -22,13 +25,15 @@ function LinkOut({ href, children }: { href: string | null; children?: React.Rea
 export default async function SpeakingOpportunityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { dataContext, session } = await requireStaffBrand();
-  const [row, leadChoices, settings] = await Promise.all([getOpportunity(dataContext, id), listLeadChoices(dataContext), getSettings(dataContext)]);
+  const [row, leadChoices, settings, contacts] = await Promise.all([getOpportunity(dataContext, id), listLeadChoices(dataContext), getSettings(dataContext), listContactChoices(dataContext)]);
   if (!row) notFound();
   const today = firmDateKey(new Date());
   const status = effectiveStatus(row, today);
   const edit: Record<string, string> = Object.fromEntries(Object.entries(row).flatMap(([key, value]) =>
     value === null || typeof value === "object" ? [] : [[key, String(value)]]));
   edit.eventDate = localInputValue(row.eventDate);
+  edit.nextEventAt = localInputValue(row.nextEventAt);
+  const label = <T extends string>(labels: Record<T, string>, value: string | null) => (value ? labels[value as T] ?? value : null);
   return (
     <div className="mx-auto max-w-4xl p-4 text-base text-slate-900 sm:p-8">
       <Link href="/speaking/opportunities" className="text-sm text-slate-600 underline underline-offset-2">All opportunities</Link>
@@ -42,9 +47,19 @@ export default async function SpeakingOpportunityPage({ params }: { params: Prom
       <section className={`${card} mt-4`}>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Fact label="Talk" value={row.eventDate ? talkTime(row.eventDate) : null} />
+          <Fact label="Their next event" value={row.nextEventAt ? talkTime(row.nextEventAt) : null} />
+          <Fact label="Area" value={label(REGION_LABEL, row.region)} />
+          <Fact label="Attend or pitch" value={label(INTENT_LABEL, row.intent)} />
+          <Fact label="Best talk" value={label(TOPIC_LABEL, row.topic)} />
+          <Fact label="Introduced by" value={row.introducedBy ? <Link className="underline underline-offset-2" href={`/contacts/${row.introducedBy.id}`}>{row.introducedBy.name}</Link> : null} />
+          <Fact label="Audience fit" value={row.audienceFit ? `${row.audienceFit} of 5` : null} />
+          <Fact label="Speaker application" value={row.applicationDeadline || row.applicationUrl ? <>{row.applicationDeadline ? `Due ${row.applicationDeadline} ` : ""}<LinkOut href={row.applicationUrl}>Apply</LinkOut></> : null} />
+          <Fact label="Speaker admission" value={label(ADMISSION_LABEL, row.speakerAdmission)} />
+          <Fact label="Costs" value={row.costNotes} />
+          <Fact label="Recording" value={label(RECORDING_LABEL, row.recording)} />
           <Fact label="Next follow-up" value={row.nextFollowUp ? `${row.nextFollowUp}${row.nextAction ? ` · ${row.nextAction}` : ""}` : null} />
-          <Fact label="Contact" value={row.contactName || row.contactEmail || row.contactPhone ? <>
-            {row.contact ? <Link className="underline underline-offset-2" href={`/contacts/${row.contact.id}`}>{row.contactName ?? row.contact.name}</Link> : row.contactName}
+          <Fact label="Organizer" value={row.contact || row.contactName || row.contactEmail || row.contactPhone ? <>
+            {row.contact ? <Link className="underline underline-offset-2" href={`/contacts/${row.contact.id}`}>{row.contact.name}</Link> : row.contactName}
             {row.contactEmail ? <span className="block text-sm text-slate-600">{row.contactEmail}</span> : null}
             {row.contactPhone ? <span className="block text-sm text-slate-600">{row.contactPhone}</span> : null}
           </> : null} />
@@ -62,7 +77,7 @@ export default async function SpeakingOpportunityPage({ params }: { params: Prom
           <Fact label="Results" value={row.status === "done" ? `${row.leadsGenerated} leads · ${row.clientsWon} clients won` : null} />
         </dl>
         {row.notes ? <p className="mt-4 whitespace-pre-line text-sm text-slate-700">{row.notes}</p> : null}
-        <div className="mt-4"><EditOpportunity id={row.id} initial={edit} /></div>
+        <div className="mt-4"><EditOpportunity id={row.id} initial={edit} contacts={contacts} /></div>
       </section>
 
       <section className={`${card} mt-6`}>
