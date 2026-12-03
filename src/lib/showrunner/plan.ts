@@ -82,6 +82,24 @@ export const versionSchema = z.object({
 });
 export type PlanVersion = z.infer<typeof versionSchema>;
 
+/**
+ * Tom's own wording for one title option (Tom, 2026-12-03: title, thumbnail and content lined up from the start).
+ * Returns the plan with that option replaced and picked, or an error in plain words.
+ */
+export function withEditedOption(
+  plan: Plan,
+  index: number,
+  edit: { title: string; thumbnail: string; firstLine: string },
+): { plan: Plan } | { error: string } {
+  if (!Number.isInteger(index) || index < 0 || index >= plan.options.length) return { error: "That title option is gone." };
+  const option = optionSchema.safeParse(edit);
+  if (!option.success) {
+    return { error: "Fill in all three: title (up to 90 characters), thumbnail words (up to 60) and first line (up to 300)." };
+  }
+  const options = plan.options.map((current, at) => (at === index ? option.data : current));
+  return { plan: { ...plan, options, changed: `You edited option ${index + 1}.` } };
+}
+
 export function parseVersions(value: unknown): PlanVersion[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((row) => {

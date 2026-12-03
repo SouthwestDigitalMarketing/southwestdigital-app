@@ -7,7 +7,7 @@ import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
 import { isIdeaId } from "@/lib/showrunner/ideas";
-import { directPlan, parseVersions, type PlanVersion } from "@/lib/showrunner/plan";
+import { directPlan, parseVersions, withEditedOption, type PlanVersion } from "@/lib/showrunner/plan";
 
 export type PlanFormState = { error: string | null };
 
@@ -85,6 +85,38 @@ export async function refinePlan(_state: PlanFormState, data: FormData): Promise
         data: { versions: [...parseVersions(fresh.versions), version].slice(-30), picked: 0 },
       });
     });
+  } catch (error) {
+    return { error: message(error) };
+  }
+  revalidatePath("/showrunner/new");
+  return { error: null };
+}
+
+/** Tom rewrites one option's title, thumbnail words and first line himself; saved as a new version and picked. */
+export async function editOption(_state: PlanFormState, data: FormData): Promise<PlanFormState> {
+  const id = String(data.get("id") ?? "");
+  const index = Number(data.get("index"));
+  const edit = {
+    title: String(data.get("title") ?? ""),
+    thumbnail: String(data.get("thumbnail") ?? ""),
+    firstLine: String(data.get("firstLine") ?? ""),
+  };
+  const context = await planContext();
+  try {
+    const result = await withBrandDataTransaction(context, async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ShowrunnerPlan" WHERE "id" = ${id} FOR UPDATE`;
+      const row = await tx.showrunnerPlan.findFirst({ where: { id, brandId: context.brandId }, select: { versions: true } });
+      if (!row) return { error: "That plan is gone." };
+      const versions = parseVersions(row.versions);
+      const current = versions.at(-1);
+      if (!current) return { error: "That plan has no version to change." };
+      const edited = withEditedOption(current.plan, index, edit);
+      if ("error" in edited) return edited;
+      const version: PlanVersion = { at: new Date().toISOString(), ask: null, plan: edited.plan, model: "tom", ms: 0 };
+      await tx.showrunnerPlan.update({ where: { id }, data: { versions: [...versions, version].slice(-30), picked: index } });
+      return { error: null };
+    });
+    if (result.error) return result;
   } catch (error) {
     return { error: message(error) };
   }

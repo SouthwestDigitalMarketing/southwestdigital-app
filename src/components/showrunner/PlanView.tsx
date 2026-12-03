@@ -1,6 +1,7 @@
 import { INTRO_LINE } from "@/lib/showrunner/plan-guidance";
 import { saysThumbnail, titleTooLong, type Plan } from "@/lib/showrunner/plan";
 import { pickOption } from "@/app/(app)/showrunner/plan/actions";
+import { EditPlanOption } from "./EditPlanOption";
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -38,15 +39,18 @@ export function PlanView({ plan, picked, planId }: { plan: Plan; picked: number;
               </p>
               {titleTooLong(option.title) ? <p className="mt-1 text-xs text-amber-700">Title is 50 characters or more.</p> : null}
               {!saysThumbnail(option) ? <p className="mt-1 text-xs text-amber-700">Say the thumbnail words on camera.</p> : null}
-              {planId && index !== chosen ? (
-                <form action={pickOption.bind(null, planId, index)} className="mt-2">
-                  <button type="submit" className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700">
-                    Use this one
-                  </button>
-                </form>
-              ) : index === chosen && plan.options.length > 1 ? (
-                <p className="mt-2 text-xs font-semibold text-slate-600">Picked</p>
-              ) : null}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {planId && index !== chosen ? (
+                  <form action={pickOption.bind(null, planId, index)}>
+                    <button type="submit" className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700">
+                      Use this one
+                    </button>
+                  </form>
+                ) : index === chosen && plan.options.length > 1 ? (
+                  <p className="text-xs font-semibold text-slate-600">Picked</p>
+                ) : null}
+                {planId ? <EditPlanOption key={`${option.title}|${option.thumbnail}|${option.firstLine}`} planId={planId} index={index} option={option} /> : null}
+              </div>
             </li>
           ))}
         </ul>
