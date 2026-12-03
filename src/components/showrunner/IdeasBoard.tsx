@@ -201,7 +201,7 @@ function IdeaRow({
           <ChevronDown size={18} className={`mt-1 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
         </button>
         {idea.planId ? (
-          <Link href={`/showrunner/plan/${idea.planId}`} className="mt-2.5 shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+          <Link href={`/showrunner/new?plan=${idea.planId}`} className="mt-2.5 shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
             Planned
           </Link>
         ) : null}
@@ -246,7 +246,7 @@ function IdeaEditor({ idea, onSave, onArchive }: { idea: Idea; onSave: (text: st
           Save
         </button>
         <Link
-          href={`/showrunner/plan?idea=${encodeURIComponent(idea.id)}`}
+          href={`/showrunner/new?idea=${encodeURIComponent(idea.id)}`}
           className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900"
         >
           <Clapperboard size={16} aria-hidden="true" /> {idea.planId ? "Plan it again" : "Plan it"}

@@ -1,48 +1,114 @@
 import Link from "next/link";
-import { ChevronRight, Lightbulb } from "lucide-react";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
+import { ideaConcept } from "@/lib/showrunner/ideas";
+import { loadIdea } from "@/lib/showrunner/ideas-load";
 import { planInstructions } from "@/lib/showrunner/plan";
-import { loadPlan } from "@/lib/showrunner/plan-load";
+import { listPlans, loadPlan } from "@/lib/showrunner/plan-load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
-import { SourcePicker } from "./source-picker";
+import { ConceptForm, RefineForm } from "@/components/showrunner/PlanForms";
+import { PlanView } from "@/components/showrunner/PlanView";
+import { deletePlan, startFilming } from "../plan/actions";
+import { NewVideoSteps } from "./steps";
 
-export default async function NewVideoPage({ searchParams }: { searchParams: Promise<{ plan?: string | string[] }> }) {
+export const dynamic = "force-dynamic";
+
+function one(value: string | string[] | undefined): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+/**
+ * New video as steps (Tom, 2026-12-03: "when you press New video it already has a section for plan ... a stepper"):
+ * 1 Plan (the director, or skip), 2 Settings (instructions, Full auto, Wi-Fi only), 3 Files.
+ */
+export default async function NewVideoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ plan?: string | string[]; idea?: string | string[]; step?: string | string[] }>;
+}) {
   const { brand, dataContext } = await requireAppBrand();
-  // Start filming on a plan (Tom, 2026-12-03) opens here with the plan as this video's instructions.
-  const { plan: planParam } = await searchParams;
-  const planId = typeof planParam === "string" ? planParam : null;
-  const channel = planId ? await showChannelBrand(brand) : null;
-  const saved = planId && channel
-    ? await loadPlan(createBrandDataContext({ brandId: channel.id, actorUserId: dataContext.actorUserId }), planId)
-    : null;
-  const current = saved?.versions.at(-1)?.plan;
-  const instructions = saved && current ? planInstructions(saved.id, current, saved.picked) : "";
-  const title = current?.options[Math.min(saved?.picked ?? 0, current.options.length - 1)]?.title;
+  const params = await searchParams;
+  const planId = one(params.plan);
+  const ideaId = one(params.idea);
+  const channel = await showChannelBrand(brand);
+  const context = createBrandDataContext({ brandId: channel.id, actorUserId: dataContext.actorUserId });
+  const [saved, idea, plans] = await Promise.all([
+    planId ? loadPlan(context, planId) : null,
+    ideaId ? loadIdea(context, ideaId) : null,
+    planId ? [] : listPlans(context),
+  ]);
+  const current = saved?.versions.at(-1);
+  const instructions = saved && current ? planInstructions(saved.id, current.plan, saved.picked) : "";
+  const title = current?.plan.options[Math.min(saved?.picked ?? 0, current.plan.options.length - 1)]?.title ?? null;
+  const step = one(params.step) === "settings" ? "settings" : "plan";
+
+  const planStep = saved && current ? (
+    <div className="space-y-4">
+      <section className="rounded-2xl border border-slate-200 bg-white p-4">
+        <p className="text-sm text-slate-600">&ldquo;{saved.concept}&rdquo;</p>
+        {current.plan.changed ? <p className="mt-2 rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900">Johnny: {current.plan.changed}</p> : null}
+        <div className="mt-3">
+          <PlanView plan={current.plan} picked={saved.picked} planId={saved.id} />
+        </div>
+      </section>
+      <form action={startFilming.bind(null, saved.id)}>
+        <button type="submit" className="w-full rounded-xl bg-[#ff0000] px-4 py-3 text-base font-semibold text-white hover:bg-red-700">
+          Use this plan · Next
+        </button>
+      </form>
+      <RefineForm id={saved.id} />
+      <div className="flex items-center justify-between text-sm">
+        <Link href="/showrunner/new" className="font-semibold text-slate-600 underline">Start a different plan</Link>
+        <details className="text-right">
+          <summary className="cursor-pointer font-semibold text-slate-500 underline">Delete this plan</summary>
+          <form action={deletePlan.bind(null, saved.id)} className="mt-2">
+            <button type="submit" className="rounded-full border border-rose-300 px-4 py-2 font-semibold text-rose-700">Yes, delete it</button>
+          </form>
+        </details>
+      </div>
+    </div>
+  ) : (
+    <div className="space-y-4">
+      {idea ? (
+        <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-950">
+          From your idea list. <Link href="/showrunner/ideas" className="font-semibold underline">Back to ideas</Link>
+        </p>
+      ) : null}
+      <ConceptForm key={idea?.id ?? "blank"} ideaId={idea?.id} initialConcept={idea ? ideaConcept(idea) : undefined} />
+      {plans.length ? (
+        <section>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Or pick a saved plan</h2>
+          <ul className="mt-2 space-y-2">
+            {plans.slice(0, 8).map((plan) => {
+              const latest = plan.versions.at(-1)?.plan;
+              const option = latest?.options[Math.min(plan.picked, latest.options.length - 1)];
+              return (
+                <li key={plan.id}>
+                  <Link href={`/showrunner/new?plan=${plan.id}`} className="block rounded-2xl border border-slate-200 bg-white p-3 hover:border-slate-500">
+                    <span className="block font-semibold text-slate-900">{option?.title ?? plan.concept.slice(0, 80)}</span>
+                    <span className="mt-0.5 block truncate text-sm text-slate-600">{plan.concept}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
 
   return (
-    <div className="p-4 sm:p-8">
+    <div className="mx-auto max-w-2xl px-4 py-5 sm:p-8">
       <h1 className="text-2xl font-semibold text-slate-900">New video</h1>
-      {/* Plan a video first (Tom, 2026-12-03): the director sits at the top of New video, before the files. */}
-      {saved && title ? (
-        <p className="mt-2 rounded-xl bg-sky-50 p-3 text-sm text-sky-950">
-          Plan: <Link href={`/showrunner/plan/${saved.id}`} className="font-semibold underline">{title}</Link>. It is filled in below as the instructions; Johnny follows it when he edits.
-        </p>
-      ) : (
-        <Link
-          href="/showrunner/plan"
-          className="mt-3 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 hover:border-slate-500"
-        >
-          <Lightbulb size={22} className="shrink-0 text-amber-500" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold text-slate-900">Plan a video first</span>
-            <span className="block text-sm text-slate-600">Get a title, opening line and key points before you film.</span>
-          </span>
-          <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden="true" />
-        </Link>
-      )}
-      <p className="mt-2 text-slate-600">First, where are the video files for {brand.name} right now?</p>
-      <SourcePicker key={saved?.id ?? "blank"} initialInstructions={instructions} />
+      <NewVideoSteps
+        key={`${saved?.id ?? "none"}-${step}`}
+        initialStep={step}
+        planned={Boolean(saved)}
+        planTitle={title}
+        planStep={planStep}
+        initialInstructions={instructions}
+        brandName={brand.name}
+      />
     </div>
   );
 }

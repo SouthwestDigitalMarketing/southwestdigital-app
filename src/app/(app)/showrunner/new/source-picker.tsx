@@ -16,7 +16,18 @@ function noSubscribe() {
   return () => {};
 }
 
-export function SourcePicker({ initialInstructions = "" }: { initialInstructions?: string }) {
+/** Steps 2 and 3 of New video (Tom, 2026-12-03): settings, then where the files are. Kept mounted across both. */
+export function SourcePicker({
+  stage,
+  onNext,
+  initialInstructions = "",
+  brandName,
+}: {
+  stage: "settings" | "files";
+  onNext: () => void;
+  initialInstructions?: string;
+  brandName: string;
+}) {
   const [source, setSource] = useState<Source | null>(null);
   const [onPhone, setOnPhone] = useState(false);
   const [origin, setOrigin] = useState("");
@@ -38,8 +49,9 @@ export function SourcePicker({ initialInstructions = "" }: { initialInstructions
     return window.location.origin + path;
   }
 
-  return (
-    <section className="mt-8">
+  if (stage === "settings") {
+    return (
+    <section>
       <label className="block">
         <span className="block text-sm font-semibold text-slate-900">Instructions for this video</span>
         <span className="mt-1 block text-sm text-slate-600">Optional. Anything to focus on, extra footage already on ripley, a YouTube video to include.</span>
@@ -47,10 +59,10 @@ export function SourcePicker({ initialInstructions = "" }: { initialInstructions
           value={instructions}
           onChange={(event) => setInstructions(event.target.value.slice(0, 4000))}
           rows={initialInstructions ? 10 : 3}
-          className="mt-3 w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
+          className="mt-3 w-full rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
         />
       </label>
-      <div className="mt-5 max-w-xl space-y-3">
+      <div className="mt-5 space-y-3">
         <Toggle
           on={settings.auto}
           onClick={() => toggle("auto")}
@@ -64,7 +76,17 @@ export function SourcePicker({ initialInstructions = "" }: { initialInstructions
           detail={settings.wifiOnly ? "Waits for Wi-Fi; never sends over mobile data." : "Sends over mobile data too."}
         />
       </div>
-      <div className="mt-6 grid gap-3 lg:grid-cols-3">
+      <button type="button" onClick={onNext} className="mt-6 w-full rounded-xl bg-[#ff0000] px-4 py-3 text-base font-semibold text-white hover:bg-red-700">
+        Next · Files
+      </button>
+    </section>
+    );
+  }
+
+  return (
+    <section>
+      <p className="text-slate-600">Where are the video files for {brandName} right now?</p>
+      <div className="mt-4 grid gap-3 lg:grid-cols-3">
         {sources.map((item) => (
           <button
             key={item.id}

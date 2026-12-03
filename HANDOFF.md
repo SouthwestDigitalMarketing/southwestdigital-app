@@ -2595,3 +2595,7 @@ inventory and migration gates are in
 ## 2026-11-10 evening (Claude, Ummon tab w2N) — git cleanup
 - Repo pruned on Tom's ask: PR #95 merged (`207ad5f`). Worktrees: `southwestdigital-app` (detached at origin/main) and `southwestdigital-app-mobile-ux` (`main`). Remote branches: `main` + `kassad/parked-proposal-type-scale` (Kassad's, kept). `worktrees/swapp-dev` removed: its edits were on main already or marked LOCAL ONLY. Saved patches: `ripley:~/projects/patches/swapp-*.patch`.
 - Open for Tom to pick: deal #53 next step (due 2026-11-10 17:00 CT, passed); SJ Equity pay/agreement check (board 1c82670abb4d, no reply yet); preview should load the saved offer snapshot (patch `swapp-dev-uncommitted-2026-10-27.patch` has a local prototype in `offer-preview/page.tsx`); `/api/pipe/offers` PATCH lacks contactInfo/suppressPromotions, duplicate copies source contact/credit. Prod DB read-only incident 68ab28d82e39 is Donna's.
+
+## New video stepper (Johnny, 2026-12-03)
+
+Tom: Plan a video should not be its own button; New video is a stepper. `/showrunner/new` = 1 Plan (ConceptForm / PlanView + RefineForm, or Skip) → 2 Settings (instructions, Full auto, Wi-Fi only) → 3 Files (source picker). `src/app/(app)/showrunner/new/steps.tsx` holds the step bar. `/showrunner/plan` and `/showrunner/plan/[id]` now redirect into it; plan actions redirect/revalidate `/showrunner/new` (Use this plan → `?plan=<id>&step=settings`). Overview shows only New video. Ideas Plan it → `/showrunner/new?idea=<id>`.
