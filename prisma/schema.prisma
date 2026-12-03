@@ -2226,6 +2226,8 @@ model ShowrunnerVideoStatus {
   changes                     Json?
   /// Every video file of the episode already on ripley: [{ name, bytes }] (Clips on this video).
   footage                     Json?
+  /// The show graphics, numbered as Tom refers to them: [{ n, kind, headline, start, end, picture }] (Graphics tab).
+  graphics                    Json?
   updatedAt                   DateTime  @default(now()) @updatedAt
   brand                       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
 

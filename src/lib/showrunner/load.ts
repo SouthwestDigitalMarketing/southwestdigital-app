@@ -5,7 +5,7 @@ import { withBrandDataTransaction } from "@/lib/tenancy/context";
 import type { VideoCard } from "@/components/showrunner/VideosInProgress";
 import { latestByTarget, type LatestFeedback } from "./feedback";
 import type { Teaser, TitleScreenKind, TranscriptCue, VideoDetails, VideoRender, VideoStep } from "./video-status";
-import { parseChanges, parseClipFiles, parseFootage, parseVisibility, type FootageFile, type VideoChanges } from "./video-status";
+import { parseChanges, parseClipFiles, parseFootage, parseGraphics, parseVisibility, type FootageFile, type VideoChanges, type VideoGraphic } from "./video-status";
 import { parseWeek, type Week } from "./weekly";
 import { parseReview, type VideoReview } from "./review";
 
@@ -197,6 +197,8 @@ export type EpisodeRow = VideoStatusRow & {
   changes: VideoChanges | null;
   /** The episode's files on ripley (Clips on this video). */
   footage: FootageFile[] | null;
+  /** The numbered show graphics (Graphics tab). */
+  graphics: VideoGraphic[] | null;
 };
 
 /** Every episode ripley has reported, newest first, for the Videos tab, with its scorecard (Tom, 2026-11-25). */
@@ -216,7 +218,7 @@ export async function loadEpisodes(context: BrandDataContext): Promise<EpisodeRo
         titleScreen: true, titleScreenKind: true, titleScreenDay: true, titleScreenApprovedAt: true,
         titleScreenBusy: true, titleScreenRecutRequestedAt: true, files: true, held: true,
         instructions: true, fullAuto: true, originalAudio: true, settingsRequestedAt: true, phoneBlocked: true,
-        changeRequest: true, changeRequestedAt: true, changes: true, footage: true,
+        changeRequest: true, changeRequestedAt: true, changes: true, footage: true, graphics: true,
       },
     }),
   );
@@ -225,6 +227,7 @@ export async function loadEpisodes(context: BrandDataContext): Promise<EpisodeRo
     review: parseReview(row.review),
     changes: parseChanges(row.changes),
     footage: parseFootage(row.footage),
+    graphics: parseGraphics(row.graphics),
   }));
 }
 
