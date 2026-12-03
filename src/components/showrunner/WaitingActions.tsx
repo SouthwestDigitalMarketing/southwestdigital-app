@@ -55,7 +55,7 @@ export function WaitingActions({
       <div className="mt-4">
         <p className="text-sm text-slate-700">
           {published
-            ? "Need more b-roll? Add clips and Showrunner will recut this video, take the current YouTube upload down, and publish the new cut."
+            ? "Need more b-roll? Add clips and Showrunner will recut this video and upload it as a new private video. The old one is deleted only if it is still private."
             : "Need more b-roll? Add clips and this video will recut from here."}
         </p>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
