@@ -1,5 +1,33 @@
 # SWapp handoff
 
+## 2026-12-03 — Plan a video: the director before filming (Johnny)
+
+Tom: give Showrunner a concept on the phone and get the key points, the first line and a thumbnail-ready title
+before anything is filmed (the scorecard only grades after). Overview now has **Plan a video** beside New video.
+- `/showrunner/plan`: concept textarea (phone keyboard mic for dictation) → `createPlan` → Johnny's plan; saved
+  plans listed below. `/showrunner/plan/<id>`: 2-3 title + thumbnail-word options (each with its own first line;
+  "Use this one" picks), running order with Tom's fixed intro line, 3-5 beats (say / show), b-roll, last line + CTA,
+  "Before you film", "Why this should score well". **Change something** rewrites the whole plan (`refinePlan`);
+  every version is kept (`versions`, last 30) and Tom's asks are listed. **Start filming** sets `startedAt` and opens
+  `/showrunner/new?plan=<id>` with `planInstructions()` prefilled (≤4000 chars, first line `[Video plan <id>]`),
+  which goes through the existing instructions path (app intent / `/phone?instructions=` → gate.json
+  `instructions` → `tom_note` in Johnny's prompts). The episode page finds the marker in `instructions` and shows the
+  plan in a folding **Plan** section above the scorecard. Delete is behind a second tap.
+- AI: OpenAI Responses, `gpt-5.5` with `reasoning.effort: "none"` (`SHOWRUNNER_PLAN_MODEL` /
+  `SHOWRUNNER_PLAN_EFFORT` override), strict JSON schema, `store:false`, 55 s timeout, 40 plans/hour/user. Measured
+  ~15 s per plan or rewrite (gpt-5.5 low ~21 s, gpt-5.4 low ~28 s; gpt-4.1 ~7 s but invented facts). No Anthropic
+  key exists for SWapp; the existing `OPENAI_API_KEY` is used. Failure = plain error, nothing saved (no fallback).
+- Guidance: `src/lib/showrunner/plan-guidance.ts` is the condensed, public-safe copy of All Thing
+  `sops/sop-video-scorecard.md`, the autopilot `PACKAGING_RULES` + thumbnail-word rule, SHOW-BIBLE,
+  CHANNEL-STRATEGY (three playlists) and CTA-MATRIX (realestatebookkeeper.com, editable per plan by chat). Refresh it
+  by hand when those change (SWapp cannot read ripley). Intro line is a constant there, never AI-written.
+- Data: `ShowrunnerPlan` (migration `20261203120000_showrunner_plans`, forced RLS like ShowrunnerStudio), scoped to
+  the channel brand (`showChannelBrand`, TREB for Lochside) so the episode page finds it.
+- Checks: tsc, eslint 0 errors, vitest 2745 passed (12 new in `plan.test.ts`). Local 412 px run on a private DB
+  copy (`swapp_plan`, dev-bypass QA user): concept → plan 15.8 s, rewrite 14.4 s, Start filming prefilled New video,
+  episode Plan section; no sideways scroll, no page errors. `next dev` still needs `api/proposal/[token]` moved aside.
+- Not built (next): a filming checklist from the beats, and the scorecard checking the video against its plan.
+
 ## 2026-12-03 — Original audio switch on the episode page (Johnny)
 
 Pairs with showrunner-app `johnny/original-audio-switch`. `ShowrunnerVideoStatus.originalAudio Boolean?` (migration
