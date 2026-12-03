@@ -619,6 +619,7 @@ model Brand {
   showrunnerFeedback      ShowrunnerFeedback[]
   showrunnerStudio        ShowrunnerStudio?
   showrunnerPlans         ShowrunnerPlan[]
+  showrunnerIdeas         ShowrunnerIdea[]
   trips                   Trip[]
   vanHunt                 VanHunt?
   speakingOpportunities   SpeakingOpportunity[]
@@ -2417,8 +2418,30 @@ model ShowrunnerPlan {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  ideas       ShowrunnerIdea[]
 
   @@index([brandId, updatedAt])
+}
+
+/// Ideas (Tom, 2026-12-03): video ideas kept so they are not forgotten; many are never made. Starred ones sit on top.
+model ShowrunnerIdea {
+  id          String          @id @default(cuid())
+  brandId     String
+  text        String          @db.Text
+  note        String?         @db.Text
+  starred     Boolean         @default(false)
+  /// Soft delete: archived ideas hide under "Show archived" and can be restored.
+  archivedAt  DateTime?
+  /// Plan it: the plan made from this idea (cleared if the plan is deleted).
+  planId      String?
+  createdById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  brand       Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  plan        ShowrunnerPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([brandId, archivedAt])
+  @@index([planId])
 }
 
 // ─── Team tools ───────────────────────────────────────────────────────────────

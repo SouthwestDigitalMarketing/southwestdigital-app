@@ -6,6 +6,7 @@ import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
+import { isIdeaId } from "@/lib/showrunner/ideas";
 import { directPlan, parseVersions, type PlanVersion } from "@/lib/showrunner/plan";
 
 export type PlanFormState = { error: string | null };
@@ -30,6 +31,7 @@ function message(error: unknown): string {
 /** Plan it: Johnny turns Tom's concept into a plan, saved as the first version. */
 export async function createPlan(_state: PlanFormState, data: FormData): Promise<PlanFormState> {
   const concept = String(data.get("concept") ?? "").trim().slice(0, 4000);
+  const ideaId = String(data.get("ideaId") ?? "");
   if (concept.length < 5) return { error: "Say a little about the video first." };
   const context = await planContext();
   let id: string;
@@ -37,17 +39,23 @@ export async function createPlan(_state: PlanFormState, data: FormData): Promise
     limit(context.actorUserId);
     const result = await directPlan({ concept });
     const version: PlanVersion = { at: new Date().toISOString(), ask: null, ...result };
-    const row = await withBrandDataTransaction(context, (tx) =>
-      tx.showrunnerPlan.create({
+    const row = await withBrandDataTransaction(context, async (tx) => {
+      const plan = await tx.showrunnerPlan.create({
         data: { brandId: context.brandId, concept, versions: [version], createdById: context.actorUserId },
         select: { id: true },
-      }),
-    );
+      });
+      // Planned from an idea: the idea row shows Planned and links here.
+      if (isIdeaId(ideaId)) {
+        await tx.showrunnerIdea.updateMany({ where: { id: ideaId, brandId: context.brandId }, data: { planId: plan.id } });
+      }
+      return plan;
+    });
     id = row.id;
   } catch (error) {
     return { error: message(error) };
   }
   revalidatePath("/showrunner/plan");
+  if (isIdeaId(ideaId)) revalidatePath("/showrunner/ideas");
   redirect(`/showrunner/plan/${id}`);
 }
 

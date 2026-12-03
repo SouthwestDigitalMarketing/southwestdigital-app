@@ -20,10 +20,11 @@ function Waiting({ label }: { label: string }) {
 }
 
 /** Tom types or dictates (phone keyboard mic) a rough concept; Johnny returns the plan. */
-export function ConceptForm() {
+export function ConceptForm({ ideaId, initialConcept }: { ideaId?: string; initialConcept?: string } = {}) {
   const [state, action, pending] = useActionState(createPlan, start);
   return (
     <form action={action} className="rounded-2xl border border-slate-200 bg-white p-4">
+      {ideaId ? <input type="hidden" name="ideaId" value={ideaId} /> : null}
       <label className="block">
         <span className="block text-lg font-semibold text-slate-900">What is the video about?</span>
         <span className="mt-1 block text-sm text-slate-600">A rough idea is enough. Tap the mic on your keyboard to talk it.</span>
@@ -32,6 +33,7 @@ export function ConceptForm() {
           required
           rows={4}
           maxLength={4000}
+          defaultValue={initialConcept}
           placeholder="Invoice day: how we bill clients on the 1st and get paid fast"
           className="mt-3 w-full rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
         />

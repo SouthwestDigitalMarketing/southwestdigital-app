@@ -1,5 +1,25 @@
 # SWapp handoff
 
+## 2026-12-03 — Showrunner Ideas tab; Plan a video first on New video (Johnny)
+
+Tom: "a tab for ideas so I don't forget them, but not necessarily do them … a table with the ideas and a way to star
+certain ones so they're at the top." Showrunner tabs are now Overview, **Ideas**, Series, Leads, Reports, Videos.
+- `/showrunner/ideas`: one box + Add at the top (phone keyboard mic works). List = starred first, then newest.
+  Star is one tap, optimistic (the row moves at once; a failed save puts it back with a message). Tap a row to open
+  it: edit the idea, a longer Notes field, Save, **Plan it**, Archive. Archive shows an "Undo" toast (7 s); archived
+  ideas sit under "Show archived (n)" with Restore and a two-tap delete-for-good. No browser dialogs.
+- Plan it opens `/showrunner/plan?idea=<id>` with the idea (and its note) in the concept box; `createPlan` links the
+  idea to the new plan (`ShowrunnerIdea.planId`, SET NULL if the plan is deleted) and the row shows **Planned**
+  (links to the plan); the button becomes "Plan it again".
+- New video (`/showrunner/new`): a **Plan a video first** card at the top (links to `/showrunner/plan`); when opened
+  from Start filming it says "Plan: <title>" with the plan link instead.
+- Data: `ShowrunnerIdea` (migration `20261203190000_showrunner_ideas`, additive, forced RLS), scoped to the channel
+  brand (`showChannelBrand`) like plans. Actions return `{ ok, error }` (no revalidate; the client owns the list).
+- Checks: tsc, eslint 0 errors, vitest 2751 passed (new `ideas.test.ts`); scratch-DB `migrate deploy` + `migrate diff
+  --exit-code` clean. Headless 412 px on a private DB copy (dropped after): add x3, star moves to top, note saves,
+  archive + Undo, archive survives reload, Show archived, Plan it prefill, Planned badge, New video card; 0 px
+  sideways scroll, no page errors. Not run locally: a real plan created from an idea (no OpenAI key in local env).
+
 ## 2026-12-03 — Plan a video: the director before filming (Johnny)
 
 Tom: give Showrunner a concept on the phone and get the key points, the first line and a thumbnail-ready title
