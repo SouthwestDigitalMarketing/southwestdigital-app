@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { directPlan, parseVersions, planIdFromInstructions, planInstructions, planSchema, saysThumbnail, titleTooLong, type Plan } from "./plan";
+import { directPlan, parseVersions, planIdFromInstructions, planInstructions, planSchema, saysThumbnail, titleTooLong, withEditedOption, type Plan } from "./plan";
 import { INTRO_LINE, PLAN_GUIDANCE } from "./plan-guidance";
 
 const plan: Plan = {
@@ -22,6 +22,21 @@ const plan: Plan = {
   changed: "",
 };
 const id = "cmh1abcdefghijklmnopqrstu";
+
+describe("withEditedOption", () => {
+  it("replaces only that option with Tom's words", () => {
+    const edit = { title: "Invoice Day Without the Chasing", thumbnail: "NO CHASING", firstLine: "No chasing: that is what invoice day should feel like." };
+    const result = withEditedOption(plan, 1, edit);
+    if ("error" in result) throw new Error(result.error);
+    expect(result.plan.options[1]).toEqual(edit);
+    expect(result.plan.options[0]).toEqual(plan.options[0]);
+    expect(result.plan.changed).toBe("You edited option 2.");
+  });
+  it("refuses a blank field or an option that is not there", () => {
+    expect(withEditedOption(plan, 0, { title: "x", thumbnail: " ", firstLine: "y" })).toHaveProperty("error");
+    expect(withEditedOption(plan, 5, plan.options[0])).toHaveProperty("error");
+  });
+});
 
 describe("saysThumbnail", () => {
   it("is true when the words are said in order, with words dropped between them", () => {
