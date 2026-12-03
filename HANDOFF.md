@@ -1,5 +1,17 @@
 # SWapp handoff
 
+## 2026-12-03 — Speaking uses the dashboard funnel card (Ummon)
+
+Tom: "we already have a leads funnel … repurpose it" (screenshots: Speaking step chips vs the dashboard
+"Next sales actions" card). The card's step list moved to `src/components/FunnelStages.tsx` (thermometer
+heat by step 1-5, step 4 shakes, step 5 lock, tap a step to open its items, `RankMarker`); the dashboard
+`PipelineMrrStatCard` now renders through it (same markup, same output), and Speaking › Opportunities is
+`OpportunityFunnel` on the same component: steps named by the next action (Reach out, Follow up until
+they answer, Agree a date, Give the talk, Log the leads), "N due" on the right, groups in call order,
+each linking to its opportunity page. The chips and the Opportunities table are gone; Today and Results
+still use `ListTable`. Not moved into the CRM data model (Pipeline/MeetingLead): Speaking groups stay
+out of the sales lead counts.
+
 ## 2026-12-03 — Speaking is a 5-step funnel (Ummon)
 
 Tom (Silver Fox showed "Follow-up due" though nobody had reached out): "a funnel … similar to our leads

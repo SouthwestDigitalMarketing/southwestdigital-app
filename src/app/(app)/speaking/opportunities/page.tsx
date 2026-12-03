@@ -1,7 +1,7 @@
 import { funnelStatus } from "@/lib/speaking/fields";
 import { listContactChoices } from "@/lib/speaking/store";
 import { loadSpeaking } from "../load";
-import { ImportCsv, NewOpportunity, OpportunityTable } from "../SpeakingParts";
+import { ImportCsv, NewOpportunity, OpportunityFunnel } from "../SpeakingParts";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +14,10 @@ export default async function SpeakingOpportunitiesPage() {
         <h1 className="text-3xl font-semibold tracking-tight">Opportunities <span className="text-slate-400">{rows.length}</span></h1>
         <div className="flex flex-wrap gap-2"><ImportCsv /><NewOpportunity contacts={contacts} /></div>
       </div>
-      <OpportunityTable today={today} rows={rows.map((row) => ({
+      <OpportunityFunnel today={today} rows={rows.map((row) => ({
         id: row.id, organization: row.organization, category: row.category, city: row.city, status: funnelStatus(row),
         priority: row.priority, nextFollowUp: row.nextFollowUp, nextAction: row.nextAction, eventDate: row.eventDate?.toISOString() ?? null,
-        contactName: row.contactName, leads: row._count.leads,
+        contactName: row.contactName, leads: row._count.leads, region: row.region,
       }))} />
     </div>
   );
