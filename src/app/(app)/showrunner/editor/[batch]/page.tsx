@@ -9,12 +9,12 @@ import { createBrandDataContext } from "@/lib/tenancy/context";
 import { requestReview } from "../actions";
 import { OnItsWay } from "@/components/showrunner/OnItsWay";
 import { Scorecard } from "./Scorecard";
-import { Collapsible } from "@/components/showrunner/Collapsible";
 import { EpisodeClips } from "@/components/showrunner/EpisodeClips";
 import { RequestChanges } from "@/components/showrunner/RequestChanges";
 import { PlanView } from "@/components/showrunner/PlanView";
 import { planIdFromInstructions } from "@/lib/showrunner/plan";
 import { loadPlan } from "@/lib/showrunner/plan-load";
+import { EpisodeGraphics } from "@/components/showrunner/EpisodeGraphics";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +23,24 @@ export const dynamic = "force-dynamic";
  * Steps and render bars, optional thumbnail wording change, transcript, Add clips, Request changes once it is on
  * YouTube, every clip on the video, and the scorecard (folds away) once it is live.
  */
-export default async function EditEpisodePage({ params }: { params: Promise<{ batch: string }> }) {
+const TABS = [
+  { id: "status", label: "Status" },
+  { id: "graphics", label: "Graphics" },
+  { id: "clips", label: "Clips" },
+  { id: "plan", label: "Plan" },
+  { id: "scorecard", label: "Scorecard" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+export default async function EditEpisodePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ batch: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
   const { batch } = await params;
+  const { tab: tabParam } = await searchParams;
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
   const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });
@@ -48,50 +64,90 @@ export default async function EditEpisodePage({ params }: { params: Promise<{ ba
   const planId = planIdFromInstructions(episode.instructions);
   const saved = planId ? await loadPlan(context, planId) : null;
   const plan = saved?.versions.at(-1)?.plan;
+  // Tabs (Tom, 2026-12-03): Status, Graphics (numbered, to name in Request changes), Clips, Plan, Scorecard.
+  const tabs = TABS.filter((item) => item.id !== "plan" || (saved && plan));
+  const tab: Tab = tabs.find((item) => item.id === tabParam)?.id ?? "status";
+  const canChange = Boolean(episode.url || episode.changes || episode.changeRequestedAt);
+  const requestChanges = (placeholder?: string) =>
+    canChange ? (
+      <RequestChanges
+        batch={episode.batch}
+        pending={episode.changeRequestedAt !== null}
+        pendingText={episode.changeRequest}
+        changes={episode.changes}
+        placeholder={placeholder}
+      />
+    ) : null;
+  const href = (id: Tab) => `/showrunner/editor/${encodeURIComponent(episode.batch)}${id === "status" ? "" : `?tab=${id}`}`;
   return (
     <div className="px-4 py-5 sm:p-8 [&_section]:mt-3">
       <Link href="/showrunner/editor" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600">
         <ChevronLeft size={16} aria-hidden="true" /> All episodes
       </Link>
-      <h1 className="sr-only">{video.title ?? video.project ?? "Video"}</h1>
-      <VideosInProgress videos={[video]} copyBatch={video.batch} heading={false} />
-      {episode.url ? (
-        <form action={requestReview.bind(null, episode.batch)} className="mt-4 flex max-w-3xl items-center gap-3">
-          <button
-            type="submit"
-            disabled={episode.reviewRequestedAt !== null}
-            className="rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white disabled:bg-slate-300"
-          >
-            {episode.review ? "Run review again" : "Run review"}
-          </button>
-          {episode.reviewRequestedAt ? <span className="text-sm text-slate-600">Reviewing on ripley. Takes a few minutes.</span> : null}
-        </form>
+      <h1 className="mt-2 max-w-3xl text-xl font-semibold text-slate-900">{video.title ?? video.project ?? "Video"}</h1>
+      <nav aria-label="Video sections" className="-mx-4 mt-3 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0">
+        <ul className="flex min-w-max gap-5">
+          {tabs.map((item) => (
+            <li key={item.id}>
+              <Link
+                href={href(item.id)}
+                aria-current={tab === item.id ? "page" : undefined}
+                className={`block border-b-2 pb-2 text-sm font-semibold ${tab === item.id ? "border-[#ff0000] text-slate-900" : "border-transparent text-slate-500"}`}
+              >
+                {item.label}
+                {item.id === "graphics" && episode.graphics?.length ? ` (${episode.graphics.length})` : ""}
+                {item.id === "scorecard" && episode.review ? ` ${episode.review.score}` : ""}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {tab === "status" ? (
+        <>
+          <VideosInProgress videos={[video]} copyBatch={video.batch} heading={false} />
+          {episode.url ? (
+            <form action={requestReview.bind(null, episode.batch)} className="mt-4 flex max-w-3xl items-center gap-3">
+              <button
+                type="submit"
+                disabled={episode.reviewRequestedAt !== null}
+                className="rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white disabled:bg-slate-300"
+              >
+                {episode.review ? "Run review again" : "Run review"}
+              </button>
+              {episode.reviewRequestedAt ? <span className="text-sm text-slate-600">Reviewing on ripley. Takes a few minutes.</span> : null}
+            </form>
+          ) : null}
+          {requestChanges()}
+        </>
       ) : null}
-      {episode.url || episode.changes || episode.changeRequestedAt ? (
-        <RequestChanges
-          batch={episode.batch}
-          pending={episode.changeRequestedAt !== null}
-          pendingText={episode.changeRequest}
-          changes={episode.changes}
-        />
+
+      {tab === "graphics" ? (
+        <div className="mt-4">
+          <EpisodeGraphics graphics={episode.graphics} />
+          {requestChanges("Graphic 3: make it a bar chart. Remove graphic 5. Graphic 2: say “net 7” instead.")}
+        </div>
       ) : null}
-      <EpisodeClips footage={episode.footage} files={video.files ?? null} />
-      {saved && plan ? (
-        <Collapsible storageKey="showrunner.episode.plan" title="Plan" summary={plan.options[Math.min(saved.picked, plan.options.length - 1)]?.title ?? ""}>
-          <section className="mt-2 max-w-3xl rounded-2xl border border-slate-200 bg-white p-4">
-            <PlanView plan={plan} picked={saved.picked} />
-          </section>
-        </Collapsible>
+
+      {tab === "clips" ? <EpisodeClips footage={episode.footage} files={video.files ?? null} /> : null}
+
+      {tab === "plan" && saved && plan ? (
+        <section className="mt-4 max-w-3xl rounded-2xl border border-slate-200 bg-white p-4">
+          <PlanView plan={plan} picked={saved.picked} />
+        </section>
       ) : null}
-      {episode.review ? (
-        <Collapsible storageKey="showrunner.episode.scorecard" title="Scorecard" summary={`${episode.review.score}/100`}>
-          <Scorecard review={episode.review} />
-        </Collapsible>
-      ) : (
-        <p className="mt-4 max-w-3xl rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-          {episode.url ? "No scorecard yet." : "The scorecard comes after the video is published."}
-        </p>
-      )}
+
+      {tab === "scorecard" ? (
+        episode.review ? (
+          <div className="mt-4">
+            <Scorecard review={episode.review} />
+          </div>
+        ) : (
+          <p className="mt-4 max-w-3xl rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+            {episode.url ? "No scorecard yet." : "The scorecard comes after the video is published."}
+          </p>
+        )
+      ) : null}
     </div>
   );
 }

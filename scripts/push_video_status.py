@@ -74,7 +74,7 @@ def send_settings(row, inbox):
         except OSError:
             words = None
     if isinstance(words, str):
-        row["instructions"] = words.strip()[:4000]
+        row["instructions"] = words.strip()[:50000]
     if isinstance(meta.get("auto"), bool):
         row["fullAuto"] = meta["auto"]
     if isinstance(meta.get("originalAudio"), bool):

@@ -29,6 +29,9 @@ export type VideoClipFiles = { expected: number; clips: VideoClip[] };
 /** A video file of the episode already on ripley (Clips on this video, Tom 2026-12-02). */
 export type FootageFile = { name: string; bytes: number };
 
+/** One show graphic, numbered as on the Graphics tab (Tom, 2026-12-03); times are seconds in the finished video. */
+export type VideoGraphic = { n: number; kind: string; headline: string; start: number; end: number; picture: string };
+
 /** Ripley's latest change request for a video and how it is going (Request changes, Tom 2026-12-02). */
 export const CHANGE_STATES = ["queued", "planning", "rebuilding", "waiting", "uploading", "done", "error"] as const;
 export type ChangeState = (typeof CHANGE_STATES)[number];
@@ -109,6 +112,7 @@ export type VideoStatusInput = {
   phoneBlocked: boolean;
   changes: VideoChanges | null;
   footage: FootageFile[] | null;
+  graphics: VideoGraphic[] | null;
 };
 
 const STEP_STATES = ["done", "now", "todo", "stopped"];
@@ -291,12 +295,13 @@ export function parseVideoStatus(raw: unknown): VideoStatusInput | null {
     titleScreenDay: count(row.titleScreenDay) ?? null,
     files: parseClipFiles(row.files, row.expected),
     sentAt: created && !Number.isNaN(created.getTime()) ? created : null,
-    ...(typeof row.instructions === "string" ? { instructions: row.instructions.trim().slice(0, 4000) } : {}),
+    ...(typeof row.instructions === "string" ? { instructions: row.instructions.trim().slice(0, 50000) } : {}),
     ...(typeof row.fullAuto === "boolean" ? { fullAuto: row.fullAuto } : {}),
     ...(typeof row.originalAudio === "boolean" ? { originalAudio: row.originalAudio } : {}),
     phoneBlocked: row.phoneBlocked === true,
     changes: parseChanges(row.changes),
     footage: parseFootage(row.footage),
+    graphics: parseGraphics(row.graphics),
   };
 }
 
@@ -343,6 +348,23 @@ export function parseFootage(value: unknown): FootageFile[] | null {
     return name && bytes !== null ? [{ name, bytes }] : [];
   });
   return files.length ? files : null;
+}
+
+/** The numbered show graphics with their stills, or null. Pictures must be small JPEG data URLs from ripley. */
+export function parseGraphics(value: unknown): VideoGraphic[] | null {
+  if (!Array.isArray(value)) return null;
+  const seconds = (raw: unknown) => (typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : null);
+  const graphics = value.slice(0, 60).flatMap((entry): VideoGraphic[] => {
+    if (!entry || typeof entry !== "object") return [];
+    const item = entry as Record<string, unknown>;
+    const n = typeof item.n === "number" && Number.isInteger(item.n) && item.n > 0 ? item.n : null;
+    const start = seconds(item.start);
+    const end = seconds(item.end);
+    const picture = typeof item.picture === "string" && item.picture.startsWith("data:image/jpeg;base64,") && item.picture.length < 200_000 ? item.picture : "";
+    if (n === null || start === null || end === null) return [];
+    return [{ n, kind: text(item.kind, 40) ?? "Graphic", headline: text(item.headline, 200) ?? "", start, end, picture }];
+  });
+  return graphics.length ? graphics : null;
 }
 
 /** Plain words for Tom: where his change request is. */

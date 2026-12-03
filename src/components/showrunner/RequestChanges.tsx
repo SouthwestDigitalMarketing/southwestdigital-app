@@ -11,11 +11,13 @@ export function RequestChanges({
   pendingText,
   pending,
   changes,
+  placeholder,
 }: {
   batch: string;
   pendingText: string | null;
   pending: boolean;
   changes: VideoChanges | null;
+  placeholder?: string;
 }) {
   const label = changeStatusLabel(changes, pending);
   const shown = pending ? pendingText : changes?.text;
@@ -69,7 +71,7 @@ export function RequestChanges({
             required
             maxLength={50000}
             rows={4}
-            placeholder="Cut the part about my car. Use the house shot instead of the coffee shop."
+            placeholder={placeholder ?? "Cut the part about my car. Use the house shot instead of the coffee shop."}
             className="mt-2 w-full rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
           />
         </label>
