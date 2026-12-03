@@ -29,7 +29,7 @@ export default async function SpeakingCalendarPage() {
     : null;
   return (
     <div className="mx-auto max-w-4xl p-4 text-base text-slate-900 sm:p-8">
-      <Link href="/speaking" className="text-sm text-slate-600 underline underline-offset-2">Speaking</Link>
+      <Link href="/speaking" className="text-sm text-slate-600 underline underline-offset-2">Opportunities</Link>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">Calendar</h1>
       <section className={`${card} mt-4`}><CalendarSettings feedUrl={feedUrl} bookingUrl={settings.bookingUrl} /></section>
 

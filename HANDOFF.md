@@ -1,5 +1,13 @@
 # SWapp handoff
 
+## 2026-12-03 — Speaking calls go through Quo (Ummon)
+
+Tom: Call opened the phone's own dialer; speaking calls must go out on the Real Estate Bookkeeper Quo line
+(+1 888-270-8119, Quo id PN9lcH05Bv). `quoDialLink` in `speaking/format.ts` builds Quo's documented deep
+link `openphone://dial?number=…&from=8882708119&action=call` (mobile only; support.quo.com deep-linking).
+Used by the Call button and the Contacts tab; "Copy number" is the fallback. Heading is "Opportunities".
+Not verified on Tom's phone yet.
+
 ## 2026-12-03 — Speaking: funnel landing, group page tabs (Ummon)
 
 Tom: no Today/Calendar/Results tabs; land on the funnel; tap a group for its page with tabs, including

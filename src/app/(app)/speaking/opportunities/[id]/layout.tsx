@@ -27,7 +27,7 @@ export default async function SpeakingOpportunityLayout({ params, children }: { 
   return (
     <div className="mx-auto max-w-4xl text-base text-slate-900">
       <div className="p-4 pb-0 sm:p-8 sm:pb-0">
-        <Link href="/speaking" className="text-sm text-slate-600 underline underline-offset-2">Speaking</Link>
+        <Link href="/speaking" className="text-sm text-slate-600 underline underline-offset-2">Opportunities</Link>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">{row.organization}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-slate-600"><StatusPill status={status} /><span>{CATEGORY_LABEL[row.category as Category] ?? row.category}{row.format ? ` · ${FORMAT_LABEL[row.format as keyof typeof FORMAT_LABEL] ?? row.format}` : ""}{row.city ? ` · ${row.city}` : ""}</span></p>
 
