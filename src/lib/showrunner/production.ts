@@ -34,7 +34,7 @@ export type SendSettings = { auto: boolean; wifiOnly: boolean };
 
 /** The SWapp app's picker for a new video, carrying Full auto, Wi-Fi only and the instructions. */
 export function newVideoAppHref(settings: SendSettings, instructions: string, fallback: string): string {
-  const note = instructions.trim().slice(0, 4000);
+  const note = instructions.trim().slice(0, 50000);
   return appHref(
     "pick",
     { auto: settings.auto ? "1" : "0", wifi: settings.wifiOnly ? "1" : "0", ...(note ? { instructions: note } : {}) },

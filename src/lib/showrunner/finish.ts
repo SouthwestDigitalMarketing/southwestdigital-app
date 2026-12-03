@@ -15,7 +15,7 @@ export async function writeLocalFinish(batch: string, note: string): Promise<boo
   }
   await writeFile(
     path.join(folder, ".finish.json"),
-    JSON.stringify({ note: note.slice(0, 2000), at: Math.floor(Date.now() / 1000) }),
+    JSON.stringify({ note: note.slice(0, 50000), at: Math.floor(Date.now() / 1000) }),
   );
   return true;
 }

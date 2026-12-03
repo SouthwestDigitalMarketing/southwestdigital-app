@@ -96,7 +96,7 @@ def batch_options(query):
     if picked:
         options["playlists"] = picked[:5]
     # Create-time instructions (Tom, 2026-11-29): what to focus on, extra footage on ripley, a YouTube to include.
-    words = query.get("instructions", [""])[0].strip()[:4000]
+    words = query.get("instructions", [""])[0].strip()[:50000]
     if words:
         options["instructions"] = words
     # The phone holds the send app back in the background (battery Restricted or background data off): SWapp
@@ -150,7 +150,7 @@ def request_finish(inbox, batch, note):
     folder = os.path.join(inbox, "done", batch)
     if not os.path.isdir(folder):
         return 404, {"error": "That video is not on ripley yet. Wait for every file to arrive."}
-    write_json(os.path.join(folder, ".finish.json"), {"note": str(note or "").strip()[:2000], "at": int(time.time())})
+    write_json(os.path.join(folder, ".finish.json"), {"note": str(note or "").strip()[:50000], "at": int(time.time())})
     return 200, {"ok": True}
 
 
@@ -1223,7 +1223,7 @@ async function where(base){const r=await fetch('/upload-status?'+new URLSearchPa
 async function send(file,batch,count){
  const base={...auth,size:file.size,name:file.name,batch,count};
  if(addTo)base.addTo=addTo;
- const note=(ins.value||'').trim().slice(0,4000);
+ const note=(ins.value||'').trim().slice(0,50000);
  if(!addTo&&note)base.instructions=note;
  let received=0,tries=0;
  try{received=(await where(base)).received;}catch(e){}

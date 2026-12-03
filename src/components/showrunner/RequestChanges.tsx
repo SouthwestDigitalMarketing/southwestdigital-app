@@ -67,7 +67,7 @@ export function RequestChanges({
           <textarea
             name="changes"
             required
-            maxLength={4000}
+            maxLength={50000}
             rows={4}
             placeholder="Cut the part about my car. Use the house shot instead of the coffee shop."
             className="mt-2 w-full rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"

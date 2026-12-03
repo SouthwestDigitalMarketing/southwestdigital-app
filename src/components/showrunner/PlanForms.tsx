@@ -32,7 +32,7 @@ export function ConceptForm({ ideaId, initialConcept }: { ideaId?: string; initi
           name="concept"
           required
           rows={4}
-          maxLength={4000}
+          maxLength={50000}
           defaultValue={initialConcept}
           placeholder="Invoice day: how we bill clients on the 1st and get paid fast"
           className="mt-3 w-full rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
@@ -68,7 +68,7 @@ export function RefineForm({ id }: { id: string }) {
           name="ask"
           required
           rows={2}
-          maxLength={2000}
+          maxLength={50000}
           placeholder="Shorter. Punchier opening. Make it about agents."
           className="mt-2 w-full rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
         />

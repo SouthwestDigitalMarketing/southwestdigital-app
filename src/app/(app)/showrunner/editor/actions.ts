@@ -21,7 +21,7 @@ export async function requestReview(batch: string) {
 /** Finish (Tom, 2026-11-27): tell ripley to build the waiting video. Optional note goes to Johnny. */
 export async function requestFinish(data: FormData) {
   const batch = String(data.get("batch") ?? "");
-  const note = String(data.get("note") ?? "").trim().slice(0, 2000);
+  const note = String(data.get("note") ?? "").trim().slice(0, 50000);
   if (!/^[A-Za-z0-9-]{1,60}$/.test(batch)) throw new Error("Not a video.");
   const { brand: active, dataContext } = await requireStaffBrandOrThrow();
   const brand = await showChannelBrand(active);
@@ -174,7 +174,7 @@ export async function requestHold(data: FormData) {
 export async function saveVideoSettings(data: FormData) {
   const batch = String(data.get("batch") ?? "");
   if (!/^[A-Za-z0-9-]{1,60}$/.test(batch)) throw new Error("Not a video.");
-  const instructions = String(data.get("instructions") ?? "").trim().slice(0, 4000);
+  const instructions = String(data.get("instructions") ?? "").trim().slice(0, 50000);
   const fullAuto = String(data.get("fullAuto") ?? "") === "1";
   const { brand: active, dataContext } = await requireStaffBrandOrThrow();
   const brand = await showChannelBrand(active);
@@ -217,7 +217,7 @@ export async function saveOriginalAudio(data: FormData) {
 export async function requestChanges(data: FormData) {
   const batch = String(data.get("batch") ?? "");
   if (!/^[A-Za-z0-9-]{1,60}$/.test(batch)) throw new Error("Not a video.");
-  const text = String(data.get("changes") ?? "").trim().slice(0, 4000);
+  const text = String(data.get("changes") ?? "").trim().slice(0, 50000);
   if (!text) throw new Error("Say what to change.");
   const { brand: active, dataContext } = await requireStaffBrandOrThrow();
   const brand = await showChannelBrand(active);

@@ -31,7 +31,7 @@ export function SourcePicker({
   const [source, setSource] = useState<Source | null>(null);
   const [onPhone, setOnPhone] = useState(false);
   const [origin, setOrigin] = useState("");
-  const [instructions, setInstructions] = useState(initialInstructions.slice(0, 4000));
+  const [instructions, setInstructions] = useState(initialInstructions.slice(0, 50000));
   // Full auto and Wi-Fi only live here, not on a screen in the app (Tom, 2026-12-02).
   const stored = useSyncExternalStore(noSubscribe, storedSendSettings, () => null);
   const [chosen, setChosen] = useState<SendSettings | null>(null);
@@ -44,7 +44,7 @@ export function SourcePicker({
   }
 
   function phoneHref() {
-    const note = instructions.trim().slice(0, 4000);
+    const note = instructions.trim().slice(0, 50000);
     const path = "/phone" + (note ? `?instructions=${encodeURIComponent(note)}` : "");
     return window.location.origin + path;
   }
@@ -57,7 +57,7 @@ export function SourcePicker({
         <span className="mt-1 block text-sm text-slate-600">Optional. Anything to focus on, extra footage already on ripley, a YouTube video to include.</span>
         <textarea
           value={instructions}
-          onChange={(event) => setInstructions(event.target.value.slice(0, 4000))}
+          onChange={(event) => setInstructions(event.target.value.slice(0, 50000))}
           rows={initialInstructions ? 10 : 3}
           className="mt-3 w-full rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
         />

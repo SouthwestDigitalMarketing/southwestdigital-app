@@ -30,7 +30,7 @@ function message(error: unknown): string {
 
 /** Plan it: Johnny turns Tom's concept into a plan, saved as the first version. */
 export async function createPlan(_state: PlanFormState, data: FormData): Promise<PlanFormState> {
-  const concept = String(data.get("concept") ?? "").trim().slice(0, 4000);
+  const concept = String(data.get("concept") ?? "").trim().slice(0, 50000);
   const ideaId = String(data.get("ideaId") ?? "");
   if (concept.length < 5) return { error: "Say a little about the video first." };
   const context = await planContext();
@@ -62,7 +62,7 @@ export async function createPlan(_state: PlanFormState, data: FormData): Promise
 /** Refine by chat: Tom's ask rewrites the whole plan; every version is kept. */
 export async function refinePlan(_state: PlanFormState, data: FormData): Promise<PlanFormState> {
   const id = String(data.get("id") ?? "");
-  const ask = String(data.get("ask") ?? "").trim().slice(0, 2000);
+  const ask = String(data.get("ask") ?? "").trim().slice(0, 50000);
   if (!ask) return { error: "Say what to change." };
   const context = await planContext();
   try {
