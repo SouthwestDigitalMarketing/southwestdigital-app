@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkOpportunity, daysLate, dueFollowUps, effectiveStatus, normalizeCategory, normalizeFormat, normalizeStatus,
+  callList, checkOpportunity, daysLate, deadlineSoon, dueFollowUps, effectiveStatus, normalizeAdmission, normalizeCategory,
+  normalizeFormat, normalizeIntent, normalizeRegion, normalizeStatus,
   opportunitySchema, parseDay, parseEventDate, talksThisWeek, weekStart,
 } from "./fields";
 
@@ -115,5 +116,28 @@ describe("opportunitySchema", () => {
   it("a booked talk needs its date", () => {
     expect(checkOpportunity(opportunitySchema.parse({ organization: "A", status: "booked" }))).toMatch(/date/);
     expect(checkOpportunity(opportunitySchema.parse({ organization: "A", status: "booked", eventDate: new Date() }))).toBeNull();
+  });
+});
+
+describe("phase 2 helpers", () => {
+  it("reads 12-hour times", () => {
+    expect(parseEventDate("2026-12-10 8:00 AM")?.toISOString()).toBe("2026-12-10T14:00:00.000Z");
+    expect(parseEventDate("2026-12-10 12:30 pm")?.toISOString()).toBe("2026-12-10T18:30:00.000Z");
+    expect(parseEventDate("2026-12-10 13:00 PM")).toBeNull();
+  });
+  it("orders the call list nearest first, then best fit", () => {
+    const row = (organization: string, region: string | null, priority: number) => ({ organization, region, priority, status: "researching", nextFollowUp: "2026-12-03" });
+    const list = callList([row("Online show", "online", 1), row("Houston REIA", "houston", 1), row("Conroe Rotary", "conroe_montgomery", 3), row("No area", null, 1), row("Conroe chamber", "conroe_montgomery", 1)], "2026-12-03");
+    expect(list.map((item) => item.organization)).toEqual(["Conroe chamber", "Conroe Rotary", "Houston REIA", "Online show", "No area"]);
+  });
+  it("flags a speaker deadline within three weeks", () => {
+    expect(deadlineSoon("2026-12-10", "2026-12-03")).toBe(7);
+    expect(deadlineSoon("2027-03-01", "2026-12-03")).toBeNull();
+    expect(deadlineSoon("2026-12-01", "2026-12-03")).toBeNull();
+  });
+  it("normalizes Donna's wording", () => {
+    expect(normalizeIntent("attend-to-network")).toBe("attend");
+    expect(normalizeRegion("", "Shenandoah / The Woodlands")).toBe("woodlands_spring");
+    expect(normalizeAdmission("discounted speaker pass")).toBe("discounted");
   });
 });

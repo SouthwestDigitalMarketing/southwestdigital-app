@@ -81,3 +81,23 @@ describe("readOpportunityCsv (Donna's column names)", () => {
     expect(rows[0].input.notes).not.toContain("not published");
   });
 });
+
+describe("phase 2 research columns (Donna's research-expansion.csv)", () => {
+  const header = "organization,city,region,engagement_intent,next_event_date,application_deadline,speaker_admission,cost,contact_phone,introduced_by,audience_fit,recording";
+  it("reads the Silver Fox row: soft fields kept, odd wording moved to notes", () => {
+    const line = `"Silver Fox Advisors - Lunch & Learns",Houston,houston,both,"2026-12-05 6:00 PM (40th Anniversary, not a Lunch & Learn)",none published,not published,"About $60/seat",713.467.5900,Giorgio Villani,5,unknown`;
+    const { rows, problems } = readOpportunityCsv(`${header}\n${line}\n`);
+    expect(problems).toEqual([]);
+    const input = rows[0].input;
+    expect(input).toMatchObject({ region: "houston", intent: "both", applicationDeadline: null, speakerAdmission: null, costNotes: "About $60/seat", contactPhone: "713.467.5900", introducedBy: "Giorgio Villani", audienceFit: 5, recording: null });
+    expect(input.nextEventAt?.toISOString()).toBe("2026-12-06T00:00:00.000Z");
+    expect(input.notes).toContain("Next event (as researched): 2026-12-05 6:00 PM (40th Anniversary, not a Lunch & Learn)");
+  });
+  it("guesses the region from the city and never rejects a row for research wording", () => {
+    const { rows, problems } = readOpportunityCsv(`${header}\nRotary,Conroe,,pitch-to-speak,soon,2027-01-15,Free for speakers,,,,9,maybe\n`);
+    expect(problems).toEqual([]);
+    expect(rows[0].input).toMatchObject({ region: "conroe_montgomery", intent: "pitch", applicationDeadline: "2027-01-15", speakerAdmission: "free", audienceFit: null, recording: null });
+    expect(rows[0].input.notes).toContain("Next event (as researched): soon");
+    expect(rows[0].input.notes).toContain("Audience fit (as researched): 9");
+  });
+});

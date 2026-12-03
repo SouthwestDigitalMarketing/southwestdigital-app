@@ -1,7 +1,7 @@
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
-import { firmDateKey } from "@/lib/operations/schedule";
+import { ContactTagKind, type Prisma } from "@prisma/client";
+import { firmDateKey, firmInstant } from "@/lib/operations/schedule";
 import { samePerson, splitPipeName, toE164 } from "@/lib/pipe/contacts";
 import { withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
 import type { ImportRow } from "./csv";
@@ -13,7 +13,9 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 export const listSelect = {
   id: true, organization: true, category: true, format: true, city: true, status: true, priority: true,
   nextFollowUp: true, nextAction: true, followUpCount: true, eventDate: true, eventMinutes: true,
-  venue: true, virtualLink: true, contactName: true, contactEmail: true, talkTitle: true,
+  venue: true, virtualLink: true, contactName: true, contactEmail: true, contactPhone: true, contactFormUrl: true,
+  sourceUrl: true, talkTitle: true, region: true, intent: true, topic: true, nextEventAt: true, applicationDeadline: true,
+  contactId: true, introducedBy: { select: { id: true, name: true } },
   leadsGenerated: true, clientsWon: true, lastContactAt: true, updatedAt: true,
   _count: { select: { leads: true } },
 } as const satisfies Prisma.SpeakingOpportunitySelect;
@@ -36,56 +38,179 @@ export function getOpportunity(context: BrandDataContext, id: string) {
       leads: { include: { lead: { select: { id: true, name: true, company: true, isActive: true } } }, orderBy: { createdAt: "asc" } },
       drafts: { where: { status: { not: "discarded" } }, orderBy: { createdAt: "desc" } },
       contact: { select: { id: true, name: true } },
+      introducedBy: { select: { id: true, name: true } },
     },
   }));
 }
 
 export async function getSettings(context: BrandDataContext) {
   const row = await withBrandDataTransaction(context, (tx) => tx.speakingSettings.findUnique({ where: { brandId: context.brandId } }));
-  return row ?? { brandId: context.brandId, weeklyTarget: 2, feedVersion: 0, feedUserId: null, bookingUrl: null, updatedAt: null };
+  return row ?? { brandId: context.brandId, weeklyTarget: 2, dailyCallTarget: 5, monthlyContactTarget: 25, feedVersion: 0, feedUserId: null, bookingUrl: null, updatedAt: null };
+}
+
+const OUTREACH_KINDS = ["contacted", "followed_up"];
+
+/** Goal counts: outreach logged today, and organizers reached this calendar month (Central). */
+export async function outreachCounts(context: BrandDataContext, today: string) {
+  const dayStart = firmInstant(today, 0);
+  const monthStart = firmInstant(`${today.slice(0, 7)}-01`, 0);
+  return withBrandDataTransaction(context, async (tx) => {
+    const [callsToday, month] = await Promise.all([
+      tx.speakingActivity.count({ where: { brandId: context.brandId, kind: { in: OUTREACH_KINDS }, at: { gte: dayStart } } }),
+      tx.speakingActivity.findMany({ where: { brandId: context.brandId, kind: { in: OUTREACH_KINDS }, at: { gte: monthStart } }, select: { opportunityId: true }, distinct: ["opportunityId"] }),
+    ]);
+    return { callsToday, reachedThisMonth: month.length };
+  });
+}
+
+export const SPEAKING_TAG_KEY = "speaking";
+
+/** "Silver Fox Advisors - Lunch & Learns" → "Silver Fox Advisors": the organizer's company. */
+export function organizerCompany(organization: string): string {
+  return organization.split(/\s+[-–—]\s+/)[0].trim().slice(0, 200) || organization.slice(0, 200);
+}
+
+/** No name published: a placeholder that says so, never an invented name (Donna's rule). */
+export function placeholderName(organization: string): string {
+  return `Unknown Speaker Booker - ${organizerCompany(organization)}`;
+}
+
+const isPlaceholder = (name: string | null | undefined) => /^unknown\b/i.test((name ?? "").trim());
+const lower = (value: string | null | undefined) => (value ?? "").trim().toLowerCase();
+
+type Known = {
+  id: string; name: string; email: string | null; secondaryEmail: string | null; businessEmail: string | null;
+  personalEmail: string | null; phoneE164: string | null; phoneNumber: string | null; company: string | null; notes: string | null;
+};
+const knownSelect = {
+  id: true, name: true, email: true, secondaryEmail: true, businessEmail: true, personalEmail: true,
+  phoneE164: true, phoneNumber: true, company: true, notes: true,
+} as const satisfies Prisma.ContactSelect;
+
+export type OrganizerResult = "matched" | "created" | "ambiguous" | "none" | "kept";
+export type OrganizerOutcome = { result: OrganizerResult; contactId: string | null; name: string | null; via?: "email" | "phone" | "name"; note?: string };
+
+/**
+ * Find the organizer among the brand's Contacts: email (any of the four), then phone where
+ * the names fit, then the same name at the same company. More than one hit is "ambiguous"
+ * and is left for a person to pick. Pure, so the matching rules are tested directly.
+ */
+export function findOrganizer(contacts: Known[], input: { contactName?: string | null; contactEmail?: string | null; contactPhone?: string | null; organization: string }): OrganizerOutcome {
+  const email = lower(input.contactEmail);
+  const phone = toE164(input.contactPhone);
+  const person = input.contactName && !isPlaceholder(input.contactName) ? input.contactName : null;
+  const pickOne = (hits: Known[], via: OrganizerOutcome["via"]): OrganizerOutcome | null => {
+    if (!hits.length) return null;
+    if (hits.length > 1) return { result: "ambiguous", contactId: null, name: null, via, note: `${hits.length} Contacts fit by ${via}: ${hits.map((hit) => hit.name).join(", ")}` };
+    return { result: "matched", contactId: hits[0].id, name: hits[0].name, via };
+  };
+  if (email) {
+    const found = pickOne(contacts.filter((c) => [c.email, c.secondaryEmail, c.businessEmail, c.personalEmail].some((value) => lower(value) === email)), "email");
+    if (found) return found;
+  }
+  if (phone) {
+    const found = pickOne(contacts.filter((c) => (c.phoneE164 === phone || toE164(c.phoneNumber) === phone) && samePerson(person, isPlaceholder(c.name) ? null : c.name)), "phone");
+    if (found) return found;
+  }
+  const name = person ?? placeholderName(input.organization);
+  const company = lower(organizerCompany(input.organization));
+  const found = pickOne(contacts.filter((c) => lower(c.name) === lower(name) && lower(organizerCompany(c.company ?? "")) === company), "name");
+  return found ?? { result: "none", contactId: null, name: null };
+}
+
+/** One line per opportunity on the Contact, so anyone can see where it came from. */
+function provenance(input: OpportunityInput, today: string) {
+  return `Speaking ${today}: ${input.organization}${input.sourceUrl ? ` (${input.sourceUrl})` : ""}`;
+}
+
+async function tagSpeaking(tx: Tx, brandId: string, contactId: string) {
+  const tag = await tx.contactTag.upsert({
+    where: { brandId_key: { brandId, key: SPEAKING_TAG_KEY } },
+    create: { brandId, key: SPEAKING_TAG_KEY, label: "Speaking", kind: ContactTagKind.CUSTOM, sortOrder: 110 },
+    update: {},
+    select: { id: true },
+  });
+  await tx.contactTagLink.upsert({ where: { contactId_tagId: { contactId, tagId: tag.id } }, create: { contactId, tagId: tag.id }, update: {} });
 }
 
 /**
- * Match the opportunity's contact to a SWapp Contact in this brand: email first, then a
- * phone whose name fits (as pipe does). With `create`, a missing contact is added.
+ * Contacts is the one address book (Tom, 2026-12-03). Link the organizer, or add them
+ * when the row has a name, email or phone. A matched Contact only gets blanks filled and a
+ * provenance line; nothing already there is overwritten. Either way it gets the Speaking tag.
  */
-async function linkContact(tx: Tx, brandId: string, input: OpportunityInput, create: boolean): Promise<string | null> {
-  const email = input.contactEmail ?? null;
+async function linkOrganizer(tx: Tx, brandId: string, contacts: Known[], input: OpportunityInput, today: string): Promise<OrganizerOutcome> {
+  const found = findOrganizer(contacts, input);
   const phoneE164 = toE164(input.contactPhone);
-  const live = { brandId, isActive: true };
-  if (email) {
-    const byEmail = await tx.contact.findFirst({ where: { ...live, email: { equals: email, mode: "insensitive" } }, select: { id: true }, orderBy: { createdAt: "asc" } });
-    if (byEmail) return byEmail.id;
+  const line = provenance(input, today);
+  if (found.result === "matched" && found.contactId) {
+    const known = contacts.find((c) => c.id === found.contactId) as Known;
+    const fill: Prisma.ContactUpdateInput = {};
+    if (!known.email && input.contactEmail && found.via !== "email") fill.email = input.contactEmail;
+    if (!known.phoneE164 && phoneE164) { fill.phoneE164 = phoneE164; fill.phoneNumber = known.phoneNumber ?? input.contactPhone ?? null; }
+    if (!known.company) fill.company = organizerCompany(input.organization);
+    if (!(known.notes ?? "").includes(`: ${input.organization}`)) fill.notes = [known.notes, line].filter(Boolean).join("\n");
+    if (Object.keys(fill).length) {
+      const updated = await tx.contact.update({ where: { id: known.id }, data: fill, select: knownSelect });
+      Object.assign(known, updated);
+    }
+    await tagSpeaking(tx, brandId, known.id);
+    return found;
   }
-  if (phoneE164) {
-    const byPhone = await tx.contact.findFirst({ where: { ...live, phoneE164 }, select: { id: true, name: true }, orderBy: { createdAt: "asc" } });
-    if (byPhone && samePerson(input.contactName, byPhone.name)) return byPhone.id;
-  }
-  if (!create || !input.contactName || (!email && !phoneE164)) return null;
-  const [firstName, lastName] = splitPipeName(input.contactName);
+  if (found.result === "ambiguous") return found;
+  const person = input.contactName && !isPlaceholder(input.contactName) ? input.contactName : null;
+  if (!person && !input.contactEmail && !phoneE164) return { result: "none", contactId: null, name: null, note: "No name, email or phone yet: find the organizer" };
+  const name = person ?? placeholderName(input.organization);
+  const [firstName, lastName] = person ? splitPipeName(person) : [null, null];
   const created = await tx.contact.create({
-    data: { brandId, name: input.contactName, firstName, lastName, email, phoneNumber: input.contactPhone ?? null, phoneE164, company: input.organization },
-    select: { id: true },
+    data: { brandId, name, firstName, lastName, email: input.contactEmail ?? null, phoneNumber: input.contactPhone ?? null, phoneE164, company: organizerCompany(input.organization), notes: line },
+    select: knownSelect,
   });
-  return created.id;
+  contacts.push(created);
+  await tagSpeaking(tx, brandId, created.id);
+  return { result: "created", contactId: created.id, name };
 }
 
-const BOOKED = new Set(["booked", "done"]);
+function loadContacts(tx: Tx, brandId: string): Promise<Known[]> {
+  return tx.contact.findMany({ where: { brandId, isActive: true }, select: knownSelect, orderBy: { createdAt: "asc" } });
+}
 
-/** Create or update one opportunity. A booked talk adds its contact to Contacts. */
-export async function saveOpportunity(context: BrandDataContext, id: string | null, input: OpportunityInput, actor: string): Promise<string> {
+/** Introduced by: a Contact id, or exactly one Contact with that name. */
+function findIntroducer(contacts: Known[], value: string | null | undefined): { id: string | null; name: string | null; problem?: string } {
+  const text = (value ?? "").trim();
+  if (!text) return { id: null, name: null };
+  const byId = contacts.find((c) => c.id === text);
+  if (byId) return { id: byId.id, name: byId.name };
+  // A full name only: "Giorgio" alone could be anyone.
+  const fullName = (name: string) => name.trim().split(/\s+/).length > 1;
+  const named = fullName(text) ? contacts.filter((c) => lower(c.name) === lower(text) || (fullName(c.name) && samePerson(text, c.name))) : [];
+  if (named.length === 1) return { id: named[0].id, name: named[0].name };
+  return { id: null, name: null, problem: named.length ? `Introduced by "${text}": ${named.length} Contacts fit` : `Introduced by "${text}": no Contact found` };
+}
+
+function splitInput(input: OpportunityInput) {
+  const { introducedBy, ...fields } = input;
+  return { introducedBy, fields };
+}
+
+/** Create or update one opportunity, linking (or adding) its organizer in Contacts. */
+export async function saveOpportunity(context: BrandDataContext, id: string | null, input: OpportunityInput, actor: string, now = new Date()): Promise<string> {
   return withBrandDataTransaction(context, async (tx) => {
     const existing = id ? await tx.speakingOpportunity.findFirst({ where: { id, brandId: context.brandId }, select: { id: true, status: true, contactId: true } }) : null;
     if (id && !existing) throw new Error("That opportunity was not found.");
-    const contactId = existing?.contactId ?? await linkContact(tx, context.brandId, input, BOOKED.has(input.status));
+    const contacts = await loadContacts(tx, context.brandId);
+    const { introducedBy, fields } = splitInput(input);
+    const introducer = findIntroducer(contacts, introducedBy);
+    if (introducer.problem) throw new Error(introducer.problem);
+    const contactId = existing?.contactId ?? (await linkOrganizer(tx, context.brandId, contacts, input, firmDateKey(now))).contactId;
+    const data = { ...fields, contactId, introducedById: introducer.id };
     if (existing) {
-      await tx.speakingOpportunity.update({ where: { id: existing.id }, data: { ...input, contactId } });
+      await tx.speakingOpportunity.update({ where: { id: existing.id }, data });
       if (existing.status !== input.status) {
         await tx.speakingActivity.create({ data: { brandId: context.brandId, opportunityId: existing.id, kind: "status", note: `Status: ${STATUS_LABEL[input.status]}`, actor } });
       }
       return existing.id;
     }
-    const row = await tx.speakingOpportunity.create({ data: { ...input, brandId: context.brandId, contactId }, select: { id: true } });
+    const row = await tx.speakingOpportunity.create({ data: { ...data, brandId: context.brandId }, select: { id: true } });
     await tx.speakingActivity.create({ data: { brandId: context.brandId, opportunityId: row.id, kind: "note", note: "Added", actor } });
     return row.id;
   });
@@ -94,49 +219,80 @@ export async function saveOpportunity(context: BrandDataContext, id: string | nu
 const sameText = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
 /** Once a row is in SWapp, SWapp owns its progress: a re-import fills these only when empty. */
-const PROGRESS_FIELDS = ["status", "lastContactAt", "nextFollowUp", "nextAction", "followUpCount", "eventDate", "eventMinutes", "leadsGenerated", "clientsWon", "notes"] as const;
+const PROGRESS_FIELDS = ["status", "lastContactAt", "nextFollowUp", "nextAction", "followUpCount", "eventDate", "eventMinutes", "leadsGenerated", "clientsWon", "notes", "recording"] as const;
 
 function isEmpty(value: unknown) {
-  return value === null || value === undefined || value === "" || value === 0 || value === "researching";
+  return value === null || value === undefined || value === "" || value === 0 || value === "researching" || value === "unknown";
 }
 
 /** The update for a re-imported row: research fields from the CSV, progress kept unless empty. */
-export function importUpdate(existing: Record<string, unknown>, input: OpportunityInput): Partial<OpportunityInput> {
-  const data: Partial<OpportunityInput> = { ...input };
+type StoredInput = Omit<OpportunityInput, "introducedBy">;
+
+export function importUpdate(existing: Record<string, unknown>, input: StoredInput): Partial<StoredInput> {
+  const data: Partial<StoredInput> = { ...input };
   for (const field of PROGRESS_FIELDS) {
     if (!isEmpty(existing[field])) delete data[field];
   }
   return data;
 }
 
+export type ImportReportRow = {
+  line: number; organization: string; action: "add" | "update"; organizer: OrganizerOutcome;
+  introducedBy: string | null; problem?: string;
+};
+export type ImportReport = {
+  dryRun: boolean; created: number; updated: number;
+  contacts: Record<OrganizerResult, number>;
+  rows: ImportReportRow[];
+};
+
+class DryRunDone extends Error {
+  constructor(readonly report: ImportReport) { super("dry run"); }
+}
+
 /**
- * Import Donna's CSV rows: match by id, else organization + city; update matches, add the
- * rest. Existing contacts are linked; no new Contacts are made from research rows.
+ * Import rows (Donna's CSV or API): match by id, else organization + city; update matches,
+ * add the rest; link or add each organizer in Contacts. A dry run does all of it inside the
+ * transaction, then rolls it back, so the report is exactly what a real import would do.
  */
-export async function importOpportunities(context: BrandDataContext, rows: ImportRow[], actor: string) {
-  return withBrandDataTransaction(context, async (tx) => {
-    const existing = await tx.speakingOpportunity.findMany({ where: { brandId: context.brandId }, select: { id: true, organization: true, city: true, contactId: true, ...Object.fromEntries(PROGRESS_FIELDS.map((field) => [field, true])) } as Prisma.SpeakingOpportunitySelect }) as Array<Record<string, unknown> & { id: string; organization: string; city: string | null; contactId: string | null }>;
-    let created = 0;
-    let updated = 0;
-    for (const row of rows) {
-      const match = existing.find((item) => row.id && item.id === row.id)
-        ?? existing.find((item) => sameText(item.organization, row.input.organization) && sameText(item.city, row.input.city));
-      const contactId = match?.contactId ?? await linkContact(tx, context.brandId, row.input, false);
-      if (match) {
-        await tx.speakingOpportunity.update({ where: { id: match.id }, data: { ...importUpdate(match, row.input), contactId } });
-        updated += 1;
-      } else {
-        const added = await tx.speakingOpportunity.create({
-          data: { ...row.input, ...(row.id ? { id: row.id } : {}), brandId: context.brandId, contactId },
-          select: { id: true, organization: true, city: true, contactId: true },
-        });
-        await tx.speakingActivity.create({ data: { brandId: context.brandId, opportunityId: added.id, kind: "imported", note: `Imported (CSV line ${row.line})`, actor } });
-        existing.push(added);
-        created += 1;
+export async function importOpportunities(context: BrandDataContext, rows: ImportRow[], actor: string, options: { dryRun?: boolean; now?: Date } = {}): Promise<ImportReport> {
+  const today = firmDateKey(options.now ?? new Date());
+  try {
+    return await withBrandDataTransaction(context, async (tx) => {
+      const existing = await tx.speakingOpportunity.findMany({ where: { brandId: context.brandId }, select: { id: true, organization: true, city: true, contactId: true, ...Object.fromEntries(PROGRESS_FIELDS.map((field) => [field, true])) } as Prisma.SpeakingOpportunitySelect }) as Array<Record<string, unknown> & { id: string; organization: string; city: string | null; contactId: string | null }>;
+      const contacts = await loadContacts(tx, context.brandId);
+      const report: ImportReport = { dryRun: Boolean(options.dryRun), created: 0, updated: 0, contacts: { matched: 0, created: 0, ambiguous: 0, none: 0, kept: 0 }, rows: [] };
+      for (const row of rows) {
+        const match = existing.find((item) => row.id && item.id === row.id)
+          ?? existing.find((item) => sameText(item.organization, row.input.organization) && sameText(item.city, row.input.city));
+        const { introducedBy, fields } = splitInput(row.input);
+        const introducer = findIntroducer(contacts, introducedBy);
+        const organizer: OrganizerOutcome = match?.contactId
+          ? { result: "kept", contactId: match.contactId, name: contacts.find((c) => c.id === match.contactId)?.name ?? null }
+          : await linkOrganizer(tx, context.brandId, contacts, row.input, today);
+        report.contacts[organizer.result] += 1;
+        const links = { contactId: organizer.contactId, ...(introducer.id ? { introducedById: introducer.id } : {}) };
+        if (match) {
+          await tx.speakingOpportunity.update({ where: { id: match.id }, data: { ...importUpdate(match, fields), ...links } });
+          report.updated += 1;
+        } else {
+          const added = await tx.speakingOpportunity.create({
+            data: { ...fields, ...(row.id ? { id: row.id } : {}), brandId: context.brandId, ...links },
+            select: { id: true, organization: true, city: true, contactId: true },
+          });
+          await tx.speakingActivity.create({ data: { brandId: context.brandId, opportunityId: added.id, kind: "imported", note: `Imported (line ${row.line})`, actor } });
+          existing.push(added);
+          report.created += 1;
+        }
+        report.rows.push({ line: row.line, organization: row.input.organization, action: match ? "update" : "add", organizer, introducedBy: introducer.name, ...(introducer.problem ? { problem: introducer.problem } : {}) });
       }
-    }
-    return { created, updated };
-  });
+      if (options.dryRun) throw new DryRunDone(report);
+      return report;
+    });
+  } catch (error) {
+    if (error instanceof DryRunDone) return error.report;
+    throw error;
+  }
 }
 
 /**
@@ -162,7 +318,8 @@ export async function logActivity(context: BrandDataContext, args: {
       data.status = "booked";
       data.eventDate = args.eventDate;
       if (!row.contactId) {
-        const contactId = await linkContact(tx, context.brandId, { organization: row.organization, contactName: row.contactName, contactEmail: row.contactEmail, contactPhone: row.contactPhone } as OpportunityInput, true);
+        const contacts = await loadContacts(tx, context.brandId);
+        const { contactId } = await linkOrganizer(tx, context.brandId, contacts, { organization: row.organization, contactName: row.contactName, contactEmail: row.contactEmail, contactPhone: row.contactPhone, sourceUrl: null } as OpportunityInput, today);
         if (contactId) data.contact = { connect: { id: contactId } };
       }
     }
@@ -195,6 +352,16 @@ export async function setTalkLead(context: BrandDataContext, opportunityId: stri
       await tx.speakingLead.deleteMany({ where: { brandId: context.brandId, opportunityId, leadId } });
     }
   });
+}
+
+/** Contacts for "Introduced by" (a few hundred per brand). */
+export function listContactChoices(context: BrandDataContext) {
+  return withBrandDataTransaction(context, (tx) => tx.contact.findMany({
+    where: { brandId: context.brandId, isActive: true },
+    select: { id: true, name: true, company: true },
+    orderBy: { name: "asc" },
+    take: 2_000,
+  }));
 }
 
 export function listLeadChoices(context: BrandDataContext) {
@@ -250,11 +417,13 @@ export function listDrafts(context: BrandDataContext, statuses: string[]) {
   }));
 }
 
-export async function saveSettings(context: BrandDataContext, data: { weeklyTarget?: number; bookingUrl?: string | null; newFeedLink?: boolean }) {
+export async function saveSettings(context: BrandDataContext, data: { weeklyTarget?: number; dailyCallTarget?: number; monthlyContactTarget?: number; bookingUrl?: string | null; newFeedLink?: boolean }) {
   return withBrandDataTransaction(context, async (tx) => {
     const current = await tx.speakingSettings.findUnique({ where: { brandId: context.brandId } });
     const feed = data.newFeedLink ? { feedVersion: (current?.feedVersion ?? 0) + 1, feedUserId: context.actorUserId } : {};
-    const fields = { ...(data.weeklyTarget !== undefined ? { weeklyTarget: data.weeklyTarget } : {}), ...(data.bookingUrl !== undefined ? { bookingUrl: data.bookingUrl } : {}), ...feed };
+    const { newFeedLink, ...given } = data;
+    void newFeedLink;
+    const fields = { ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)), ...feed };
     return tx.speakingSettings.upsert({ where: { brandId: context.brandId }, create: { brandId: context.brandId, ...fields }, update: fields });
   });
 }
