@@ -1,5 +1,14 @@
 # SWapp handoff
 
+## 2026-12-03 — Speaking lists fit the phone (Ummon)
+
+Tom (phone screenshot of Opportunities): no sideways scrolling; a table with little in it, tap a row for the
+detail page. `src/app/(app)/speaking/ListTable.tsx`: two fixed columns (name + one grey line | status/due),
+whole row links to `/speaking/opportunities/<id>`. Used by Opportunities, Today (call list, talks next 7 days)
+and Results (talks given). Call cards removed; Call / Email / Website and "I just called / left message /
+emailed" moved to the top of the opportunity page (`ReachOut`). No `min-w-[…]` tables left in Speaking.
+Not checked on screen locally (`next dev` still blocked by the #384 slug clash).
+
 ## 2026-12-03 — Showrunner Ideas tab; Plan a video first on New video (Johnny)
 
 Tom: "a tab for ideas so I don't forget them, but not necessarily do them … a table with the ideas and a way to star

@@ -9,7 +9,7 @@ import {
 } from "@/lib/speaking/fields";
 import { getOpportunity, getSettings, listContactChoices, listLeadChoices } from "@/lib/speaking/store";
 import { card, localInputValue, talkTime } from "../../format";
-import { ActivityForm, DraftCard, EditOpportunity, NewDraft, StatusPill, TalkLeads } from "../../SpeakingParts";
+import { ActivityForm, DraftCard, EditOpportunity, NewDraft, ReachOut, StatusPill, TalkLeads } from "../../SpeakingParts";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +43,12 @@ export default async function SpeakingOpportunityPage({ params }: { params: Prom
         <span className="text-sm text-slate-500">Priority {row.priority}</span>
       </header>
       <p className="mt-1 text-slate-600">{CATEGORY_LABEL[row.category as Category] ?? row.category}{row.format ? ` · ${FORMAT_LABEL[row.format as keyof typeof FORMAT_LABEL] ?? row.format}` : ""}{row.city ? ` · ${row.city}` : ""}</p>
+
+      <section className={`${card} mt-4`} aria-label="Reach out">
+        {row.nextFollowUp ? <p className="mb-3 font-semibold">{row.nextAction ?? "Reach out"} <span className="font-normal text-slate-500">· due {row.nextFollowUp}</span></p> : null}
+        {row.introducedBy ? <p className="mb-3 text-sm font-medium text-emerald-800">Warm intro: {row.introducedBy.name}</p> : null}
+        <ReachOut id={row.id} phone={row.contactPhone} email={row.contactEmail} site={row.contactFormUrl ?? row.sourceUrl} contacted={row.status !== "researching"} />
+      </section>
 
       <section className={`${card} mt-4`}>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
