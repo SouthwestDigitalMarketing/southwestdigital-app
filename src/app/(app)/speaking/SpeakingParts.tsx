@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   ACTIVITY_KINDS, ADMISSIONS, ADMISSION_LABEL, CATEGORIES, CATEGORY_LABEL, CHANNELS, FOLLOW_UP_LIMIT, FORMATS, FORMAT_LABEL, FUNNEL,
-  OPEN_STATUSES, funnelStep,
+  NEXT_STEP, OPEN_STATUSES, REGION_ORDER, funnelStep, type Region,
   INTENTS, INTENT_LABEL, RECORDING, RECORDING_LABEL, REGIONS, REGION_LABEL, STATUSES, STATUS_LABEL, TOPICS, TOPIC_LABEL,
   type Status,
 } from "@/lib/speaking/fields";
@@ -14,7 +14,7 @@ import {
   importCsvAction, logActivityAction, quickLogAction, saveDraftAction, saveOpportunityAction, saveSettingsAction, setDraftStatusAction, setTalkLeadAction,
 } from "./actions";
 import { button, card, dueText, primary, talkTime } from "./format";
-import { ListTable } from "./ListTable";
+import { FunnelStages } from "@/components/FunnelStages";
 
 const input = "ui-focus-ring min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900";
 const label = "flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700";
@@ -59,48 +59,44 @@ export function StatusPill({ status }: { status: Status }) {
 export type ListRow = {
   id: string; organization: string; category: string; city: string | null; status: Status; priority: number;
   nextFollowUp: string | null; nextAction: string | null; eventDate: string | null; contactName: string | null; leads: number;
+  region: string | null;
 };
 
 /**
- * Opportunities as a funnel (Tom, 2026-12-03): the five steps across the top with counts,
- * tap one to see who is on it; each row shows its step and when the next move is due.
+ * Opportunities as the dashboard's funnel card (Tom, 2026-12-03: "repurpose what we already
+ * built"): the same step list, thermometers and tap-to-open, one row per group linking to its
+ * page. Inside a step, groups are in call order: nearest first, best fit, oldest due.
  */
-export function OpportunityTable({ rows, today }: { rows: ListRow[]; today: string }) {
-  const [status, setStatus] = useState<Status | "all" | "open">("open");
-  const [query, setQuery] = useState("");
-  const shown = useMemo(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return rows.filter((row) => status === "all" || (status === "open" ? OPEN_STATUSES.includes(row.status) : row.status === status))
-      .filter((row) => words.every((word) => `${row.organization} ${row.city ?? ""} ${row.contactName ?? ""}`.toLowerCase().includes(word)));
-  }, [rows, status, query]);
-  const counts = useMemo(() => Object.fromEntries(STATUSES.map((value) => [value, rows.filter((row) => row.status === value).length])) as Record<Status, number>, [rows]);
-  const chip = (value: typeof status, text: string, count: number) => (
-    <button key={value} type="button" onClick={() => setStatus(value)} aria-pressed={status === value}
-      className={`ui-focus-ring min-h-11 rounded-xl border px-3 py-2 text-left text-sm ${status === value ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-800"}`}>
-      <span className="font-semibold tabular-nums">{count}</span> {text}
-    </button>
-  );
-  return (
-    <section className="mt-4">
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" aria-label="Funnel">
-        {FUNNEL.map((value, index) => chip(value, `${index + 1} · ${STATUS_LABEL[value]}`, counts[value]))}
-        {chip("declined", STATUS_LABEL.declined, counts.declined)}
-        {chip("open", "Still working (1-3)", OPEN_STATUSES.reduce((sum, value) => sum + counts[value], 0))}
-        {chip("all", "All", rows.length)}
-      </div>
-      <label className={`${label} mt-3`}>Search
-        <input className={input} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Organization, city or contact" />
-      </label>
-      <ListTable heads={["Organization", "Step"]} empty="Nothing on this step." items={shown.map((row) => {
+export function OpportunityFunnel({ rows, today }: { rows: ListRow[]; today: string }) {
+  const order = (a: ListRow, b: ListRow) => (REGION_ORDER[a.region as Region] ?? 6) - (REGION_ORDER[b.region as Region] ?? 6)
+    || a.priority - b.priority || (a.nextFollowUp ?? "9").localeCompare(b.nextFollowUp ?? "9") || a.organization.localeCompare(b.organization);
+  const steps: Status[] = [...FUNNEL, "declined"];
+  const stages = steps.map((status) => {
+    const items = rows.filter((row) => row.status === status).sort(order);
+    const dueNow = OPEN_STATUSES.includes(status) ? items.filter((row) => row.nextFollowUp && row.nextFollowUp <= today).length : 0;
+    return {
+      id: status,
+      number: funnelStep(status) ?? 0,
+      name: status === "declined" ? STATUS_LABEL.declined : NEXT_STEP[status],
+      countLabel: `${STATUS_LABEL[status]} · ${items.length} group${items.length === 1 ? "" : "s"}`,
+      right: dueNow ? <span className="text-red-700">{dueNow} due</span> : undefined,
+      items: items.map((row) => {
         const due = OPEN_STATUSES.includes(row.status) ? dueText(row.nextFollowUp, today) : null;
         return {
           id: row.id,
-          title: row.organization,
+          name: row.organization,
           sub: [row.city, row.nextAction].filter(Boolean).join(" · ") || null,
-          right: <StatusPill status={row.status} />,
-          rightSub: row.eventDate ? talkTime(row.eventDate) : due?.text ?? null,
+          href: `/speaking/opportunities/${row.id}`,
+          right: row.eventDate ? talkTime(row.eventDate) : due ? <span className={due.late ? "text-red-700" : ""}>{due.text}</span> : null,
         };
-      })} />
+      }),
+    };
+  });
+  const firstWithItems = stages.find((stage) => stage.items.length)?.id ?? null;
+  return (
+    <section className={`${card} mt-4`}>
+      <p className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Speaking funnel · {rows.length} group{rows.length === 1 ? "" : "s"}</p>
+      <FunnelStages stages={stages} emptyText="No groups on this step." initialOpenId={firstWithItems} />
     </section>
   );
 }

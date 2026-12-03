@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, DollarSign, LockKeyhole, Sparkles, Thermometer, Trophy } from "lucide-react";
+import { ChevronDown, ChevronRight, DollarSign } from "lucide-react";
+import { FunnelStages, RankMarker } from "@/components/FunnelStages";
 import type { PastDueEntry } from "@/lib/ar/matchArCustomers";
 
 export type MrrClient = {
@@ -27,27 +28,6 @@ export type PipelineMrrPipeline = {
 
 function fmtMoney(value: number): string {
   return `$${value.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-}
-
-function RankMarker({ rank, trophy = false }: { rank: number; trophy?: boolean }) {
-  const medalColors = ["#d4a017", "#8b95a1", "#b87333"];
-  if (trophy && rank <= 3) {
-    const color = medalColors[rank - 1];
-    return (
-      <span className="inline-flex w-6 shrink-0 items-center justify-center" aria-label={`Rank ${rank}`} title={`Rank ${rank}`}>
-        <Trophy size={17} strokeWidth={2.4} fill={color} color={color} />
-      </span>
-    );
-  }
-  return (
-    <span
-      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold tabular-nums text-slate-600"
-      aria-label={`Rank ${rank}`}
-      title={`Rank ${rank}`}
-    >
-      {rank}
-    </span>
-  );
 }
 
 function GoalProgressBar({ value, goal, label }: { value: number; goal: number | null; label: string }) {
@@ -243,7 +223,6 @@ export function PipelineMrrStatCard({
   }>;
 }) {
   const [open, setOpen] = useState(false);
-  const [expandedStageId, setExpandedStageId] = useState<string | null>(null);
   const allLeads = stages.flatMap((stage) => stage.items);
   const leadsWithMrr = allLeads.filter((lead) => lead.value > 0);
   const totalMrr = leadsWithMrr.reduce((sum, lead) => sum + lead.value, 0);
@@ -281,97 +260,29 @@ export function PipelineMrrStatCard({
           <p className="px-1 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Next sales actions
           </p>
-          <ul className="divide-y divide-slate-100">
-            {stages.map((stage) => {
-              const expanded = expandedStageId === stage.id;
+          <FunnelStages
+            emptyText="No leads in this stage."
+            stages={stages.map((stage) => {
               const stageMrr = stage.items.reduce((sum, lead) => sum + Math.max(0, lead.value), 0);
-              const rankedLeads = [...stage.items].sort((left, right) =>
-                right.value - left.value || left.name.localeCompare(right.name),
-              );
-              const stageHeat = [
-                { label: "Cold", color: "#3b82f6" },
-                { label: "Cool", color: "#06b6d4" },
-                { label: "Warm", color: "#eab308" },
-                { label: "Hot", color: "#ef4444" },
-                { label: "Secured", color: "#16a34a" },
-              ][stage.number - 1] ?? { label: "Warm", color: "#eab308" };
-              const isPaymentStage = stage.number === 4;
-              const isSecuredStage = stage.number === 5;
-              return (
-                <li key={stage.id}>
-                  <button
-                    type="button"
-                    aria-expanded={expanded}
-                    onClick={() => setExpandedStageId(expanded ? null : stage.id)}
-                    className="flex min-h-12 w-full items-center justify-between gap-3 px-1 py-2.5 text-left"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      {isSecuredStage ? (
-                        <LockKeyhole size={23} strokeWidth={2.2} className="shrink-0" style={{ color: stageHeat.color }} aria-hidden="true" />
-                      ) : (
-                        <span className={`relative h-7 w-7 shrink-0 ${isPaymentStage ? "lead-thermometer-hot" : ""}`} aria-hidden="true">
-                          <Thermometer size={26} strokeWidth={2.2} style={{ color: stageHeat.color }} />
-                          <span
-                            className="absolute bottom-[5px] left-1/2 w-[7px] -translate-x-1/2 rounded-full"
-                            style={{ height: 7, backgroundColor: stageHeat.color }}
-                          />
-                          {stage.number > 1 ? (
-                            <span
-                              className="absolute bottom-[9px] left-1/2 w-[3px] -translate-x-1/2 rounded-full"
-                              style={{ height: `${stage.number === 4 ? 12 : (stage.number - 1) * 3}px`, backgroundColor: stageHeat.color }}
-                            />
-                          ) : null}
-                          {isPaymentStage ? <Sparkles size={11} className="lead-thermometer-spark absolute -right-0.5 -top-1 text-amber-300" /> : null}
-                        </span>
-                      )}
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-slate-800">{stage.name}</span>
-                        <span className="block text-xs text-slate-400">
-                          {stage.items.length} lead{stage.items.length === 1 ? "" : "s"}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-2">
-                      <span className="text-sm font-semibold tabular-nums text-slate-800">
-                        {stage.items.length === 0
-                          ? `$0${unit}`
-                          : stageMrr > 0
-                            ? `$${stageMrr.toLocaleString("en-US", { maximumFractionDigits: 0 })}${unit}`
-                            : `${basis === "monthly" ? "MRR" : "Value"} not set`}
-                      </span>
-                      <ChevronDown size={16} className={`text-slate-400 transition-transform ${expanded ? "rotate-180" : ""}`} />
-                    </span>
-                  </button>
-                  {expanded ? (
-                    stage.items.length > 0 ? (
-                      <ul className="divide-y divide-slate-100 border-t border-slate-100 bg-slate-50/70 px-2">
-                        {rankedLeads.map((lead, index) => (
-                          <li key={lead.id}>
-                            <Link
-                              href={`/leads/${encodeURIComponent(lead.id)}`}
-                              className="flex min-h-12 w-full items-center justify-start gap-2 rounded-lg px-2 py-2 text-left hover:bg-white"
-                            >
-                              <RankMarker rank={index + 1} />
-                              <span className="min-w-0 flex-1 text-left">
-                                <span className="block truncate text-sm font-medium text-slate-800">{lead.name}</span>
-                                {lead.company ? <span className="block truncate text-xs text-slate-400">{lead.company}</span> : null}
-                              </span>
-                              <span className="ml-auto flex shrink-0 items-center gap-1 text-right text-sm font-semibold tabular-nums text-slate-700">
-                                {lead.value > 0 ? `$${lead.value.toLocaleString("en-US", { maximumFractionDigits: 0 })}${unit}` : `${basis === "monthly" ? "MRR" : "Value"} not set`}
-                                <ChevronRight size={15} className="text-slate-400" />
-                              </span>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="border-t border-slate-100 bg-slate-50/70 px-3 py-3 text-sm text-slate-500">No leads in this stage.</p>
-                    )
-                  ) : null}
-                </li>
-              );
+              const money = (value: number) => `$${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}${unit}`;
+              return {
+                id: stage.id,
+                number: stage.number,
+                name: stage.name,
+                countLabel: `${stage.items.length} lead${stage.items.length === 1 ? "" : "s"}`,
+                right: stage.items.length === 0 ? `$0${unit}` : stageMrr > 0 ? money(stageMrr) : `${basis === "monthly" ? "MRR" : "Value"} not set`,
+                items: [...stage.items]
+                  .sort((left, right) => right.value - left.value || left.name.localeCompare(right.name))
+                  .map((lead) => ({
+                    id: lead.id,
+                    name: lead.name,
+                    sub: lead.company,
+                    href: `/leads/${encodeURIComponent(lead.id)}`,
+                    right: lead.value > 0 ? money(lead.value) : `${basis === "monthly" ? "MRR" : "Value"} not set`,
+                  })),
+              };
             })}
-          </ul>
+          />
         </div>
       ) : null}
       {basis === "monthly" ? <GoalProgressBar value={totalMrr} goal={goal} label="Lead MRR" /> : null}
