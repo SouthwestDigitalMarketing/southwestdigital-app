@@ -15,7 +15,7 @@ export default async function SpeakingPage() {
   const contacts = await listContactChoices(dataContext);
   return (
     <div className="mx-auto max-w-4xl p-4 text-base text-slate-900 sm:p-8">
-      <h1 className="text-3xl font-semibold tracking-tight">Speaking</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">Opportunities</h1>
       <OpportunityFunnel today={today} rows={rows.map((row) => ({
         id: row.id, organization: row.organization, category: row.category, city: row.city, status: funnelStatus(row),
         priority: row.priority, nextFollowUp: row.nextFollowUp, nextAction: row.nextAction, eventDate: row.eventDate?.toISOString() ?? null,

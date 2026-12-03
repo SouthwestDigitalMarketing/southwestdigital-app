@@ -30,6 +30,16 @@ export function dueText(nextFollowUp: string | null, today: string): { text: str
   return { text: `${days} day${days === 1 ? "" : "s"} late`, late: true };
 }
 
+/** Speaking calls go out on the Real Estate Bookkeeper Quo line (Tom, 2026-12-03). */
+const QUO_FROM = "8882708119";
+
+/** Quo's own deep link: opens the Quo app and dials from our line (mobile only). */
+export function quoDialLink(phone: string): string | null {
+  const digits = phone.replace(/\D/g, "");
+  const number = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  return number.length === 10 ? `openphone://dial?number=${number}&from=${QUO_FROM}&action=call` : null;
+}
+
 // Shared classes; kept out of the client module so server pages get plain strings.
 export const button = "ui-action-secondary ui-focus-ring min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50";
 export const primary = "ui-action-primary ui-focus-ring min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50";

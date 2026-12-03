@@ -81,3 +81,12 @@ describe("Speaking actions (mocks, no database)", () => {
     expect(await saveSettingsAction({ weeklyTarget: -1 })).toHaveProperty("error");
   });
 });
+
+describe("quoDialLink", () => {
+  it("dials from the Real Estate Bookkeeper Quo line, any phone format", async () => {
+    const { quoDialLink } = await import("./format");
+    expect(quoDialLink("713.467.5900")).toBe("openphone://dial?number=7134675900&from=8882708119&action=call");
+    expect(quoDialLink("+1 (936) 756-6644")).toBe("openphone://dial?number=9367566644&from=8882708119&action=call");
+    expect(quoDialLink("ext 12")).toBeNull();
+  });
+});

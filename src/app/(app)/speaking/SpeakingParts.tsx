@@ -13,7 +13,7 @@ import type { ImportReport, OrganizerResult } from "@/lib/speaking/store";
 import {
   importCsvAction, logActivityAction, quickLogAction, saveDraftAction, saveOpportunityAction, saveSettingsAction, setDraftStatusAction, setTalkLeadAction,
 } from "./actions";
-import { button, card, primary } from "./format";
+import { button, card, primary, quoDialLink } from "./format";
 import { FunnelStages } from "@/components/FunnelStages";
 
 const input = "ui-focus-ring min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900";
@@ -270,15 +270,20 @@ export function EditOpportunity({ id, initial, contacts }: { id: string; initial
 }
 
 /**
- * Top of the opportunity page (Tom, 2026-12-03): Call and Email open the phone's own apps;
- * the "I just…" buttons record what Tom did, move the funnel step and set the next follow-up.
+ * Top of the opportunity page: Call opens Quo on the Real Estate Bookkeeper line, never the
+ * phone's own dialer; Copy number is the fallback. The log buttons record what Tom did,
+ * move the funnel step and set the next follow-up.
  */
 export function ReachOut({ id, phone, email, site, contacted }: { id: string; phone: string | null; email: string | null; site: string | null; contacted: boolean }) {
   const { pending, error, run } = useAction();
-  const tel = phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : null;
+  const [copied, setCopied] = useState(false);
+  const quo = phone ? quoDialLink(phone) : null;
   return (
     <div className="grid gap-2">
-      {tel ? <a className={`${primary} w-full text-center`} href={tel}>Call {phone}</a> : null}
+      {quo ? <a className={`${primary} w-full text-center`} href={quo}>Call {phone} in Quo</a> : null}
+      {phone ? <button type="button" className={`${button} w-full`} onClick={async () => {
+        try { await navigator.clipboard.writeText(phone); setCopied(true); setTimeout(() => setCopied(false), 2_000); } catch { setCopied(false); }
+      }}>{copied ? "Copied" : "Copy number"}</button> : null}
       {email ? <a className={`${button} w-full text-center`} href={`mailto:${email}`}>Email</a> : null}
       {site ? <a className={`${button} w-full text-center`} href={site} target="_blank" rel="noopener noreferrer">Website</a> : null}
       <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Log what happened</p>

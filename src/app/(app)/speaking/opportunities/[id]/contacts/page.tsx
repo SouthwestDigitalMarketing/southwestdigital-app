@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { listCompanyContacts, organizerCompany } from "@/lib/speaking/store";
-import { card } from "../../../format";
+import { card, quoDialLink } from "../../../format";
 import { loadOpportunity } from "../load";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 type Person = { id: string; name: string; roleTitle: string | null; email: string | null; phoneNumber: string | null; notes: string | null };
 
 function PersonCard({ person, badge }: { person: Person; badge?: string }) {
-  const tel = person.phoneNumber ? `tel:${person.phoneNumber.replace(/[^\d+]/g, "")}` : null;
+  const tel = person.phoneNumber ? quoDialLink(person.phoneNumber) : null;
   return (
     <article className={card}>
       {badge ? <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{badge}</p> : null}
