@@ -6,6 +6,7 @@ import { samePerson, splitPipeName, toE164 } from "@/lib/pipe/contacts";
 import { withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
 import type { ImportRow } from "./csv";
 import { ACTIVITY_KINDS, STATUS_LABEL, funnelStatus, type OpportunityInput } from "./fields";
+import type { Needs } from "./needs";
 
 type Tx = Prisma.TransactionClient;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
@@ -37,8 +38,8 @@ export function getOpportunity(context: BrandDataContext, id: string) {
       activities: { orderBy: { at: "desc" }, take: 100 },
       leads: { include: { lead: { select: { id: true, name: true, company: true, isActive: true } } }, orderBy: { createdAt: "asc" } },
       drafts: { where: { status: { not: "discarded" } }, orderBy: { createdAt: "desc" } },
-      contact: { select: { id: true, name: true } },
-      introducedBy: { select: { id: true, name: true } },
+      contact: { select: { id: true, name: true, roleTitle: true, email: true, phoneNumber: true, notes: true, company: true } },
+      introducedBy: { select: { id: true, name: true, roleTitle: true, company: true } },
     },
   }));
 }
@@ -387,6 +388,44 @@ export async function setTalkLead(context: BrandDataContext, opportunityId: stri
     } else {
       await tx.speakingLead.deleteMany({ where: { brandId: context.brandId, opportunityId, leadId } });
     }
+  });
+}
+
+/** Everyone in Contacts at the organizer's company, e.g. David and Michel at Silver Fox. */
+export function listCompanyContacts(context: BrandDataContext, organization: string) {
+  const company = organizerCompany(organization);
+  return withBrandDataTransaction(context, (tx) => tx.contact.findMany({
+    where: { brandId: context.brandId, isActive: true, company: { equals: company, mode: "insensitive" } },
+    select: { id: true, name: true, roleTitle: true, email: true, phoneNumber: true, notes: true },
+    orderBy: { name: "asc" },
+    take: 50,
+  }));
+}
+
+/** Replace the group's needs (from a call); keys left out are cleared. */
+export async function saveNeeds(context: BrandDataContext, id: string, needs: Needs, source: string | null, now = new Date()) {
+  return withBrandDataTransaction(context, async (tx) => {
+    const changed = await tx.speakingOpportunity.updateMany({
+      where: { id, brandId: context.brandId },
+      data: { needs: needs as Prisma.InputJsonObject, needsSource: source, needsUpdatedAt: now },
+    });
+    if (!changed.count) throw new Error("That opportunity was not found.");
+  });
+}
+
+/**
+ * Research about a person goes on their Contact. Only Contacts tagged Speaking can be
+ * written this way, so a sales contact is never touched from here.
+ */
+export async function addContactResearch(context: BrandDataContext, contactId: string, text: string, today: string) {
+  return withBrandDataTransaction(context, async (tx) => {
+    const contact = await tx.contact.findFirst({
+      where: { id: contactId, brandId: context.brandId, tagLinks: { some: { tag: { key: SPEAKING_TAG_KEY } } } },
+      select: { id: true, notes: true },
+    });
+    if (!contact) throw new Error("That Speaking contact was not found.");
+    const line = `Research ${today}: ${text.trim()}`;
+    await tx.contact.update({ where: { id: contact.id }, data: { notes: [contact.notes, line].filter(Boolean).join("\n") } });
   });
 }
 

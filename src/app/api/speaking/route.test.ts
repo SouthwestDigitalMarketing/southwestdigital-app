@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), resolveBrand: vi.fn(), createContext: vi.fn(),
   list: vi.fn(), settings: vi.fn(), drafts: vi.fn(), importRows: vi.fn(), log: vi.fn(), saveDraft: vi.fn(), setDraftStatus: vi.fn(),
-  get: vi.fn(), save: vi.fn(),
+  get: vi.fn(), save: vi.fn(), saveNeeds: vi.fn(), research: vi.fn(),
 }));
 vi.mock("@/lib/pipe/contacts", () => {
   class PipeBrandError extends Error {}
@@ -14,7 +14,7 @@ vi.mock("@/lib/tenancy/context", () => ({ createBrandDataContext: mocks.createCo
 vi.mock("@/lib/speaking/store", () => ({
   listOpportunities: mocks.list, getSettings: mocks.settings, listDrafts: mocks.drafts, importOpportunities: mocks.importRows,
   logActivity: mocks.log, saveDraft: mocks.saveDraft, setDraftStatus: mocks.setDraftStatus,
-  getOpportunity: mocks.get, saveOpportunity: mocks.save,
+  getOpportunity: mocks.get, saveOpportunity: mocks.save, saveNeeds: mocks.saveNeeds, addContactResearch: mocks.research,
 }));
 import { GET, POST } from "./route";
 
@@ -103,5 +103,19 @@ describe("op edit", () => {
     mocks.get.mockResolvedValue(null);
     expect((await POST(post({ brand: "b", op: "edit", id: "x", fields: { notes: "" } }))).status).toBe(409);
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("op needs and contact_research", () => {
+  it("saves only the known answers, trimmed, with the source", async () => {
+    const response = await POST(post({ brand: "b", op: "needs", id: "sf", source: "Call 2026-12-04", needs: { members: " Owners, ~40 ", struggles: "", bogus: "x" } }));
+    expect(response.status).toBe(200);
+    expect(mocks.saveNeeds.mock.calls[0].slice(1)).toEqual(["sf", { members: "Owners, ~40" }, "Call 2026-12-04"]);
+  });
+  it("research text goes to the named Speaking contact; a missing one is a 409", async () => {
+    await POST(post({ brand: "b", op: "contact_research", contact_id: "c1", text: "Former CFO" }));
+    expect(mocks.research.mock.calls[0].slice(1, 3)).toEqual(["c1", "Former CFO"]);
+    mocks.research.mockRejectedValue(new Error("That Speaking contact was not found."));
+    expect((await POST(post({ brand: "b", op: "contact_research", contact_id: "c2", text: "x" }))).status).toBe(409);
   });
 });

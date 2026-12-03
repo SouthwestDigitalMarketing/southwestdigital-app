@@ -2326,6 +2326,11 @@ model SpeakingOpportunity {
   recording           String?
   /// The organizer, in Contacts (the one address book).
   contactId           String?
+  /// What the group needs, from the discovery call (Tom, 2026-12-03): keys in src/lib/speaking/needs.ts.
+  needs               Json?
+  /// Where the needs came from, e.g. "Call 2026-12-04 (Quo transcript)".
+  needsSource         String?
+  needsUpdatedAt      DateTime?
   /// Who gives the warm introduction (a Contact), e.g. Giorgio for Silver Fox.
   introducedById      String?
   createdAt           DateTime           @default(now())
@@ -2431,21 +2436,21 @@ model ShowrunnerStudio {
 
 /// Plan a video (Tom, 2026-12-03): Johnny's pre-production plan from Tom's concept, refined by chat.
 model ShowrunnerPlan {
-  id          String    @id @default(cuid())
+  id          String           @id @default(cuid())
   brandId     String
-  concept     String    @db.Text
+  concept     String           @db.Text
   /// Every version: [{ at, ask, plan, model, ms }]; the last is current. ask is null for the first.
-  versions    Json      @default("[]")
+  versions    Json             @default("[]")
   /// Which title option Tom picked (0-based).
-  picked      Int       @default(0)
+  picked      Int              @default(0)
   /// Start filming tapped: the plan went into the New video instructions.
   startedAt   DateTime?
   /// The word-for-word script, beat by beat (Tom, 2026-12-03): { parts: [{ kind, name, say, tip }], at, model, ask }.
   script      Json?
   createdById String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  brand       Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
   ideas       ShowrunnerIdea[]
 
   @@index([brandId, updatedAt])
