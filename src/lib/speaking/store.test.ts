@@ -275,7 +275,7 @@ describe("leads and drafts stay in the brand", () => {
 describe("nothing in Speaking sends", () => {
   it("no Speaking file imports mail, SMS or Quo code", () => {
     const root = join(__dirname, "../../..");
-    const dirs = ["src/lib/speaking", "src/app/(app)/speaking", "src/app/(app)/speaking/opportunities", "src/app/(app)/speaking/opportunities/[id]", "src/app/(app)/speaking/calendar", "src/app/(app)/speaking/results", "src/app/api/speaking", "src/app/api/speaking/feed/[token]"];
+    const dirs = ["src/lib/speaking", "src/app/(app)/speaking", "src/app/(app)/speaking/opportunities", "src/app/(app)/speaking/opportunities/[id]", "src/app/(app)/speaking/opportunities/[id]/contacts", "src/app/(app)/speaking/opportunities/[id]/needs", "src/app/(app)/speaking/opportunities/[id]/history", "src/app/(app)/speaking/calendar", "src/app/api/speaking", "src/app/api/speaking/feed/[token]"];
     const sources = dirs.flatMap((dir) => readdirSync(join(root, dir)).filter((name) => /\.tsx?$/.test(name) && !name.endsWith(".test.ts")).map((name) => readFileSync(join(root, dir, name), "utf8")));
     expect(sources.length).toBeGreaterThan(10);
     for (const source of sources) {

@@ -1,5 +1,21 @@
 # SWapp handoff
 
+## 2026-12-03 — Speaking: funnel landing, group page tabs (Ummon)
+
+Tom: no Today/Calendar/Results tabs; land on the funnel; tap a group for its page with tabs, including
+Organization, Contacts (the people) and a needs tab filled from the recorded discovery call.
+- `/speaking` = the funnel (+ Add / Import underneath, small "Calendar link for Zoho" to the kept
+  `/speaking/calendar`). `/speaking/opportunities` redirects there. Today, Results, `ListTable` and the
+  section layout are gone.
+- `/speaking/opportunities/[id]` has a layout (step bar, next step, Who to talk to, ReachOut buttons)
+  over `SectionTabs`: Organization (facts + Research notes + Edit), Contacts (organizer + everyone in
+  Contacts at the same company, with their notes), Needs, History (log, drafts, leads). One read per
+  request via `react` `cache` (`[id]/load.ts`).
+- Needs: `SpeakingOpportunity.needs` JSON + `needsSource` + `needsUpdatedAt` (migration
+  `20261203230000_speaking_needs`); keys in `src/lib/speaking/needs.ts`. API `op=needs` writes them;
+  `op=contact_research` appends to a Contact's notes, Speaking-tagged contacts only.
+- Open: the call → recording → transcript → needs step is not built (needs how Tom records calls).
+
 ## 2026-12-03 — Speaking: phone-first; one person per Contact (Ummon)
 
 Tom changed course: no email campaign; call the groups with a phone number to learn what members want.
