@@ -77,6 +77,9 @@ def send_settings(row, inbox):
         row["instructions"] = words.strip()[:4000]
     if isinstance(meta.get("auto"), bool):
         row["fullAuto"] = meta["auto"]
+    if isinstance(meta.get("originalAudio"), bool):
+        # The episode page's Original audio switch, saved while the video was still sending (Tom, 2026-12-02).
+        row["originalAudio"] = meta["originalAudio"]
     row["phoneBlocked"] = meta.get("phoneBlocked") is True
     return row
 

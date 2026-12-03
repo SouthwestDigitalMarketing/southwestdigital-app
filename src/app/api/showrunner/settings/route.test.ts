@@ -30,13 +30,14 @@ describe("/api/showrunner/settings", () => {
   it("lists saved settings, Full auto on and no instructions by default", async () => {
     const at = new Date("2026-12-02T23:00:00Z");
     mocks.findMany.mockResolvedValue([
-      { batch: "mx6kdmvx-132084", project: null, instructions: "Open on the coffee shot", fullAuto: false, settingsRequestedAt: at },
-      { batch: "mx2c2zqq-ef14da", project: "TREB 261130 New Video", instructions: null, fullAuto: null, settingsRequestedAt: at },
+      { batch: "mx6kdmvx-132084", project: null, instructions: "Open on the coffee shot", fullAuto: false, originalAudio: true, settingsRequestedAt: at },
+      { batch: "mx2c2zqq-ef14da", project: "TREB 261130 New Video", instructions: null, fullAuto: null, originalAudio: null, settingsRequestedAt: at },
     ]);
     const reply = await GET(new Request("https://example.test/api/showrunner/settings?brand=treb"));
     expect(await reply.json()).toEqual({
       requests: [
-        { batch: "mx6kdmvx-132084", project: null, instructions: "Open on the coffee shot", fullAuto: false, settingsRequestedAt: at.toISOString() },
+        // originalAudio only when SWapp has a value: null leaves ripley's own.
+        { batch: "mx6kdmvx-132084", project: null, instructions: "Open on the coffee shot", fullAuto: false, originalAudio: true, settingsRequestedAt: at.toISOString() },
         { batch: "mx2c2zqq-ef14da", project: "TREB 261130 New Video", instructions: "", fullAuto: true, settingsRequestedAt: at.toISOString() },
       ],
     });

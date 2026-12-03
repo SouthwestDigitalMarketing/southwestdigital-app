@@ -104,6 +104,7 @@ export type VideoStatusInput = {
   /** What ripley has for the video; undefined when ripley did not say (the stored value stays). */
   instructions?: string;
   fullAuto?: boolean;
+  originalAudio?: boolean;
   /** The phone holds the send app back in the background, so the send may stall. */
   phoneBlocked: boolean;
   changes: VideoChanges | null;
@@ -292,6 +293,7 @@ export function parseVideoStatus(raw: unknown): VideoStatusInput | null {
     sentAt: created && !Number.isNaN(created.getTime()) ? created : null,
     ...(typeof row.instructions === "string" ? { instructions: row.instructions.trim().slice(0, 4000) } : {}),
     ...(typeof row.fullAuto === "boolean" ? { fullAuto: row.fullAuto } : {}),
+    ...(typeof row.originalAudio === "boolean" ? { originalAudio: row.originalAudio } : {}),
     phoneBlocked: row.phoneBlocked === true,
     changes: parseChanges(row.changes),
     footage: parseFootage(row.footage),

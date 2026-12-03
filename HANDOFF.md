@@ -1,5 +1,21 @@
 # SWapp handoff
 
+## 2026-12-03 — Original audio switch on the episode page (Johnny)
+
+Pairs with showrunner-app `johnny/original-audio-switch`. `ShowrunnerVideoStatus.originalAudio Boolean?` (migration
+`20261203070000_showrunner_original_audio`, additive; null = ripley has not said, shown as off).
+- `OriginalAudio` switch under Full auto on `/showrunner/editor/<batch>`, at every stage (published too, with "Applies
+  on the next rebuild."). Tap → `saveOriginalAudio` sets `originalAudio` + `settingsRequestedAt` (no `url: null`
+  filter, unlike `saveVideoSettings`). `GET /api/showrunner/settings` sends `originalAudio` only when non-null;
+  ripley writes it into gate.json (or `.batch.json` while sending) and reports it back via `episode_card` /
+  `push_video_status.py`; the status push leaves it alone while a request is pending.
+- Ripley does not rebuild an idle video for the switch alone; Request changes / Add clips do (the change planner also
+  understands "original audio" / "camera sound" requests). Request changes copy now lists "original audio".
+- Checks: tsc, eslint (0 errors), vitest showrunner suites, `test_push_video_status.py`. Local preview at 412 px
+  (private local DB copy, dev-bypass login): switch ON for TREB 261202 test row, tap on a published row → ON +
+  "Applies on the next rebuild." + "Sending to ripley…", no sideways scroll. `next dev` still needs the
+  `api/proposal/[token]` folder moved aside (see Speaking entry below).
+
 ## 2026-12-02 — Request changes, Clips on this video, folding scorecard (Johnny)
 
 Episode page `/showrunner/editor/<batch>`. Pairs with showrunner-app `johnny/request-changes`.

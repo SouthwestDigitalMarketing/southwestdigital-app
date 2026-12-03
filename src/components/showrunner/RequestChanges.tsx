@@ -62,7 +62,7 @@ export function RequestChanges({
           <span className="block text-sm text-slate-600">
             {busy
               ? "Still working on the last request. Anything you send now joins it."
-              : "Say what to change: title, a cut, b-roll, the cold open, graphics, the closing clip. Ripley rebuilds it and uploads a new private video."}
+              : "Say what to change: title, a cut, b-roll, the cold open, graphics, the closing clip, original audio. Ripley rebuilds it and uploads a new private video."}
           </span>
           <textarea
             name="changes"

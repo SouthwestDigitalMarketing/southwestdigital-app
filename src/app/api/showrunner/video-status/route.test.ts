@@ -28,8 +28,8 @@ beforeEach(() => {
 
 describe("/api/showrunner/video-status settings", () => {
   it("stores ripley's instructions and Full auto", async () => {
-    await push([{ batch: "mx6kdmvx-132084", state: "sending", instructions: " Open on coffee ", fullAuto: false }]);
-    expect(mocks.upsert.mock.calls[0]![0].update).toMatchObject({ instructions: "Open on coffee", fullAuto: false });
+    await push([{ batch: "mx6kdmvx-132084", state: "sending", instructions: " Open on coffee ", fullAuto: false, originalAudio: true }]);
+    expect(mocks.upsert.mock.calls[0]![0].update).toMatchObject({ instructions: "Open on coffee", fullAuto: false, originalAudio: true });
   });
 
   it("leaves them alone when ripley does not say", async () => {
@@ -37,14 +37,16 @@ describe("/api/showrunner/video-status settings", () => {
     const update = mocks.upsert.mock.calls[0]![0].update;
     expect("instructions" in update).toBe(false);
     expect("fullAuto" in update).toBe(false);
+    expect("originalAudio" in update).toBe(false);
   });
 
   it("keeps what Tom saved until ripley applies it", async () => {
     mocks.findMany.mockResolvedValue([{ batch: "mx6kdmvx-132084" }]);
-    await push([{ batch: "mx6kdmvx-132084", state: "sending", instructions: "old words", fullAuto: true }]);
+    await push([{ batch: "mx6kdmvx-132084", state: "sending", instructions: "old words", fullAuto: true, originalAudio: false }]);
     const update = mocks.upsert.mock.calls[0]![0].update;
     expect("instructions" in update).toBe(false);
     expect("fullAuto" in update).toBe(false);
+    expect("originalAudio" in update).toBe(false);
   });
 
   it("stores ripley's change status and the episode's footage", async () => {

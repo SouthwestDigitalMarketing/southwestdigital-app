@@ -14,6 +14,7 @@ import { ClipTransfers } from "@/components/showrunner/ClipTransfers";
 import { PhoneBlockedLink } from "@/components/showrunner/PhoneBlockedLink";
 import { StopSendingLink } from "@/components/showrunner/StopSendingLink";
 import { VideoSettings } from "@/components/showrunner/VideoSettings";
+import { OriginalAudio } from "@/components/showrunner/OriginalAudio";
 
 export type VideoCard = {
   batch: string;
@@ -47,6 +48,8 @@ export type VideoCard = {
   /** Instructions for this video and Full auto (Tom, 2026-12-02), editable on the episode page. */
   instructions?: string;
   fullAuto?: boolean;
+  /** Original audio (Tom, 2026-12-02): the camera sound as recorded, no voice clean-up. */
+  originalAudio?: boolean;
   /** Saved in SWapp; ripley has not applied it yet. */
   settingsSaving?: boolean;
   /** The phone holds the send app back in the background (Tom, 2026-12-02). */
@@ -238,6 +241,14 @@ export function VideosInProgress({
                     fullAuto={video.fullAuto ?? true}
                     saving={Boolean(video.settingsSaving)}
                     steps={video.steps}
+                  />
+                ) : null}
+                {copy ? (
+                  <OriginalAudio
+                    batch={video.batch}
+                    on={Boolean(video.originalAudio)}
+                    saving={Boolean(video.settingsSaving)}
+                    published={Boolean(video.url)}
                   />
                 ) : null}
                 {copy ? (

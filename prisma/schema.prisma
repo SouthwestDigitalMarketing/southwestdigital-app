@@ -2209,7 +2209,9 @@ model ShowrunnerVideoStatus {
   instructions String? @db.Text
   /// Full auto: off, ripley stops after the cut and waits for more clips or Finish.
   fullAuto Boolean?
-  /// Tom saved instructions or Full auto on the episode page; ripley applies them and clears this.
+  /// Original audio (Tom, 2026-12-02): the camera sound as recorded, no voice clean-up. Null = ripley has not said.
+  originalAudio Boolean?
+  /// Tom saved instructions, Full auto or Original audio on the episode page; ripley applies them and clears this.
   settingsRequestedAt DateTime?
   /// The phone holds the send app back in the background (battery Restricted or background data off).
   phoneBlocked Boolean @default(false)

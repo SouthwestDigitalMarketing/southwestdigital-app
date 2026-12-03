@@ -7,8 +7,9 @@ import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/
 export const dynamic = "force-dynamic";
 
 /**
- * Instructions and Full auto saved on the episode page (Tom, 2026-12-02). Same token as the video status push.
- * GET ?brand=<slug>: videos whose settings Tom changed, waiting for ripley to apply them.
+ * Instructions, Full auto and Original audio saved on the episode page (Tom, 2026-12-02). Same token as the video status push.
+ * GET ?brand=<slug>: videos whose settings Tom changed, waiting for ripley to apply them. originalAudio is left out
+ * while SWapp has no value for it (ripley then keeps its own).
  * POST { brand, batch }: ripley applied them; clears the request.
  */
 type Found =
@@ -42,7 +43,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       where: { brandId: found.brand.id, settingsRequestedAt: { not: null } },
       orderBy: { settingsRequestedAt: "asc" },
       take: 20,
-      select: { batch: true, project: true, instructions: true, fullAuto: true, settingsRequestedAt: true },
+      select: { batch: true, project: true, instructions: true, fullAuto: true, originalAudio: true, settingsRequestedAt: true },
     }),
   );
   return NextResponse.json({
@@ -51,6 +52,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       project: row.project,
       instructions: row.instructions ?? "",
       fullAuto: row.fullAuto ?? true,
+      ...(typeof row.originalAudio === "boolean" ? { originalAudio: row.originalAudio } : {}),
       settingsRequestedAt: row.settingsRequestedAt,
     })),
   });

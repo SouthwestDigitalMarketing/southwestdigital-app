@@ -45,11 +45,13 @@ class FoldAdded(unittest.TestCase):
         with tempfile.TemporaryDirectory() as inbox:
             os.makedirs(os.path.join(inbox, "mx6kdmvx-132084"))
             with open(os.path.join(inbox, "mx6kdmvx-132084", ".batch.json"), "w") as handle:
-                json.dump({"auto": False, "instructions": " Open on the coffee shot ", "phoneBlocked": True}, handle)
+                json.dump({"auto": False, "instructions": " Open on the coffee shot ", "phoneBlocked": True,
+                           "originalAudio": True}, handle)
             row = push.send_settings({"batch": "mx6kdmvx-132084", "state": "sending"}, inbox)
             self.assertEqual(row["instructions"], "Open on the coffee shot")
             self.assertIs(row["fullAuto"], False)
             self.assertIs(row["phoneBlocked"], True)
+            self.assertIs(row["originalAudio"], True)
             episode = push.send_settings({"batch": "mx6kdmvx-132084", "state": "episode"}, inbox)
             self.assertNotIn("instructions", episode)
             missing = push.send_settings({"batch": "mx0000aa-000000", "state": "sending"}, inbox)
