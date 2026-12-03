@@ -1,11 +1,11 @@
-import Link from "next/link";
 import { pinRequired } from "@/lib/app-lock/policy";
-import { addDays, callList, daysLate, deadlineSoon, effectiveStatus, talksThisWeek } from "@/lib/speaking/fields";
+import { addDays, callList, daysLate, deadlineSoon, talksThisWeek } from "@/lib/speaking/fields";
 import { firmDateKey } from "@/lib/operations/schedule";
 import { outreachCounts } from "@/lib/speaking/store";
 import { loadSpeaking } from "./load";
 import { card, talkTime } from "./format";
-import { CallCard, DraftCard, GoalTargets } from "./SpeakingParts";
+import { ListTable } from "./ListTable";
+import { DraftCard, GoalTargets } from "./SpeakingParts";
 
 export const dynamic = "force-dynamic";
 
@@ -48,32 +48,27 @@ export default async function SpeakingTodayPage() {
       </section>
 
       <h2 className="mt-8 text-xl font-semibold">Call list <span className="text-slate-400">{calls.length}</span></h2>
-      <p className="mt-1 text-sm text-slate-600">Due today or late, nearest first. Logging a call sets the next follow-up; nothing here calls or emails anyone for you.</p>
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
-        {calls.map((row) => <CallCard key={row.id} item={{
-          id: row.id, organization: row.organization, contactName: row.contactName, contactId: row.contactId,
-          phone: row.contactPhone, email: row.contactEmail, site: row.contactFormUrl ?? row.sourceUrl, city: row.city, region: row.region,
-          nextEvent: row.nextEventAt ? talkTime(row.nextEventAt) : null, status: effectiveStatus(row, today), nextAction: row.nextAction,
-          due: row.nextFollowUp as string, late: daysLate(row.nextFollowUp as string, today), deadlineIn: deadlineSoon(row.applicationDeadline, today),
-          introducedBy: row.introducedBy?.name ?? null, contacted: row.status !== "researching",
-        }} />)}
-        {!calls.length ? <p className="text-slate-500">Nothing due today.</p> : null}
-      </div>
+      <p className="mt-1 text-sm text-slate-600">Due today or late, nearest first. Tap one for the number and the call buttons.</p>
+      <ListTable heads={["Who", "Due"]} empty="Nothing due today." items={calls.map((row) => {
+        const late = daysLate(row.nextFollowUp as string, today);
+        const deadline = deadlineSoon(row.applicationDeadline, today);
+        return {
+          id: row.id,
+          title: row.organization,
+          sub: row.introducedBy ? `Warm intro: ${row.introducedBy.name}` : row.nextAction ?? row.city,
+          right: late ? `${late} day${late === 1 ? "" : "s"} late` : "Today",
+          rightSub: deadline !== null ? `Apply in ${deadline} d` : row.contactPhone ? "Has phone" : null,
+          urgent: late > 0 || deadline !== null,
+        };
+      })} />
 
       <h2 className="mt-8 text-xl font-semibold">Talks in the next 7 days <span className="text-slate-400">{talks.length}</span></h2>
-      <div className={`${card} mt-3 overflow-x-auto p-0 sm:p-0`}>
-        <table className="w-full min-w-[560px] text-left text-sm">
-          <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-2">When</th><th className="px-3 py-2">Organization</th><th className="px-3 py-2">Where</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">
-            {talks.map((row) => <tr key={row.id} className="align-top">
-              <td className="px-3 py-2 whitespace-nowrap">{talkTime(row.eventDate as Date)}</td>
-              <td className="px-3 py-2"><Link className="font-medium underline-offset-2 hover:underline" href={`/speaking/opportunities/${row.id}`}>{row.organization}</Link></td>
-              <td className="px-3 py-2 text-slate-600">{row.venue ?? (row.virtualLink ? <a className="underline" href={row.virtualLink} target="_blank" rel="noopener noreferrer">Video link</a> : "—")}</td>
-            </tr>)}
-            {!talks.length ? <tr><td colSpan={3} className="px-3 py-4 text-slate-500">No talks booked in the next 7 days.</td></tr> : null}
-          </tbody>
-        </table>
-      </div>
+      <ListTable heads={["Organization", "When"]} empty="No talks booked in the next 7 days." items={talks.map((row) => ({
+        id: row.id,
+        title: row.organization,
+        sub: row.venue ?? (row.virtualLink ? "Online" : null),
+        right: talkTime(row.eventDate as Date),
+      }))} />
 
       <h2 className="mt-8 text-xl font-semibold">Drafts waiting <span className="text-slate-400">{drafts.length}</span></h2>
       <p className="mt-1 text-sm text-slate-600">Nothing here sends. Approved words go to Donna, who sends only when you say “send”.</p>

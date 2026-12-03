@@ -13,6 +13,7 @@ import {
   importCsvAction, logActivityAction, quickLogAction, saveDraftAction, saveOpportunityAction, saveSettingsAction, setDraftStatusAction, setTalkLeadAction,
 } from "./actions";
 import { button, card, dayLabel, primary, talkTime } from "./format";
+import { ListTable } from "./ListTable";
 
 const input = "ui-focus-ring min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900";
 const label = "flex min-w-0 flex-col gap-1 text-sm font-medium text-slate-700";
@@ -81,23 +82,13 @@ export function OpportunityTable({ rows }: { rows: ListRow[] }) {
           <input className={input} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Organization, city or contact" />
         </label>
       </div>
-      <div className={`${card} mt-3 overflow-x-auto p-0 sm:p-0`}>
-        <table className="w-full min-w-[640px] text-left text-sm">
-          <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-            <tr><th className="px-3 py-2">Organization</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Next</th><th className="px-3 py-2 text-right">P</th></tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {shown.map((row) => <tr key={row.id} className="align-top">
-              <td className="px-3 py-2"><Link className="font-medium text-slate-900 underline-offset-2 hover:underline" href={`/speaking/opportunities/${row.id}`}>{row.organization}</Link>{row.city ? <span className="block text-xs text-slate-500">{row.city}</span> : null}</td>
-              <td className="px-3 py-2 text-slate-600">{CATEGORY_LABEL[row.category as keyof typeof CATEGORY_LABEL] ?? row.category}</td>
-              <td className="px-3 py-2"><StatusPill status={row.status} /></td>
-              <td className="px-3 py-2 text-slate-600">{row.eventDate ? talkTime(row.eventDate) : row.nextFollowUp ? `${dayLabel(row.nextFollowUp)}${row.nextAction ? ` · ${row.nextAction}` : ""}` : "—"}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{row.priority}</td>
-            </tr>)}
-            {!shown.length ? <tr><td colSpan={5} className="px-3 py-4 text-slate-500">Nothing matches.</td></tr> : null}
-          </tbody>
-        </table>
-      </div>
+      <ListTable heads={["Organization", "Status"]} empty="Nothing matches." items={shown.map((row) => ({
+        id: row.id,
+        title: row.organization,
+        sub: [row.city, row.nextAction].filter(Boolean).join(" · ") || null,
+        right: <StatusPill status={row.status} />,
+        rightSub: row.eventDate ? talkTime(row.eventDate) : row.nextFollowUp ? dayLabel(row.nextFollowUp) : null,
+      }))} />
     </section>
   );
 }
@@ -191,9 +182,9 @@ const FIELDS: Array<{ key: string; label: string; type?: "text" | "url" | "email
   { key: "notes", label: "Notes", type: "textarea", wide: true },
 ];
 
-/** Add or edit one opportunity. */
 export type ContactChoice = { id: string; name: string; company: string | null };
 
+/** Add or edit one opportunity. */
 export function OpportunityForm({ id, initial, contacts, onDone }: { id: string | null; initial: Editable; contacts: ContactChoice[]; onDone?: () => void }) {
   const router = useRouter();
   const { pending, error, run } = useAction();
@@ -273,46 +264,28 @@ export function EditOpportunity({ id, initial, contacts }: { id: string; initial
   return <div className={`${card} mt-3`}><OpportunityForm id={id} initial={initial} contacts={contacts} onDone={() => setOpen(false)} /></div>;
 }
 
-export type CallItem = {
-  id: string; organization: string; contactName: string | null; contactId: string | null; phone: string | null; email: string | null;
-  site: string | null; city: string | null; region: string | null; nextEvent: string | null; status: Status; nextAction: string | null;
-  due: string; late: number; deadlineIn: number | null; introducedBy: string | null; contacted: boolean;
-};
-
 /**
- * One card per call on the phone (Tom, 2026-12-03). Call and Email open the phone's own
- * apps; the three buttons only record what Tom did and set the next follow-up.
+ * Top of the opportunity page (Tom, 2026-12-03): Call and Email open the phone's own apps;
+ * the "I just…" buttons only record what Tom did and set the next follow-up.
  */
-export function CallCard({ item }: { item: CallItem }) {
+export function ReachOut({ id, phone, email, site, contacted }: { id: string; phone: string | null; email: string | null; site: string | null; contacted: boolean }) {
   const { pending, error, run } = useAction();
-  const tel = item.phone ? `tel:${item.phone.replace(/[^\d+]/g, "")}` : null;
+  const tel = phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : null;
   return (
-    <article className={`${card} flex flex-col gap-2`}>
-      <div className="flex items-start justify-between gap-2">
-        <Link className="min-w-0 break-words text-lg font-semibold underline-offset-2 hover:underline" href={`/speaking/opportunities/${item.id}`}>{item.organization}</Link>
-        <StatusPill status={item.status} />
-      </div>
-      <p className="text-sm text-slate-600">
-        {item.contactId ? <Link className="underline underline-offset-2" href={`/contacts/${item.contactId}`}>{item.contactName ?? "Organizer"}</Link> : item.contactName ?? "Organizer not known yet"}
-        {item.city ? ` · ${item.city}` : item.region ? ` · ${REGION_LABEL[item.region as keyof typeof REGION_LABEL] ?? item.region}` : ""}
-      </p>
-      {item.introducedBy ? <p className="text-sm font-medium text-emerald-800">Warm intro: {item.introducedBy}</p> : null}
-      <p className="text-sm"><span className="font-medium">{item.nextAction ?? "Reach out"}</span> · <span className={item.late ? "font-semibold text-red-700" : "text-slate-600"}>{item.late ? `${item.late} day${item.late === 1 ? "" : "s"} late` : "due today"}</span></p>
-      {item.nextEvent ? <p className="text-sm text-slate-600">Their next event: {item.nextEvent}</p> : null}
-      {item.deadlineIn !== null ? <p className="text-sm font-semibold text-amber-800">Speaker application due in {item.deadlineIn} day{item.deadlineIn === 1 ? "" : "s"}</p> : null}
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
-        {tel ? <a className={primary} href={tel}>Call {item.phone}</a> : null}
-        {item.email ? <a className={button} href={`mailto:${item.email}`}>Email</a> : null}
-        {item.site ? <a className={button} href={item.site} target="_blank" rel="noopener noreferrer">Website</a> : null}
+        {tel ? <a className={primary} href={tel}>Call {phone}</a> : null}
+        {email ? <a className={button} href={`mailto:${email}`}>Email</a> : null}
+        {site ? <a className={button} href={site} target="_blank" rel="noopener noreferrer">Website</a> : null}
       </div>
-      <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2">
-        <span className="w-full text-xs font-semibold uppercase tracking-wide text-slate-500">I just…</span>
-        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(item.id, "called", item.contacted))}>Called</button>
-        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(item.id, "left_message", item.contacted))}>Left message</button>
-        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(item.id, "emailed", item.contacted))}>Emailed</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-slate-600">I just…</span>
+        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "called", contacted))}>Called</button>
+        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "left_message", contacted))}>Left message</button>
+        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "emailed", contacted))}>Emailed</button>
       </div>
       <ErrorLine error={error} />
-    </article>
+    </div>
   );
 }
 

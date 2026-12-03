@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { CATEGORY_LABEL, type Category } from "@/lib/speaking/fields";
 import { loadSpeaking } from "../load";
 import { card, talkTime } from "../format";
+import { ListTable } from "../ListTable";
 
 export const dynamic = "force-dynamic";
 
@@ -38,19 +38,13 @@ export default async function SpeakingResultsPage() {
       </div>
 
       <h2 className="mt-8 text-xl font-semibold">Talks given <span className="text-slate-400">{done.length}</span></h2>
-      <div className={`${card} mt-3 overflow-x-auto p-0 sm:p-0`}>
-        <table className="w-full min-w-[520px] text-left text-sm">
-          <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500"><tr><th className={cell}>When</th><th className={cell}>Organization</th><th className={`${cell} text-right`}>Leads</th><th className={`${cell} text-right`}>Clients</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">
-            {done.map((row) => <tr key={row.id}>
-              <td className={`${cell} whitespace-nowrap`}>{row.eventDate ? talkTime(row.eventDate) : "—"}</td>
-              <td className={cell}><Link className="underline underline-offset-2" href={`/speaking/opportunities/${row.id}`}>{row.organization}</Link></td>
-              <td className={`${cell} text-right tabular-nums`}>{leadsOf(row)}</td><td className={`${cell} text-right tabular-nums`}>{row.clientsWon}</td>
-            </tr>)}
-            {!done.length ? <tr><td colSpan={4} className={`${cell} text-slate-500`}>No talks given yet.</td></tr> : null}
-          </tbody>
-        </table>
-      </div>
+      <ListTable heads={["Organization", "Brought in"]} empty="No talks given yet." items={done.map((row) => ({
+        id: row.id,
+        title: row.organization,
+        sub: row.eventDate ? talkTime(row.eventDate) : null,
+        right: `${leadsOf(row)} leads`,
+        rightSub: `${row.clientsWon} clients`,
+      }))} />
     </div>
   );
 }
