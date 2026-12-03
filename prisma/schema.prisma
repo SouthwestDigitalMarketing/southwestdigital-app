@@ -2438,6 +2438,8 @@ model ShowrunnerPlan {
   picked      Int       @default(0)
   /// Start filming tapped: the plan went into the New video instructions.
   startedAt   DateTime?
+  /// The word-for-word script, beat by beat (Tom, 2026-12-03): { parts: [{ kind, name, say, tip }], at, model, ask }.
+  script      Json?
   createdById String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
