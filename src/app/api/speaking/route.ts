@@ -6,7 +6,7 @@ import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { toInput, type ImportRow } from "@/lib/speaking/csv";
 import { ACTIVITY_KINDS, dueFollowUps, funnelStatus, parseEventDate, talksThisWeek, validDay } from "@/lib/speaking/fields";
 import {
-  getSettings, importOpportunities, listDrafts, listOpportunities, logActivity, saveDraft, setDraftStatus,
+  getOpportunity, getSettings, importOpportunities, listDrafts, saveOpportunity, listOpportunities, logActivity, saveDraft, setDraftStatus,
 } from "@/lib/speaking/store";
 import { createBrandDataContext } from "@/lib/tenancy/context";
 
@@ -19,6 +19,7 @@ export const dynamic = "force-dynamic";
  * GET  ?brand=<slug>&view=today|all|drafts
  * POST { brand, op: "upsert", rows: [{ organization, ... snake_case as the CSV }], dry_run?: true }
  *      dry_run does the whole import and rolls it back: the report is what saving would do.
+ * POST { brand, op: "edit", id, fields: { snake_case as the CSV } }   change some fields, keep the rest
  * POST { brand, op: "activity", id, kind, note?, next_follow_up?, next_action?, event_date? }
  * POST { brand, op: "draft", opportunity_id, to?, subject, body }
  * POST { brand, op: "handed_off", draft_id }
@@ -102,6 +103,27 @@ export async function POST(request: Request) {
         : { dryRun: body.dry_run === true, created: 0, updated: 0, contacts: {}, rows: [] };
       return NextResponse.json({ ...report, problems });
     }
+    if (body.op === "edit") {
+      // Partial edit: the record's current values, with only the given fields replaced ("" clears one).
+      const id = z.string().min(1).max(64).parse(body.id);
+      const given = body.fields && typeof body.fields === "object" && !Array.isArray(body.fields) ? body.fields as Record<string, unknown> : null;
+      if (!given) return NextResponse.json({ error: "fields must be an object." }, { status: 400 });
+      const current = await getOpportunity(checked.context, id);
+      if (!current) return NextResponse.json({ error: "That opportunity was not found." }, { status: 409 });
+      const fields: Record<string, string> = {};
+      for (const [key, value] of Object.entries(current)) {
+        if (value instanceof Date) fields[key] = value.toISOString();
+        else if (value !== null && typeof value !== "object") fields[key] = String(value);
+      }
+      if (current.introducedById) fields.introducedBy = current.introducedById;
+      for (const [key, value] of Object.entries(given)) {
+        if (value === null || typeof value !== "object") fields[snakeToCamel(key)] = value === null ? "" : String(value);
+      }
+      const result = toInput(fields);
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
+      await saveOpportunity(checked.context, id, result.input, actor);
+      return NextResponse.json({ ok: true });
+    }
     if (body.op === "activity") {
       const input = activitySchema.parse(body);
       const eventDate = input.event_date ? parseEventDate(input.event_date) : null;
@@ -118,7 +140,7 @@ export async function POST(request: Request) {
       await setDraftStatus(checked.context, z.string().min(1).max(64).parse(body.draft_id), "handed_off", new Date());
       return NextResponse.json({ ok: true });
     }
-    return NextResponse.json({ error: "op must be upsert, activity, draft or handed_off." }, { status: 400 });
+    return NextResponse.json({ error: "op must be upsert, edit, activity, draft or handed_off." }, { status: 400 });
   } catch (error) {
     if (error instanceof z.ZodError) return NextResponse.json({ error: error.issues[0]?.message ?? "Check the fields." }, { status: 400 });
     if (error instanceof Error && /not found|not in a state|needs its date/.test(error.message)) return NextResponse.json({ error: error.message }, { status: 409 });

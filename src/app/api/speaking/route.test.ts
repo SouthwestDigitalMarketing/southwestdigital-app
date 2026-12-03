@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), resolveBrand: vi.fn(), createContext: vi.fn(),
   list: vi.fn(), settings: vi.fn(), drafts: vi.fn(), importRows: vi.fn(), log: vi.fn(), saveDraft: vi.fn(), setDraftStatus: vi.fn(),
+  get: vi.fn(), save: vi.fn(),
 }));
 vi.mock("@/lib/pipe/contacts", () => {
   class PipeBrandError extends Error {}
@@ -13,6 +14,7 @@ vi.mock("@/lib/tenancy/context", () => ({ createBrandDataContext: mocks.createCo
 vi.mock("@/lib/speaking/store", () => ({
   listOpportunities: mocks.list, getSettings: mocks.settings, listDrafts: mocks.drafts, importOpportunities: mocks.importRows,
   logActivity: mocks.log, saveDraft: mocks.saveDraft, setDraftStatus: mocks.setDraftStatus,
+  getOpportunity: mocks.get, saveOpportunity: mocks.save,
 }));
 import { GET, POST } from "./route";
 
@@ -80,5 +82,26 @@ describe("/api/speaking (Donna, pipe token)", () => {
     expect((await POST(post({ brand: "b", op: "draft", opportunity_id: "o1", to: "pat@example.org", subject: "Speaker for January?", body: "Hi Pat" }))).status).toBe(200);
     expect(mocks.saveDraft.mock.calls[0][1]).toEqual({ opportunityId: "o1", draftId: null, toEmail: "pat@example.org", subject: "Speaker for January?", body: "Hi Pat" });
     expect(mocks.setDraftStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe("op edit", () => {
+  it("changes only the given fields and keeps the rest, including dates and the introducer", async () => {
+    mocks.get.mockResolvedValue({
+      id: "sf", organization: "Silver Fox Advisors - Lunch & Learns", category: "professional", city: "Houston", status: "researching",
+      priority: 1, region: "houston", notes: "Backup talk: AI. Office: 1321 Antoine Dr", nextFollowUp: "2026-12-03", followUpCount: 0,
+      leadsGenerated: 0, clientsWon: 0, nextEventAt: new Date("2026-12-06T00:00:00.000Z"), introducedById: "gv", contact: { id: "c", name: "David" },
+    });
+    const response = await POST(post({ brand: "bookkeeping-conroe", op: "edit", id: "sf", fields: { notes: "Office: 1321 Antoine Dr" } }));
+    expect(response.status).toBe(200);
+    const [, id, input] = mocks.save.mock.calls[0];
+    expect(id).toBe("sf");
+    expect(input).toMatchObject({ notes: "Office: 1321 Antoine Dr", priority: 1, region: "houston", nextFollowUp: "2026-12-03", introducedBy: "gv" });
+    expect(input.nextEventAt.toISOString()).toBe("2026-12-06T00:00:00.000Z");
+  });
+  it("404-style 409 when the record is not in the brand", async () => {
+    mocks.get.mockResolvedValue(null);
+    expect((await POST(post({ brand: "b", op: "edit", id: "x", fields: { notes: "" } }))).status).toBe(409);
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 });

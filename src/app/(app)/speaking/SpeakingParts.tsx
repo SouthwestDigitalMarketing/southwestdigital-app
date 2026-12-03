@@ -277,18 +277,14 @@ export function ReachOut({ id, phone, email, site, contacted }: { id: string; ph
   const { pending, error, run } = useAction();
   const tel = phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : null;
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        {tel ? <a className={primary} href={tel}>Call {phone}</a> : null}
-        {email ? <a className={button} href={`mailto:${email}`}>Email</a> : null}
-        {site ? <a className={button} href={site} target="_blank" rel="noopener noreferrer">Website</a> : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold text-slate-600">I just…</span>
-        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "left_message", contacted))}>Left a message</button>
-        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "emailed", contacted))}>Emailed</button>
-        <button className={button} disabled={pending} onClick={() => run(() => quickLogAction(id, "talked", contacted))}>Talked to them</button>
-      </div>
+    <div className="grid gap-2">
+      {tel ? <a className={`${primary} w-full text-center`} href={tel}>Call {phone}</a> : null}
+      {email ? <a className={`${button} w-full text-center`} href={`mailto:${email}`}>Email</a> : null}
+      {site ? <a className={`${button} w-full text-center`} href={site} target="_blank" rel="noopener noreferrer">Website</a> : null}
+      <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Log what happened</p>
+      <button className={`${button} w-full`} disabled={pending} onClick={() => run(() => quickLogAction(id, "left_message", contacted))}>Left a message</button>
+      <button className={`${button} w-full`} disabled={pending} onClick={() => run(() => quickLogAction(id, "emailed", contacted))}>Emailed</button>
+      <button className={`${button} w-full`} disabled={pending} onClick={() => run(() => quickLogAction(id, "talked", contacted))}>Talked to them</button>
       <ErrorLine error={error} />
     </div>
   );
