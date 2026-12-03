@@ -30,9 +30,9 @@ export function ClipTransfers({ files }: { files: VideoClipFiles | null | undefi
                 {clipStatusLabel(clip)}
               </span>
             </div>
-            <div className="mt-1 h-1.5 rounded-full bg-slate-200">
+            <div className="progress-track mt-1 h-1.5 rounded-full bg-slate-200">
               <div
-                className={`h-1.5 rounded-full ${clip.state === "failed" ? "bg-rose-600" : "bg-slate-900"}`}
+                className={`h-1.5 rounded-full ${clip.state === "failed" ? "bg-rose-600" : "progress-fill bg-slate-900"}`}
                 style={{ width: `${pct}%` }}
               />
             </div>
