@@ -75,7 +75,7 @@ export function WaitingActions({
         <textarea
           name="note"
           rows={2}
-          maxLength={2000}
+          maxLength={50000}
           placeholder="Open on the coffee shot"
           className="mt-1 w-full rounded-xl border border-amber-200 bg-white p-2 text-sm text-slate-900"
         />

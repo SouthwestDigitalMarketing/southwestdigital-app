@@ -134,10 +134,10 @@ describe("newVideoAppHref", () => {
     expect(href.endsWith(";S.browser_fallback_url=https%3A%2F%2Fx.test%2Fphone;end")).toBe(true);
   });
 
-  it("leaves out empty instructions and caps them at 4000 characters", () => {
+  it("leaves out empty instructions and caps them at 50000 characters", () => {
     expect(newVideoAppHref({ auto: false, wifiOnly: false }, " ", "https://x.test/phone")).toContain("intent://pick?auto=0&wifi=0#Intent");
-    const long = newVideoAppHref({ auto: true, wifiOnly: true }, "a".repeat(5000), "https://x.test/phone");
-    expect(new URLSearchParams(long.slice("intent://pick?".length, long.indexOf("#"))).get("instructions")).toHaveLength(4000);
+    const long = newVideoAppHref({ auto: true, wifiOnly: true }, "a".repeat(60000), "https://x.test/phone");
+    expect(new URLSearchParams(long.slice("intent://pick?".length, long.indexOf("#"))).get("instructions")).toHaveLength(50000);
   });
 });
 

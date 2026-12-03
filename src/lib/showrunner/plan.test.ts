@@ -49,10 +49,10 @@ describe("planInstructions", () => {
     expect(text).toContain("Beat 2, Send the batch: Send every invoice in one batch. Show: QuickBooks sample company.");
     expect(text).toContain("Call to action: Visit realestatebookkeeper.com");
   });
-  it("stays within the 4000-character instructions limit, whole lines only", () => {
-    const long = { ...plan, beats: Array.from({ length: 6 }, (_, i) => ({ name: `Beat ${i}`, say: "s".repeat(500), show: "w".repeat(300) })), broll: Array.from({ length: 10 }, () => "b".repeat(200)) };
+  it("stays within the 50000-character instructions limit, whole lines only", () => {
+    const long = { ...plan, beats: Array.from({ length: 60 }, (_, i) => ({ name: `Beat ${i}`, say: "s".repeat(500), show: "w".repeat(300) })), broll: Array.from({ length: 100 }, () => "b".repeat(200)) };
     const text = planInstructions(id, long);
-    expect(text.length).toBeLessThanOrEqual(4000);
+    expect(text.length).toBeLessThanOrEqual(50000);
     expect(text.split("\n").every((line) => line.length > 0)).toBe(true);
   });
   it("finds no plan in ordinary instructions", () => {

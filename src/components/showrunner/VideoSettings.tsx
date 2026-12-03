@@ -37,7 +37,7 @@ export function VideoSettings({
         <textarea
           name="instructions"
           value={text}
-          onChange={(event) => setText(event.target.value.slice(0, 4000))}
+          onChange={(event) => setText(event.target.value.slice(0, 50000))}
           rows={3}
           placeholder="Anything to focus on, extra footage on ripley, a YouTube video to include."
           className="mt-2 w-full rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"

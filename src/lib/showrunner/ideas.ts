@@ -1,7 +1,7 @@
 /** Ideas (Tom, 2026-12-03): a list of video ideas so they are not forgotten. Many are never made. */
 
 export const IDEA_TEXT_MAX = 500;
-export const IDEA_NOTE_MAX = 4000;
+export const IDEA_NOTE_MAX = 50000;
 
 /** One idea as the page sees it (dates as ISO strings so it crosses to the client). */
 export type Idea = {
@@ -35,7 +35,7 @@ export function sortIdeas(ideas: Idea[]): Idea[] {
 
 /** What Plan it puts in the concept box: the idea, then its note. */
 export function ideaConcept(idea: Pick<Idea, "text" | "note">): string {
-  return (idea.note ? `${idea.text}\n\n${idea.note}` : idea.text).slice(0, 4000);
+  return (idea.note ? `${idea.text}\n\n${idea.note}` : idea.text).slice(0, 50000);
 }
 
 export function isIdeaId(id: unknown): id is string {

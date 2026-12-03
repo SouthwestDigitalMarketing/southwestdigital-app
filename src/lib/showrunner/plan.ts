@@ -120,7 +120,7 @@ export function planIdFromInstructions(instructions: string | null | undefined):
 }
 
 /**
- * The plan as instructions for this video (at most 4000 characters, the gate's limit): the picked title and
+ * The plan as instructions for this video (at most 50000 characters, the gate's limit): the picked title and
  * thumbnail, the cold open, the running order and beats, the ending. Johnny's edit prompts read these lines.
  */
 export function planInstructions(id: string, plan: Plan, picked = 0): string {
@@ -140,7 +140,7 @@ export function planInstructions(id: string, plan: Plan, picked = 0): string {
   let out = "";
   for (const line of lines) {
     const next = out ? `${out}\n${line}` : line;
-    if (next.length > 4000) break;
+    if (next.length > 50000) break;
     out = next;
   }
   return out;
@@ -195,11 +195,11 @@ export async function directPlan(input: DirectInput, fetcher: typeof fetch = fet
   if (!key) throw new Error("Johnny is not set up here (no AI key). Nothing was saved.");
   const model = process.env.SHOWRUNNER_PLAN_MODEL || PLAN_MODEL_DEFAULT;
   const payload = {
-    concept: input.concept.trim().slice(0, 4000),
+    concept: input.concept.trim().slice(0, 50000),
     introLine: INTRO_LINE,
     defaultCta: DEFAULT_CTA,
     ...(input.current ? { currentPlan: input.current, earlierAsks: (input.asks ?? []).slice(-10) } : {}),
-    ...(input.ask ? { tomAsks: input.ask.trim().slice(0, 2000) } : {}),
+    ...(input.ask ? { tomAsks: input.ask.trim().slice(0, 50000) } : {}),
   };
   const started = Date.now();
   let response: Response;

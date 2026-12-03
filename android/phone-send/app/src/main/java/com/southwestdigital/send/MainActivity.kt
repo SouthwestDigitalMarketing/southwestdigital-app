@@ -94,7 +94,7 @@ class MainActivity : Activity() {
             }
             else -> {
                 auto = data.getQueryParameter("auto")?.let { it != "0" } ?: prefs.getBoolean("fullAuto", true)
-                instructions = data.getQueryParameter("instructions").orEmpty().trim().take(4000)
+                instructions = data.getQueryParameter("instructions").orEmpty().trim().take(50000)
                 prefs.edit().putBoolean("fullAuto", auto).apply()
                 choosePlaylists()
             }
