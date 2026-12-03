@@ -1,5 +1,23 @@
 # SWapp handoff
 
+## 2026-12-02 — Request changes, Clips on this video, folding scorecard (Johnny)
+
+Episode page `/showrunner/editor/<batch>`. Pairs with showrunner-app `johnny/request-changes`.
+- `ShowrunnerVideoStatus` + `changeRequest`, `changeRequestedAt`, `changes` (Json), `footage` (Json) (migration
+  `20261203040000_showrunner_change_requests`, additive).
+- **Request changes** (`RequestChanges`, shown once the video has a YouTube link or a request exists): textarea
+  (phone keyboard mic works) + Send → `requestChanges` sets `changeRequest`/`changeRequestedAt`. Ripley's
+  `showrunner_review.py --requests` reads `GET /api/showrunner/changes`, records it, POSTs `{batch, requestedAt}` to
+  clear (only that request, not a newer one). Johnny plans and the autopilot rebuilds and uploads a NEW private video;
+  the old one is deleted only if still private and the sign-in allows it. Status comes back on the status push as
+  `changes` {text, state queued|planning|rebuilding|waiting|uploading|done|error, message, summary, cannot[], newUrl,
+  oldVideo}; the box shows "Working on your changes" / "Re-uploading" / "Done — new video is up" / the error.
+- **Clips on this video** (`EpisodeClips`): ripley's `footage` (every file under the episode's 02 Video, via
+  `episode_card`) as "On ripley", then phone clips still coming (`files`, including Add clips batches folded in by
+  `push_video_status.py`) as Sending NN% / Waiting. No change to `push_video_status.py`: queue.json fields pass through.
+- **Scorecard** folds (`Collapsible`, closed by default, choice kept per browser in localStorage
+  `showrunner.episode.scorecard`, guarded with try/catch).
+
 ## 2026-12-02 — Speaking engagements (Ummon)
 
 Tom: a Speaking section "to track it all and help us get opportunities and leads and follow ups

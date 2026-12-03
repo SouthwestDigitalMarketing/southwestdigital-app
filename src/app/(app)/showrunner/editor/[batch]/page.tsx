@@ -9,12 +9,16 @@ import { createBrandDataContext } from "@/lib/tenancy/context";
 import { requestReview } from "../actions";
 import { OnItsWay } from "@/components/showrunner/OnItsWay";
 import { Scorecard } from "./Scorecard";
+import { Collapsible } from "@/components/showrunner/Collapsible";
+import { EpisodeClips } from "@/components/showrunner/EpisodeClips";
+import { RequestChanges } from "@/components/showrunner/RequestChanges";
 
 export const dynamic = "force-dynamic";
 
 /**
  * One episode (Tom, 2026-11-27): the Videos card and the top status bar both open this page.
- * Steps and render bars, optional thumbnail wording change, transcript, Add clips, and the scorecard once it is live.
+ * Steps and render bars, optional thumbnail wording change, transcript, Add clips, Request changes once it is on
+ * YouTube, every clip on the video, and the scorecard (folds away) once it is live.
  */
 export default async function EditEpisodePage({ params }: { params: Promise<{ batch: string }> }) {
   const { batch } = await params;
@@ -56,8 +60,19 @@ export default async function EditEpisodePage({ params }: { params: Promise<{ ba
           {episode.reviewRequestedAt ? <span className="text-sm text-slate-600">Reviewing on ripley. Takes a few minutes.</span> : null}
         </form>
       ) : null}
+      {episode.url || episode.changes || episode.changeRequestedAt ? (
+        <RequestChanges
+          batch={episode.batch}
+          pending={episode.changeRequestedAt !== null}
+          pendingText={episode.changeRequest}
+          changes={episode.changes}
+        />
+      ) : null}
+      <EpisodeClips footage={episode.footage} files={video.files ?? null} />
       {episode.review ? (
-        <Scorecard review={episode.review} />
+        <Collapsible storageKey="showrunner.episode.scorecard" title="Scorecard" summary={`${episode.review.score}/100`}>
+          <Scorecard review={episode.review} />
+        </Collapsible>
       ) : (
         <p className="mt-4 max-w-3xl rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
           {episode.url ? "No scorecard yet." : "The scorecard comes after the video is published."}

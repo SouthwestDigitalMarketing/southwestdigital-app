@@ -71,6 +71,8 @@ export async function POST(request: Request) {
         visibilityBusy: row.visibilityBusy,
         sentAt: row.sentAt,
         phoneBlocked: row.phoneBlocked,
+        changes: row.changes ?? Prisma.JsonNull,
+        footage: row.footage ?? Prisma.JsonNull,
         ...(pending.has(row.batch)
           ? {}
           : {

@@ -26,6 +26,25 @@ export type ClipState = (typeof CLIP_STATES)[number];
 export type VideoClip = { name: string | null; bytes: number; done: number; state: ClipState };
 export type VideoClipFiles = { expected: number; clips: VideoClip[] };
 
+/** A video file of the episode already on ripley (Clips on this video, Tom 2026-12-02). */
+export type FootageFile = { name: string; bytes: number };
+
+/** Ripley's latest change request for a video and how it is going (Request changes, Tom 2026-12-02). */
+export const CHANGE_STATES = ["queued", "planning", "rebuilding", "waiting", "uploading", "done", "error"] as const;
+export type ChangeState = (typeof CHANGE_STATES)[number];
+export type VideoChanges = {
+  at: string | null;
+  text: string;
+  state: ChangeState;
+  message: string;
+  summary?: string;
+  cannot?: string[];
+  newUrl?: string;
+  oldVideo?: string;
+  oldVideoId?: string;
+  newVideoId?: string;
+};
+
 /** One timed line of the talking-head transcript, for highlighting a teaser. */
 export type TranscriptCue = { start: number; end: number; text: string };
 
@@ -87,6 +106,8 @@ export type VideoStatusInput = {
   fullAuto?: boolean;
   /** The phone holds the send app back in the background, so the send may stall. */
   phoneBlocked: boolean;
+  changes: VideoChanges | null;
+  footage: FootageFile[] | null;
 };
 
 const STEP_STATES = ["done", "now", "todo", "stopped"];
@@ -272,7 +293,87 @@ export function parseVideoStatus(raw: unknown): VideoStatusInput | null {
     ...(typeof row.instructions === "string" ? { instructions: row.instructions.trim().slice(0, 4000) } : {}),
     ...(typeof row.fullAuto === "boolean" ? { fullAuto: row.fullAuto } : {}),
     phoneBlocked: row.phoneBlocked === true,
+    changes: parseChanges(row.changes),
+    footage: parseFootage(row.footage),
   };
+}
+
+/** Ripley's change-request status, or null. */
+export function parseChanges(value: unknown): VideoChanges | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const item = value as Record<string, unknown>;
+  const state =
+    typeof item.state === "string" && (CHANGE_STATES as readonly string[]).includes(item.state) ? (item.state as ChangeState) : null;
+  const words = text(item.text, 4000);
+  if (!state || !words) return null;
+  const cannot = Array.isArray(item.cannot)
+    ? item.cannot.slice(0, 6).flatMap((entry) => {
+        const line = text(entry, 300);
+        return line ? [line] : [];
+      })
+    : [];
+  const newUrl = typeof item.newUrl === "string" && item.newUrl.startsWith("https://") ? item.newUrl.slice(0, 300) : null;
+  const optional = {
+    summary: text(item.summary, 600),
+    oldVideo: text(item.oldVideo, 600),
+    oldVideoId: text(item.oldVideoId, 40),
+    newVideoId: text(item.newVideoId, 40),
+  };
+  return {
+    at: text(item.at, 60),
+    text: words,
+    state,
+    message: text(item.message, 500) ?? (state === "error" ? "Stopped" : ""),
+    ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v !== null)),
+    ...(cannot.length ? { cannot } : {}),
+    ...(newUrl ? { newUrl } : {}),
+  };
+}
+
+/** The episode's files on ripley, or null. */
+export function parseFootage(value: unknown): FootageFile[] | null {
+  if (!Array.isArray(value)) return null;
+  const files = value.slice(0, 200).flatMap((entry): FootageFile[] => {
+    if (!entry || typeof entry !== "object") return [];
+    const item = entry as Record<string, unknown>;
+    const name = text(item.name, 200);
+    const bytes = typeof item.bytes === "number" && Number.isInteger(item.bytes) && item.bytes >= 0 ? item.bytes : null;
+    return name && bytes !== null ? [{ name, bytes }] : [];
+  });
+  return files.length ? files : null;
+}
+
+/** Plain words for Tom: where his change request is. */
+export function changeStatusLabel(changes: VideoChanges | null, pending: boolean): string | null {
+  if (pending) return "Sent to ripley. Johnny starts on it within a minute.";
+  if (!changes) return null;
+  if (changes.state === "error") return changes.message || "Stopped";
+  if (changes.state === "done") return "Done — new video is up";
+  if (changes.state === "uploading") return "Re-uploading";
+  if (changes.state === "waiting") return "Changes ready; waiting for your go-ahead (More coming or Full auto off)";
+  return "Working on your changes";
+}
+
+export type EpisodeClip = { name: string; bytes: number; label: string; tone: "done" | "live" | "waiting" | "failed" };
+
+/**
+ * Clips on this video (Tom, 2026-12-02): the episode's files on ripley, then clips still coming from the phone
+ * (its own send or Add clips), each with size and state. A sent clip already in the episode shows once.
+ */
+export function episodeClips(footage: FootageFile[] | null, files: VideoClipFiles | null): EpisodeClip[] {
+  const clips: EpisodeClip[] = (footage ?? []).map((file) => ({ ...file, label: "On ripley", tone: "done" }));
+  const onRipley = new Set((footage ?? []).map((file) => file.name.split("/").pop()));
+  for (const clip of displayClips(files)) {
+    if (clip.name && onRipley.has(clip.name)) continue;
+    const arrived = clip.state === "received" || clip.state === "reused";
+    clips.push({
+      name: clip.name ?? "Clip still to send",
+      bytes: clip.bytes,
+      label: arrived ? "On ripley" : clip.state === "waiting" ? "Waiting" : clipStatusLabel(clip),
+      tone: arrived ? "done" : clip.state === "failed" ? "failed" : clip.state === "waiting" ? "waiting" : "live",
+    });
+  }
+  return clips;
 }
 
 function jpeg(value: unknown): string | null {
