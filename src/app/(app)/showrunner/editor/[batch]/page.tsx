@@ -12,6 +12,9 @@ import { Scorecard } from "./Scorecard";
 import { Collapsible } from "@/components/showrunner/Collapsible";
 import { EpisodeClips } from "@/components/showrunner/EpisodeClips";
 import { RequestChanges } from "@/components/showrunner/RequestChanges";
+import { PlanView } from "@/components/showrunner/PlanView";
+import { planIdFromInstructions } from "@/lib/showrunner/plan";
+import { loadPlan } from "@/lib/showrunner/plan-load";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +27,8 @@ export default async function EditEpisodePage({ params }: { params: Promise<{ ba
   const { batch } = await params;
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
-  const episode = (await loadEpisodes(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId })))
-    .find((row) => row.batch === batch);
+  const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });
+  const episode = (await loadEpisodes(context)).find((row) => row.batch === batch);
   if (!episode) {
     // The app opens this page right after a pick, before ripley has listed the batch (Tom, 2026-12-02).
     if (!/^[a-z0-9]{6,12}-[a-z0-9]{6}$/.test(batch)) notFound();
@@ -41,6 +44,10 @@ export default async function EditEpisodePage({ params }: { params: Promise<{ ba
     );
   }
   const video = videoCardFromStatus(episode);
+  // The plan Tom filmed from (Plan a video, 2026-12-03), found by the marker Start filming puts in the instructions.
+  const planId = planIdFromInstructions(episode.instructions);
+  const saved = planId ? await loadPlan(context, planId) : null;
+  const plan = saved?.versions.at(-1)?.plan;
   return (
     <div className="px-4 py-5 sm:p-8 [&_section]:mt-3">
       <Link href="/showrunner/editor" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600">
@@ -69,6 +76,13 @@ export default async function EditEpisodePage({ params }: { params: Promise<{ ba
         />
       ) : null}
       <EpisodeClips footage={episode.footage} files={video.files ?? null} />
+      {saved && plan ? (
+        <Collapsible storageKey="showrunner.episode.plan" title="Plan" summary={plan.options[Math.min(saved.picked, plan.options.length - 1)]?.title ?? ""}>
+          <section className="mt-2 max-w-3xl rounded-2xl border border-slate-200 bg-white p-4">
+            <PlanView plan={plan} picked={saved.picked} />
+          </section>
+        </Collapsible>
+      ) : null}
       {episode.review ? (
         <Collapsible storageKey="showrunner.episode.scorecard" title="Scorecard" summary={`${episode.review.score}/100`}>
           <Scorecard review={episode.review} />

@@ -618,6 +618,7 @@ model Brand {
   showrunnerVideoStatuses ShowrunnerVideoStatus[]
   showrunnerFeedback      ShowrunnerFeedback[]
   showrunnerStudio        ShowrunnerStudio?
+  showrunnerPlans         ShowrunnerPlan[]
   trips                   Trip[]
   vanHunt                 VanHunt?
   speakingOpportunities   SpeakingOpportunity[]
@@ -2399,6 +2400,25 @@ model ShowrunnerStudio {
   weekly          Json?
   updatedAt       DateTime @updatedAt
   brand           Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
+/// Plan a video (Tom, 2026-12-03): Johnny's pre-production plan from Tom's concept, refined by chat.
+model ShowrunnerPlan {
+  id          String    @id @default(cuid())
+  brandId     String
+  concept     String    @db.Text
+  /// Every version: [{ at, ask, plan, model, ms }]; the last is current. ask is null for the first.
+  versions    Json      @default("[]")
+  /// Which title option Tom picked (0-based).
+  picked      Int       @default(0)
+  /// Start filming tapped: the plan went into the New video instructions.
+  startedAt   DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, updatedAt])
 }
 
 // ─── Team tools ───────────────────────────────────────────────────────────────

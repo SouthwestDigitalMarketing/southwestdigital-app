@@ -16,11 +16,11 @@ function noSubscribe() {
   return () => {};
 }
 
-export function SourcePicker() {
+export function SourcePicker({ initialInstructions = "" }: { initialInstructions?: string }) {
   const [source, setSource] = useState<Source | null>(null);
   const [onPhone, setOnPhone] = useState(false);
   const [origin, setOrigin] = useState("");
-  const [instructions, setInstructions] = useState("");
+  const [instructions, setInstructions] = useState(initialInstructions.slice(0, 4000));
   // Full auto and Wi-Fi only live here, not on a screen in the app (Tom, 2026-12-02).
   const stored = useSyncExternalStore(noSubscribe, storedSendSettings, () => null);
   const [chosen, setChosen] = useState<SendSettings | null>(null);
@@ -46,7 +46,7 @@ export function SourcePicker() {
         <textarea
           value={instructions}
           onChange={(event) => setInstructions(event.target.value.slice(0, 4000))}
-          rows={3}
+          rows={initialInstructions ? 10 : 3}
           className="mt-3 w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
         />
       </label>
