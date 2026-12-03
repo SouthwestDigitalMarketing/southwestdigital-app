@@ -58,7 +58,7 @@ export function SourcePicker({
         <textarea
           value={instructions}
           onChange={(event) => setInstructions(event.target.value.slice(0, 50000))}
-          rows={initialInstructions ? 10 : 3}
+          rows={initialInstructions ? 5 : 3}
           className="mt-3 w-full rounded-2xl border border-slate-200 bg-white p-3 text-base text-slate-900"
         />
       </label>
