@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
+import { ideaConcept } from "@/lib/showrunner/ideas";
+import { loadIdea } from "@/lib/showrunner/ideas-load";
 import { listPlans } from "@/lib/showrunner/plan-load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import { ConceptForm } from "@/components/showrunner/PlanForms";
@@ -11,16 +13,24 @@ export const dynamic = "force-dynamic";
  * Plan a video (Tom, 2026-12-03): a director before anything is filmed. Tom gives a rough concept; Johnny returns
  * titles, thumbnail words, the first line, beats, b-roll and the ending, aimed at the video scorecard.
  */
-export default async function PlanAVideoPage() {
+export default async function PlanAVideoPage({ searchParams }: { searchParams: Promise<{ idea?: string | string[] }> }) {
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
-  const plans = await listPlans(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId }));
+  const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });
+  // Plan it on an idea (Tom, 2026-12-03) opens here with the idea as the concept; the plan is linked back to it.
+  const { idea: ideaParam } = await searchParams;
+  const [plans, idea] = await Promise.all([listPlans(context), typeof ideaParam === "string" ? loadIdea(context, ideaParam) : null]);
   return (
     <div className="mx-auto max-w-2xl px-4 py-5 sm:p-8">
       <h1 className="text-2xl font-semibold text-slate-900">Plan a video</h1>
       <p className="mt-1 text-sm text-slate-600">Johnny turns your idea into a plan that scores well: what to say first, the key points, b-roll and the ending.</p>
       <div className="mt-4">
-        <ConceptForm />
+        {idea ? (
+          <p className="mb-3 rounded-xl bg-sky-50 p-3 text-sm text-sky-950">
+            From your idea list. <Link href="/showrunner/ideas" className="font-semibold underline">Back to ideas</Link>
+          </p>
+        ) : null}
+        <ConceptForm key={idea?.id ?? "blank"} ideaId={idea?.id} initialConcept={idea ? ideaConcept(idea) : undefined} />
       </div>
       {plans.length ? (
         <section className="mt-6">

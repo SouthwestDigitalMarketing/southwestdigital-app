@@ -5,6 +5,8 @@ import { SectionTabs, SwipeBetweenTabs, type SectionTab } from "@/components/Sec
 const TABS: SectionTab[] = [
   // Overview (Tom, 2026-11-25): This Week and This Month became one tab with a Week / Month / Year toggle.
   { label: "Overview", href: "/showrunner", exact: true, also: ["/showrunner/new", "/showrunner/plan", "/showrunner/videos", "/showrunner/week", "/showrunner/month", "/showrunner/metrics", "/showrunner/production"] },
+  // Ideas (Tom, 2026-12-03): every video idea kept, starred ones on top; Plan it hands one to Plan a video.
+  { label: "Ideas", href: "/showrunner/ideas" },
   { label: "Series", href: "/showrunner/series", also: ["/showrunner/new-series", "/showrunner/studio"] },
   { label: "Leads", href: "/showrunner/leads" },
   { label: "Reports", href: "/showrunner/reports" },
