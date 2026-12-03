@@ -149,7 +149,7 @@ export function toInput(given: Record<string, string | undefined>, extraNotes: s
   const speakerAdmission = soft("speakerAdmission", "Speaker admission", normalizeAdmission(raw.speakerAdmission));
   const recording = soft("recording", "Recording", normalizeRecording(raw.recording));
   const nextEventAt = soft("nextEventAt", "Next event", parseEventDate(raw.nextEventAt));
-  if (nextEventAt && raw.nextEventAt && !/^\d{4}-\d{2}-\d{2}([ T]\d{1,2}:\d{2})?$/.test(raw.nextEventAt.trim())) notes.push(`Next event (as researched): ${raw.nextEventAt.trim()}`);
+  if (nextEventAt && raw.nextEventAt && !/^\d{4}-\d{2}-\d{2}([ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?([zZ]|[+-]\d{2}:?\d{2})?)?$/.test(raw.nextEventAt.trim())) notes.push(`Next event (as researched): ${raw.nextEventAt.trim()}`);
   const applicationDeadline = soft("applicationDeadline", "Application deadline", parseDay(raw.applicationDeadline));
   const fit = raw.audienceFit && /^[1-5]$/.test(raw.audienceFit.trim()) ? raw.audienceFit.trim() : null;
   soft("audienceFit", "Audience fit", fit);

@@ -1,5 +1,14 @@
 # SWapp handoff
 
+## 2026-12-03 — Speaking: stacked buttons; API op=edit (Ummon)
+
+Tom: the call/log buttons looked scattered; asked for full width, stacked. `ReachOut` is now one column:
+Call, Email, Website, then "Log what happened" with Left a message / Emailed / Talked to them. Tom also
+asked what "Backup talk" was (a second topic in Silver Fox's notes): one talk per opportunity; another
+event is its own opportunity. New `POST /api/speaking op=edit {id, fields}`: current values with only the
+given fields replaced, through the same `toInput`/`saveOpportunity` as the screen (upsert keeps notes and
+other progress fields, so it can't correct them). ISO next-event values no longer add an "as researched" note.
+
 ## 2026-12-03 — Speaking: who to call first, warm intro is a side note (Ummon)
 
 Tom: Giorgio should be a small mention; "what we need is a number to call and ideally a person to talk
