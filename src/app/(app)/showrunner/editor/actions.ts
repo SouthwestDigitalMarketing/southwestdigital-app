@@ -189,6 +189,27 @@ export async function saveVideoSettings(data: FormData) {
 }
 
 /**
+ * Original audio from the episode page (Tom, 2026-12-02): the camera sound as recorded, no voice clean-up. At any
+ * stage, published too. Ripley writes it into the video's gate.json (showrunner_review.py --requests); it applies from
+ * the next build or rebuild, and an idle video is not rebuilt for it alone.
+ */
+export async function saveOriginalAudio(data: FormData) {
+  const batch = String(data.get("batch") ?? "");
+  if (!/^[A-Za-z0-9-]{1,60}$/.test(batch)) throw new Error("Not a video.");
+  const originalAudio = String(data.get("originalAudio") ?? "") === "1";
+  const { brand: active, dataContext } = await requireStaffBrandOrThrow();
+  const brand = await showChannelBrand(active);
+  await withBrandDataTransaction(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId }), (tx) =>
+    tx.showrunnerVideoStatus.updateMany({
+      where: { brandId: brand.id, batch },
+      data: { originalAudio, settingsRequestedAt: new Date() },
+    }),
+  );
+  revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath("/showrunner");
+}
+
+/**
  * Request changes (Tom, 2026-12-02): after watching the upload, Tom types or dictates what to change. Ripley picks it
  * up within a minute (showrunner_review.py --requests), Johnny works out what to redo, and the autopilot uploads a new
  * private video.

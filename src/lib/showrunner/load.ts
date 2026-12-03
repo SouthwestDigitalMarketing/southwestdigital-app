@@ -59,6 +59,7 @@ export type VideoStatusRow = {
   held: boolean;
   instructions: string | null;
   fullAuto: boolean | null;
+  originalAudio: boolean | null;
   settingsRequestedAt: Date | null;
   phoneBlocked: boolean;
 };
@@ -98,6 +99,7 @@ const VIDEO_STATUS_SELECT = {
   held: true,
   instructions: true,
   fullAuto: true,
+  originalAudio: true,
   settingsRequestedAt: true,
   phoneBlocked: true,
 } as const;
@@ -158,6 +160,7 @@ export function videoCardFromStatus(row: VideoStatusRow): VideoCard {
     held: row.held,
     instructions: row.instructions ?? "",
     fullAuto: row.fullAuto ?? true,
+    originalAudio: row.originalAudio ?? false,
     settingsSaving: Boolean(row.settingsRequestedAt),
     phoneBlocked: row.phoneBlocked,
   };
@@ -212,7 +215,7 @@ export async function loadEpisodes(context: BrandDataContext): Promise<EpisodeRo
         visibility: true, visibilityBusy: true, visibilityRequestedAt: true,
         titleScreen: true, titleScreenKind: true, titleScreenDay: true, titleScreenApprovedAt: true,
         titleScreenBusy: true, titleScreenRecutRequestedAt: true, files: true, held: true,
-        instructions: true, fullAuto: true, settingsRequestedAt: true, phoneBlocked: true,
+        instructions: true, fullAuto: true, originalAudio: true, settingsRequestedAt: true, phoneBlocked: true,
         changeRequest: true, changeRequestedAt: true, changes: true, footage: true,
       },
     }),

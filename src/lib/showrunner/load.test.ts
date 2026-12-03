@@ -45,6 +45,7 @@ function row(over: Partial<VideoStatusRow> = {}): VideoStatusRow {
     held: false,
     instructions: null,
     fullAuto: null,
+    originalAudio: null,
     settingsRequestedAt: null,
     phoneBlocked: false,
     ...over,
@@ -62,6 +63,13 @@ describe("videoCardFromStatus title screen", () => {
 
   it("is not busy after the recut finishes", () => {
     expect(videoCardFromStatus(row()).titleScreenBusy).toBe(false);
+  });
+});
+
+describe("videoCardFromStatus original audio", () => {
+  it("is off until ripley says otherwise", () => {
+    expect(videoCardFromStatus(row()).originalAudio).toBe(false);
+    expect(videoCardFromStatus(row({ originalAudio: true })).originalAudio).toBe(true);
   });
 });
 

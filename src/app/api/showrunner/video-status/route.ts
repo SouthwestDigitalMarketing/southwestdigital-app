@@ -78,6 +78,7 @@ export async function POST(request: Request) {
           : {
               ...(row.instructions !== undefined ? { instructions: row.instructions || null } : {}),
               ...(row.fullAuto !== undefined ? { fullAuto: row.fullAuto } : {}),
+              ...(row.originalAudio !== undefined ? { originalAudio: row.originalAudio } : {}),
             }),
       };
       const withTitle = row.titleScreen
