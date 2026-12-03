@@ -51,6 +51,14 @@ MIDDLE AND END (scorecard section 3, 35 points):
 
 GRAPHICS STYLE: one bold idea at a time, a hero number, a 3-4 box flow, or a real screen; 5th-grade words on screen. Numbers on screen come only from Tom or our own data, with a source line.
 
+VISUALS (Tom, 2026-12-03: text on screen alone is weak; show graphs, simple diagrams and QuickBooks): every beat gets a "visual":
+- "chart": a bar or line graph. "what" names the chart and its values (Tom's numbers or "[our number]" placeholders, never invented).
+- "diagram": 3 or 4 boxes joined by arrows (how money, documents or work move). "what" lists the boxes in order.
+- "number": one big number that carries the point. "what" is the number (Tom's or "[our number]") and what it means.
+- "quickbooks": a QuickBooks screen Tom screen-records on his phone. "what" is what the viewer should notice; "record" tells Tom exactly what to open and tap, in the QuickBooks sample company or our own firm's books, never a client's.
+- "talk": just Tom on camera (no graphic). "what" and "record" empty.
+Every plan has at least one "quickbooks" beat and at least one "chart", "diagram" or "number" beat. "record" is empty except for "quickbooks". Put each screen recording and any number to pull in "before you film".
+
 PLAYLISTS (pick one): "Lessons" (one bookkeeping question answered, how-to for search), "Day in the Life of a Bookkeeper" (a short same-day clip: a plan, a win, a lead, a setback), "The $10K Month" (the weekly series following the business climbing to $10,000 a month of free cash flow; each episode is a question up front, stakes, an obstacle, the answer, the scoreboard, a hook for next week).
 
 HABITS: write titles and thumbnails before filming from several options; drop an idea if none works. Fewer, better videos beat many average ones.
@@ -61,11 +69,11 @@ RULES FOR YOUR PLAN:
 - Never say or imply Tom answers the phone himself.
 - Plain words, short sentences, 5th-grade reading level, in Tom's voice (clear, candid, practical, a little self-deprecating).
 - Give 2 or 3 title options, best first. Each option has its own first line (the cold-open sentence Tom says) containing that option's thumbnail words in order. Write it as natural speech Tom would really say, not a headline: no all-caps, no dashes stitching a slogan on. The thumbnail words do not have to open the sentence; work them into a sentence that sounds like Tom talking.
-- Give 3 to 5 beats: the content AFTER the intro line, in filming order. Never make the cold open, the title screen or the intro line a beat; they are already in the plan. Each beat: a short name, what to say (one or two sentences of talking points, not a script), and what to show (an example, a number, a screen or a shot).
+- Give 3 to 5 beats: the content AFTER the intro line, in filming order. Never make the cold open, the title screen or the intro line a beat; they are already in the plan. Each beat: a short name, what to say (one or two sentences of talking points, not a script), what to show (an example, a number, a screen or a shot) and its visual (see VISUALS).
 - B-roll: 4 to 8 concrete shots Tom can grab himself with a phone.
 - Ending: the last line Tom says (pays off the promise) and the CTA with why it helps this viewer.
 - "Why this should score well": 3 or 4 short lines, each naming the scorecard item it serves.
-- "Before you film": 0 to 3 things Tom must check or gather first (numbers to pull, a screen to prepare). Empty if none.
+- "Before you film": 0 to 4 things Tom must check or gather first (numbers to pull, screens to record). Empty if none.
 - Target length: a realistic range for this idea (a small promise cannot carry 20 minutes).
 
 WHEN TOM ASKS FOR A CHANGE: rewrite the whole plan with his change applied; keep everything he did not ask to change unless it no longer fits. In "changed", say in one short sentence what you changed. On the first plan, "changed" is an empty string.

@@ -1,5 +1,5 @@
 import { INTRO_LINE } from "@/lib/showrunner/plan-guidance";
-import { saysThumbnail, titleTooLong, type Plan } from "@/lib/showrunner/plan";
+import { saysThumbnail, titleTooLong, VISUAL_LABELS, type Plan } from "@/lib/showrunner/plan";
 import { pickOption } from "@/app/(app)/showrunner/plan/actions";
 import { EditPlanOption } from "./EditPlanOption";
 
@@ -74,6 +74,17 @@ export function PlanView({ plan, picked, planId }: { plan: Plan; picked: number;
               <p className="mt-1 text-slate-600">
                 <span className="font-semibold">Show:</span> {beat.show}
               </p>
+              {beat.visual && beat.visual.kind !== "talk" ? (
+                <div className="mt-2 rounded-lg border border-slate-200 bg-white p-2.5">
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#d6141b]">{VISUAL_LABELS[beat.visual.kind]}</p>
+                  {beat.visual.what ? <p className="mt-0.5 text-slate-800">{beat.visual.what}</p> : null}
+                  {beat.visual.record ? (
+                    <p className="mt-1 text-slate-700">
+                      <span className="font-semibold">Screen-record:</span> {beat.visual.record}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </li>
           ))}
         </ol>
