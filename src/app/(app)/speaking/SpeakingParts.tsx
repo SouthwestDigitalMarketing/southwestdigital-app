@@ -13,7 +13,7 @@ import type { ImportReport, OrganizerResult } from "@/lib/speaking/store";
 import {
   importCsvAction, logActivityAction, quickLogAction, saveDraftAction, saveOpportunityAction, saveSettingsAction, setDraftStatusAction, setTalkLeadAction,
 } from "./actions";
-import { button, card, dueText, primary, talkTime } from "./format";
+import { button, card, primary } from "./format";
 import { FunnelStages } from "@/components/FunnelStages";
 
 const input = "ui-focus-ring min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900";
@@ -80,16 +80,13 @@ export function OpportunityFunnel({ rows, today }: { rows: ListRow[]; today: str
       name: status === "declined" ? STATUS_LABEL.declined : NEXT_STEP[status],
       countLabel: `${STATUS_LABEL[status]} · ${items.length} group${items.length === 1 ? "" : "s"}`,
       right: dueNow ? <span className="text-red-700">{dueNow} due</span> : undefined,
-      items: items.map((row) => {
-        const due = OPEN_STATUSES.includes(row.status) ? dueText(row.nextFollowUp, today) : null;
-        return {
-          id: row.id,
-          name: row.organization,
-          sub: [row.city, row.nextAction].filter(Boolean).join(" · ") || null,
-          href: `/speaking/opportunities/${row.id}`,
-          right: row.eventDate ? talkTime(row.eventDate) : due ? <span className={due.late ? "text-red-700" : ""}>{due.text}</span> : null,
-        };
-      }),
+      // No dates on the rows (Tom, 2026-12-03: they took the room the names need).
+      items: items.map((row) => ({
+        id: row.id,
+        name: row.organization,
+        sub: [row.city, row.nextAction].filter(Boolean).join(" · ") || null,
+        href: `/speaking/opportunities/${row.id}`,
+      })),
     };
   });
   const firstWithItems = stages.find((stage) => stage.items.length)?.id ?? null;
