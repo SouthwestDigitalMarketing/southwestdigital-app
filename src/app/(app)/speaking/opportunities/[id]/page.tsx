@@ -52,7 +52,13 @@ export default async function SpeakingOpportunityPage({ params }: { params: Prom
           <p className="mt-2 text-sm text-slate-600">Step {step} of 5 · {STATUS_LABEL[status]}. To move on: {NEXT_STEP[status].toLowerCase()}.</p>
         </div> : null}
         <p className="mb-3 font-semibold">{row.nextAction ?? NEXT_STEP[status]}{due ? <span className={`font-normal ${due.late ? "text-red-700" : "text-slate-500"}`}> · {due.text}</span> : null}</p>
-        {row.introducedBy ? <p className="mb-3 text-sm font-medium text-emerald-800">Warm intro: {row.introducedBy.name}</p> : null}
+        <p className="mb-3 text-lg">
+          <span className="text-sm text-slate-500">Who to talk to: </span>
+          {row.contact && !/^unknown\b/i.test(row.contact.name)
+            ? <Link className="font-semibold underline underline-offset-2" href={`/contacts/${row.contact.id}`}>{row.contact.name}</Link>
+            : row.contactName ? <span className="font-semibold">{row.contactName}</span>
+            : <span className="font-semibold text-amber-800">No name yet: ask who books speakers</span>}
+        </p>
         <ReachOut id={row.id} phone={row.contactPhone} email={row.contactEmail} site={row.contactFormUrl ?? row.sourceUrl} contacted={row.status !== "researching"} />
       </section>
 

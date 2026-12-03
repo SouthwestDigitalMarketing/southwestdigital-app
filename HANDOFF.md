@@ -1,5 +1,15 @@
 # SWapp handoff
 
+## 2026-12-03 — Speaking: who to call first, warm intro is a side note (Ummon)
+
+Tom: Giorgio should be a small mention; "what we need is a number to call and ideally a person to talk
+to". Opportunity page leads with "Who to talk to" (real Contact name, else the researched name, else
+"No name yet: ask who books speakers") above the Call button; the green warm-intro line is gone (Introduced
+by stays in the facts). Today's call list shows the next step, not the intro. `namePlaceholder` in
+`store.ts`: a linked "Unknown …" Contact takes the researched person's name on save or re-import; a real
+name is never replaced. Silver Fox data: David Neuberger (Programs Committee Chair per an undated LinkedIn
+post; confirm on the call), office (713) 467-5900.
+
 ## 2026-12-03 — Speaking uses the dashboard funnel card (Ummon)
 
 Tom: "we already have a leads funnel … repurpose it" (screenshots: Speaking step chips vs the dashboard
