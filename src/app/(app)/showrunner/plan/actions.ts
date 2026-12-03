@@ -56,7 +56,7 @@ export async function createPlan(_state: PlanFormState, data: FormData): Promise
   }
   revalidatePath("/showrunner/plan");
   if (isIdeaId(ideaId)) revalidatePath("/showrunner/ideas");
-  redirect(`/showrunner/plan/${id}`);
+  redirect(`/showrunner/new?plan=${encodeURIComponent(id)}`);
 }
 
 /** Refine by chat: Tom's ask rewrites the whole plan; every version is kept. */
@@ -88,7 +88,7 @@ export async function refinePlan(_state: PlanFormState, data: FormData): Promise
   } catch (error) {
     return { error: message(error) };
   }
-  revalidatePath(`/showrunner/plan/${id}`);
+  revalidatePath("/showrunner/new");
   return { error: null };
 }
 
@@ -98,7 +98,7 @@ export async function pickOption(id: string, index: number) {
   await withBrandDataTransaction(context, (tx) =>
     tx.showrunnerPlan.updateMany({ where: { id, brandId: context.brandId }, data: { picked: Math.max(0, Math.min(2, Math.trunc(index))) } }),
   );
-  revalidatePath(`/showrunner/plan/${id}`);
+  revalidatePath("/showrunner/new");
 }
 
 /** Start filming: mark the plan used and open New video with it as the instructions. */
@@ -109,13 +109,13 @@ export async function startFilming(id: string) {
   );
   if (done.count === 0) throw new Error("That plan is gone.");
   revalidatePath("/showrunner/plan");
-  redirect(`/showrunner/new?plan=${encodeURIComponent(id)}`);
+  redirect(`/showrunner/new?plan=${encodeURIComponent(id)}&step=settings`);
 }
 
 /** Remove a plan from the list. */
 export async function deletePlan(id: string) {
   const context = await planContext();
   await withBrandDataTransaction(context, (tx) => tx.showrunnerPlan.deleteMany({ where: { id, brandId: context.brandId } }));
-  revalidatePath("/showrunner/plan");
-  redirect("/showrunner/plan");
+  revalidatePath("/showrunner/new");
+  redirect("/showrunner/new");
 }
