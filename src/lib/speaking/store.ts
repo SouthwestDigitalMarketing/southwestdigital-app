@@ -76,6 +76,19 @@ export function placeholderName(organization: string): string {
 }
 
 const isPlaceholder = (name: string | null | undefined) => /^unknown\b/i.test((name ?? "").trim());
+
+/**
+ * Research writes "Graeme Ward (Owner/President); Jim Robertson (facilitator)". A Contact is
+ * one person: the first name listed, with the bracketed part as their role. The full text
+ * stays on the opportunity.
+ */
+export function researchedPerson(raw: string | null | undefined): { name: string; role: string | null } | null {
+  const first = (raw ?? "").split(/;|\s+\/\s+|\s+and\s+/i)[0].trim();
+  if (!first || isPlaceholder(first)) return null;
+  const role = /\(([^)]*)\)/.exec(first)?.[1].trim() || null;
+  const name = first.replace(/\([^)]*\)/g, "").replace(/[,\s]+$/, "").trim();
+  return name ? { name: name.slice(0, 200), role: role?.slice(0, 200) ?? null } : null;
+}
 const lower = (value: string | null | undefined) => (value ?? "").trim().toLowerCase();
 
 type Known = {
@@ -98,7 +111,7 @@ export type OrganizerOutcome = { result: OrganizerResult; contactId: string | nu
 export function findOrganizer(contacts: Known[], input: { contactName?: string | null; contactEmail?: string | null; contactPhone?: string | null; organization: string }): OrganizerOutcome {
   const email = lower(input.contactEmail);
   const phone = toE164(input.contactPhone);
-  const person = input.contactName && !isPlaceholder(input.contactName) ? input.contactName : null;
+  const person = researchedPerson(input.contactName)?.name ?? null;
   const pickOne = (hits: Known[], via: OrganizerOutcome["via"]): OrganizerOutcome | null => {
     if (!hits.length) return null;
     if (hits.length > 1) return { result: "ambiguous", contactId: null, name: null, via, note: `${hits.length} Contacts fit by ${via}: ${hits.map((hit) => hit.name).join(", ")}` };
@@ -157,12 +170,13 @@ async function linkOrganizer(tx: Tx, brandId: string, contacts: Known[], input: 
     return found;
   }
   if (found.result === "ambiguous") return found;
-  const person = input.contactName && !isPlaceholder(input.contactName) ? input.contactName : null;
+  const researched = researchedPerson(input.contactName);
+  const person = researched?.name ?? null;
   if (!person && !input.contactEmail && !phoneE164) return { result: "none", contactId: null, name: null, note: "No name, email or phone yet: find the organizer" };
   const name = person ?? placeholderName(input.organization);
   const [firstName, lastName] = person ? splitPipeName(person) : [null, null];
   const created = await tx.contact.create({
-    data: { brandId, name, firstName, lastName, email: input.contactEmail ?? null, phoneNumber: input.contactPhone ?? null, phoneE164, company: organizerCompany(input.organization), notes: line },
+    data: { brandId, name, firstName, lastName, roleTitle: researched?.role ?? null, email: input.contactEmail ?? null, phoneNumber: input.contactPhone ?? null, phoneE164, company: organizerCompany(input.organization), notes: line },
     select: knownSelect,
   });
   contacts.push(created);
@@ -177,10 +191,11 @@ async function linkOrganizer(tx: Tx, brandId: string, contacts: Known[], input: 
  */
 async function namePlaceholder(tx: Tx, contacts: Known[], contactId: string, input: OpportunityInput): Promise<string | null> {
   const known = contacts.find((c) => c.id === contactId);
-  const person = input.contactName && !isPlaceholder(input.contactName) ? input.contactName.trim() : null;
+  const researched = researchedPerson(input.contactName);
+  const person = researched?.name ?? null;
   if (!known || !person || !isPlaceholder(known.name)) return known?.name ?? null;
   const [firstName, lastName] = splitPipeName(person);
-  const updated = await tx.contact.update({ where: { id: known.id }, data: { name: person, firstName, lastName }, select: knownSelect });
+  const updated = await tx.contact.update({ where: { id: known.id }, data: { name: person, firstName, lastName, ...(researched?.role ? { roleTitle: researched.role } : {}) }, select: knownSelect });
   Object.assign(known, updated);
   return person;
 }
