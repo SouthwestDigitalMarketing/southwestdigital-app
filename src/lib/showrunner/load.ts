@@ -163,9 +163,24 @@ export function videoCardFromStatus(row: VideoStatusRow): VideoCard {
   };
 }
 
+/**
+ * One row per episode (Tom, 2026-12-02: the bar showed TREB 261202 twice). An Add clips batch that joined an
+ * episode is reported under the same project; keep the episode's first batch, whose page Tom uses. Batch ids
+ * start with the send time in base 36, so the smallest is the first.
+ */
+export function onePerEpisode<T extends { batch: string; project: string | null }>(rows: T[]): T[] {
+  const first = new Map<string, string>();
+  for (const row of rows) {
+    if (!row.project) continue;
+    const seen = first.get(row.project);
+    if (seen === undefined || row.batch < seen) first.set(row.project, row.batch);
+  }
+  return rows.filter((row) => !row.project || first.get(row.project) === row.batch);
+}
+
 /** loadVideoStatus shaped for the VideosInProgress cards (Showrunner and YouTube pages). */
 export async function loadVideoCards(context: BrandDataContext): Promise<VideoCard[]> {
-  return (await loadVideoStatus(context)).map(videoCardFromStatus);
+  return onePerEpisode(await loadVideoStatus(context)).map(videoCardFromStatus);
 }
 
 export type EpisodeRow = VideoStatusRow & {

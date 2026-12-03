@@ -7,7 +7,7 @@ vi.mock("@/lib/tenancy/context", () => ({
   },
 }));
 
-import { videoCardFromStatus, type VideoStatusRow } from "./load";
+import { onePerEpisode, videoCardFromStatus, type VideoStatusRow } from "./load";
 
 function row(over: Partial<VideoStatusRow> = {}): VideoStatusRow {
   return {
@@ -62,5 +62,20 @@ describe("videoCardFromStatus title screen", () => {
 
   it("is not busy after the recut finishes", () => {
     expect(videoCardFromStatus(row()).titleScreenBusy).toBe(false);
+  });
+});
+
+describe("onePerEpisode", () => {
+  it("keeps the episode's first batch when an Add clips batch joined it", () => {
+    const rows = [
+      row({ batch: "mx70zp14-3c1830", project: "TREB 261202 New Video", url: null }),
+      row({ batch: "mx6kdmvx-132084", project: "TREB 261202 New Video", url: null }),
+      row({ batch: "mwzglzlj-5643aa", project: "TREB 261127 New Video" }),
+    ];
+    expect(onePerEpisode(rows).map((r) => r.batch)).toEqual(["mx6kdmvx-132084", "mwzglzlj-5643aa"]);
+  });
+  it("keeps every send that has no episode yet", () => {
+    const rows = [row({ batch: "a", project: null }), row({ batch: "b", project: null })];
+    expect(onePerEpisode(rows)).toHaveLength(2);
   });
 });
