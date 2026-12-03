@@ -62,7 +62,8 @@ NOW WRITE THE SCRIPT. Tom has approved the plan in the input. Write the exact wo
 - open: the cold open. Start with the picked option's first line word for word (it carries the thumbnail words), then at most one more sentence that makes them want the rest. 15-35 words.
 - beats: one per beat in the plan, same order and names. 50-120 words each. Short spoken sentences, contractions, Tom's voice, 5th-grade words. Only facts from Tom's concept or the plan; never invent numbers, clients or tools. Where a beat needs a number Tom must supply, write [NUMBER] for him to fill in.
 - end: the plan's last line, then the call to action in one sentence. 20-45 words.
-- tip: one short filming note per part (where to look, what to hold up, what b-roll to grab right after). Empty if none.
+- Each beat's words set up its planned visual so the graphic lands when Tom says it: say the chart's or the big number's values out loud, walk the diagram's boxes in order, and for a "quickbooks" beat talk the viewer through the screen ("here's the invoice list in QuickBooks...").
+- tip: one short filming note per part (where to look, what to hold up, what b-roll to grab right after). For a "quickbooks" beat the tip is what to screen-record, from the plan. Empty if none.
 - Never write Tom's intro line; it is added separately.
 - When the input has tomAsks, rewrite the current script to do what he asks and keep the rest.`;
 

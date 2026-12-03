@@ -9,6 +9,25 @@ import { DEFAULT_CTA, INTRO_LINE, PLAN_GUIDANCE, PLAYLISTS } from "./plan-guidan
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
+/** On-screen visual per beat (Tom, 2026-12-03: graphs, diagrams and QuickBooks, not just text). */
+export const VISUAL_KINDS = ["chart", "diagram", "number", "quickbooks", "talk"] as const;
+export type VisualKind = (typeof VISUAL_KINDS)[number];
+export const VISUAL_LABELS: Record<VisualKind, string> = {
+  chart: "Chart",
+  diagram: "Diagram",
+  number: "Big number",
+  quickbooks: "QuickBooks screen recording",
+  talk: "Just you",
+};
+/** How ripley's graphics step draws each planned visual. */
+const VISUAL_PANEL: Record<VisualKind, string> = {
+  chart: "a chart panel (bar or line graph)",
+  diagram: "a flow panel (boxes joined by arrows)",
+  number: "a hero panel (one big number)",
+  quickbooks: "a screen panel playing Tom's QuickBooks screen recording (or a qbo panel if there is no recording)",
+  talk: "no panel; Tom on camera",
+};
+
 export const optionSchema = z.object({
   title: text(90),
   thumbnail: text(60),
@@ -21,7 +40,17 @@ export const planSchema = z.object({
   length: text(40),
   options: z.array(optionSchema).min(1).max(3),
   beats: z
-    .array(z.object({ name: text(80), say: text(500), show: text(300) }))
+    .array(
+      z.object({
+        name: text(80),
+        say: text(500),
+        show: text(300),
+        // What is on screen for this beat (Tom, 2026-12-03); plans made before this have none.
+        visual: z
+          .object({ kind: z.enum(VISUAL_KINDS), what: z.string().trim().max(300), record: z.string().trim().max(300) })
+          .optional(),
+      }),
+    )
     .min(2)
     .max(6),
   broll: z.array(text(200)).min(1).max(10),
@@ -59,8 +88,18 @@ export const planJsonSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["name", "say", "show"],
-        properties: { name: str, say: str, show: str },
+        required: ["name", "say", "show", "visual"],
+        properties: {
+          name: str,
+          say: str,
+          show: str,
+          visual: {
+            type: "object",
+            additionalProperties: false,
+            required: ["kind", "what", "record"],
+            properties: { kind: { type: "string", enum: [...VISUAL_KINDS] }, what: str, record: str },
+          },
+        },
       },
     },
     broll: strings,
@@ -150,7 +189,12 @@ export function planInstructions(id: string, plan: Plan, picked = 0): string {
     `Playlist: ${plan.playlist}`,
     `Cold open (the reveal): "${option.firstLine}"`,
     "Then the title screen, then Tom's intro line.",
-    ...plan.beats.map((beat, index) => `Beat ${index + 1}, ${beat.name}: ${beat.say} Show: ${beat.show}`),
+    ...plan.beats.flatMap((beat, index) => [
+      `Beat ${index + 1}, ${beat.name}: ${beat.say} Show: ${beat.show}`,
+      ...(beat.visual && beat.visual.kind !== "talk"
+        ? [`Beat ${index + 1} visual: ${VISUAL_PANEL[beat.visual.kind]}. ${beat.visual.what}${beat.visual.record ? ` Screen recording: ${beat.visual.record}` : ""}`]
+        : []),
+    ]),
     `B-roll Tom planned: ${plan.broll.join("; ")}`,
     `Last line: "${plan.lastLine}"`,
     `Call to action: ${plan.cta}`,
