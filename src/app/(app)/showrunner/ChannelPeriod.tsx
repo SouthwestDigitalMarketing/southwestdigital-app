@@ -23,7 +23,7 @@ import { getYouTubeRefreshToken } from "@/lib/youtube/credentials";
 import { markYouTubeAuthError } from "@/lib/youtube/saveConnection";
 import { VideoList } from "./VideoList";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Lightbulb, Plus } from "lucide-react";
 
 const PERIODS: { value: Period; label: string }[] = [
   { value: "week", label: "Week" },
@@ -43,9 +43,15 @@ export function parsePeriod(value: string | string[] | undefined): Period {
 function PeriodTop({ period }: { period: Period }) {
   return (
     <>
-      <Link href="/showrunner/new" className="mb-3 flex items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 py-3 text-base font-semibold text-white hover:bg-red-700">
-        <Plus size={18} aria-hidden="true" /> New video
-      </Link>
+      {/* Plan a video (Tom, 2026-12-03): the director before filming, next to New video. */}
+      <div className="mb-3 grid grid-cols-2 gap-2">
+        <Link href="/showrunner/plan" className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-3 py-3 text-base font-semibold text-white hover:bg-slate-700">
+          <Lightbulb size={18} aria-hidden="true" /> Plan a video
+        </Link>
+        <Link href="/showrunner/new" className="flex items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700">
+          <Plus size={18} aria-hidden="true" /> New video
+        </Link>
+      </div>
       <div className="mb-3"><ReleaseCalendar initialNow={new Date().toISOString()} /></div>
       <div role="group" aria-label="Period" className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
         {PERIODS.map((option) => (
