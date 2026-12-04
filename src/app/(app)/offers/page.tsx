@@ -16,17 +16,27 @@ import {
   nextStaffAction,
   type NextActionKey,
 } from "@/lib/quotes/lifecycle";
+import { bucketForStatus, outcomeLabel, type OfferBucket } from "@/lib/quotes/status";
 import {
-  bucketForStatus,
-  outcomeLabel,
-  parseArchivedView,
-  parseOfferStatusFilter,
-  statusesForOfferList,
-  type OfferBucket,
-} from "@/lib/quotes/status";
+  OFFER_TAB_LABEL,
+  OFFER_TABS,
+  offerListTab,
+  offerMoneyTotals,
+  offerOpenTarget,
+  parseOfferTab,
+  type OfferListTab,
+  type OfferTab,
+} from "@/lib/quotes/offerTabs";
+import {
+  aggregateOfferStats,
+  OFFER_STATS_PERIOD_LABEL,
+  OFFER_STATS_PERIODS,
+  parseOfferStatsPeriod,
+  type OfferStats,
+  type OfferStatsPeriod,
+} from "@/lib/quotes/offerStats";
 import { OfferStatusButtons } from "./OfferStatusButtons";
 import { OffersListControls } from "./OffersListControls";
-import { OffersFunnel } from "./OffersFunnel";
 import { OfferContactCell } from "./OfferContactCell";
 import { DuplicateOfferButton } from "./DuplicateOfferButton";
 import { DuplicateOfferFocus } from "./DuplicateOfferFocus";
@@ -42,6 +52,9 @@ type SearchParams = Promise<{
   status?: string;
   kind?: string;
   archived?: string;
+  bucket?: string;
+  tab?: string;
+  period?: string;
   showTests?: string;
   sort?: string;
   order?: string;
@@ -105,16 +118,144 @@ function SortableHeader({
   );
 }
 
+// Links between tabs and periods keep the filters that matter across them.
+function offersHref(params: Awaited<SearchParams>, next: { tab?: OfferTab; period?: OfferStatsPeriod }) {
+  const query = new URLSearchParams();
+  for (const key of ["contact", "kind", "showTests", "sort", "order", "period"] as const) {
+    const value = params[key];
+    if (typeof value === "string" && value) query.set(key, value);
+  }
+  if (next.tab && next.tab !== "overview") query.set("tab", next.tab);
+  if (next.period) {
+    if (next.period === "90d") query.delete("period");
+    else query.set("period", next.period);
+  }
+  const qs = query.toString();
+  return qs ? `/offers?${qs}` : "/offers";
+}
+
+function OffersTabBar({
+  current,
+  counts,
+  params,
+}: {
+  current: OfferTab;
+  counts: Record<OfferTab, number>;
+  params: Awaited<SearchParams>;
+}) {
+  return (
+    <nav aria-label="Offer views" className="-mx-4 mt-6 overflow-x-auto px-4 sm:-mx-8 sm:px-8">
+      <ul className="flex min-w-max gap-2 border-b border-slate-200 pb-2">
+        {OFFER_TABS.map((tab) => {
+          const active = tab === current;
+          return (
+            <li key={tab}>
+              <Link
+                href={offersHref(params, { tab })}
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-base font-semibold transition ${
+                  active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                {OFFER_TAB_LABEL[tab]}
+                <span
+                  className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 text-sm ${
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {counts[tab]}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+function formatRate(rate: number | null) {
+  return rate === null ? "—" : `${Math.round(rate * 100)}%`;
+}
+
+function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+      <p className="text-sm font-medium text-slate-500">{label}</p>
+      <p className="mt-1 text-2xl font-semibold text-slate-900">{value}</p>
+      {hint ? <p className="mt-0.5 text-sm text-slate-500">{hint}</p> : null}
+    </div>
+  );
+}
+
+function OffersOverviewStats({
+  stats,
+  period,
+  params,
+}: {
+  stats: OfferStats;
+  period: OfferStatsPeriod;
+  params: Awaited<SearchParams>;
+}) {
+  return (
+    <section className="pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-slate-700">How offers are doing</h2>
+        <nav aria-label="Stats period" className="flex flex-wrap gap-1">
+          {OFFER_STATS_PERIODS.map((option) => (
+            <Link
+              key={option}
+              href={offersHref(params, { tab: "overview", period: option })}
+              aria-current={option === period ? "true" : undefined}
+              className={`inline-flex min-h-10 items-center rounded-full border px-3 text-sm font-semibold transition ${
+                option === period
+                  ? "border-slate-900 bg-slate-900 text-white"
+                  : "border-slate-300 text-slate-600 hover:border-slate-500 hover:text-slate-900"
+              }`}
+            >
+              {OFFER_STATS_PERIOD_LABEL[option]}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <p className="mt-1 text-sm text-slate-500">
+        Real offers only (tests left out). Each number counts the event in the period: made, first sent or
+        published, first opened by the client, signed, paid. Rates are of the offers sent in the period.
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
+        <StatTile label="Offers made" value={String(stats.made)} />
+        <StatTile label="Sent / published" value={String(stats.sent)} />
+        <StatTile label="Viewed by client" value={String(stats.viewed)} hint={`${formatRate(stats.viewedRate)} of sent`} />
+        <StatTile label="Accepted" value={String(stats.accepted)} hint={`${formatRate(stats.acceptedRate)} of sent`} />
+        <StatTile label="Paid" value={String(stats.paid)} />
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
+        <StatTile label="Monthly won" value={formatUsd(stats.monthlyWon)} hint="per month" />
+        <StatTile label="One-time won" value={formatUsd(stats.oneTimeWon)} />
+        <StatTile
+          label="Monthly waiting"
+          value={formatUsd(stats.monthlyWaiting)}
+          hint={`${stats.waitingCount} ${stats.waitingCount === 1 ? "offer" : "offers"} out now`}
+        />
+        <StatTile
+          label="Sent to accepted"
+          value={stats.avgDaysToAccept === null ? "—" : `${Math.round(stats.avgDaysToAccept)} days`}
+          hint="average"
+        />
+      </div>
+    </section>
+  );
+}
+
 export default async function QuotesPage({ searchParams }: { searchParams: SearchParams }) {
   const { brand, isPlatformOperator, dataContext } = await requireQuoteStaff();
   const params = await searchParams;
   const contactId = typeof params.contact === "string" ? params.contact.trim() : "";
   const highlightId = typeof params.highlight === "string" ? params.highlight.trim() : "";
-  const archived = parseArchivedView(params.archived);
-  const statusFilter = parseOfferStatusFilter(params.status);
   const kindFilter =
     typeof params.kind === "string" && isOfferKindKey(params.kind) ? params.kind : "all";
   const showTests = params.showTests === "1";
+  const period = parseOfferStatsPeriod(params.period);
   const sortKey = parseSortKey(params.sort);
   const sortOrder: "asc" | "desc" = params.order === "asc" ? "asc" : "desc";
   const orderBy: Prisma.QuoteOrderByWithRelationInput =
@@ -128,80 +269,51 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
             ? { totalOneTime: sortOrder }
             : { sentAt: sortOrder };
 
-  const listWhere: Prisma.QuoteWhereInput = {
-    brandId: brand.id,
-    status: { in: statusesForOfferList({ archived, statusFilter }) },
-    ...(kindFilter === "all" ? {} : { kind: kindFilter }),
-  };
-  // Test rows fetched before the in-memory filter would displace real offers
-  // off the only staff list (`take: 50` runs first). Count tests with the
-  // null-safe positive matcher and over-fetch by that count, so the filter
-  // below still leaves 50 real rows. The toggle itself is unchanged.
-  const testCount = showTests
-    ? 0
-    : await prisma.quote.count({ where: { AND: [listWhere, testProposalMatchWhere()] } });
-
-  const [fetchedQuotes, contacts, contact, tags, clients, platformBrands] = await Promise.all([
-    prisma.quote.findMany({
-      where: listWhere,
-      orderBy,
-      take: realProposalTake(testCount),
-      include: {
-        client: true,
-        lineItems: { select: { amount: true, billingType: true } },
-        engagement: {
-          select: { status: true, signedAt: true, onboardingFeeStatus: true, onboardingData: true, isTestProposal: true },
-        },
+  // Every offer for this brand, read once: it drives the tab counts, the
+  // Overview stats and "Your move". The table below still reads its own page.
+  const allOffers = await prisma.quote.findMany({
+    where: { brandId: brand.id },
+    select: {
+      id: true,
+      kind: true,
+      status: true,
+      offerCode: true,
+      publicToken: true,
+      createdAt: true,
+      publishedAt: true,
+      firstSentAt: true,
+      firstViewedAt: true,
+      lastActivityAt: true,
+      lastFollowUpAt: true,
+      snapshotJson: true,
+      totalRecurring: true,
+      totalOneTime: true,
+      client: true,
+      lineItems: { select: { amount: true, billingType: true } },
+      engagement: {
+        select: { status: true, signedAt: true, onboardingFeeStatus: true, onboardingData: true, isTestProposal: true },
       },
-    }),
-    withBrandDataTransaction(dataContext, (transaction) => transaction.contact.findMany({
-      where: { brandId: brand.id, isActive: true },
-      orderBy: [{ name: "asc" }, { id: "asc" }],
-      select: { id: true, name: true, company: true, email: true },
-    })),
-    contactId
-      ? withBrandDataTransaction(dataContext, (transaction) => transaction.contact.findFirst({
-          where: { id: contactId, brandId: brand.id },
-          select: { id: true, name: true, company: true, email: true },
-        }))
-      : Promise.resolve(null),
-    prisma.contactTag.findMany({
-      where: { brandId: brand.id, isActive: true },
-      orderBy: [{ sortOrder: "asc" }, { label: "asc" }],
-      select: { id: true, label: true, kind: true },
-    }),
-    prisma.ticketClient.findMany({
-      where: { brandId: brand.id, isActive: true },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, code: true },
-    }),
-    isPlatformOperator
-      ? prisma.brand.findMany({
-          where: { status: BrandStatus.ACTIVE },
-          orderBy: { name: "asc" },
-          select: { id: true, name: true },
-        })
-      : Promise.resolve([]),
-  ]);
+    },
+  });
+  const classified = allOffers.map((quote) => ({
+    quote,
+    tab: offerListTab(quote),
+    isTest: quoteIsTestProposal(quote),
+    ...offerMoneyTotals(quote),
+  }));
+  const visible = showTests ? classified : classified.filter((row) => !row.isTest);
+  const kindVisible =
+    kindFilter === "all" ? visible : visible.filter((row) => (row.quote.kind ?? "") === kindFilter);
 
-  // Test proposals stay viewable and signable, but hide from the staff list
-  // by default. Staff can reveal them with ?showTests=1. The fetch above
-  // over-fetches by the test count, so the slice still yields 50 real rows.
-  const listed = showTests
-    ? fetchedQuotes
-    : fetchedQuotes.filter((quote) => !quoteIsTestProposal(quote)).slice(0, 50);
+  // An explicit ?tab wins. A bare ?highlight (e.g. after duplicating) opens
+  // the tab that holds that offer so the highlighted row is on screen.
+  const highlightTab = highlightId ? classified.find((row) => row.quote.id === highlightId)?.tab : undefined;
+  const tab: OfferTab =
+    params.tab === undefined && highlightTab ? highlightTab : parseOfferTab(params);
+  const listTab: OfferListTab | null = tab === "overview" ? null : tab;
 
-  const contactCreationOptions = {
-    tags,
-    clients: clients.map((client) => ({
-      id: client.id,
-      label: client.name?.trim() || client.code,
-    })),
-    brands: platformBrands.map((item) => ({ id: item.id, label: item.name })),
-  };
-
-  const followUpItems = listed
-    .map((quote) => {
+  const followUpItems = visible
+    .map(({ quote }) => {
       const stage = deriveLifecycleStage({
         status: quote.status,
         publishedAt: quote.publishedAt,
@@ -241,10 +353,125 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
             : action === "NUDGE_UNSIGNED"
               ? "Viewed, no signature"
               : "Signed, no payment";
-      return { id: quote.id, clientLabel, daysStale, stageHint, action };
+      const snapshot =
+        quote.snapshotJson && typeof quote.snapshotJson === "object"
+          ? (quote.snapshotJson as { contactIds?: string[]; kind?: string })
+          : {};
+      const open = offerOpenTarget({
+        id: quote.id,
+        kind: quote.kind,
+        snapshot,
+        publicToken: quote.publicToken,
+        stage,
+        frozen: isQuoteFrozen(quote),
+      });
+      return { id: quote.id, clientLabel, daysStale, stageHint, action, open };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null)
     .sort((a, b) => b.daysStale - a.daysStale);
+
+  const tabCounts: Record<OfferTab, number> = {
+    overview: followUpItems.length,
+    waiting: 0,
+    drafts: 0,
+    accepted: 0,
+    archived: 0,
+  };
+  for (const row of kindVisible) tabCounts[row.tab] += 1;
+
+  const stats =
+    tab === "overview"
+      ? aggregateOfferStats(
+          classified
+            .filter((row) => !row.isTest)
+            .map((row) => ({ ...row.quote, monthly: row.monthly, oneTime: row.oneTime })),
+          period,
+        )
+      : null;
+
+  // The table keeps its own sorted, paged fetch. The tab narrows it to the
+  // ids classified above (tests included, so the existing over-fetch and
+  // in-memory test filter below still behave exactly as before).
+  const tabIds = listTab ? classified.filter((row) => row.tab === listTab).map((row) => row.quote.id) : [];
+  const listWhere: Prisma.QuoteWhereInput = {
+    brandId: brand.id,
+    id: { in: tabIds },
+    ...(kindFilter === "all" ? {} : { kind: kindFilter }),
+  };
+  // Test rows fetched before the in-memory filter would displace real offers
+  // off the only staff list (`take: 50` runs first). Count tests with the
+  // null-safe positive matcher and over-fetch by that count, so the filter
+  // below still leaves 50 real rows. The toggle itself is unchanged.
+  const testCount = showTests || !listTab
+    ? 0
+    : await prisma.quote.count({ where: { AND: [listWhere, testProposalMatchWhere()] } });
+
+  const [fetchedQuotes, contacts, contact, tags, clients, platformBrands] = await Promise.all([
+    listTab
+      ? prisma.quote.findMany({
+          where: listWhere,
+          orderBy,
+          take: realProposalTake(testCount),
+          include: {
+            client: true,
+            lineItems: { select: { amount: true, billingType: true } },
+            engagement: {
+              select: { status: true, signedAt: true, onboardingFeeStatus: true, onboardingData: true, isTestProposal: true },
+            },
+          },
+        })
+      : Promise.resolve([]),
+    listTab
+      ? withBrandDataTransaction(dataContext, (transaction) => transaction.contact.findMany({
+          where: { brandId: brand.id, isActive: true },
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+          select: { id: true, name: true, company: true, email: true },
+        }))
+      : Promise.resolve([]),
+    contactId
+      ? withBrandDataTransaction(dataContext, (transaction) => transaction.contact.findFirst({
+          where: { id: contactId, brandId: brand.id },
+          select: { id: true, name: true, company: true, email: true },
+        }))
+      : Promise.resolve(null),
+    listTab
+      ? prisma.contactTag.findMany({
+          where: { brandId: brand.id, isActive: true },
+          orderBy: [{ sortOrder: "asc" }, { label: "asc" }],
+          select: { id: true, label: true, kind: true },
+        })
+      : Promise.resolve([]),
+    listTab
+      ? prisma.ticketClient.findMany({
+          where: { brandId: brand.id, isActive: true },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, code: true },
+        })
+      : Promise.resolve([]),
+    isPlatformOperator && listTab
+      ? prisma.brand.findMany({
+          where: { status: BrandStatus.ACTIVE },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  // Test proposals stay viewable and signable, but hide from the staff list
+  // by default. Staff can reveal them with ?showTests=1. The fetch above
+  // over-fetches by the test count, so the slice still yields 50 real rows.
+  const listed = showTests
+    ? fetchedQuotes
+    : fetchedQuotes.filter((quote) => !quoteIsTestProposal(quote)).slice(0, 50);
+
+  const contactCreationOptions = {
+    tags,
+    clients: clients.map((client) => ({
+      id: client.id,
+      label: client.name?.trim() || client.code,
+    })),
+    brands: platformBrands.map((item) => ({ id: item.id, label: item.name })),
+  };
 
   // Open drafts for editing and published offers in authorized staff preview.
   // A row shortcut must never bypass the viewed/signed offer edit warning.
@@ -272,7 +499,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
   );
 
   return (
-    <div className="px-8 pb-8">
+    <div className="px-4 pb-8 sm:px-8">
       <h1 className="sr-only">Offers</h1>
 
       {contact ? (
@@ -291,17 +518,12 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
         </div>
       )}
 
-      <section
-        className={`${contact || params.sent === "1" ? "mt-10" : ""} -mx-8 px-8 pb-10 pt-8`}
-      >
-        <h2 className="text-lg font-semibold text-slate-700">Offers tracking</h2>
-        <div className="mt-3">
-          <OffersFunnel />
-        </div>
-      </section>
+      <OffersTabBar current={tab} counts={tabCounts} params={params} />
 
-      {followUpItems.length > 0 ? (
-        <section className="-mx-8 px-8 pb-6 pt-8">
+      {stats ? <OffersOverviewStats stats={stats} period={period} params={params} /> : null}
+
+      {tab === "overview" && followUpItems.length > 0 ? (
+        <section className="pb-6 pt-8">
           <h2 className="text-lg font-semibold text-slate-700">
             Your move
             <span className="ml-2 inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-sm font-semibold text-blue-800">
@@ -317,9 +539,16 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
                 key={item.id}
                 className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3"
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-base font-semibold text-slate-900">{item.clientLabel}</p>
+                    <Link
+                      href={item.open.href}
+                      target={item.open.newTab ? "_blank" : undefined}
+                      rel={item.open.newTab ? "noreferrer" : undefined}
+                      className="block truncate text-base font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-700"
+                    >
+                      {item.clientLabel}
+                    </Link>
                     <p className="mt-0.5 text-sm text-slate-600">
                       {item.stageHint} ·{" "}
                       {item.action === "SEND_READY"
@@ -332,10 +561,13 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
                     </p>
                   </div>
                   <Link
-                    href={`#offer-row-${item.id}`}
-                    className="ui-action-primary inline-flex h-8 items-center rounded-full border px-3 text-sm font-semibold transition"
+                    href={item.open.href}
+                    target={item.open.newTab ? "_blank" : undefined}
+                    rel={item.open.newTab ? "noreferrer" : undefined}
+                    aria-label={`Open ${item.clientLabel}${item.open.newTab ? " (new tab)" : ""}`}
+                    className="ui-action-primary inline-flex min-h-10 shrink-0 items-center rounded-full border px-4 text-sm font-semibold transition"
                   >
-                    Review
+                    Open
                   </Link>
                 </div>
               </li>
@@ -343,18 +575,22 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
           </ul>
           {followUpItems.length > 6 ? (
             <p className="mt-3 text-sm text-slate-500">
-              …and {followUpItems.length - 6} more below in the Manage offers table.
+              …and {followUpItems.length - 6} more on the{" "}
+              <Link href={offersHref(params, { tab: "waiting" })} className="font-medium underline">
+                Waiting
+              </Link>{" "}
+              tab.
             </p>
           ) : null}
         </section>
       ) : null}
 
-      <section className="-mx-8 px-8 pb-10 pt-8">
-        <h2 className="text-lg font-semibold text-slate-700">Manage offers</h2>
-        <div className={`${styles.manager} mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm`}>
+      {listTab ? (
+      <section className="pb-10 pt-6">
+        <h2 className="sr-only">{OFFER_TAB_LABEL[listTab]} offers</h2>
+        <div className={`${styles.manager} overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm`}>
           <OffersListControls
-            archived={archived}
-            statusFilter={statusFilter}
+            tab={tab}
             kindFilter={kindFilter}
             contactId={contact?.id}
             showTests={showTests}
@@ -362,7 +598,13 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
         {listed.length === 0 ? (
           <div className="px-6 py-16 text-center">
             <p className="text-base text-slate-500">
-              {archived ? "No archived offers yet." : "No offers yet."}
+              {listTab === "archived"
+                ? "No archived offers."
+                : listTab === "drafts"
+                  ? "No drafts."
+                  : listTab === "accepted"
+                    ? "No accepted offers yet."
+                    : "Nothing waiting on a client."}
             </p>
           </div>
         ) : (
@@ -448,16 +690,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
                         ? ("unpaid" as const)
                         : undefined;
                 const currentContact = quoteContactSummaryFromSnapshot(quote.snapshotJson, quote.client);
-                const monthlyLineItemTotal = quote.lineItems
-                  .filter((item) => item.billingType.toLowerCase() === "recurring")
-                  .reduce((total, item) => total + Number(item.amount), 0);
-                const oneTimeLineItemTotal = quote.lineItems
-                  .filter((item) => item.billingType.toLowerCase() === "one_time")
-                  .reduce((total, item) => total + Number(item.amount), 0);
-                const monthlyTotal =
-                  snapshot.pricing?.maintain?.monthly ?? (monthlyLineItemTotal || Number(quote.totalRecurring));
-                const oneTimeTotal =
-                  snapshot.pricing?.maintain?.totalOneTime ?? (oneTimeLineItemTotal || Number(quote.totalOneTime));
+                const { monthly: monthlyTotal, oneTime: oneTimeTotal } = offerMoneyTotals(quote);
                 const isDuplicate = snapshot.isFreshDuplicate === true;
                 const isTestProposal = snapshot.isTestProposal === true;
                 const duplicatedFromOfferCode =
@@ -469,6 +702,19 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
                   : "Duplicated from another offer";
                 const quoteFrozen = isQuoteFrozen(quote);
                 const expiryBadge = expiryBadgeForQuote(quote.expiresAt, quoteFrozen);
+                // A published offer can still carry status "draft" until it is
+                // sent; label it by where it really is.
+                const publishedDraft = itemBucket === "draft" && lifecycleStage !== "DRAFT";
+                const statusLabel = publishedDraft ? "Published, not sent" : outcomeLabel(quote.status);
+                const statusStyle = publishedDraft ? BUCKET_STYLE.sent : BUCKET_STYLE[itemBucket];
+                const openTarget = offerOpenTarget({
+                  id: quote.id,
+                  kind: quote.kind,
+                  snapshot,
+                  publicToken: quote.publicToken,
+                  stage: lifecycleStage,
+                  frozen: quoteFrozen,
+                });
                 return (
                   <tr
                     id={`offer-row-${quote.id}`}
@@ -519,15 +765,19 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
                         currentContact={currentContact}
                         contacts={contacts}
                         creationOptions={contactCreationOptions}
+                        openTarget={{
+                          ...openTarget,
+                          label: openTarget.newTab ? "View proposal" : quoteFrozen ? "Offer details" : "Edit offer",
+                        }}
                       />
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex flex-col items-start gap-1">
                         <span
-                          className={`inline-flex rounded-full px-3 py-1 font-medium ${BUCKET_STYLE[itemBucket]}`}
-                          title={outcomeLabel(quote.status)}
+                          className={`inline-flex rounded-full px-3 py-1 font-medium ${statusStyle}`}
+                          title={statusLabel}
                         >
-                          {outcomeLabel(quote.status)}
+                          {statusLabel}
                         </span>
                         {expiryBadge ? (
                           <span
@@ -583,6 +833,18 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
                           followUpKind={followUpKind}
                         />
                         </> : <Link href={`/offers/${quote.id}`} className="px-3 py-2 text-sm underline">Accepted copy</Link>}
+                        {lifecycleStage !== "DRAFT" ? (
+                          <Link
+                            href={publishedProposalHref ?? `/offers/${quote.id}`}
+                            target={publishedProposalHref ? "_blank" : undefined}
+                            rel={publishedProposalHref ? "noreferrer" : undefined}
+                            aria-label={publishedProposalHref ? "View proposal (new tab)" : "Offer details"}
+                            title={publishedProposalHref ? "View proposal (new tab)" : "Offer details"}
+                            className="ui-action-secondary inline-flex h-9 w-9 items-center justify-center rounded-full border transition"
+                          >
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                          </Link>
+                        ) : null}
                         <OfferStatusButtons
                           offerId={quote.id}
                           bucket={itemBucket}
@@ -618,7 +880,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
                             offerId={quote.id}
                             currentContact={currentContact}
                             contacts={contacts}
-                            archived={archived}
+                            archived={listTab === "archived"}
                             menuItem
                           />
                         </OfferStatusButtons>
@@ -633,6 +895,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
         )}
         </div>
       </section>
+      ) : null}
     </div>
   );
 }
