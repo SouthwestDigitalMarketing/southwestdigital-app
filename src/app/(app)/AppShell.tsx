@@ -54,6 +54,7 @@ import { signOutAction } from "./actions";
 import { Modal } from "@/components/Modal";
 import { KeyboardProvider } from "@/components/keyboard/KeyboardProvider";
 import { PrivacyToggle } from "@/components/PrivacyToggle";
+import { BridgeToggle } from "@/components/BridgeToggle";
 import { privacyCovers } from "@/lib/privacy";
 import { APP_COMMANDS } from "@/lib/keyboard/commands";
 
@@ -330,6 +331,13 @@ export function AppShell({
         </button>
       </div>
 
+      {/* ChatGPT bridge ON/OFF at the top of the menu, one tap while driving (Tom, 2026-12-04). */}
+      {isPlatformOperator ? (
+        <div className={`flex py-2 max-lg:hidden ${collapsed ? "justify-center px-1" : "px-5"}`} style={{ borderBottom: `1px solid ${dividerColor}` }}>
+          <BridgeToggle iconOnly={collapsed} media="(min-width: 1024px)" />
+        </div>
+      ) : null}
+
       <nav className={`flex-1 space-y-0.5 py-4 ${collapsed ? "px-2" : "px-3"}`}>
         {NAV.map(({ href, icon, label, exact, dividerAfter }) => (
           <div key={href}>
@@ -487,6 +495,11 @@ export function AppShell({
             <Menu size={20} />
           </button>
           <span className="ml-auto" />
+          {isPlatformOperator ? (
+            <span className="flex min-w-0 pl-2">
+              <BridgeToggle media="(max-width: 1023.98px)" />
+            </span>
+          ) : null}
           <span className="pl-2">
             <PrivacyToggle on={privacy} compact />
           </span>
