@@ -18,6 +18,17 @@ export async function requestReview(batch: string) {
   revalidatePath(`/showrunner/editor/${batch}`);
 }
 
+/** Run editors (Tom, 2026-12-04): ripley's AI editors review the cut again. */
+export async function requestEditors(batch: string) {
+  if (!/^[A-Za-z0-9-]{1,60}$/.test(batch)) throw new Error("Not a video.");
+  const { brand: active, dataContext } = await requireStaffBrandOrThrow();
+  const brand = await showChannelBrand(active);
+  await withBrandDataTransaction(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId }), (tx) =>
+    tx.showrunnerVideoStatus.updateMany({ where: { brandId: brand.id, batch }, data: { editorsRequestedAt: new Date() } }),
+  );
+  revalidatePath(`/showrunner/editor/${batch}`);
+}
+
 /** Finish (Tom, 2026-11-27): tell ripley to build the waiting video. Optional note goes to Johnny. */
 export async function requestFinish(data: FormData) {
   const batch = String(data.get("batch") ?? "");

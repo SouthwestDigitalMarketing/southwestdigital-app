@@ -2228,6 +2228,10 @@ model ShowrunnerVideoStatus {
   footage                     Json?
   /// The show graphics, numbered as Tom refers to them: [{ n, kind, headline, start, end, picture }] (Graphics tab).
   graphics                    Json?
+  /// The editors' room: each AI editor's score, verdict and timed notes: { at, editors: [{ name, model, state, ... }] }.
+  editors                     Json?
+  /// Tom tapped Run editors; ripley runs them, sends the notes on the card and clears this.
+  editorsRequestedAt          DateTime?
   updatedAt                   DateTime  @default(now()) @updatedAt
   brand                       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyTranscript } from "@/components/showrunner/EditorsRoom";
 import { useState } from "react";
 import { requestTeaser, requestThumbnailText } from "@/app/(app)/showrunner/editor/actions";
 import type { Teaser, TranscriptCue } from "@/lib/showrunner/video-status";
@@ -152,6 +153,9 @@ export function TranscriptAccordion({
   return (
     <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3" open={Boolean(timed && teaser)}>
       <summary className="cursor-pointer text-sm font-semibold text-slate-900">Transcript</summary>
+      <div className="mt-3">
+        <CopyTranscript transcript={transcript} cues={cues ?? null} />
+      </div>
       {busy ? (
         <p className="mt-3 text-sm text-slate-700">
           Remaking the opening.{published ? " YouTube will get the new cut." : " The rest of the video stays as it is."}

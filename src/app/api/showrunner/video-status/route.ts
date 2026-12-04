@@ -74,6 +74,7 @@ export async function POST(request: Request) {
         changes: row.changes ?? Prisma.JsonNull,
         footage: row.footage ?? Prisma.JsonNull,
         graphics: row.graphics ?? Prisma.JsonNull,
+        editors: row.editors ?? Prisma.JsonNull,
         ...(pending.has(row.batch)
           ? {}
           : {
