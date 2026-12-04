@@ -1626,6 +1626,17 @@ copy of the dev DB (`swapp_bridge_preview`, port 3141) at 412 px with a real rip
 Turn on -> ripley on and Gmail connected within ~15 s, page "On, fast"; test message showed as Gmail
 #147252; Turn off -> ripley closed Gmail 16 s later.
 
+2026-12-04 (Tom: too many taps while driving): one-tap **bridge button in the top bar** for platform
+operators: `components/BridgeToggle.tsx` in the phone header (beside Privacy) and as the first row of
+the computer sidebar (not in `NAV`). Shows Bridge off / starting / on / stopping / failing / ripley down
+plus "msg N min ago" (ripley's `lastMessageAt`), so "ChatGPT says it sent" can be checked at a glance.
+Server actions `(app)/bridgeActions.ts`. Reads only while the tab is visible and that copy is on screen
+(`media` prop): every 15 s, 3 s for a minute after a tap. Settings > Bridge keeps the details. No
+"wake from idle" button: idle still gets Gmail push within ~5-35 s; the 2026-12-04 "no answer" was a
+ChatGPT message that never reached Gmail. Preview lessons: dev DB copy needs a `BrandDomain` row for
+`localhost`; run `next dev` with `AUTH_SECRET=...` and `SWAPP_DEV_SKIP_LOCK=1`; main's
+`api/proposal/[token]` vs `[engagementId]` breaks `next dev` (moved aside for the preview only).
+
 ## Lessons and open follow-ups (Ummon, 2026-11-22 wrapup)
 
 - Before telling Tom a video is stuck, re-read live status (production `ShowrunnerVideoStatus`
