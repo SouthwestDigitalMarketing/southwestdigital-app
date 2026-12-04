@@ -15,6 +15,7 @@ import { PlanView } from "@/components/showrunner/PlanView";
 import { planIdFromInstructions } from "@/lib/showrunner/plan";
 import { loadPlan } from "@/lib/showrunner/plan-load";
 import { EpisodeGraphics } from "@/components/showrunner/EpisodeGraphics";
+import { EditorsRoom } from "@/components/showrunner/EditorsRoom";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export const dynamic = "force-dynamic";
  */
 const TABS = [
   { id: "status", label: "Status" },
+  { id: "editors", label: "Editors" },
   { id: "graphics", label: "Graphics" },
   { id: "clips", label: "Clips" },
   { id: "plan", label: "Plan" },
@@ -97,6 +99,7 @@ export default async function EditEpisodePage({
                 {item.label}
                 {item.id === "graphics" && episode.graphics?.length ? ` (${episode.graphics.length})` : ""}
                 {item.id === "scorecard" && episode.review ? ` ${episode.review.score}` : ""}
+                {item.id === "editors" && episode.editors ? ` (${episode.editors.editors.filter((e) => e.state === "done").length})` : ""}
               </Link>
             </li>
           ))}
@@ -120,6 +123,17 @@ export default async function EditEpisodePage({
           ) : null}
           {requestChanges()}
         </>
+      ) : null}
+
+      {tab === "editors" ? (
+        <EditorsRoom
+          batch={episode.batch}
+          editors={episode.editors}
+          requested={episode.editorsRequestedAt !== null}
+          canChange={canChange}
+          transcript={video.transcript ?? null}
+          cues={video.transcriptCues ?? null}
+        />
       ) : null}
 
       {tab === "graphics" ? (

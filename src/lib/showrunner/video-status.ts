@@ -29,6 +29,19 @@ export type VideoClipFiles = { expected: number; clips: VideoClip[] };
 /** A video file of the episode already on ripley (Clips on this video, Tom 2026-12-02). */
 export type FootageFile = { name: string; bytes: number };
 
+/** One AI editor's review of the cut (Editors tab, Tom 2026-12-04). */
+export type EditorNote = { at: string; kind: string; text: string };
+export type EditorReview = {
+  name: string;
+  model: string;
+  state: "done" | "error" | "off";
+  score: number | null;
+  summary: string;
+  message: string;
+  notes: EditorNote[];
+};
+export type VideoEditors = { at: string; editors: EditorReview[] };
+
 /** One show graphic, numbered as on the Graphics tab (Tom, 2026-12-03); times are seconds in the finished video. */
 export type VideoGraphic = { n: number; kind: string; headline: string; start: number; end: number; picture: string };
 
@@ -113,6 +126,7 @@ export type VideoStatusInput = {
   changes: VideoChanges | null;
   footage: FootageFile[] | null;
   graphics: VideoGraphic[] | null;
+  editors: VideoEditors | null;
 };
 
 const STEP_STATES = ["done", "now", "todo", "stopped"];
@@ -302,6 +316,7 @@ export function parseVideoStatus(raw: unknown): VideoStatusInput | null {
     changes: parseChanges(row.changes),
     footage: parseFootage(row.footage),
     graphics: parseGraphics(row.graphics),
+    editors: parseEditors(row.editors),
   };
 }
 
@@ -365,6 +380,29 @@ export function parseGraphics(value: unknown): VideoGraphic[] | null {
     return [{ n, kind: text(item.kind, 40) ?? "Graphic", headline: text(item.headline, 200) ?? "", start, end, picture }];
   });
   return graphics.length ? graphics : null;
+}
+
+/** The editors' reviews from ripley, or null. */
+export function parseEditors(value: unknown): VideoEditors | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (!Array.isArray(raw.editors)) return null;
+  const editors = raw.editors.slice(0, 6).flatMap((entry): EditorReview[] => {
+    if (!entry || typeof entry !== "object") return [];
+    const item = entry as Record<string, unknown>;
+    const name = text(item.name, 40);
+    if (!name) return [];
+    const state = item.state === "done" || item.state === "error" || item.state === "off" ? item.state : "error";
+    const notes = (Array.isArray(item.notes) ? item.notes : []).slice(0, 20).flatMap((note): EditorNote[] => {
+      if (!note || typeof note !== "object") return [];
+      const n = note as Record<string, unknown>;
+      const body = text(n.text, 600);
+      return body ? [{ at: text(n.at, 8) ?? "", kind: text(n.kind, 20) ?? "problem", text: body }] : [];
+    });
+    const score = typeof item.score === "number" && item.score >= 0 && item.score <= 100 ? Math.round(item.score) : null;
+    return [{ name, model: text(item.model, 40) ?? "", state, score, summary: text(item.summary, 500) ?? "", message: text(item.message, 300) ?? "", notes }];
+  });
+  return editors.length ? { at: text(raw.at, 40) ?? "", editors } : null;
 }
 
 /** Plain words for Tom: where his change request is. */
