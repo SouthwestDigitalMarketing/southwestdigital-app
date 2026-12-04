@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { Search, UserPen, X } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import {
   ContactCreateFields,
@@ -35,11 +36,14 @@ export function OfferContactCell({
   currentContact,
   contacts,
   creationOptions,
+  openTarget,
 }: {
   offerId: string;
   currentContact: CurrentContact;
   contacts: ContactOption[];
   creationOptions: ContactCreationOptions;
+  /** When set, tapping the name opens the offer; changing the contact moves to a small button. */
+  openTarget?: { href: string; newTab: boolean; label: string };
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -154,6 +158,32 @@ export function OfferContactCell({
 
   return (
     <div className="space-y-2">
+      {openTarget && currentContact.contactId ? (
+        <div className="flex min-w-0 items-center gap-1">
+          <Link
+            href={openTarget.href}
+            target={openTarget.newTab ? "_blank" : undefined}
+            rel={openTarget.newTab ? "noreferrer" : undefined}
+            title={`${openTarget.label}${openTarget.newTab ? " (new tab)" : ""}`}
+            className="flex min-h-10 min-w-0 items-center truncate text-base font-medium text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-700"
+          >
+            <span className="truncate">{currentContact.company || currentContact.name}</span>
+          </Link>
+          <button
+            type="button"
+            aria-expanded={contactDialogView !== null}
+            aria-haspopup="dialog"
+            aria-label="Change contact"
+            title="Change contact"
+            disabled={pending}
+            onClick={toggleContactOptions}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+          >
+            <UserPen className="h-4 w-4" aria-hidden="true" />
+          </button>
+          {pending ? <span className="text-base text-slate-500">Saving...</span> : null}
+        </div>
+      ) : (
       <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"
@@ -168,6 +198,7 @@ export function OfferContactCell({
         </button>
         {pending ? <span className="text-base text-slate-500">Saving...</span> : null}
       </div>
+      )}
 
       {contactDialogView ? (
         <Modal

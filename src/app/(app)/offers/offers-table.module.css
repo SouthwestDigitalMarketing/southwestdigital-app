@@ -25,7 +25,7 @@
 .table > thead > tr > th:nth-child(5),
 .table > thead > tr > th:nth-child(6) { width: 6rem; }
 .table > thead > tr > th:nth-child(7) { width: 7rem; }
-.table > thead > tr > th:nth-child(8) { width: 8.5rem; }
+.table > thead > tr > th:nth-child(8) { width: 11rem; }
 
 .table > tbody > tr > td:nth-child(4) > span {
   max-width: 100%;

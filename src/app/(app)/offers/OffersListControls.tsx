@@ -6,7 +6,7 @@ import { useState } from "react";
 import { BookOpenText, Clock, GraduationCap, Share2, X, type LucideIcon } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { OFFER_KINDS, whoHref, type OfferKindKey } from "@/lib/quotes/kinds";
-import type { OfferStatusFilter } from "@/lib/quotes/status";
+import type { OfferTab } from "@/lib/quotes/offerTabs";
 
 const OFFER_KIND_ICONS: Record<OfferKindKey, LucideIcon> = {
   bookkeeping: BookOpenText,
@@ -15,15 +15,14 @@ const OFFER_KIND_ICONS: Record<OfferKindKey, LucideIcon> = {
   "referral-network": Share2,
 };
 
+// Status lives in the page tabs now; these controls only narrow the current tab.
 export function OffersListControls({
-  archived,
-  statusFilter,
+  tab,
   kindFilter,
   contactId,
   showTests,
 }: {
-  archived: boolean;
-  statusFilter: OfferStatusFilter;
+  tab: OfferTab;
   kindFilter: string;
   contactId?: string;
   showTests: boolean;
@@ -31,15 +30,12 @@ export function OffersListControls({
   const router = useRouter();
   const [showCreateOffer, setShowCreateOffer] = useState(false);
 
-  function push(next: { archived?: boolean; status?: string; kind?: string; showTests?: boolean }) {
+  function push(next: { kind?: string; showTests?: boolean }) {
     const params = new URLSearchParams();
-    const nextArchived = next.archived ?? archived;
-    const nextStatus = next.status ?? statusFilter;
     const nextKind = next.kind ?? kindFilter;
     const nextShowTests = next.showTests ?? showTests;
     if (contactId) params.set("contact", contactId);
-    if (nextArchived) params.set("archived", "1");
-    else if (nextStatus !== "all") params.set("status", nextStatus);
+    if (tab !== "overview") params.set("tab", tab);
     if (nextKind !== "all") params.set("kind", nextKind);
     if (nextShowTests) params.set("showTests", "1");
     const qs = params.toString();
@@ -67,35 +63,6 @@ export function OffersListControls({
             ))}
           </select>
         </label>
-        {archived ? null : (
-          <label className="flex items-center gap-2 text-base text-slate-500">
-            Status
-            <select
-              className={selectClass}
-              value={statusFilter}
-              onChange={(event) => push({ status: event.target.value })}
-            >
-              <option value="all">All</option>
-              <option value="draft">Draft</option>
-              <option value="sent">Sent</option>
-              <option value="completed">Completed</option>
-            </select>
-          </label>
-        )}
-        <div className="flex items-center gap-3 text-base font-medium">
-          <span className={archived ? "text-slate-400" : "text-slate-900"}>Current</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={archived}
-            aria-label="Show archived offers"
-            onClick={() => push({ archived: !archived, status: "all" })}
-            className="ui-toggle-switch"
-          >
-            <span className="ui-toggle-switch-thumb" />
-          </button>
-          <span className={archived ? "text-slate-900" : "text-slate-400"}>Archived</span>
-        </div>
         <div className="flex items-center gap-3 text-base font-medium">
           <button
             type="button"
