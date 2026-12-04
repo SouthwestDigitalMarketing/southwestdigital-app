@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Check, Copy } from "lucide-react";
 import { requestChanges, requestEditors } from "@/app/(app)/showrunner/editor/actions";
-import type { EditorReview, TranscriptCue, VideoEditors } from "@/lib/showrunner/video-status";
+import { transcriptText, type EditorReview, type TranscriptCue, type VideoEditors } from "@/lib/showrunner/video-status";
 
 const KIND_LABELS: Record<string, string> = {
   problem: "Problem",
@@ -14,17 +14,6 @@ const KIND_LABELS: Record<string, string> = {
   packaging: "Title / thumbnail",
   keep: "Keep",
 };
-
-function clock(seconds: number): string {
-  const s = Math.floor(seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-/** The transcript as plain text with times, for pasting into any AI (Tom, 2026-12-04). */
-export function transcriptText(transcript: string | null, cues: TranscriptCue[] | null): string {
-  if (cues?.length) return cues.map((cue) => `[${clock(cue.start)}] ${cue.text}`).join("\n");
-  return transcript ?? "";
-}
 
 export function CopyTranscript({ transcript, cues }: { transcript: string | null; cues: TranscriptCue[] | null }) {
   const [copied, setCopied] = useState(false);

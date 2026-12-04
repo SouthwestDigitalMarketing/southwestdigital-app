@@ -13,8 +13,7 @@ describe("parseGraphics", () => {
   });
 });
 
-import { parseEditors } from "./video-status";
-import { transcriptText } from "@/components/showrunner/EditorsRoom";
+import { parseEditors, transcriptText } from "./video-status";
 
 describe("parseEditors", () => {
   it("keeps each editor's score, verdict and notes, and an editor that is off", () => {

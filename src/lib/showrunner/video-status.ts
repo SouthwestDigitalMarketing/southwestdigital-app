@@ -382,6 +382,13 @@ export function parseGraphics(value: unknown): VideoGraphic[] | null {
   return graphics.length ? graphics : null;
 }
 
+/** The transcript as plain text with times, for pasting into any AI (Tom, 2026-12-04). */
+export function transcriptText(transcript: string | null, cues: TranscriptCue[] | null): string {
+  const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, "0")}`;
+  if (cues?.length) return cues.map((cue) => `[${clock(cue.start)}] ${cue.text}`).join("\n");
+  return transcript ?? "";
+}
+
 /** The editors' reviews from ripley, or null. */
 export function parseEditors(value: unknown): VideoEditors | null {
   if (!value || typeof value !== "object") return null;
