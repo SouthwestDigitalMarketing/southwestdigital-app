@@ -222,6 +222,12 @@ body {
   min-height: 100%;
 }
 
+html.pomodoro-immersive,
+html.pomodoro-immersive body {
+  background: #09090b;
+  color-scheme: dark;
+}
+
 /* Semantic action variants. Pages supply theme tokens; controls consume these
    classes and never choose their own foreground/background pairing. */
 :is(.ui-action-primary, .ui-action-accent, .ui-action-secondary, .ui-action-danger, .ui-action-ghost) {

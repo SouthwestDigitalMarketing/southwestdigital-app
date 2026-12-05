@@ -452,7 +452,7 @@ export function AppShell({
       data-appearance={appearance}
       className="app-shell-root fixed inset-0 flex overflow-hidden"
       style={{
-        backgroundColor: "var(--app-canvas)",
+        backgroundColor: immersive ? "#09090b" : "var(--app-canvas)",
         "--theme-light": light,
         "--theme-dark": darkColor,
         "--theme-accent": accent,

@@ -10,6 +10,10 @@ running, localStorage so a refresh keeps the round. No server state.
 A 15-minute sitting used to keep 25/5 selected. Rhythm list now hides any focus round longer than
 the length, Start ignores a too-long focus, and a one-line summary says what Start will do.
 
+The running clock bar is the whole session: blue work blocks and green rest blocks, same as the
+Mac menu-bar. `/pomodoro` paints html/body black and sets `viewport-fit=cover` so iOS landscape
+does not show a white home-indicator strip.
+
 ## 2026-12-03 — Speaking calls go through Quo (Ummon)
 
 Tom: Call opened the phone's own dialer; speaking calls must go out on the Real Estate Bookkeeper Quo line
