@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DEFAULT_CTA, INTRO_LINE, PLAN_GUIDANCE, PLAYLISTS } from "./plan-guidance";
+import { askJson } from "./llm";
 
 /**
  * Plan a video (Tom, 2026-12-03): a director before anything is filmed. Tom gives a rough concept, Johnny returns a
@@ -226,20 +227,7 @@ export function planText(plan: Plan): string {
 /** gpt-5.5 without reasoning: about 15 seconds a plan on 2026-12-03 (gpt-5.5 low took ~21 s, gpt-5.4 low ~28 s). */
 export const PLAN_MODEL_DEFAULT = "gpt-5.5";
 
-export function outputText(response: unknown): string | null {
-  if (!response || typeof response !== "object") return null;
-  const value = response as { status?: unknown; output_text?: unknown; output?: unknown };
-  if (value.status !== "completed") return null;
-  if (typeof value.output_text === "string") return value.output_text;
-  if (!Array.isArray(value.output)) return null;
-  for (const item of value.output) {
-    if (!item || typeof item !== "object" || !("content" in item) || !Array.isArray(item.content)) continue;
-    for (const content of item.content) {
-      if (content && typeof content === "object" && "type" in content && content.type === "output_text" && "text" in content && typeof content.text === "string") return content.text;
-    }
-  }
-  return null;
-}
+export { outputText } from "./llm";
 
 export type DirectInput = {
   concept: string;
@@ -253,9 +241,6 @@ export type DirectResult = { plan: Plan; model: string; ms: number };
 
 /** Johnny directs: a new plan from the concept, or the current plan rewritten with Tom's ask. Throws on failure. */
 export async function directPlan(input: DirectInput, fetcher: typeof fetch = fetch): Promise<DirectResult> {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new Error("Johnny is not set up here (no AI key). Nothing was saved.");
-  const model = process.env.SHOWRUNNER_PLAN_MODEL || PLAN_MODEL_DEFAULT;
   const payload = {
     concept: input.concept.trim().slice(0, 50000),
     introLine: INTRO_LINE,
@@ -264,28 +249,11 @@ export async function directPlan(input: DirectInput, fetcher: typeof fetch = fet
     ...(input.ask ? { tomAsks: input.ask.trim().slice(0, 50000) } : {}),
   };
   const started = Date.now();
-  let response: Response;
-  try {
-    response = await fetcher("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        store: false,
-        max_output_tokens: 6000,
-        ...(model.startsWith("gpt-5") ? { reasoning: { effort: process.env.SHOWRUNNER_PLAN_EFFORT || "none" } } : {}),
-        instructions: PLAN_GUIDANCE,
-        input: JSON.stringify(payload),
-        text: { format: { type: "json_schema", name: "video_plan", strict: true, schema: planJsonSchema } },
-      }),
-      signal: AbortSignal.timeout(55_000),
-    });
-  } catch {
-    throw new Error("Johnny could not be reached. Try again.");
-  }
-  if (!response.ok) throw new Error(`Johnny could not be reached (${response.status}). Try again.`);
-  const raw = outputText(await response.json());
-  if (!raw) throw new Error("Johnny returned no plan. Try again.");
+  const { raw, model } = await askJson(
+    { instructions: PLAN_GUIDANCE, input: JSON.stringify(payload), schema: planJsonSchema, name: "video_plan", maxTokens: 6000,
+      model: process.env.SHOWRUNNER_PLAN_MODEL || PLAN_MODEL_DEFAULT },
+    fetcher,
+  );
   let plan: Plan;
   try {
     plan = planSchema.parse(JSON.parse(raw));
