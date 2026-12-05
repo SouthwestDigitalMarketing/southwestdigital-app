@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import {
+  ADJUST_SECONDS,
+  DIVISIONS,
+  Engine,
+  FOCUS_MINUTES,
+  LONG_BREAK_MINUTES,
+  PRESET_MINUTES,
+  SHORT_BREAK_MINUTES,
+  formatClock,
+  parseSnapshot,
+} from "./engine";
+
+class Clock {
+  ms = 1_000_000;
+  now = () => this.ms;
+  advance(seconds: number) {
+    this.ms += seconds * 1000;
+  }
+}
+
+function makeEngine() {
+  const clock = new Clock();
+  return { clock, engine: new Engine({ now: clock.now }) };
+}
+
+describe("formatClock", () => {
+  it("pads seconds", () => {
+    expect(formatClock(25 * 60)).toBe("25:00");
+    expect(formatClock(65)).toBe("1:05");
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(-3)).toBe("0:00");
+  });
+});
+
+describe("Engine", () => {
+  it("starts paused on a 25-minute focus round", () => {
+    const { engine } = makeEngine();
+    expect(engine.running).toBe(false);
+    expect(engine.phase).toBe("focus");
+    expect(engine.timeLeft()).toBe(FOCUS_MINUTES * 60);
+    expect(engine.setupVisible).toBe(true);
+  });
+
+  it("counts down while running and holds the time while paused", () => {
+    const { clock, engine } = makeEngine();
+    engine.start();
+    expect(engine.setupVisible).toBe(false);
+    clock.advance(10);
+    expect(engine.timeLeft()).toBeCloseTo(FOCUS_MINUTES * 60 - 10, 5);
+    engine.pause();
+    clock.advance(30);
+    expect(engine.timeLeft()).toBeCloseTo(FOCUS_MINUTES * 60 - 10, 5);
+    engine.toggle();
+    clock.advance(5);
+    expect(engine.timeLeft()).toBeCloseTo(FOCUS_MINUTES * 60 - 15, 5);
+  });
+
+  it("starts a 25/5 session on the first focus round", () => {
+    const { engine } = makeEngine();
+    engine.startSession(25, 25, 5);
+    expect(engine.running).toBe(true);
+    expect(engine.phase).toBe("focus");
+    expect(engine.timeLeft()).toBe(25 * 60);
+    expect(engine.roundsPerLongBreak).toBe(1);
+  });
+
+  it("treats a 100-minute 25/5 session as four focus rounds", () => {
+    const { engine } = makeEngine();
+    engine.startSession(100, 25, 5);
+    expect(engine.roundsPerLongBreak).toBe(4);
+    expect(engine.phaseMinutes.long).toBe(15);
+  });
+
+  it("uses the whole total for one sitting", () => {
+    const { engine } = makeEngine();
+    engine.startSession(90, null, null);
+    expect(engine.timeLeft()).toBe(90 * 60);
+    expect(engine.phase).toBe("focus");
+  });
+
+  it("auto-starts a short break when a focus round ends", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    clock.advance(25 * 60);
+    const alert = engine.poll();
+    expect(alert?.summary).toBe("Focus session done");
+    expect(alert?.body).toMatch(/Short break started/);
+    expect(engine.phase).toBe("short");
+    expect(engine.running).toBe(true);
+    expect(engine.timeLeft()).toBeCloseTo(SHORT_BREAK_MINUTES * 60, 5);
+  });
+
+  it("waits after a break instead of auto-starting focus", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    clock.advance(25 * 60);
+    engine.poll();
+    clock.advance(5 * 60);
+    const alert = engine.poll();
+    expect(alert?.summary).toBe("Break's over");
+    expect(alert?.body).toMatch(/Up next: focus/);
+    expect(engine.phase).toBe("focus");
+    expect(engine.running).toBe(false);
+    expect(engine.timeLeft()).toBe(FOCUS_MINUTES * 60);
+  });
+
+  it("takes a long break after the last focus round of a session", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(100, 25, 5);
+    for (let round = 0; round < 3; round += 1) {
+      clock.advance(25 * 60);
+      engine.poll();
+      clock.advance(5 * 60);
+      engine.poll();
+      engine.start();
+    }
+    clock.advance(25 * 60);
+    engine.poll();
+    expect(engine.phase).toBe("long");
+    expect(engine.timeLeft()).toBeCloseTo(LONG_BREAK_MINUTES * 60, 5);
+  });
+
+  it("catches up through skipped phases if the clock jumps", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    clock.advance(25 * 60 + 5 * 60 + 1);
+    engine.poll();
+    expect(engine.phase).toBe("focus");
+    expect(engine.running).toBe(false);
+  });
+
+  it("adds a minute, and will not subtract below one minute", () => {
+    const { engine } = makeEngine();
+    engine.adjust(ADJUST_SECONDS);
+    expect(engine.timeLeft()).toBe(FOCUS_MINUTES * 60 + 60);
+    engine.remaining = 90;
+    engine.total = 90;
+    engine.adjust(-ADJUST_SECONDS);
+    expect(engine.timeLeft()).toBe(60);
+  });
+
+  it("reset restores the current phase length", () => {
+    const { clock, engine } = makeEngine();
+    engine.start();
+    clock.advance(40);
+    engine.reset();
+    expect(engine.running).toBe(false);
+    expect(engine.timeLeft()).toBe(FOCUS_MINUTES * 60);
+  });
+
+  it("round-trips a snapshot, including a live deadline", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 50, 10);
+    clock.advance(12);
+    const snap = engine.snapshot();
+    const restored = new Engine({ now: clock.now, snapshot: snap });
+    expect(restored.running).toBe(true);
+    expect(restored.phase).toBe("focus");
+    expect(restored.timeLeft()).toBeCloseTo(50 * 60 - 12, 5);
+    expect(parseSnapshot(snap)?.version).toBe(1);
+    expect(parseSnapshot({ version: 2 })).toBeNull();
+  });
+});
+
+describe("presets", () => {
+  it("includes 25 minutes and the 25/5 rhythm", () => {
+    expect(PRESET_MINUTES).toContain(25);
+    expect(DIVISIONS[0]).toMatchObject({ focus: 25, brk: 5 });
+  });
+});
