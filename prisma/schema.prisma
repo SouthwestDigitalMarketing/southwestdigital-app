@@ -2453,6 +2453,8 @@ model ShowrunnerPlan {
   startedAt   DateTime?
   /// The word-for-word script, beat by beat (Tom, 2026-12-03): { parts: [{ kind, name, say, tip }], at, model, ask }.
   script      Json?
+  /// The video phases page (Tom, 2026-12-05): Tom's per-phase choices — hook pick, approvals (graphics, animations, screens, storyboard), beat and shot upload tags, publish details, score estimate. Shape: src/lib/showrunner/phases.ts.
+  phases      Json?
   createdById String?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt

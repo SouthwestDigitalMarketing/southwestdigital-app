@@ -205,6 +205,40 @@ export type EpisodeRow = VideoStatusRow & {
   editorsAsk: string | null;
 };
 
+/** The columns an EpisodeRow needs (shared with phase-load.ts, the video phases page). */
+export const EPISODE_SELECT = {
+  batch: true, project: true, state: true, stage: true, steps: true, render: true, url: true, title: true,
+  thumbnail: true, details: true, updatedAt: true, review: true, reviewRequestedAt: true,
+  finishRequestedAt: true, finishNote: true, transcript: true, thumbnailText: true,
+  thumbnailOptions: true, thumbnailBusy: true, thumbnailRequestedAt: true,
+  transcriptCues: true, teaser: true, teaserBusy: true, teaserRequestedAt: true,
+  visibility: true, visibilityBusy: true, visibilityRequestedAt: true,
+  titleScreen: true, titleScreenKind: true, titleScreenDay: true, titleScreenApprovedAt: true,
+  titleScreenBusy: true, titleScreenRecutRequestedAt: true, files: true, held: true,
+  instructions: true, fullAuto: true, originalAudio: true, settingsRequestedAt: true, phoneBlocked: true,
+  changeRequest: true, changeRequestedAt: true, changes: true, footage: true, graphics: true, editors: true, editorsRequestedAt: true, editorsAsk: true,
+} as const;
+
+type EpisodeSelected = Omit<EpisodeRow, "review" | "changes" | "footage" | "graphics" | "editors"> & {
+  review: unknown;
+  changes: unknown;
+  footage: unknown;
+  graphics: unknown;
+  editors: unknown;
+};
+
+/** Parses the JSON columns of a row selected with EPISODE_SELECT. */
+export function shapeEpisode(row: EpisodeSelected): EpisodeRow {
+  return {
+    ...row,
+    review: parseReview(row.review),
+    changes: parseChanges(row.changes),
+    footage: parseFootage(row.footage),
+    graphics: parseGraphics(row.graphics),
+    editors: parseEditors(row.editors),
+  };
+}
+
 /** Every episode ripley has reported, newest first, for the Videos tab, with its scorecard (Tom, 2026-11-25). */
 export async function loadEpisodes(context: BrandDataContext): Promise<EpisodeRow[]> {
   const rows = await withBrandDataTransaction(context, (tx) =>
@@ -212,28 +246,10 @@ export async function loadEpisodes(context: BrandDataContext): Promise<EpisodeRo
       where: { brandId: context.brandId },
       orderBy: { batch: "desc" },
       take: 100,
-      select: {
-        batch: true, project: true, state: true, stage: true, steps: true, render: true, url: true, title: true,
-        thumbnail: true, details: true, updatedAt: true, review: true, reviewRequestedAt: true,
-        finishRequestedAt: true, finishNote: true, transcript: true, thumbnailText: true,
-        thumbnailOptions: true, thumbnailBusy: true, thumbnailRequestedAt: true,
-        transcriptCues: true, teaser: true, teaserBusy: true, teaserRequestedAt: true,
-        visibility: true, visibilityBusy: true, visibilityRequestedAt: true,
-        titleScreen: true, titleScreenKind: true, titleScreenDay: true, titleScreenApprovedAt: true,
-        titleScreenBusy: true, titleScreenRecutRequestedAt: true, files: true, held: true,
-        instructions: true, fullAuto: true, originalAudio: true, settingsRequestedAt: true, phoneBlocked: true,
-        changeRequest: true, changeRequestedAt: true, changes: true, footage: true, graphics: true, editors: true, editorsRequestedAt: true, editorsAsk: true,
-      },
+      select: EPISODE_SELECT,
     }),
   );
-  return rows.map((row) => ({
-    ...row,
-    review: parseReview(row.review),
-    changes: parseChanges(row.changes),
-    footage: parseFootage(row.footage),
-    graphics: parseGraphics(row.graphics),
-    editors: parseEditors(row.editors),
-  }));
+  return rows.map(shapeEpisode);
 }
 
 /** This Sunday's wrap-up week from ripley, or null before the first push. */

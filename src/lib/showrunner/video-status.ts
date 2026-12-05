@@ -44,7 +44,8 @@ export type EditorChat = { at: string; from: string; text: string };
 export type VideoEditors = { at: string; editors: EditorReview[]; chat: EditorChat[] };
 
 /** One show graphic, numbered as on the Graphics tab (Tom, 2026-12-03); times are seconds in the finished video. */
-export type VideoGraphic = { n: number; kind: string; headline: string; start: number; end: number; picture: string };
+/** `beat` (optional, from ripley): the 0-based plan beat the graphic was built for, so Tom's approval carries over. */
+export type VideoGraphic = { n: number; kind: string; headline: string; start: number; end: number; picture: string; beat?: number };
 
 /** Ripley's latest change request for a video and how it is going (Request changes, Tom 2026-12-02). */
 export const CHANGE_STATES = ["queued", "planning", "rebuilding", "waiting", "uploading", "done", "error"] as const;
@@ -378,7 +379,8 @@ export function parseGraphics(value: unknown): VideoGraphic[] | null {
     const end = seconds(item.end);
     const picture = typeof item.picture === "string" && item.picture.startsWith("data:image/jpeg;base64,") && item.picture.length < 200_000 ? item.picture : "";
     if (n === null || start === null || end === null) return [];
-    return [{ n, kind: text(item.kind, 40) ?? "Graphic", headline: text(item.headline, 200) ?? "", start, end, picture }];
+    const beat = typeof item.beat === "number" && Number.isInteger(item.beat) && item.beat >= 0 && item.beat < 100 ? item.beat : undefined;
+    return [{ n, kind: text(item.kind, 40) ?? "Graphic", headline: text(item.headline, 200) ?? "", start, end, picture, ...(beat !== undefined ? { beat } : {}) }];
   });
   return graphics.length ? graphics : null;
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { VideosInProgress } from "@/components/showrunner/VideosInProgress";
@@ -66,6 +66,9 @@ export default async function EditEpisodePage({
   const planId = planIdFromInstructions(episode.instructions);
   const saved = planId ? await loadPlan(context, planId) : null;
   const plan = saved?.versions.at(-1)?.plan;
+  // Filmed from a plan: links to the episode land on the video phases page (Tom, 2026-12-05). This page stays
+  // reachable with ?tab= (the phases page links here as "Old episode page").
+  if (saved && tabParam === undefined) redirect(`/showrunner/video/${encodeURIComponent(saved.id)}`);
   // Tabs (Tom, 2026-12-03): Status, Graphics (numbered, to name in Request changes), Clips, Plan, Scorecard.
   const tabs = TABS.filter((item) => item.id !== "plan" || (saved && plan));
   const tab: Tab = tabs.find((item) => item.id === tabParam)?.id ?? "status";
@@ -80,7 +83,8 @@ export default async function EditEpisodePage({
         placeholder={placeholder}
       />
     ) : null;
-  const href = (id: Tab) => `/showrunner/editor/${encodeURIComponent(episode.batch)}${id === "status" ? "" : `?tab=${id}`}`;
+  // Always carry the tab: a bare link would send a planned video back to the phases page (redirect above).
+  const href = (id: Tab) => `/showrunner/editor/${encodeURIComponent(episode.batch)}?tab=${id}`;
   return (
     <div className="px-4 py-5 sm:p-8 [&_section]:mt-3">
       <Link href="/showrunner/editor" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600">

@@ -1,0 +1,307 @@
+import { z } from "zod";
+
+/**
+ * The video page's 12 phases (Tom, 2026-12-05, approved prototype): one page walks a video from the idea to its
+ * YouTube results. Tom's choices on each phase live in ShowrunnerPlan.phases (this file's PhaseState) so ripley can
+ * read them later; ripley's own progress stays in ShowrunnerVideoStatus.
+ */
+export const PHASES = [
+  { id: "idea", label: "Idea" },
+  { id: "hook", label: "Hook" },
+  { id: "script", label: "Script" },
+  { id: "beats", label: "Beats" },
+  { id: "broll", label: "B-roll" },
+  { id: "screens", label: "Screens" },
+  { id: "graphics", label: "Graphics" },
+  { id: "animations", label: "Animations" },
+  { id: "build", label: "Build" },
+  { id: "review", label: "Review" },
+  { id: "publish", label: "Publish" },
+  { id: "results", label: "Results" },
+] as const;
+
+export type PhaseId = (typeof PHASES)[number]["id"];
+export const PHASE_IDS = PHASES.map((phase) => phase.id) as PhaseId[];
+
+export function isPhaseId(value: unknown): value is PhaseId {
+  return typeof value === "string" && (PHASE_IDS as string[]).includes(value);
+}
+
+export function phaseLabel(id: PhaseId): string {
+  return PHASES.find((phase) => phase.id === id)?.label ?? id;
+}
+
+/** 1-based position, as the slider shows it ("4 Beats"). */
+export function phaseNumber(id: PhaseId): number {
+  return PHASE_IDS.indexOf(id) + 1;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// PhaseState: the ShowrunnerPlan.phases JSON
+// ---------------------------------------------------------------------------------------------------------------
+
+export const UPLOAD_STATES = ["todo", "sent", "received"] as const;
+export type UploadState = (typeof UPLOAD_STATES)[number];
+
+/** One beat's or one b-roll shot's clip: todo, sent from the phone, received on ripley. A retake replaces it. */
+export const uploadTagSchema = z.object({
+  state: z.enum(UPLOAD_STATES),
+  clipName: z.string().trim().max(300).optional(),
+  at: z.string().max(40).optional(),
+});
+export type UploadTag = z.infer<typeof uploadTagSchema>;
+
+/**
+ * Key contract (for ripley, which reads these later; built in components/showrunner/phases/film/items.ts):
+ * - approvals.graphics/animations/screens/storyboard: `beat-<plan beat index>-<hash>`, the hash taken over the beat's
+ *   visual (kind, what, record) and show, so a replan that changes the visual comes back unapproved. A graphic ripley
+ *   built without naming its plan beat (VideoGraphic.beat) is `g-<n>`. `robot-done:<id>` in screens = Tom did that
+ *   robot check.
+ * - beats / broll: `<0-based index>-<hash of the item's text>` (a script part's name and words, or the shot).
+ */
+const approvalKey = z.string().trim().min(1).max(80);
+const indexKey = z.string().regex(/^\d{1,2}(-[a-z0-9]{1,10})?$/);
+const score = z.number().min(0).max(100);
+
+export const APPROVAL_KINDS = ["graphics", "animations", "screens", "storyboard"] as const;
+export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
+
+const hookSchema = z.object({ picked: z.number().int().min(0).max(9).optional() });
+const approvalMapSchema = z.record(approvalKey, z.boolean());
+const uploadMapSchema = z.record(indexKey, uploadTagSchema);
+const publishSchema = z.object({
+  description: z.string().max(5000).optional(),
+  tags: z.array(z.string().trim().min(1).max(100)).max(50).optional(),
+  category: z.string().trim().max(60).optional(),
+  language: z.string().trim().max(20).optional(),
+  /** When tab: what Tom wants the video to be on YouTube. ripley does not read these yet. */
+  visibility: z.enum(["private", "unlisted", "public"]).optional(),
+  /** Go public at this time (ISO, with offset), only with visibility public. */
+  publishAt: z.string().datetime({ offset: true }).optional(),
+});
+/** Johnny tokens already used (their ids, newest last, capped), so one "Do it" acts once. Server-only. */
+const johnnyUsedSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{8,40}$/)).max(50);
+export const JOHNNY_USED_MAX = 50;
+const estimateSchema = z.object({
+  hook: score.optional(),
+  open: score.optional(),
+  body: score.optional(),
+  total: score.optional(),
+  at: z.string().max(40).optional(),
+  /** One line per part for the Score page ("Beat 1 starts slow."). */
+  notes: z
+    .object({ hook: z.string().max(300).optional(), open: z.string().max(300).optional(), body: z.string().max(300).optional() })
+    .optional(),
+});
+
+export const phaseStateSchema = z.object({
+  hook: hookSchema,
+  approvals: z.object({
+    graphics: approvalMapSchema,
+    animations: approvalMapSchema,
+    screens: approvalMapSchema,
+    storyboard: approvalMapSchema,
+  }),
+  beats: uploadMapSchema,
+  broll: uploadMapSchema,
+  publish: publishSchema,
+  estimate: estimateSchema,
+  johnnyUsed: johnnyUsedSchema,
+});
+export type PhaseState = z.infer<typeof phaseStateSchema>;
+export type PhaseEstimate = PhaseState["estimate"];
+export type PhasePublish = PhaseState["publish"];
+
+export function emptyPhaseState(): PhaseState {
+  return {
+    hook: {},
+    approvals: { graphics: {}, animations: {}, screens: {}, storyboard: {} },
+    beats: {},
+    broll: {},
+    publish: {},
+    estimate: {},
+    johnnyUsed: [],
+  };
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** Keeps the good entries of a map and drops the bad ones. */
+function goodEntries<T>(value: unknown, key: z.ZodType<string>, entry: z.ZodType<T>, most = 200): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [k, v] of Object.entries(record(value)).slice(0, most)) {
+    const parsedKey = key.safeParse(k);
+    const parsed = entry.safeParse(v);
+    if (parsedKey.success && parsed.success) out[parsedKey.data] = parsed.data;
+  }
+  return out;
+}
+
+function section<T>(schema: z.ZodType<T>, value: unknown, fallback: T): T {
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : fallback;
+}
+
+/** Reads ShowrunnerPlan.phases. Never throws: bad sections or entries fall back to the defaults, good ones stay. */
+export function parsePhaseState(json: unknown): PhaseState {
+  const raw = record(json);
+  const approvals = record(raw.approvals);
+  return {
+    hook: section(hookSchema, raw.hook, {}),
+    approvals: {
+      graphics: goodEntries(approvals.graphics, approvalKey, z.boolean()),
+      animations: goodEntries(approvals.animations, approvalKey, z.boolean()),
+      screens: goodEntries(approvals.screens, approvalKey, z.boolean()),
+      storyboard: goodEntries(approvals.storyboard, approvalKey, z.boolean()),
+    },
+    beats: goodEntries(raw.beats, indexKey, uploadTagSchema),
+    broll: goodEntries(raw.broll, indexKey, uploadTagSchema),
+    publish: section(publishSchema, raw.publish, {}),
+    estimate: section(estimateSchema, raw.estimate, {}),
+    johnnyUsed: section(johnnyUsedSchema, raw.johnnyUsed, []),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Patches: savePhaseState(planId, patch) merges one of these. null removes a key.
+// ---------------------------------------------------------------------------------------------------------------
+
+const nullable = <T extends z.ZodType>(schema: T) => schema.nullable().optional();
+
+export const phasePatchSchema = z
+  .object({
+    hook: z.object({ picked: nullable(z.number().int().min(0).max(9)) }).strict().optional(),
+    approvals: z
+      .object({
+        graphics: z.record(approvalKey, z.boolean().nullable()).optional(),
+        animations: z.record(approvalKey, z.boolean().nullable()).optional(),
+        screens: z.record(approvalKey, z.boolean().nullable()).optional(),
+        storyboard: z.record(approvalKey, z.boolean().nullable()).optional(),
+      })
+      .strict()
+      .optional(),
+    beats: z.record(indexKey, uploadTagSchema.nullable()).optional(),
+    broll: z.record(indexKey, uploadTagSchema.nullable()).optional(),
+    publish: z
+      .object({
+        description: nullable(publishSchema.shape.description.unwrap()),
+        tags: nullable(publishSchema.shape.tags.unwrap()),
+        category: nullable(publishSchema.shape.category.unwrap()),
+        language: nullable(publishSchema.shape.language.unwrap()),
+        visibility: nullable(publishSchema.shape.visibility.unwrap()),
+        publishAt: nullable(publishSchema.shape.publishAt.unwrap()),
+      })
+      .strict()
+      .optional(),
+    /** A whole new estimate replaces the old one; null clears it. */
+    estimate: estimateSchema.nullable().optional(),
+  })
+  .strict();
+export type PhaseStatePatch = z.infer<typeof phasePatchSchema>;
+
+function mergeMap<T>(base: Record<string, T>, patch: Record<string, T | null> | undefined): Record<string, T> {
+  if (!patch) return base;
+  const out = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete out[key];
+    else out[key] = value;
+  }
+  return out;
+}
+
+function mergeFields<T extends object>(base: T, patch: { [K in keyof T]?: T[K] | null } | undefined): T {
+  if (!patch) return base;
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue;
+    if (value === null) delete out[key];
+    else out[key] = value;
+  }
+  return out as T;
+}
+
+/** Pure merge of a patch into the state (the server action re-parses the result). */
+export function mergePhaseState(state: PhaseState, patch: PhaseStatePatch): PhaseState {
+  return {
+    hook: mergeFields(state.hook, patch.hook),
+    approvals: {
+      graphics: mergeMap(state.approvals.graphics, patch.approvals?.graphics),
+      animations: mergeMap(state.approvals.animations, patch.approvals?.animations),
+      screens: mergeMap(state.approvals.screens, patch.approvals?.screens),
+      storyboard: mergeMap(state.approvals.storyboard, patch.approvals?.storyboard),
+    },
+    beats: mergeMap(state.beats, patch.beats),
+    broll: mergeMap(state.broll, patch.broll),
+    publish: mergeFields(state.publish, patch.publish),
+    estimate: patch.estimate === null ? {} : patch.estimate ?? state.estimate,
+    // Never patchable from the page: only the Johnny route adds to it (markJohnnyUsed).
+    johnnyUsed: state.johnnyUsed,
+  };
+}
+
+/** The state with this Johnny token id recorded as used (newest last, capped). */
+export function markJohnnyUsed(state: PhaseState, id: string): PhaseState {
+  return { ...state, johnnyUsed: [...state.johnnyUsed.filter((used) => used !== id), id].slice(-JOHNNY_USED_MAX) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Where the video is
+// ---------------------------------------------------------------------------------------------------------------
+
+/** What currentPhase needs from the plan (a SavedPlan fits) plus the parsed phases. */
+export type PhasePlanInput = {
+  versions: readonly unknown[];
+  script: unknown | null;
+  startedAt: Date | string | null;
+  phases: PhaseState;
+} | null;
+
+/** What currentPhase needs from ripley's ShowrunnerVideoStatus row (an EpisodeRow fits). Null = not filmed yet. */
+export type PhaseStatusInput = { url: string | null; visibility: string | null } | null;
+
+/**
+ * Whether a phase is done. Before ripley has the video, Tom's steps decide (planned, hook picked, script written);
+ * once ripley has it, the pre-build phases count as done (ripley does not wait for approvals yet) and ripley's
+ * state decides the rest: building until it is on YouTube, then Review and Publish until it is public or scheduled.
+ */
+export function phaseDone(id: PhaseId, plan: PhasePlanInput, status: PhaseStatusInput): boolean {
+  const planned = Boolean(plan && plan.versions.length > 0);
+  const scripted = Boolean(plan?.script);
+  const started = Boolean(plan?.startedAt);
+  const filmed = status !== null;
+  const online = Boolean(status?.url);
+  const out = online && (status?.visibility === "public" || status?.visibility === "scheduled");
+  switch (id) {
+    case "idea":
+      return planned || filmed;
+    case "hook":
+      return (planned && (plan?.phases.hook.picked !== undefined || scripted || started)) || filmed;
+    case "script":
+      return scripted || filmed;
+    case "beats":
+    case "broll":
+    case "screens":
+    case "graphics":
+    case "animations":
+      return filmed;
+    case "build":
+      return online;
+    case "review":
+    case "publish":
+      return out;
+    case "results":
+      return false;
+  }
+}
+
+/** The first phase that is not done (Results once everything else is). */
+export function currentPhase(plan: PhasePlanInput, status: PhaseStatusInput): PhaseId {
+  return PHASE_IDS.find((id) => !phaseDone(id, plan, status)) ?? "results";
+}
+
+/** Every phase that is done, for the slider's check marks. */
+export function donePhases(plan: PhasePlanInput, status: PhaseStatusInput): PhaseId[] {
+  return PHASE_IDS.filter((id) => phaseDone(id, plan, status));
+}

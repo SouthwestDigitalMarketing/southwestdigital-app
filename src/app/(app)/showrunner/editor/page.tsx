@@ -3,6 +3,9 @@ import { ChevronRight } from "lucide-react";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { loadEpisodes } from "@/lib/showrunner/load";
+import { planIdFromInstructions } from "@/lib/showrunner/plan";
+import { listPlans } from "@/lib/showrunner/plan-load";
+import { existingPlanIds, plansInPlanning } from "@/lib/showrunner/phase-load";
 import { isWaitingForYou } from "@/lib/showrunner/production";
 import { isInProgressSend, listedVideos, videoListStatus, videoListTitle } from "@/lib/showrunner/video-list";
 import { createBrandDataContext } from "@/lib/tenancy/context";
@@ -13,10 +16,40 @@ export const dynamic = "force-dynamic";
 export default async function EditorPage() {
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
-  const episodes = listedVideos(await loadEpisodes(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId })));
+  const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });
+  const [all, plans] = await Promise.all([loadEpisodes(context), listPlans(context)]);
+  const episodes = listedVideos(all);
+  const planIds = await existingPlanIds(context, episodes.flatMap((episode) => planIdFromInstructions(episode.instructions) ?? []));
+  const planning = plansInPlanning(plans);
   return (
     <div className="px-4 py-5 sm:p-8">
       <h1 className="text-lg font-semibold text-slate-900">Videos</h1>
+      {planning.length ? (
+        <section className="mt-3 max-w-3xl">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Planning</h2>
+          <ul className="mt-2 flex flex-col gap-2">
+            {planning.map((plan) => {
+              const latest = plan.versions.at(-1)?.plan;
+              const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title;
+              return (
+                <li key={plan.id}>
+                  <Link
+                    href={`/showrunner/video/${encodeURIComponent(plan.id)}`}
+                    className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:bg-slate-50"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{title ?? (plan.concept.slice(0, 80) || "New video")}</span>
+                      <span className="mt-0.5 block text-xs text-slate-500">{latest ? "Planned, not filmed yet" : "Not planned yet"}</span>
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <h2 className="mt-5 text-sm font-semibold uppercase tracking-wide text-slate-500">Made</h2>
+        </section>
+      ) : null}
       {episodes.length === 0 ? (
         <p className="mt-4 text-sm text-slate-500">No episodes from ripley yet.</p>
       ) : (
@@ -27,10 +60,13 @@ export default async function EditorPage() {
               Array.isArray(episode.steps) ? (episode.steps as { state: string; label: string }[]) : null,
               episode.stage,
             );
+            // Filmed from a plan: the video phases page (Tom, 2026-12-05); older videos keep the episode page.
+            const found = planIdFromInstructions(episode.instructions);
+            const planId = found && planIds.has(found) ? found : null;
             return (
               <li key={episode.batch}>
                 <Link
-                  href={`/showrunner/editor/${encodeURIComponent(episode.batch)}`}
+                  href={planId ? `/showrunner/video/${encodeURIComponent(planId)}` : `/showrunner/editor/${encodeURIComponent(episode.batch)}`}
                   className={`flex items-center gap-3 rounded-xl border bg-white p-2 hover:bg-slate-50 ${waiting || sending ? "border-amber-300" : "border-slate-200"}`}
                 >
                   {episode.thumbnail ? (
