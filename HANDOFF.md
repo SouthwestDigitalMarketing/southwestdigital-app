@@ -65,6 +65,10 @@ sitting and sized by the focus:break ratio. 60 min at 45/15 is 11.25 / 3.75 eigh
 (last rest tagged long). 60 min at 25/5 is 12.5 / 2.5 eight times. One sitting stays one
 block. Block widths follow those minutes.
 
+The big clock is time left in the whole sitting (60:00 for a 60-minute pick), not the
+first 11-minute slice. Reset starts the sitting over: bar empty, clock back to the
+length you picked. Start from setup rebuilds the plan from the current length and rhythm.
+
 ## 2026-12-03 — Speaking calls go through Quo (Ummon)
 
 Tom: Call opened the phone's own dialer; speaking calls must go out on the Real Estate Bookkeeper Quo line

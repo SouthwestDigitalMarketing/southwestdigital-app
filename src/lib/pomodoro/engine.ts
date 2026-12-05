@@ -104,7 +104,7 @@ export function describeSession(totalMinutes: number, division: Division): strin
   const evenWork = work != null && focuses.every((segment) => segment.minutes === work);
   const evenRest = rest != null && rests.every((segment) => segment.minutes === rest);
   if (focuses.length === FOCUS_ROUNDS_PER_LONG_BREAK && evenWork && evenRest) {
-    return `Four ${formatMinutes(work)}-minute focuses with ${formatMinutes(rest)}-minute breaks.`;
+    return `${totalMinutes} minutes in four work/break pairs at ${division.focus}:${division.brk}.`;
   }
   return (
     segments
@@ -299,6 +299,12 @@ export class Engine {
     return earlier + Math.max(0, currentSeconds - this.timeLeft());
   }
 
+  /** Seconds left in the whole sitting, including later work and rest blocks. */
+  sittingLeft(): number {
+    const total = this.plan.reduce((sum, segment) => sum + segment.minutes * 60, 0);
+    return Math.max(0, total - this.sessionElapsed());
+  }
+
   private applyPlanSegment(): void {
     const segment = this.plan[this.planIndex];
     if (!segment) return;
@@ -339,8 +345,12 @@ export class Engine {
   }
 
   reset(): void {
+    const wasRunning = this.running;
     this.pause();
-    this.remaining = this.total = this.duration();
+    this.focusDone = 0;
+    this.planIndex = 0;
+    this.applyPlanSegment();
+    if (wasRunning) this.start();
   }
 
   skip(): void {
