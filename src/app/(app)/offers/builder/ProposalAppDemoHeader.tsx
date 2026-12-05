@@ -172,10 +172,18 @@ export default function ProposalAppDemoHeader({
     }
   }
 
+  // INCIDENT 2026-12-05: while the saved offer loads into this browser (or
+  // if it could not be loaded) nothing saves; say so instead of "Saved".
+  const hydration = autosave.hydration ?? "ready";
   const saveIndicator = autosave.frozen
     ? "Locked"
-    : autosaveIndicatorText(autosave.phase, autosave.dirty) || (autosave.live ? "Saved" : "");
+    : hydration === "loading"
+      ? "Loading saved offer…"
+      : hydration === "failed"
+        ? "Could not load saved offer — reload the page"
+        : autosaveIndicatorText(autosave.phase, autosave.dirty) || (autosave.live ? "Saved" : "");
   const saving = autosave.phase === "saving";
+  const saveBlocked = hydration !== "ready";
 
   return (
     <header className="proposal-builder-header pb-4 [&_a]:cursor-pointer [&_button:not(:disabled)]:cursor-pointer [&_button:disabled]:cursor-not-allowed">
@@ -216,7 +224,7 @@ export default function ProposalAppDemoHeader({
           <button
             type="button"
             onClick={() => autosave.saveNow()}
-            disabled={saving || autosave.frozen}
+            disabled={saving || autosave.frozen || saveBlocked}
             aria-label={saving ? "Saving" : autosave.frozen ? "Locked" : "Save"}
             title={saving ? "Saving" : autosave.frozen ? "Locked" : "Save"}
             className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-[0px] font-semibold transition hover:opacity-75 disabled:opacity-40 ${
@@ -230,7 +238,10 @@ export default function ProposalAppDemoHeader({
             {saving ? "Saving…" : autosave.frozen ? "Locked" : "Save"}
           </button>
           {saveIndicator ? (
-            <span aria-live="polite" className="text-xs font-medium text-slate-500">
+            <span
+              aria-live="polite"
+              className={`text-xs font-medium ${hydration === "failed" ? "text-rose-700" : "text-slate-500"}`}
+            >
               {saveIndicator}
             </span>
           ) : null}

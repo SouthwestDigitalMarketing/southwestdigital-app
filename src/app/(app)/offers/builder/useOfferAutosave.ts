@@ -5,6 +5,7 @@ import { OfferAutosave, type OfferAutosaveSnapshot } from "./offerAutosave";
 import { saveOfferBuilderNow } from "./offerBuilderSave";
 import { subscribeToProposalBuilderState } from "./ProposalBuilderStorage";
 import { getOfferLiveStatusAction } from "../who/actions";
+import { ensureOfferBuilderHydrated } from "./offerBuilderHydration";
 
 /**
  * Spec 11 builder autosave (Builder B).
@@ -30,6 +31,8 @@ function getSharedAutosave(offerId: string): OfferAutosave {
   const auto = new OfferAutosave({
     load: () => getOfferLiveStatusAction(offerId),
     save: () => saveOfferBuilderNow(offerId),
+    // Gated until the saved offer is in this browser (INCIDENT 2026-12-05).
+    hydration: "loading",
   });
   sharedAutosaves.set(offerId, { auto, refs: 1 });
   return auto;
@@ -45,7 +48,13 @@ function releaseSharedAutosave(offerId: string, auto: OfferAutosave) {
   }
 }
 
-const IDLE_SNAPSHOT: OfferAutosaveSnapshot = { live: null, phase: "idle", frozen: false, dirty: false };
+const IDLE_SNAPSHOT: OfferAutosaveSnapshot = {
+  live: null,
+  phase: "idle",
+  frozen: false,
+  dirty: false,
+  hydration: "ready",
+};
 
 function snapshotForOffer(offerId: string | null): OfferAutosaveSnapshot {
   if (!offerId) return IDLE_SNAPSHOT;
@@ -61,8 +70,19 @@ export function useOfferAutosave(offerId: string | null): OfferAutosaveSnapshot 
       if (!offerId) return () => {};
       const auto = getSharedAutosave(offerId);
       const unsubscribeAutosave = auto.subscribe(() => notify());
-      void auto.refresh();
-      const unsubscribeState = subscribeToProposalBuilderState(() => auto.markDirty());
+      // INCIDENT 2026-12-05: never listen for changes (or save) before the
+      // saved offer has been loaded into this browser. The hydration write
+      // itself announces a change; subscribing only afterwards keeps that
+      // from counting as an edit.
+      let unsubscribeState: () => void = () => {};
+      let active = true;
+      void ensureOfferBuilderHydrated(offerId).then((status) => {
+        if (!active) return;
+        auto.setHydration(status);
+        if (status !== "ready") return;
+        void auto.refresh();
+        unsubscribeState = subscribeToProposalBuilderState(() => auto.markDirty());
+      });
       function handlePageHide() {
         // Best-effort only: the browser may cancel this fetch as the page
         // unloads, so last keystrokes before a tab close can still be lost.
@@ -77,6 +97,7 @@ export function useOfferAutosave(offerId: string | null): OfferAutosaveSnapshot 
       window.addEventListener("pagehide", handlePageHide);
       document.addEventListener("visibilitychange", handleVisibilityChange);
       return () => {
+        active = false;
         // Unmount means a step change: best-effort flush before leaving.
         auto.flush();
         window.removeEventListener("pagehide", handlePageHide);

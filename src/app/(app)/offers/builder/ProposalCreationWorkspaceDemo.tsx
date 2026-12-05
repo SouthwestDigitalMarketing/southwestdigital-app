@@ -18,6 +18,7 @@ import {
   announceProposalBuilderStateChange,
   assessmentStorageKey,
 } from "./ProposalBuilderStorage";
+import { ensureCurrentOfferBuilderHydrated, type OfferHydrationStatus } from "./offerBuilderHydration";
 import { useProposalBuilderStateSync } from "./useProposalBuilderStateSync";
 import {
   formatPersonName,
@@ -1598,11 +1599,25 @@ export function useProposalAssessmentDemoState({
 
   useEffect(() => {
     if (!persistState && !syncExternal) return;
-    const timeoutId = window.setTimeout(() => {
-      setAssessment(readStoredAssessment(storageKey, initialAssessment, true));
-      setStorageReady(true);
-    }, 0);
-    return () => window.clearTimeout(timeoutId);
+    let cancelled = false;
+    let timeoutId: number | undefined;
+    // A writer must not read (and then persist) until a saved offer has been
+    // loaded into this browser — INCIDENT 2026-12-05, see offerBuilderHydration.
+    // On "failed" storage never becomes ready, so nothing is persisted.
+    const hydrated = persistState
+      ? ensureCurrentOfferBuilderHydrated()
+      : Promise.resolve<OfferHydrationStatus>("ready");
+    void hydrated.then((status) => {
+      if (cancelled || status !== "ready") return;
+      timeoutId = window.setTimeout(() => {
+        setAssessment(readStoredAssessment(storageKey, initialAssessment, true));
+        setStorageReady(true);
+      }, 0);
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
     // Matches the contact-info twin: initialAssessment is a fresh object each
     // render, so including it would re-run this effect on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps

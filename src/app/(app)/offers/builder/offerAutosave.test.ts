@@ -204,4 +204,33 @@ describe("OfferAutosave", () => {
     expect(auto.getSnapshot().live).toEqual(LIVE);
     auto.dispose();
   });
+
+  // INCIDENT 2026-12-05: defaults were autosaved before the saved offer was
+  // loaded into the browser. Nothing saves until hydration is "ready".
+  it("saves nothing while the saved offer is still loading, or if loading failed", async () => {
+    const save = vi.fn(async () => LIVE);
+    const auto = new OfferAutosave({ load: async () => LIVE, save, debounceMs: 2000, hydration: "loading" });
+    expect(auto.getSnapshot().hydration).toBe("loading");
+    auto.markDirty();
+    auto.flush();
+    auto.saveNow();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(save).not.toHaveBeenCalled();
+    expect(auto.getSnapshot().dirty).toBe(false);
+
+    auto.setHydration("failed");
+    auto.markDirty();
+    auto.saveNow();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(save).not.toHaveBeenCalled();
+
+    // Becoming ready saves nothing by itself; the next real edit does.
+    auto.setHydration("ready");
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(save).not.toHaveBeenCalled();
+    auto.markDirty();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(save).toHaveBeenCalledTimes(1);
+    auto.dispose();
+  });
 });

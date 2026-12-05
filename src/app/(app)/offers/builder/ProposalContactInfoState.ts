@@ -6,6 +6,7 @@ import {
   contactInfoStorageKey,
 } from "./ProposalBuilderStorage";
 import { useProposalBuilderStateSync } from "./useProposalBuilderStateSync";
+import { ensureCurrentOfferBuilderHydrated } from "./offerBuilderHydration";
 
 export type OwnerContact = {
   id: string;
@@ -222,10 +223,19 @@ export function useProposalContactInfoDemoState({
     if (!persistState) {
       return;
     }
-    // Hydration is an intentional client-only state sync after SSR-safe markup.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setContactInfo(readStoredContactInfo(storageKey, initialContactInfo, true));
-    setHydratedFromStorage(true);
+    let cancelled = false;
+    // Wait for a saved offer to be loaded into this browser before reading
+    // and persisting — INCIDENT 2026-12-05, see offerBuilderHydration. On
+    // "failed" nothing is persisted.
+    void ensureCurrentOfferBuilderHydrated().then((status) => {
+      if (cancelled || status !== "ready") return;
+      // Hydration is an intentional client-only state sync after SSR-safe markup.
+      setContactInfo(readStoredContactInfo(storageKey, initialContactInfo, true));
+      setHydratedFromStorage(true);
+    });
+    return () => {
+      cancelled = true;
+    };
     // Only hydrate on mount / when the storage key changes. initialContactInfo is
     // an unstable object each render so intentionally excluded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
