@@ -18,8 +18,10 @@ The running view is the clock. Controls hide after Start. Tap the screen to brin
 including **Full screen**, which uses the browser fullscreen API so Safari's white home-indicator
 bar can go away. Tap Start also requests fullscreen (same gesture).
 
-The session bar fills the chosen length: 60 min at 25/5 is 25 / 5 / 25 / 5, not a 15-minute
-long break pasted on the end. Block widths follow those minutes.
+The session bar is always four work blocks and four breaks when a rhythm is on, filling the
+sitting and sized by the focus:break ratio. 60 min at 45/15 is 11.25 / 3.75 eight times
+(last rest tagged long). 60 min at 25/5 is 12.5 / 2.5 eight times. One sitting stays one
+block. Block widths follow those minutes.
 
 ## 2026-12-03 — Speaking calls go through Quo (Ummon)
 

@@ -4,9 +4,7 @@ import {
   DIVISIONS,
   Engine,
   FOCUS_MINUTES,
-  LONG_BREAK_MINUTES,
   PRESET_MINUTES,
-  SHORT_BREAK_MINUTES,
   describeSession,
   formatClock,
   parseSnapshot,
@@ -61,13 +59,16 @@ describe("Engine", () => {
     expect(engine.timeLeft()).toBeCloseTo(FOCUS_MINUTES * 60 - 15, 5);
   });
 
-  it("starts a 25/5 session on the first focus round", () => {
+  it("starts a 25/5 session on the first of four scaled focus rounds", () => {
     const { engine } = makeEngine();
     engine.startSession(25, 25, 5);
+    const work = engine.sessionSegments()[0];
     expect(engine.running).toBe(true);
     expect(engine.phase).toBe("focus");
-    expect(engine.timeLeft()).toBe(25 * 60);
-    expect(engine.roundsPerLongBreak).toBe(1);
+    expect(work?.kind).toBe("focus");
+    expect(engine.timeLeft()).toBeCloseTo((work?.minutes ?? 0) * 60, 5);
+    expect(engine.roundsPerLongBreak).toBe(4);
+    expect(engine.sessionSegments()).toHaveLength(8);
   });
 
   it("fits a 100-minute 25/5 sitting into four focus blocks", () => {
@@ -94,49 +95,54 @@ describe("Engine", () => {
   it("auto-starts a short break when a focus round ends", () => {
     const { clock, engine } = makeEngine();
     engine.startSession(50, 25, 5);
-    clock.advance(25 * 60);
+    const plan = engine.sessionSegments();
+    clock.advance((plan[0]?.minutes ?? 0) * 60);
     const alert = engine.poll();
     expect(alert?.summary).toBe("Focus session done");
     expect(alert?.body).toMatch(/Short break started/);
     expect(engine.phase).toBe("short");
     expect(engine.running).toBe(true);
-    expect(engine.timeLeft()).toBeCloseTo(SHORT_BREAK_MINUTES * 60, 5);
+    expect(engine.timeLeft()).toBeCloseTo((plan[1]?.minutes ?? 0) * 60, 5);
   });
 
   it("waits after a break instead of auto-starting focus", () => {
     const { clock, engine } = makeEngine();
     engine.startSession(50, 25, 5);
-    clock.advance(25 * 60);
+    const plan = engine.sessionSegments();
+    clock.advance((plan[0]?.minutes ?? 0) * 60);
     engine.poll();
-    clock.advance(5 * 60);
+    clock.advance((plan[1]?.minutes ?? 0) * 60);
     const alert = engine.poll();
     expect(alert?.summary).toBe("Break's over");
     expect(alert?.body).toMatch(/Up next: focus/);
     expect(engine.phase).toBe("focus");
     expect(engine.running).toBe(false);
-    expect(engine.timeLeft()).toBe(20 * 60);
+    expect(engine.timeLeft()).toBeCloseTo((plan[2]?.minutes ?? 0) * 60, 5);
   });
 
   it("takes a long break after the last focus round of a session", () => {
     const { clock, engine } = makeEngine();
-    engine.startSession(130, 25, 5);
+    engine.startSession(60, 45, 15);
+    const plan = engine.sessionSegments();
     for (let round = 0; round < 3; round += 1) {
-      clock.advance(25 * 60);
+      clock.advance((plan[round * 2]?.minutes ?? 0) * 60);
       engine.poll();
-      clock.advance(5 * 60);
+      clock.advance((plan[round * 2 + 1]?.minutes ?? 0) * 60);
       engine.poll();
       engine.start();
     }
-    clock.advance(25 * 60);
+    clock.advance((plan[6]?.minutes ?? 0) * 60);
     engine.poll();
     expect(engine.phase).toBe("long");
-    expect(engine.timeLeft()).toBeCloseTo(LONG_BREAK_MINUTES * 60, 5);
+    expect(engine.timeLeft()).toBeCloseTo((plan[7]?.minutes ?? 0) * 60, 5);
+    expect(plan[7]?.minutes).toBeCloseTo(plan[1]?.minutes ?? 0, 5);
   });
 
   it("catches up through skipped phases if the clock jumps", () => {
     const { clock, engine } = makeEngine();
     engine.startSession(50, 25, 5);
-    clock.advance(25 * 60 + 5 * 60 + 1);
+    const plan = engine.sessionSegments();
+    clock.advance((plan[0]?.minutes ?? 0) * 60 + (plan[1]?.minutes ?? 0) * 60 + 1);
     engine.poll();
     expect(engine.phase).toBe("focus");
     expect(engine.running).toBe(false);
@@ -169,7 +175,7 @@ describe("Engine", () => {
     const restored = new Engine({ now: clock.now, snapshot: snap });
     expect(restored.running).toBe(true);
     expect(restored.phase).toBe("focus");
-    expect(restored.timeLeft()).toBeCloseTo(50 * 60 - 12, 5);
+    expect(restored.timeLeft()).toBeCloseTo((engine.sessionSegments()[0]?.minutes ?? 0) * 60 - 12, 5);
     expect(parseSnapshot(snap)?.version).toBe(1);
     expect(parseSnapshot({ version: 2 })).toBeNull();
   });
@@ -196,35 +202,54 @@ describe("presets", () => {
 
   it("says in plain words what Start will do", () => {
     expect(describeSession(15, preferredRhythm(15))).toBe("One 15-minute sitting, no breaks.");
-    expect(describeSession(25, DIVISIONS[0])).toBe("One 25-minute focus.");
-    expect(describeSession(60, DIVISIONS[0])).toBe("2 × 25-minute focus with 5-minute breaks.");
-    expect(describeSession(50, DIVISIONS[0])).toBe(
-      "25-minute focus, 5-minute break, then 20-minute focus.",
-    );
+    expect(describeSession(25, DIVISIONS[0])).toBe("Four 5.21-minute focuses with 1.04-minute breaks.");
+    expect(describeSession(60, DIVISIONS[0])).toBe("Four 12.5-minute focuses with 2.5-minute breaks.");
+    expect(describeSession(60, DIVISIONS[2])).toBe("Four 11.25-minute focuses with 3.75-minute breaks.");
+    expect(describeSession(50, DIVISIONS[0])).toBe("Four 10.42-minute focuses with 2.08-minute breaks.");
   });
 });
 
 describe("session plan", () => {
-  it("fills a 60-minute 25/5 sitting with 25/5/25/5", () => {
+  it("scales a 60-minute 45/15 sitting into four work and four break blocks", () => {
+    expect(planSession(60, DIVISIONS[2])).toEqual([
+      { kind: "focus", minutes: 11.25 },
+      { kind: "short", minutes: 3.75 },
+      { kind: "focus", minutes: 11.25 },
+      { kind: "short", minutes: 3.75 },
+      { kind: "focus", minutes: 11.25 },
+      { kind: "short", minutes: 3.75 },
+      { kind: "focus", minutes: 11.25 },
+      { kind: "long", minutes: 3.75 },
+    ]);
+    const { engine } = makeEngine();
+    engine.startSession(60, 45, 15);
+    expect(engine.sessionSegments()).toEqual(planSession(60, DIVISIONS[2]));
+    expect(engine.timeLeft()).toBeCloseTo(11.25 * 60, 5);
+  });
+
+  it("scales a 60-minute 25/5 sitting into four 12.5/2.5 pairs", () => {
     expect(planSession(60, DIVISIONS[0])).toEqual([
-      { kind: "focus", minutes: 25 },
-      { kind: "short", minutes: 5 },
-      { kind: "focus", minutes: 25 },
-      { kind: "short", minutes: 5 },
+      { kind: "focus", minutes: 12.5 },
+      { kind: "short", minutes: 2.5 },
+      { kind: "focus", minutes: 12.5 },
+      { kind: "short", minutes: 2.5 },
+      { kind: "focus", minutes: 12.5 },
+      { kind: "short", minutes: 2.5 },
+      { kind: "focus", minutes: 12.5 },
+      { kind: "long", minutes: 2.5 },
     ]);
     const { engine } = makeEngine();
     engine.startSession(60, 25, 5);
     expect(engine.sessionSegments()).toEqual(planSession(60, DIVISIONS[0]));
   });
 
-  it("fills a 50-minute 25/5 sitting without overflowing the length", () => {
+  it("keeps four work/break pairs inside a 50-minute 25/5 sitting", () => {
     const { engine } = makeEngine();
     engine.startSession(50, 25, 5);
-    expect(engine.sessionSegments()).toEqual([
-      { kind: "focus", minutes: 25 },
-      { kind: "short", minutes: 5 },
-      { kind: "focus", minutes: 20 },
-    ]);
+    const plan = engine.sessionSegments();
+    expect(plan).toHaveLength(8);
+    expect(plan.filter((segment) => segment.kind === "focus")).toHaveLength(4);
+    expect(plan.reduce((sum, segment) => sum + segment.minutes, 0)).toBeCloseTo(50, 5);
   });
 
   it("keeps a one-sitting session as a single work block", () => {
@@ -235,20 +260,20 @@ describe("session plan", () => {
 
   it("counts elapsed across finished work and rest blocks", () => {
     const { clock, engine } = makeEngine();
-    engine.startSession(50, 25, 5);
+    engine.startSession(60, 45, 15);
     clock.advance(10 * 60);
     expect(engine.sessionElapsed()).toBeCloseTo(10 * 60, 5);
-    clock.advance(15 * 60);
+    clock.advance(1.25 * 60);
     engine.poll();
     clock.advance(2 * 60);
     expect(engine.phase).toBe("short");
-    expect(engine.sessionElapsed()).toBeCloseTo(27 * 60, 5);
+    expect(engine.sessionElapsed()).toBeCloseTo(13.25 * 60, 5);
   });
 
   it("fills each block in order", () => {
     const { engine } = makeEngine();
-    engine.startSession(50, 25, 5);
-    const fills = segmentFills(engine.sessionSegments(), 27 * 60);
-    expect(fills.map((item) => Number(item.fill.toFixed(2)))).toEqual([1, 0.4, 0]);
+    engine.startSession(60, 45, 15);
+    const fills = segmentFills(engine.sessionSegments(), 13.25 * 60);
+    expect(fills.map((item) => Number(item.fill.toFixed(2)))).toEqual([1, 0.53, 0, 0, 0, 0, 0, 0]);
   });
 });
