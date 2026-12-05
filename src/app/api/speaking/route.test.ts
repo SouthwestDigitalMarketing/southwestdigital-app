@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), resolveBrand: vi.fn(), createContext: vi.fn(),
   list: vi.fn(), settings: vi.fn(), drafts: vi.fn(), importRows: vi.fn(), log: vi.fn(), saveDraft: vi.fn(), setDraftStatus: vi.fn(),
-  get: vi.fn(), save: vi.fn(), saveNeeds: vi.fn(), research: vi.fn(),
+  get: vi.fn(), save: vi.fn(), saveNeeds: vi.fn(), research: vi.fn(), presentations: vi.fn(), savePresentation: vi.fn(),
 }));
 vi.mock("@/lib/pipe/contacts", () => {
   class PipeBrandError extends Error {}
@@ -15,6 +15,7 @@ vi.mock("@/lib/speaking/store", () => ({
   listOpportunities: mocks.list, getSettings: mocks.settings, listDrafts: mocks.drafts, importOpportunities: mocks.importRows,
   logActivity: mocks.log, saveDraft: mocks.saveDraft, setDraftStatus: mocks.setDraftStatus,
   getOpportunity: mocks.get, saveOpportunity: mocks.save, saveNeeds: mocks.saveNeeds, addContactResearch: mocks.research,
+  listPresentations: mocks.presentations, savePresentation: mocks.savePresentation,
 }));
 import { GET, POST } from "./route";
 
@@ -31,6 +32,22 @@ beforeEach(() => {
 });
 
 describe("/api/speaking (Donna, pipe token)", () => {
+  it("lists and saves presentations in the named brand; brandId in the body is ignored", async () => {
+    mocks.presentations.mockResolvedValue([{ id: "p1", title: "Rental books" }]);
+    const listed = await GET(new Request("http://x/api/speaking?brand=bookkeeping-conroe&view=presentations", { headers: { authorization: "Bearer t" } }));
+    expect(await listed.json()).toEqual({ presentations: [{ id: "p1", title: "Rental books" }] });
+    mocks.savePresentation.mockResolvedValue("p2");
+    const saved = await POST(post({ brand: "bookkeeping-conroe", op: "presentation", title: "Ready to Sell?", topic: "succession", slides_url: "https://example.org/deck", brandId: "brand-b" }));
+    expect(await saved.json()).toEqual({ ok: true, id: "p2" });
+    const [context, id, input] = mocks.savePresentation.mock.calls[0];
+    expect(context).toEqual({ brandId: "brand-a", actorUserId: "donna-user" });
+    expect(id).toBeNull();
+    expect(input).toMatchObject({ title: "Ready to Sell?", topic: "succession", slidesUrl: "https://example.org/deck", status: "draft" });
+    expect(input).not.toHaveProperty("brandId");
+    const bad = await POST(post({ brand: "bookkeeping-conroe", op: "presentation", title: "" }));
+    expect(bad.status).toBe(400);
+  });
+
   it("answers 401 / 503 / 400 without touching data", async () => {
     mocks.auth.mockReturnValue({ ok: false, status: 401 });
     expect((await GET(new Request("http://x/api/speaking?brand=b"))).status).toBe(401);

@@ -373,3 +373,25 @@ export function checkOpportunity(input: OpportunityInput): string | null {
   if (input.status === "booked" && !input.eventDate) return "A booked talk needs its date and time.";
   return null;
 }
+
+export const PRESENTATION_STATUSES = ["draft", "ready", "retired"] as const;
+export const PRESENTATION_STATUS_LABEL: Record<(typeof PRESENTATION_STATUSES)[number], string> = {
+  draft: "Draft, not approved",
+  ready: "Ready to give",
+  retired: "Retired",
+};
+
+/** A talk on the Presentations tab. Unknown keys are dropped, so brandId cannot be set. */
+export const presentationSchema = z.object({
+  title: z.string().trim().min(1, "Give the talk a title").max(200),
+  topic: z.enum(TOPICS).nullable().optional(),
+  audience: text(1_000),
+  summary: text(5_000),
+  lengths: text(200),
+  status: z.enum(PRESENTATION_STATUSES).default("draft"),
+  slidesUrl: url,
+  notes: text(10_000),
+  sortOrder: z.coerce.number().int().min(0).max(10_000).default(100),
+});
+export type PresentationInput = z.infer<typeof presentationSchema>;
+

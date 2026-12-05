@@ -5,7 +5,7 @@ import { firmDateKey, firmInstant } from "@/lib/operations/schedule";
 import { samePerson, splitPipeName, toE164 } from "@/lib/pipe/contacts";
 import { withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
 import type { ImportRow } from "./csv";
-import { ACTIVITY_KINDS, STATUS_LABEL, funnelStatus, type OpportunityInput } from "./fields";
+import { ACTIVITY_KINDS, type PresentationInput, STATUS_LABEL, funnelStatus, type OpportunityInput } from "./fields";
 import type { Needs } from "./needs";
 
 type Tx = Prisma.TransactionClient;
@@ -500,5 +500,32 @@ export async function saveSettings(context: BrandDataContext, data: { weeklyTarg
     void newFeedLink;
     const fields = { ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)), ...feed };
     return tx.speakingSettings.upsert({ where: { brandId: context.brandId }, create: { brandId: context.brandId, ...fields }, update: fields });
+  });
+}
+
+/** Presentations tab: Tom's talks, ready ones first, retired last. */
+export function listPresentations(context: BrandDataContext) {
+  return withBrandDataTransaction(context, (tx) => tx.speakingPresentation.findMany({
+    where: { brandId: context.brandId },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  }));
+}
+
+/**
+ * Add or change a talk. With no id, a talk with the same title (any case) is updated
+ * instead of duplicated, so Donna's API can send the list again safely.
+ */
+export async function savePresentation(context: BrandDataContext, id: string | null, input: PresentationInput): Promise<string> {
+  return withBrandDataTransaction(context, async (tx) => {
+    const existing = id
+      ? await tx.speakingPresentation.findFirst({ where: { id, brandId: context.brandId }, select: { id: true } })
+      : await tx.speakingPresentation.findFirst({ where: { brandId: context.brandId, title: { equals: input.title, mode: "insensitive" } }, select: { id: true } });
+    if (id && !existing) throw new Error("That presentation was not found.");
+    if (existing) {
+      await tx.speakingPresentation.update({ where: { id: existing.id }, data: input });
+      return existing.id;
+    }
+    const row = await tx.speakingPresentation.create({ data: { ...input, brandId: context.brandId }, select: { id: true } });
+    return row.id;
   });
 }
