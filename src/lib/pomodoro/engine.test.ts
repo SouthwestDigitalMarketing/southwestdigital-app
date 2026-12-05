@@ -12,6 +12,7 @@ import {
   parseSnapshot,
   preferredRhythm,
   rhythmsFor,
+  segmentFills,
 } from "./engine";
 
 class Clock {
@@ -198,5 +199,43 @@ describe("presets", () => {
     expect(describeSession(50, DIVISIONS[0])).toBe(
       "2 × 25-minute focus with 5-minute breaks, then a 15-minute long break.",
     );
+  });
+});
+
+describe("session plan", () => {
+  it("splits a 50-minute 25/5 sitting into work, rest, work, long rest", () => {
+    const { engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    expect(engine.sessionSegments()).toEqual([
+      { kind: "focus", minutes: 25 },
+      { kind: "short", minutes: 5 },
+      { kind: "focus", minutes: 25 },
+      { kind: "long", minutes: 15 },
+    ]);
+  });
+
+  it("keeps a one-sitting session as a single work block", () => {
+    const { engine } = makeEngine();
+    engine.startSession(15, null, null);
+    expect(engine.sessionSegments()).toEqual([{ kind: "focus", minutes: 15 }]);
+  });
+
+  it("counts elapsed across finished work and rest blocks", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    clock.advance(10 * 60);
+    expect(engine.sessionElapsed()).toBeCloseTo(10 * 60, 5);
+    clock.advance(15 * 60);
+    engine.poll();
+    clock.advance(2 * 60);
+    expect(engine.phase).toBe("short");
+    expect(engine.sessionElapsed()).toBeCloseTo(27 * 60, 5);
+  });
+
+  it("fills each block in order", () => {
+    const { engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    const fills = segmentFills(engine.sessionSegments(), 27 * 60);
+    expect(fills.map((item) => Number(item.fill.toFixed(2)))).toEqual([1, 0.4, 0, 0]);
   });
 });

@@ -14,6 +14,7 @@ import {
   preferredRhythm,
   rhythmFits,
   rhythmsFor,
+  segmentFills,
   type Alert,
   type EngineSnapshot,
 } from "@/lib/pomodoro/engine";
@@ -120,6 +121,12 @@ export function PomodoroTimer() {
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
   const refresh = useCallback(() => setTick((n) => n + 1), []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add("pomodoro-immersive");
+    return () => root.classList.remove("pomodoro-immersive");
+  }, []);
 
   useEffect(() => {
     if (!engine) return;
@@ -246,7 +253,7 @@ export function PomodoroTimer() {
   }
 
   const left = Math.max(0, engine.timeLeft());
-  const progress = engine.total > 0 ? Math.min(1, Math.max(0, 1 - left / engine.total)) : 0;
+  const sessionBar = segmentFills(engine.sessionSegments(), engine.sessionElapsed());
   const phase = engine.phase === "focus" ? "Focus" : engine.phase === "long" ? "Long break" : "Break";
   const primary = engine.running ? "Pause" : engine.everStarted ? "Start" : "Start";
   const total = PRESET_MINUTES[totalIndex] ?? 25;
@@ -310,12 +317,7 @@ export function PomodoroTimer() {
             <p className="font-mono text-[22vw] font-semibold leading-none tracking-tight tabular-nums landscape:text-[18vw]">
               {formatClock(left)}
             </p>
-            <div className="mt-4 h-2 w-full max-w-md overflow-hidden rounded-full bg-zinc-800">
-              <div
-                className={`h-full ${engine.phase === "focus" ? "bg-blue-500" : "bg-emerald-400"}`}
-                style={{ width: `${progress * 100}%` }}
-              />
-            </div>
+            <SessionBar segments={sessionBar} running={engine.running} />
           </div>
           <div className="grid w-full gap-3 landscape:w-[min(280px,36vw)] landscape:shrink-0">
             <Button primary onClick={() => { engine.toggle(); refresh(); }}>
@@ -338,6 +340,37 @@ export function PomodoroTimer() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function SessionBar({
+  segments,
+  running,
+}: {
+  segments: ReturnType<typeof segmentFills>;
+  running: boolean;
+}) {
+  return (
+    <div className="mt-4 flex h-2.5 w-full max-w-md gap-0.5" aria-hidden>
+      {segments.map((segment, index) => (
+        <div
+          key={`${segment.kind}-${index}`}
+          className="relative h-full min-w-1 overflow-hidden rounded-full bg-zinc-800"
+          style={{ flexGrow: Math.max(segment.minutes, 0.5), flexBasis: 0 }}
+        >
+          <div
+            className={`h-full ${
+              running
+                ? segment.kind === "focus"
+                  ? "bg-blue-500"
+                  : "bg-emerald-400"
+                : "bg-zinc-500"
+            }`}
+            style={{ width: `${segment.fill * 100}%` }}
+          />
+        </div>
+      ))}
     </div>
   );
 }

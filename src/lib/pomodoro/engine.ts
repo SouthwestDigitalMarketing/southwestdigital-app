@@ -44,6 +44,20 @@ export function preferredRhythm(totalMinutes: number): Division {
   );
 }
 
+/** How much of each session block is filled, for the work/rest bar. */
+export function segmentFills(
+  segments: SessionSegment[],
+  elapsedSeconds: number,
+): Array<SessionSegment & { fill: number }> {
+  let left = Math.max(0, elapsedSeconds);
+  return segments.map((segment) => {
+    const seconds = Math.max(0, segment.minutes) * 60;
+    const used = seconds > 0 ? Math.min(1, left / seconds) : 0;
+    left -= seconds;
+    return { ...segment, fill: Math.max(0, Math.min(1, used)) };
+  });
+}
+
 export function describeSession(totalMinutes: number, division: Division): string {
   if (!division.focus) {
     return `One ${totalMinutes}-minute sitting, no breaks.`;
@@ -66,6 +80,8 @@ export const PHASE_LABELS: Record<Phase, string> = {
 
 export type Alert = { summary: string; body: string };
 
+export type SessionSegment = { kind: Phase; minutes: number };
+
 export type EngineSnapshot = {
   version: 1;
   phase: Phase;
@@ -77,6 +93,8 @@ export type EngineSnapshot = {
   endsAt: number | null;
   everStarted: boolean;
   setupVisible: boolean;
+  /** True when the sitting is one block with no breaks in the plan. */
+  oneSitting: boolean;
 };
 
 const defaultPhaseMinutes = (): Record<Phase, number> => ({
@@ -106,6 +124,7 @@ export function defaultSnapshot(): EngineSnapshot {
     endsAt: null,
     everStarted: false,
     setupVisible: true,
+    oneSitting: false,
   };
 }
 
@@ -138,6 +157,7 @@ export function parseSnapshot(raw: unknown): EngineSnapshot | null {
     endsAt: value.endsAt ?? null,
     everStarted: Boolean(value.everStarted),
     setupVisible: Boolean(value.setupVisible),
+    oneSitting: Boolean(value.oneSitting),
   };
 }
 
@@ -151,6 +171,7 @@ export class Engine {
   endsAt: number | null;
   everStarted: boolean;
   setupVisible: boolean;
+  oneSitting: boolean;
   private now: () => number;
 
   constructor(options: { now?: () => number; snapshot?: EngineSnapshot } = {}) {
@@ -165,6 +186,7 @@ export class Engine {
     this.endsAt = snap.endsAt;
     this.everStarted = snap.everStarted;
     this.setupVisible = snap.setupVisible;
+    this.oneSitting = snap.oneSitting;
   }
 
   get running(): boolean {
@@ -192,7 +214,38 @@ export class Engine {
       endsAt: this.endsAt,
       everStarted: this.everStarted,
       setupVisible: this.setupVisible,
+      oneSitting: this.oneSitting,
     };
+  }
+
+  /** Whole session as work/rest blocks, same plan as the Mac menu-bar. */
+  sessionSegments(): SessionSegment[] {
+    if (this.oneSitting) {
+      return [{ kind: "focus", minutes: Math.max(this.total, 1) / 60 }];
+    }
+    const segments: SessionSegment[] = [];
+    for (let i = 0; i < this.roundsPerLongBreak; i += 1) {
+      segments.push({ kind: "focus", minutes: this.phaseMinutes.focus });
+      if (i < this.roundsPerLongBreak - 1) {
+        segments.push({ kind: "short", minutes: this.phaseMinutes.short });
+      } else {
+        segments.push({ kind: "long", minutes: this.phaseMinutes.long });
+      }
+    }
+    return segments;
+  }
+
+  /** Seconds run so far across the current session cycle. */
+  sessionElapsed(): number {
+    const segments = this.sessionSegments();
+    if (this.oneSitting) {
+      return Math.max(0, this.total - this.timeLeft());
+    }
+    const done = this.phase === "focus" ? this.focusDone * 2 : this.focusDone * 2 - 1;
+    const earlier = segments.slice(0, Math.max(0, done)).reduce((sum, segment) => sum + segment.minutes * 60, 0);
+    const current = segments[done];
+    const currentSeconds = current ? current.minutes * 60 : 0;
+    return earlier + Math.max(0, currentSeconds - this.timeLeft());
   }
 
   start(startedAt?: number): void {
@@ -247,12 +300,14 @@ export class Engine {
     this.phaseMinutes = defaultPhaseMinutes();
     this.roundsPerLongBreak = FOCUS_ROUNDS_PER_LONG_BREAK;
     this.focusDone = 0;
+    this.oneSitting = false;
   }
 
   startSession(totalMinutes: number, focusMinutes: number | null, breakMinutes: number | null): void {
     this.pause();
     this.endSession();
     const useDivision = Boolean(focusMinutes && focusMinutes <= totalMinutes);
+    this.oneSitting = !useDivision;
     if (useDivision && focusMinutes) {
       this.phaseMinutes.focus = focusMinutes;
       this.phaseMinutes.short = breakMinutes ?? SHORT_BREAK_MINUTES;
