@@ -47,7 +47,8 @@ const FADE = "linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16
  * The step bar as a slider (Tom, 2026-12-05): only the steps of the group on screen (Plan, Make or Ship, see
  * PhaseGroups), as icons (the step on screen also shows its name), in one row that scrolls sideways if it must, opened centered on the step
  * on screen, faded edges. ‹ › go to the previous and next step, crossing into the next or previous group at its
- * ends. The pills share the full width. Done = green icon, on screen = dark with its name, the rest = gray outline.
+ * ends. Steps are circles spread across the row; the one on screen
+ * is a dark pill with its name. Done = green, the rest = gray outline.
  */
 export function PhaseSlider({ planId, active, done }: { planId: string; active: PhaseId; done: PhaseId[] }) {
   const row = useRef<HTMLDivElement>(null);
@@ -79,7 +80,7 @@ export function PhaseSlider({ planId, active, done }: { planId: string; active: 
       )}
       <div
         ref={row}
-        className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative flex min-w-0 flex-1 justify-between gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{ WebkitMaskImage: FADE, maskImage: FADE }}
       >
         {steps.map((id) => {
@@ -99,8 +100,8 @@ export function PhaseSlider({ planId, active, done }: { planId: string; active: 
                 isActive
                   ? "shrink-0 bg-slate-900 px-3 text-white"
                   : isDone
-                    ? "min-w-10 flex-1 border border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "min-w-10 flex-1 border border-slate-200 text-slate-400"
+                    ? "w-10 shrink-0 border border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : "w-10 shrink-0 border border-slate-200 text-slate-400"
               }`}
             >
               <Icon size={18} aria-hidden="true" />
