@@ -204,6 +204,10 @@ export async function GET(
     cleanupPlan,
     cleanupInstallments,
     complexityCleanupAdd: checkout?.complexityCleanupAdd,
+    // Per-offer cleanup discount, frozen on the checkout (absent: legacy text).
+    cleanupDiscountPercent: checkout?.cleanupDiscountPercent ?? null,
+    cleanupDiscountLabel: checkout?.cleanupDiscountLabel ?? null,
+    cleanupTotalBeforeDiscount: checkout?.cleanupTotalBeforeDiscount ?? null,
     monthlyRate: recurringMonthlyTotal,
     additionalOneTimeTotal: checkout?.additionalOneTimeTotal,
     // Tier-filtered exactly like checkout, so no line appears that isn't

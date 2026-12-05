@@ -11,6 +11,10 @@ type PricingSnapshotItem = {
 
 type OneTimeSnapshotCard = {
   amountLabel: string;
+  /** Per-offer cleanup discount: the total before it, shown struck through. */
+  originalAmountLabel?: string;
+  /** Small tag beside the discounted total ("50% off"). */
+  discountTag?: string;
   detailRows?: string[];
 };
 
@@ -59,9 +63,17 @@ export default function PricingSnapshotSidebar({
                   One-Time
                 </p>
                 <p className="shrink-0 whitespace-nowrap text-xl font-semibold tabular-nums text-slate-900">
+                  {cleanupCard.originalAmountLabel ? (
+                    <span className="mr-1.5 text-base font-normal text-slate-400 line-through">{cleanupCard.originalAmountLabel}</span>
+                  ) : null}
                   {cleanupCard.amountLabel}
                 </p>
               </div>
+              {cleanupCard.discountTag ? (
+                <p className="mt-1 text-right">
+                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupCard.discountTag}</span>
+                </p>
+              ) : null}
               {cleanupCard.detailRows?.length ? (
                 <div className="mt-3 space-y-1 text-base leading-6 text-slate-500">
                   {cleanupCard.detailRows.map((row) => <p key={row}>{row}</p>)}

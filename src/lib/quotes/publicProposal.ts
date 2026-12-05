@@ -26,6 +26,7 @@ import {
   type CleanupInstallmentDue,
   type CleanupPaymentPlan,
 } from "@/lib/quotes/cleanupPlan";
+import { applyCleanupDiscount, readCleanupDiscount } from "@/lib/quotes/cleanupDiscount";
 import {
   asCompanyBundleSnapshot,
   buildCompanyBundleSnapshot,
@@ -286,6 +287,13 @@ export type PublicCleanupPlan = {
    * staff-only start date itself never publishes.
    */
   wrapUpWeeks: number;
+  /**
+   * Per-offer cleanup discount: the full-scope estimate before the discount,
+   * in cents. Present only when a discount applies (installments are then
+   * net of it), so the live view can still derive the per-month complexity
+   * rate from the gross figure. Absent keeps legacy payloads byte-identical.
+   */
+  totalBeforeDiscountCents?: number;
 };
 
 function isValidPeriodLike(value: unknown): value is { startMonth: number; endMonth: number } {
@@ -319,7 +327,10 @@ export function publicCleanupPlanForSnapshot(snapshotValue: unknown): PublicClea
     : 0;
   // Same estimate the stored checkout freezes (base + Spec 03 add), summed
   // over every snapshot period — the client refines it by selecting periods.
-  const totalCents = Math.round((maintainMonthly + complexityPerMonth) * backlogMonths * 100);
+  const grossCents = Math.round((maintainMonthly + complexityPerMonth) * backlogMonths * 100);
+  // Per-offer cleanup discount: installments are cut from the net estimate.
+  const discount = readCleanupDiscount(rawAssessment);
+  const totalCents = discount ? Math.round(applyCleanupDiscount(grossCents / 100, discount).net * 100) : grossCents;
   const plan = normalizeCleanupPlan(rawAssessment.cleanupPlan, { backlogMonths });
   return {
     caughtUpThrough: plan.caughtUpThrough,
@@ -331,6 +342,7 @@ export function publicCleanupPlanForSnapshot(snapshotValue: unknown): PublicClea
       amountCents: installment.amountCents,
       due: installment.due,
     })),
+    ...(discount ? { totalBeforeDiscountCents: grossCents } : {}),
   };
 }
 
@@ -478,6 +490,10 @@ export function toPublicBookkeepingProposal(
   // the "Why this price" sentence. Spread only when the offer was priced by
   // the rule, so legacy payloads stay byte-identical.
   const perTransactionWhy = toPublicPerTransactionWhy(snapshot.pricing);
+  // Per-offer cleanup discount (Tom, 2026-12-05): normalized percent + label
+  // cross only when a discount applies, so legacy payloads stay
+  // byte-identical. The select route reads them back from this payload.
+  const cleanupDiscount = readCleanupDiscount(record(snapshot).assessment);
   return {
     accountInventory,
     assessment: {
@@ -485,6 +501,9 @@ export function toPublicBookkeepingProposal(
       ...(serviceStartMonth !== null ? { serviceStartMonth } : {}),
       ...(firstPaymentCreditReason !== null ? { firstPaymentCreditReason } : {}),
       ...(monthlyAlongsideCleanup ? { monthlyAlongsideCleanup: true as const } : {}),
+      ...(cleanupDiscount
+        ? { cleanupDiscountPercent: cleanupDiscount.percent, cleanupDiscountLabel: cleanupDiscount.label }
+        : {}),
       additionalOptions: remapPublicDescription(assessment.additionalOptions, catalogCopy),
       bonuses: remapPublicDescription(assessment.bonuses, catalogCopy),
     },
