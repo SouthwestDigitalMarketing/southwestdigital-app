@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { staffProposalHref } from "@/lib/quotes/staffLinks";
 import Link from "next/link";
 import { buildHourlyCheckoutPresentation } from "@/lib/engagements/hourlyCheckoutPresentation";
 import { buildHourlyAgreementText } from "./hourlyAgreementText";
@@ -339,7 +340,7 @@ export function HourlyOfferBuilder({ initial }: { initial: HourlyOfferInitialSta
           <p className="text-sm text-emerald-800">
             Published.{" "}
             <Link
-              href={`${status.path}?staffPreview=1`}
+              href={staffProposalHref(status.path)}
               target="_blank"
               rel="noreferrer"
               className="font-semibold underline"
@@ -360,7 +361,7 @@ export function HourlyOfferBuilder({ initial }: { initial: HourlyOfferInitialSta
         {initial.publicPath ? (
           <p className="text-xs text-slate-500">
             <Link
-              href={`${initial.publicPath}?staffPreview=1`}
+              href={staffProposalHref(initial.publicPath)}
               target="_blank"
               rel="noreferrer"
               className="underline"

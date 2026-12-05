@@ -111,10 +111,10 @@ describe("offerOpenTarget", () => {
 
   it("opens published offers in staff preview in a new tab", () => {
     expect(offerOpenTarget({ ...input, stage: "READY" })).toEqual({
-      href: "/proposal/tok?staffPreview=1",
+      href: "/proposal/tok?internal=1",
       newTab: true,
     });
-    expect(offerOpenTarget({ ...input, stage: "SIGNED", frozen: true }).href).toBe("/proposal/tok?staffPreview=1");
+    expect(offerOpenTarget({ ...input, stage: "SIGNED", frozen: true }).href).toBe("/proposal/tok?internal=1");
   });
 
   it("opens drafts in the editor, even with a token", () => {

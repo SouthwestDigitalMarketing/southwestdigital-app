@@ -1,4 +1,5 @@
 import { isQuoteFrozen } from "./isQuoteFrozen";
+import { staffProposalHref } from "./staffLinks";
 import { resumeOfferHref } from "./kinds";
 import type { LifecycleStage } from "./lifecycle";
 
@@ -105,9 +106,10 @@ export function offerOpenTarget(input: {
   publicToken: string | null;
   stage: LifecycleStage;
   frozen: boolean;
+  staffAccess?: boolean;
 }): { href: string; newTab: boolean } {
   if (input.publicToken && input.stage !== "DRAFT") {
-    return { href: `/proposal/${input.publicToken}?staffPreview=1`, newTab: true };
+    return { href: staffProposalHref(`/proposal/${input.publicToken}`, { staffAccess: input.staffAccess }), newTab: true };
   }
   if (input.frozen) return { href: `/offers/${input.id}`, newTab: false };
   return {

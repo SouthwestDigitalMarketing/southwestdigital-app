@@ -1,4 +1,5 @@
 import { isQuoteFrozen } from "@/lib/quotes/isQuoteFrozen";
+import { proposalNeedsStaffAccess, staffProposalHref } from "@/lib/quotes/staffLinks";
 import Link from "next/link";
 import { Copy, Eye, FlaskConical } from "lucide-react";
 import { BrandStatus, type Prisma } from "@prisma/client";
@@ -364,6 +365,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
         publicToken: quote.publicToken,
         stage,
         frozen: isQuoteFrozen(quote),
+        staffAccess: proposalNeedsStaffAccess(quote),
       });
       return { id: quote.id, clientLabel, daysStale, stageHint, action, open };
     })
@@ -492,7 +494,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
               snapshot: rowSnapshot,
             })
           : quote.publicToken
-            ? `/proposal/${quote.publicToken}?staffPreview=1`
+            ? staffProposalHref(`/proposal/${quote.publicToken}`, { staffAccess: proposalNeedsStaffAccess(quote) })
             : `/offers/${quote.id}`,
       ];
     }),
@@ -642,7 +644,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
                 const isDraft = itemBucket === "draft";
                 const editHref = resumeOfferHref({ id: quote.id, kind, snapshot });
                 const publishedProposalHref = quote.publicToken
-                  ? `/proposal/${quote.publicToken}?staffPreview=1`
+                  ? staffProposalHref(`/proposal/${quote.publicToken}`, { staffAccess: proposalNeedsStaffAccess(quote) })
                   : null;
                 const lifecycleStage = deriveLifecycleStage({
                   status: quote.status,
@@ -714,6 +716,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
                   publicToken: quote.publicToken,
                   stage: lifecycleStage,
                   frozen: quoteFrozen,
+                  staffAccess: proposalNeedsStaffAccess(quote),
                 });
                 return (
                   <tr

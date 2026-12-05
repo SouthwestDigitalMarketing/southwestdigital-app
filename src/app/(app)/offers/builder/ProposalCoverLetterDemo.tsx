@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { staffProposalHref } from "@/lib/quotes/staffLinks";
 import Link from "next/link";
 import { Check, Copy, ExternalLink, MessageSquare, Send } from "lucide-react";
 import ProposalAppDemoHeader from "./ProposalAppDemoHeader";
@@ -291,7 +292,7 @@ ${effectiveEmailBody}`;
                 <input readOnly value={proposalUrl || "Saving…"} className={INPUT_CLASS_NAME} />
                 {proposalUrl ? (
                   <a
-                    href={`${proposalUrl}${proposalUrl.includes("?") ? "&" : "?"}staffPreview=1`}
+                    href={staffProposalHref(proposalUrl)}
                     target="_blank"
                     rel="noreferrer"
                     aria-label="Preview proposal as staff (opens in new tab)"
