@@ -10,6 +10,7 @@ import {
 import { readAcceptedPayment, readAcceptedSelection } from "@/lib/engagements/acceptedPayment";
 import { publicCreditCarryoverForCheckout } from "@/lib/quotes/publicProposal";
 import { remainingCreditLine } from "@/lib/quotes/serviceStartDisplay";
+import { cleanupDiscountedTotalText, readCleanupDiscount } from "@/lib/quotes/cleanupDiscount";
 import AgreementTextView from "@/app/(app)/offers/builder/AgreementTextView";
 import CleanupTermsBlock from "@/app/(app)/offers/builder/CleanupTermsBlock";
 import { agreementMentionsFileFee } from "@/lib/agreements/template";
@@ -71,6 +72,19 @@ export default async function ProposalReceiptPage({ params }: { params: Promise<
   const carryLine = carryover
     ? remainingCreditLine(carryover.creditRemaining, carryover.creditRemainingReason)
     : null;
+  // Per-offer cleanup discount frozen on the checkout: cleanupTotal is the
+  // net; show the original, the discount and the net. Absent: as before.
+  const cleanupDiscount = checkout ? readCleanupDiscount(checkout) : null;
+  const cleanupDiscountGross = cleanupDiscount && checkout?.cleanupTotalBeforeDiscount !== undefined
+    ? checkout.cleanupTotalBeforeDiscount
+    : null;
+  const cleanupDiscountLine = cleanupDiscount && checkout && cleanupDiscountGross !== null
+    ? cleanupDiscountedTotalText(cleanupDiscount, {
+        gross: cleanupDiscountGross,
+        net: checkout.cleanupTotal,
+        discount: Math.round((cleanupDiscountGross - checkout.cleanupTotal) * 100) / 100,
+      })
+    : null;
   const payment = isRecord(acceptance.payment) ? acceptance.payment : {};
   const paid = quote.engagement.onboardingFeeStatus === "PAID" || payment.status === "paid";
   const noPaymentRequired = quote.engagement.onboardingFeeStatus === "WAIVED" && readAcceptedPayment(onboardingData)?.amountInCents === 0;
@@ -116,7 +130,7 @@ export default async function ProposalReceiptPage({ params }: { params: Promise<
               <h2 className="font-bold">Your agreed payment schedule</h2>
               <p>Initial payment: {formatUsd(checkout.amountDueNow)}.</p>
               {carryLine ? <p>{carryLine}</p> : null}
-              {(checkout.cleanupMonths ?? 0) > 0 ? <p>Cleanup estimate: {checkout.cleanupMonths} months × {formatUsd(checkout.cleanupMonthlyRate ?? 0)} = {formatUsd(checkout.cleanupTotal - (checkout.complexityCleanupAdd ?? 0))}.{(checkout.complexityCleanupAdd ?? 0) > 0 ? ` Complexity adjustment: ${formatUsd(checkout.complexityCleanupAdd ?? 0)}. Estimated Cleanup Total: ${formatUsd(checkout.cleanupTotal)}.` : ""} This estimate was not part of the initial payment. Cleanup scope, price, and payment milestones require your approval after discovery.</p> : null}
+              {(checkout.cleanupMonths ?? 0) > 0 ? <p>Cleanup estimate: {checkout.cleanupMonths} months × {formatUsd(checkout.cleanupMonthlyRate ?? 0)} = {cleanupDiscountLine && (checkout.complexityCleanupAdd ?? 0) <= 0 ? cleanupDiscountLine : formatUsd((cleanupDiscountGross ?? checkout.cleanupTotal) - (checkout.complexityCleanupAdd ?? 0))}.{(checkout.complexityCleanupAdd ?? 0) > 0 ? ` Complexity adjustment: ${formatUsd(checkout.complexityCleanupAdd ?? 0)}. Estimated Cleanup Total: ${cleanupDiscountLine ?? formatUsd(checkout.cleanupTotal)}.` : ""} This estimate was not part of the initial payment. Cleanup scope, price, and payment milestones require your approval after discovery.</p> : null}
               {checkout.cleanupPlan && (checkout.cleanupMonths ?? 0) > 0 && checkout.cleanupInstallments ? (
                 <div className="space-y-2 border-t border-slate-200 pt-3">
                   <CleanupTermsBlock

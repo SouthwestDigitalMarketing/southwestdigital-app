@@ -16,6 +16,12 @@ import {
 } from "@/lib/quotes/cleanupPlan";
 import { staffDateKey } from "@/lib/quotes/staffDates";
 import {
+  applyCleanupDiscount,
+  normalizeCleanupDiscountLabel,
+  normalizeCleanupDiscountPercent,
+  readCleanupDiscount,
+} from "@/lib/quotes/cleanupDiscount";
+import {
   creditCarryover,
   isServiceStartMonth,
   readMonthlyAlongsideCleanup,
@@ -50,6 +56,15 @@ export type ProposalCheckoutSummary = ProposalCheckoutSelection & {
   additionalOneTimeTotal?: number;
   /** Spec 03 complexity cleanup weight inside cleanupTotal; absent when none applies. */
   complexityCleanupAdd?: number;
+  /**
+   * Per-offer cleanup discount (Tom, 2026-12-05), frozen at selection.
+   * `cleanupTotal` (and the installments) are already net of it;
+   * `cleanupTotalBeforeDiscount` is the estimate before it. All three keys
+   * are absent when no discount applies, so other checkouts hash as before.
+   */
+  cleanupDiscountPercent?: number;
+  cleanupDiscountLabel?: string;
+  cleanupTotalBeforeDiscount?: number;
   /** Months of recurring service covered by today's payment: 1, or 12 on a prepaid annual term. */
   prepaidMonths?: number;
   /**
@@ -214,6 +229,16 @@ export function parseStoredProposalCheckout(value: unknown): ProposalCheckoutSum
     } : {}),
     ...(typeof value.complexityCleanupAdd === "number" && Number.isFinite(value.complexityCleanupAdd) && value.complexityCleanupAdd > 0 ? {
       complexityCleanupAdd: value.complexityCleanupAdd,
+    } : {}),
+    // Per-offer cleanup discount: only a positive percent with a finite
+    // pre-discount total parses; anything else reads as no discount.
+    ...(normalizeCleanupDiscountPercent(value.cleanupDiscountPercent) > 0
+      && typeof value.cleanupTotalBeforeDiscount === "number"
+      && Number.isFinite(value.cleanupTotalBeforeDiscount)
+      && value.cleanupTotalBeforeDiscount >= 0 ? {
+      cleanupDiscountPercent: normalizeCleanupDiscountPercent(value.cleanupDiscountPercent),
+      cleanupDiscountLabel: normalizeCleanupDiscountLabel(value.cleanupDiscountLabel),
+      cleanupTotalBeforeDiscount: value.cleanupTotalBeforeDiscount,
     } : {}),
     ...(value.paymentScheduleVersion === 2 ? {
       paymentScheduleVersion: 2 as const,
@@ -434,7 +459,12 @@ export function buildProposalCheckoutSummary(
     creditApplied: money(finiteNumber(assessment.firstPaymentCredit)),
     ...(alongsideStartMonth ? { monthlyAlongsideCleanup: true, serviceStartMonth: alongsideStartMonth } : {}),
   });
-  const cleanupTotalWithComplexity = money(cleanupTotal + complexityCleanupAdd);
+  // Per-offer cleanup discount (Tom, 2026-12-05): applies to the whole
+  // cleanup estimate (complexity add included) and nothing else. The net is
+  // the stored cleanupTotal, so installments and every reader use it.
+  const cleanupDiscount = selectedCleanupMonths > 0 ? readCleanupDiscount(assessment) : null;
+  const discountedCleanup = applyCleanupDiscount(money(cleanupTotal + complexityCleanupAdd), cleanupDiscount);
+  const cleanupTotalWithComplexity = discountedCleanup.net;
   // Spec 04: store the wrap-up plan + frozen installments only when the
   // snapshot had a plan and months were selected. The plan is refreshed for
   // the selection date (M1 caught-up-through from the selected periods, M3
@@ -518,6 +548,12 @@ export function buildProposalCheckoutSummary(
     ...(alongsideStartMonth ? { monthlyAlongsideCleanup: true as const } : {}),
     // Only present when a complexity cleanup add applies (legacy: absent).
     ...(complexityCleanupAdd > 0 ? { complexityCleanupAdd } : {}),
+    // Only present when a cleanup discount applies (legacy: absent).
+    ...(cleanupDiscount ? {
+      cleanupDiscountPercent: cleanupDiscount.percent,
+      cleanupDiscountLabel: cleanupDiscount.label,
+      cleanupTotalBeforeDiscount: discountedCleanup.gross,
+    } : {}),
     // Only present when the snapshot had a cleanupPlan and months were
     // selected (legacy: absent, so stored terms hash exactly as before).
     ...(normalizedCleanupPlan && storedCleanupInstallments

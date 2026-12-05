@@ -19,6 +19,12 @@ import {
   serviceStartText,
 } from "@/lib/quotes/serviceStart";
 import { remainingCreditLine } from "@/lib/quotes/serviceStartDisplay";
+import {
+  applyCleanupDiscount,
+  cleanupDiscountTag,
+  formatCleanupDiscountPercent,
+  type CleanupDiscount,
+} from "@/lib/quotes/cleanupDiscount";
 import CleanupTermsBlock from "./CleanupTermsBlock";
 
 const fmt = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -29,7 +35,7 @@ export default function ProposalPaymentPlan({
   cleanupPlan = null, cleanupInstallments, brandName = "us", complexityCleanupAdd = 0, cleanupIsEstimate = false,
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
-  monthlyAlongsideCleanup = false,
+  monthlyAlongsideCleanup = false, cleanupDiscount = null,
 }: {
   cleanupMonths: number;
   cleanupMonthlyRate: number;
@@ -116,6 +122,14 @@ export default function ProposalPaymentPlan({
    * so. False (default) renders exactly as today.
    */
   monthlyAlongsideCleanup?: boolean;
+  /**
+   * Per-offer cleanup discount (Tom, 2026-12-05). Applies to the whole
+   * displayed cleanup estimate (complexity add included): the total shows
+   * the original struck through, the net, and a "50% off" tag, and the
+   * fallback installments are cut from the net. Passed installments must
+   * already be net. Null (default) renders exactly as today.
+   */
+  cleanupDiscount?: CleanupDiscount | null;
 }) {
   const alongsideMonth = monthlyAlongsideCleanup && cleanupMonths > 0 && isServiceStartMonth(serviceStartMonth)
     ? serviceStartMonth
@@ -137,9 +151,11 @@ export default function ProposalPaymentPlan({
   // The fallback cut covers the whole displayed estimate: the schedule total
   // is months × rate only, so the complexity add joins it here. Frozen
   // post-selection installments already include the add and pass through.
+  const discountedCleanup = applyCleanupDiscount(schedule.cleanupTotal + cleanupComplexityAdd, cleanupDiscount);
+  const activeCleanupDiscount = cleanupDiscount && discountedCleanup.discount > 0 ? cleanupDiscount : null;
   const planInstallments = cleanupInstallments
     ?? (withCleanupPlan && cleanupPlan
-      ? buildCleanupInstallments(Math.round((schedule.cleanupTotal + cleanupComplexityAdd) * 100), cleanupPlan)
+      ? buildCleanupInstallments(Math.round(discountedCleanup.net * 100), cleanupPlan)
       : []);
   // Pre-selection length mode: show "about N weeks after you accept" instead
   // of the wrap-up calendar date, which would go stale before the client
@@ -216,7 +232,18 @@ export default function ProposalPaymentPlan({
           <p className="font-semibold">Estimated cleanup — later</p>
           <p className="mt-2">{cleanupMonths} {cleanupMonths === 1 ? "month" : "months"} × {fmt(cleanupMonthlyRate)}/month = <strong>{fmt(schedule.cleanupTotal)}</strong></p>
           {cleanupComplexityAdd > 0 ? <p className="mt-1">Complexity adjustment: {fmt(cleanupComplexityAdd)}</p> : null}
-          {cleanupComplexityAdd > 0 ? <p className="mt-1">Estimated cleanup total: <strong>{fmt(schedule.cleanupTotal + cleanupComplexityAdd)}</strong></p> : null}
+          {cleanupComplexityAdd > 0 && !activeCleanupDiscount ? <p className="mt-1">Estimated cleanup total: <strong>{fmt(schedule.cleanupTotal + cleanupComplexityAdd)}</strong></p> : null}
+          {activeCleanupDiscount ? (
+            <>
+              <p className="mt-1">{`${activeCleanupDiscount.label} (${formatCleanupDiscountPercent(activeCleanupDiscount.percent)}% off): -${fmt(discountedCleanup.discount)}`}</p>
+              <p className="mt-1">
+                Estimated cleanup total:{" "}
+                <span className="mr-1 text-slate-400 line-through">{fmt(discountedCleanup.gross)}</span>
+                <strong>{fmt(discountedCleanup.net)}</strong>
+                <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span>
+              </p>
+            </>
+          ) : null}
           <p className="mt-2 text-xs leading-5 text-slate-600">Estimate only. Final scope, price, and payment milestones require your approval after discovery. Not charged today.</p>
           {withCleanupPlan && wordingPlan ? (
             <div className="mt-3 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-600">

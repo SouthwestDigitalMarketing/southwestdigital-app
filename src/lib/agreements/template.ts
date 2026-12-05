@@ -22,6 +22,7 @@ import {
   serviceStartText,
 } from "@/lib/quotes/serviceStart";
 import { creditAppliedLabel, remainingCreditLine } from "@/lib/quotes/serviceStartDisplay";
+import { cleanupDiscountedTotalText, readCleanupDiscount } from "@/lib/quotes/cleanupDiscount";
 import type { CleanupInstallment, CleanupPlan } from "@/lib/quotes/cleanupPlan";
 // The one strict Spec 04 validators live in cleanupPlan and are shared with
 // the checkout parser (and through it the receipt); re-exported here so
@@ -243,6 +244,17 @@ export type AgreementRenderInput = {
    */
   complexityCleanupAdd?: number | null;
   /**
+   * Per-offer cleanup discount (stored checkout `cleanupDiscountPercent` /
+   * `cleanupDiscountLabel`, Tom 2026-12-05). `cleanupTotal` is then the net
+   * estimate; the staged fee line shows the original, the discount and the
+   * net. `cleanupTotalBeforeDiscount` is the frozen pre-discount total
+   * (derived from months × rate + complexity add when absent). 0 or absent
+   * renders byte-identical to today.
+   */
+  cleanupDiscountPercent?: number | null;
+  cleanupDiscountLabel?: string | null;
+  cleanupTotalBeforeDiscount?: number | null;
+  /**
    * Monthly service rate billed by the extension clause. Falls back to
    * recurringMonthlyTotal so callers that only know the monthly total
    * still render the right rate.
@@ -435,7 +447,26 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
   const complexityAdd = typeof input.complexityCleanupAdd === "number" && Number.isFinite(input.complexityCleanupAdd) && input.complexityCleanupAdd > 0
     ? Math.round(input.complexityCleanupAdd * 100) / 100
     : 0;
-  const cleanupBaseTotal = staged && input.hasCleanup && complexityAdd > 0
+  // Per-offer cleanup discount: cleanupTotal is the net; show the original,
+  // the discount and the net on the staged estimate line.
+  const cleanupDiscount = staged && input.hasCleanup
+    ? readCleanupDiscount({ cleanupDiscountPercent: input.cleanupDiscountPercent, cleanupDiscountLabel: input.cleanupDiscountLabel })
+    : null;
+  const cleanupGrossTotal = cleanupDiscount
+    ? typeof input.cleanupTotalBeforeDiscount === "number" && Number.isFinite(input.cleanupTotalBeforeDiscount)
+      ? Math.round(input.cleanupTotalBeforeDiscount * 100) / 100
+      : Math.round(((input.cleanupMonths ?? 0) * (input.cleanupMonthlyRate ?? 0) + complexityAdd) * 100) / 100
+    : null;
+  const cleanupDiscountText = cleanupDiscount && cleanupGrossTotal !== null
+    ? cleanupDiscountedTotalText(cleanupDiscount, {
+        gross: cleanupGrossTotal,
+        net: input.cleanupTotal ?? 0,
+        discount: Math.round((cleanupGrossTotal - (input.cleanupTotal ?? 0)) * 100) / 100,
+      })
+    : null;
+  const cleanupBaseTotal = cleanupGrossTotal !== null
+    ? Math.round((cleanupGrossTotal - complexityAdd) * 100) / 100
+    : staged && input.hasCleanup && complexityAdd > 0
     ? Math.round(((input.cleanupTotal ?? 0) - complexityAdd) * 100) / 100
     : (input.cleanupTotal ?? 0);
   const feeLines = [
@@ -443,12 +474,12 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
     `Ongoing Monthly Services: ${formatCurrency(companyMonthlyLines.length > 0 ? companyMonthlyTotal : (input.recurringMonthlyTotal ?? 0))} per month`,
     `Agreement Term:           ${input.agreementTerm === "12-month" ? "12 months" : "Month-to-month"}`,
     staged && input.hasCleanup
-      ? `Estimated Cleanup (not due today): ${input.cleanupMonths ?? 0} months × ${formatCurrency(input.cleanupMonthlyRate ?? 0)} = ${formatCurrency(cleanupBaseTotal)}${cleanupPlan && cleanupInstallments ? `. ${cleanupPaymentPlanText(cleanupPlan, cleanupInstallments)}` : ""}`
+      ? `Estimated Cleanup (not due today): ${input.cleanupMonths ?? 0} months × ${formatCurrency(input.cleanupMonthlyRate ?? 0)} = ${cleanupDiscountText && complexityAdd <= 0 ? cleanupDiscountText : formatCurrency(cleanupBaseTotal)}${cleanupPlan && cleanupInstallments ? `. ${cleanupPaymentPlanText(cleanupPlan, cleanupInstallments)}` : ""}`
       : (input.cleanupTotal ?? 0) > 0
       ? `Selected Cleanup Work:  ${formatCurrency(input.cleanupTotal ?? 0)}`
       : null,
     staged && input.hasCleanup && complexityAdd > 0 ? `Complexity adjustment: ${formatCurrency(complexityAdd)}` : null,
-    staged && input.hasCleanup && complexityAdd > 0 ? `Estimated Cleanup Total: ${formatCurrency(input.cleanupTotal ?? 0)}` : null,
+    staged && input.hasCleanup && complexityAdd > 0 ? `Estimated Cleanup Total: ${cleanupDiscountText ?? formatCurrency(input.cleanupTotal ?? 0)}` : null,
     (input.onboardingFee ?? 0) > 0
       ? `${staged && input.hasCleanup ? "Onboarding + Discovery" : "Onboarding Fee"}:         ${formatCurrency(input.onboardingFee ?? 0)}`
       : `${staged && input.hasCleanup ? "Onboarding + Discovery" : "Onboarding Fee"}:         Waived`,

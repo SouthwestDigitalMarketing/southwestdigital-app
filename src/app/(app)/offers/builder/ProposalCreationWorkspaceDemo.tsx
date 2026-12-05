@@ -149,6 +149,14 @@ export {
   reconcileProposalAssessmentWithCatalog,
   type ProposalCatalogAssessmentSlice,
 } from "./proposalCatalogSync";
+import {
+  applyCleanupDiscount,
+  CLEANUP_DISCOUNT_LABEL_MAX_LENGTH,
+  cleanupDiscountTag,
+  DEFAULT_CLEANUP_DISCOUNT_LABEL,
+  normalizeCleanupDiscountPercent,
+  readCleanupDiscount,
+} from "@/lib/quotes/cleanupDiscount";
 
 export type { PackageId } from "./proposalPackageNames";
 export type ProposalBonusId =
@@ -447,6 +455,14 @@ export type AssessmentState = {
    * behaviour; only active with a valid `serviceStartMonth`.
    */
   monthlyAlongsideCleanup?: boolean;
+  /**
+   * Per-offer cleanup (catch-up) discount, 0–100 (Tom, 2026-12-05). Applies
+   * to the historical cleanup estimate only — never monthly service,
+   * onboarding or add-ons. Absent/0 = no discount (existing offers unchanged).
+   */
+  cleanupDiscountPercent?: number;
+  /** Client-facing label for the discount; "" / absent = "Catch-up discount". */
+  cleanupDiscountLabel?: string;
   showOriginalOneTimePrices: boolean;
   annualSavingsPercent: number;
   packageNames: ProposalPackageNames;
@@ -2015,7 +2031,18 @@ export function getProposalPricingSnapshotItems(assessment: AssessmentState) {
   }));
 }
 
-export function getProposalPricingSnapshotCleanupCard(assessment: AssessmentState) {
+export type ProposalPricingSnapshotCleanupCard = {
+  amountLabel: string;
+  detailRows?: string[];
+  /** Per-offer cleanup discount: the one-time total before it (struck through). */
+  originalAmountLabel?: string;
+  /** "50% off" tag beside the discounted total. */
+  discountTag?: string;
+};
+
+export function getProposalPricingSnapshotCleanupCard(
+  assessment: AssessmentState,
+): ProposalPricingSnapshotCleanupCard | undefined {
   const { cleanupMonths, packagePricing, hasCatchUpPricing } =
     getProposalPricingSnapshotData(assessment);
 
@@ -2037,9 +2064,14 @@ export function getProposalPricingSnapshotCleanupCard(assessment: AssessmentStat
   const complexityCleanup = staged ? maintainPricing.complexity : undefined;
   const complexityCleanupPerMonth = complexityCleanup?.cleanupPerMonthTotal ?? 0;
   const complexityCleanupTotal = complexityCleanup?.cleanupTotal ?? 0;
-  const totalOneTime = maintainPricing.totalOneTime + onboardingFee + complexityCleanupTotal;
+  // Per-offer cleanup discount: off the cleanup estimate (base + complexity
+  // add) only — onboarding and the required adjustments are untouched.
+  const cleanupDiscount = staged ? readCleanupDiscount(assessment) : null;
+  const discountedCleanup = applyCleanupDiscount(maintainPricing.catchUpBase + complexityCleanupTotal, cleanupDiscount);
+  const grossOneTime = maintainPricing.totalOneTime + onboardingFee + complexityCleanupTotal;
+  const totalOneTime = Math.round((grossOneTime - discountedCleanup.discount) * 100) / 100;
 
-  if (totalOneTime <= 0) return undefined;
+  if (grossOneTime <= 0) return undefined;
 
   // This total is the one-time value of the deal, not the signing charge. The
   // client pays onboarding/discovery at signing; cleanup is an estimate they
@@ -2063,6 +2095,11 @@ export function getProposalPricingSnapshotCleanupCard(assessment: AssessmentStat
       } = ${formatCurrency(complexityCleanupTotal)}`,
     );
   }
+  if (cleanupDiscount && discountedCleanup.discount > 0) {
+    detailRows.push(
+      `${cleanupDiscount.label} (${cleanupDiscountTag(cleanupDiscount)}): -${formatCurrency(discountedCleanup.discount)}; cleanup estimate ${formatCurrency(discountedCleanup.gross)} → ${formatCurrency(discountedCleanup.net)}`,
+    );
+  }
   if (maintainPricing.assessmentOneTimeAdjustments > 0) {
     detailRows.push(`${formatCurrency(maintainPricing.assessmentOneTimeAdjustments)} required adjustments`);
   }
@@ -2072,8 +2109,13 @@ export function getProposalPricingSnapshotCleanupCard(assessment: AssessmentStat
     );
   }
 
+  const discountLabels: { originalAmountLabel?: string; discountTag?: string } =
+    cleanupDiscount && discountedCleanup.discount > 0
+      ? { originalAmountLabel: formatCurrency(grossOneTime), discountTag: cleanupDiscountTag(cleanupDiscount) }
+      : {};
   return {
     amountLabel: formatCurrency(totalOneTime),
+    ...discountLabels,
     detailRows,
   };
 }
@@ -2323,6 +2365,9 @@ export default function ProposalCreationWorkspaceDemo({
       ...(assessment.discretionaryMultiplier !== 1 ? [["Override reason", assessment.discretionaryMultiplierNote] as [string, string]] : []),
       ["Annual savings", `${assessment.annualSavingsPercent}%`],
       ["Onboarding fee", assessment.waiveOnboardingFee ? "Waived" : assessment.onboardingFeeOverride === null ? "Calculated" : formatCurrency(assessment.onboardingFeeOverride)],
+      ...(readCleanupDiscount(assessment)
+        ? [["Cleanup discount", `${cleanupDiscountTag(readCleanupDiscount(assessment)!)} (${readCleanupDiscount(assessment)!.label})`] as [string, string]]
+        : []),
     ],
     "Internal Assessment Notes": [["Notes", assessment.assessmentNotes]],
   };
@@ -3548,6 +3593,40 @@ export default function ProposalCreationWorkspaceDemo({
                               />
                             </FieldLabel>
                             <p className="mt-2 text-base text-slate-500">Leave blank for the calculated fee. If waived, this amount is shown with a strikethrough on the proposal.</p>
+                            <div className="mt-4 grid gap-4 md:grid-cols-2">
+                              <FieldLabel label="Cleanup discount %">
+                                <div className="relative">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step={1}
+                                    placeholder="0"
+                                    value={assessment.cleanupDiscountPercent || ""}
+                                    onChange={(event) => {
+                                      updateAssessment("cleanupDiscountPercent", normalizeCleanupDiscountPercent(event.target.value));
+                                    }}
+                                    className={`${INPUT_CLASS_NAME} pr-10`}
+                                  />
+                                  <span className="pointer-events-none absolute inset-y-0 right-3 inline-flex items-center text-base font-semibold text-slate-400">
+                                    %
+                                  </span>
+                                </div>
+                              </FieldLabel>
+                              <FieldLabel label="Discount label (shown to the client)">
+                                <input
+                                  type="text"
+                                  maxLength={CLEANUP_DISCOUNT_LABEL_MAX_LENGTH}
+                                  placeholder={DEFAULT_CLEANUP_DISCOUNT_LABEL}
+                                  value={assessment.cleanupDiscountLabel ?? ""}
+                                  onChange={(event) => {
+                                    updateAssessment("cleanupDiscountLabel", event.target.value);
+                                  }}
+                                  className={INPUT_CLASS_NAME}
+                                />
+                              </FieldLabel>
+                            </div>
+                            <p className="mt-2 text-base text-slate-500">Takes this percent off the historical cleanup (catch-up) estimate only, for every package. Monthly service, onboarding and add-ons do not change. The proposal shows the original struck through. 0 = no discount.</p>
                             <label className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-medium text-slate-700">
                               <input
                                 type="checkbox"

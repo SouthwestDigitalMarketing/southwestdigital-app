@@ -413,6 +413,9 @@ export async function duplicateQuoteAction(formData: FormData) {
     delete freshAssessment.serviceStartMonth;
     // The monthly-alongside-cleanup option rides that month; clear it too.
     delete freshAssessment.monthlyAlongsideCleanup;
+    // A per-offer cleanup discount is a promotion for this client only.
+    delete freshAssessment.cleanupDiscountPercent;
+    delete freshAssessment.cleanupDiscountLabel;
   }
   const snapshot = {
     ...sourceSnapshot,

@@ -133,6 +133,7 @@ import {
 } from "@/lib/quotes/packagePricing";
 import { resolveProposalPackageName } from "./proposalPackageNames";
 import { includedServicePackages, proposalServiceAddOns, serviceIsApplicable } from "@/lib/quotes/proposalServices";
+import { applyCleanupDiscount, cleanupDiscountTag, readCleanupDiscount, type CleanupDiscount } from "@/lib/quotes/cleanupDiscount";
 
 type CloudflareStreamEvent = "play" | "pause" | "ended" | "loadeddata" | "canplay";
 
@@ -246,6 +247,13 @@ type ServiceRow = {
   cleanupPeriodKey?: string;
   platformTag?: "QBO" | "Stessa" | "Sage";
   required?: boolean;
+  /**
+   * Per-offer cleanup discount on a cleanup row: the price before the
+   * discount (shown struck through) and the small tag ("50% off"). Absent
+   * when no discount applies, so legacy rows are unchanged.
+   */
+  originalPrice?: number;
+  discountTag?: string;
 };
 
 type ProposalOption = {
@@ -279,6 +287,10 @@ type CheckoutSummary = {
   cleanupInstallments?: CleanupInstallment[];
   /** Spec 03 complexity cleanup weight inside cleanupTotal (stored checkout). */
   complexityCleanupAdd?: number;
+  /** Per-offer cleanup discount frozen on the stored checkout (cleanupTotal is net). */
+  cleanupDiscountPercent?: number;
+  cleanupDiscountLabel?: string;
+  cleanupTotalBeforeDiscount?: number;
   /** Spec 06 frozen start month + carry-over (stored checkout, post-selection). */
   serviceStartMonth?: string;
   /** Monthly service runs alongside the cleanup (stored checkout, post-selection). */
@@ -580,7 +592,12 @@ function isOnboarding(row: ServiceRow) {
 
 // ─── Option builder ───────────────────────────────────────────────────────────
 
-function buildCleanupRows(periods: HistoricalCleanupPeriod[], maintainMonthly: number, optionId: OptionId): ServiceRow[] {
+function buildCleanupRows(
+  periods: HistoricalCleanupPeriod[],
+  maintainMonthly: number,
+  optionId: OptionId,
+  discount: CleanupDiscount | null = null,
+): ServiceRow[] {
   const currentYear = new Date().getFullYear();
   return [...periods]
     .sort((a, b) => (a.year * 12 + a.startMonth) - (b.year * 12 + b.startMonth))
@@ -597,6 +614,15 @@ function buildCleanupRows(periods: HistoricalCleanupPeriod[], maintainMonthly: n
         priceType: "Fixed",
         quantity: 1,
         price: maintainMonthly * periodMonthCount(period),
+        // Per-offer cleanup discount: the row shows the net price with the
+        // original struck through and a small "50% off" tag.
+        ...(discount
+          ? {
+              price: applyCleanupDiscount(maintainMonthly * periodMonthCount(period), discount).net,
+              originalPrice: maintainMonthly * periodMonthCount(period),
+              discountTag: cleanupDiscountTag(discount),
+            }
+          : {}),
         note: isPrior
           ? `We will complete this work in ${platform}. Includes reconciliation for ${range} ${period.year}, tax-year reports, beginning and ending journal entries, and reasonable tax-preparer coordination.`
           : `We will complete this work in ${platform} and bring the books current through ${periodEndLabel(period)}. Ongoing monthly bookkeeping begins with ${nextMonthAfterCleanup(periods) ?? "the following month"}.`,
@@ -699,7 +725,7 @@ export function buildOptions(
           : row,
       ),
       oneTimeRows: [
-        ...buildCleanupRows(periods, maintainMonthly, id),
+        ...buildCleanupRows(periods, maintainMonthly, id, readCleanupDiscount(assessment)),
         onboardingRow,
         ...oneTimeBonuses,
       ],
@@ -733,7 +759,10 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
   waivedLabel?: string;
 }) {
   const currentPrice = row.price * row.quantity;
-  const showWaivedPrice = originalPrice != null && originalPrice > currentPrice;
+  // Per-offer cleanup discount rows carry their own original + tag.
+  const struckPrice = originalPrice ?? row.originalPrice;
+  const tagLabel = waivedLabel ?? row.discountTag;
+  const showWaivedPrice = struckPrice != null && struckPrice > currentPrice;
   return (
     <li>
       <div className="flex justify-between gap-3">
@@ -741,14 +770,14 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
           {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-4 w-4 shrink-0 accent-brandnavy" /> : null}
           <TooltipIcon row={row} />
           <span className="text-slate-900">{row.serviceName}</span>
-          {waivedLabel ? <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{waivedLabel}</span> : null}
+          {tagLabel ? <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span> : null}
           {row.platformTag && !row.cleanupPeriodKey ? <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brandnavy">{row.platformTag}</span> : null}
         </span>
         <span className={`shrink-0 text-right font-medium ${selected ? "text-slate-900" : "text-slate-400"}`}>
           {selected || showPriceWhenUnselected ? (
             showWaivedPrice ? (
               <>
-                <span className="mr-1.5 text-slate-400 line-through">{fmt(originalPrice)}{priceSuffix}</span>
+                <span className="mr-1.5 text-slate-400 line-through">{fmt(struckPrice)}{priceSuffix}</span>
                 {fmt(currentPrice)}{priceSuffix}
               </>
             ) : (
@@ -1639,10 +1668,18 @@ function OfferProposalPreviewView({
         ),
       )
     : null;
+  // Per-offer cleanup discount: post-selection the frozen checkout decides,
+  // otherwise the offer (assessment / whitelisted public payload).
+  const cleanupDiscount = checkoutSummary ? readCleanupDiscount(checkoutSummary) : readCleanupDiscount(assessment);
+  // Discounted once on the summed original prices (never per row), so the
+  // total matches the checkout to the cent.
   const selectedCleanupTotal = selectedOptionId
-    ? options[selectedOptionId].oneTimeRows
-        .filter((row) => row.cleanupPeriodKey && cleanupIsSelected(selectedOptionId, row.cleanupPeriodKey))
-        .reduce((total, row) => total + row.price * row.quantity, 0)
+    ? applyCleanupDiscount(
+        options[selectedOptionId].oneTimeRows
+          .filter((row) => row.cleanupPeriodKey && cleanupIsSelected(selectedOptionId, row.cleanupPeriodKey))
+          .reduce((total, row) => total + (row.originalPrice ?? row.price) * row.quantity, 0),
+        cleanupDiscount,
+      ).net
     : 0;
   const selectedAdditionalMonthlyTotal = selectedOptionId
     ? additionalOptionRowsFor(selectedOptionId).reduce(
@@ -1718,7 +1755,9 @@ function OfferProposalPreviewView({
     if (!isLiveEstimate) return 0;
     const allMonths = (assessment.historicalCleanupPeriods ?? []).reduce((total, period) => total + periodMonthCount(period), 0);
     if (allMonths <= 0) return 0;
-    const scheduleCents = displayCleanupInstallments.reduce((total, item) => total + item.amountCents, 0);
+    // Discounted public plans carry the gross; installments are net of it.
+    const scheduleCents = publicCleanupPlan?.totalBeforeDiscountCents
+      ?? displayCleanupInstallments.reduce((total, item) => total + item.amountCents, 0);
     const baseCents = Math.round(allMonths * options.maintain.monthlyPrice * 100);
     return (scheduleCents - baseCents) / allMonths / 100;
   })();
@@ -1728,7 +1767,7 @@ function OfferProposalPreviewView({
     const total = Math.round((base + liveEstimatePerMonth * months) * 100) / 100;
     return {
       add: Math.round((total - base) * 100) / 100,
-      installments: buildCleanupInstallments(Math.round(total * 100), displayCleanupPlan),
+      installments: buildCleanupInstallments(Math.round(applyCleanupDiscount(total, cleanupDiscount).net * 100), displayCleanupPlan),
     };
   };
   const sectionLiveSchedule = liveEstimateSchedule(checkoutSummary?.cleanupMonths ?? selectedCleanupMonths);
@@ -1843,6 +1882,9 @@ function OfferProposalPreviewView({
       wrapUpDateWording: showLengthWording ? "length" : undefined,
       cleanupInstallments: displayCleanupInstallments,
       complexityCleanupAdd: sectionLiveSchedule?.add ?? displayComplexityAdd,
+      cleanupDiscountPercent: cleanupDiscount?.percent ?? null,
+      cleanupDiscountLabel: cleanupDiscount?.label ?? null,
+      cleanupTotalBeforeDiscount: checkoutSummary?.cleanupTotalBeforeDiscount ?? null,
       monthlyRate: checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge,
       additionalOneTimeTotal: selectedAdditionalOneTimeTotal,
       requiredOneTime: selectedOptionId
@@ -1875,6 +1917,7 @@ function OfferProposalPreviewView({
       cleanupPlan={displayCleanupPlan}
       cleanupInstallments={sectionLiveSchedule?.installments ?? displayCleanupInstallments}
       complexityCleanupAdd={sectionLiveSchedule?.add ?? displayComplexityAdd}
+      cleanupDiscount={cleanupDiscount}
       cleanupIsEstimate={displayIsEstimate}
       cleanupLengthWeeks={lengthWeeks}
       mentionFileFee={agreementMentionsMaintenanceFee}
@@ -2438,10 +2481,11 @@ function OfferProposalPreviewView({
                               ?? (livePublic
                                 ? displayCleanupInstallments
                                 : displayCleanupPlan
-                                  ? buildCleanupInstallments(Math.round(selectedCleanupMonths * options.maintain.monthlyPrice * 100), displayCleanupPlan)
+                                  ? buildCleanupInstallments(Math.round(applyCleanupDiscount(selectedCleanupMonths * options.maintain.monthlyPrice, cleanupDiscount).net * 100), displayCleanupPlan)
                                   : [])}
                             complexityCleanupAdd={cardLiveSchedule?.add
                               ?? checkoutSummary?.complexityCleanupAdd ?? 0}
+                            cleanupDiscount={cleanupDiscount}
                             cleanupIsEstimate={displayIsEstimate}
                             cleanupLengthWeeks={lengthWeeks}
                             mentionFileFee={agreementMentionsMaintenanceFee} />
