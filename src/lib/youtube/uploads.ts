@@ -1,4 +1,5 @@
 import "server-only";
+import { z } from "zod";
 import { getAccessToken } from "./analytics";
 
 export type ChannelUpload = { videoId: string; title: string; publishedAt: string; thumbnailUrl: string };
@@ -52,4 +53,28 @@ export async function getChannelUploads(channelId: string, refreshToken: string,
   return uploads
     .slice(0, limit)
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+}
+
+const videoStatusSchema = z.object({
+  items: z.array(z.object({ id: z.string(), status: z.object({ privacyStatus: z.string() }).partial().optional() })).default([]),
+});
+
+/**
+ * privacyStatus ("public", "unlisted", "private") for each video id, 50 per call (videos.list part=status). Ids
+ * YouTube does not return are missing from the map. Throws on an HTTP error or a bad shape.
+ */
+export async function getVideoPrivacy(videoIds: string[], refreshToken: string): Promise<Map<string, string>> {
+  const accessToken = await getAccessToken(refreshToken);
+  const headers = { Authorization: `Bearer ${accessToken}` };
+  const out = new Map<string, string>();
+  const ids = [...new Set(videoIds)];
+  for (let i = 0; i < ids.length; i += 50) {
+    const params = new URLSearchParams({ part: "status", id: ids.slice(i, i + 50).join(","), maxResults: "50" });
+    const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`, { headers });
+    if (!res.ok) throw new Error(`YouTube videos API HTTP ${res.status}`);
+    for (const item of videoStatusSchema.parse(await res.json()).items) {
+      if (item.status?.privacyStatus) out.set(item.id, item.status.privacyStatus);
+    }
+  }
+  return out;
 }

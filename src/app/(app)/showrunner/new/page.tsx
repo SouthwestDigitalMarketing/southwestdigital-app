@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { ideaConcept } from "@/lib/showrunner/ideas";
 import { loadIdea } from "@/lib/showrunner/ideas-load";
-import { planInstructions } from "@/lib/showrunner/plan";
+import { planInstructions, planMarker } from "@/lib/showrunner/plan";
 import { listPlans, loadPlan } from "@/lib/showrunner/plan-load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import { ConceptForm, RefineForm } from "@/components/showrunner/PlanForms";
@@ -33,6 +34,9 @@ export default async function NewVideoPage({
   const params = await searchParams;
   const planId = one(params.plan);
   const ideaId = one(params.idea);
+  // A plan is a video on the phases page now (Tom, 2026-12-05). The Settings and Files steps (step=settings, where
+  // Start filming lands) still live here.
+  if (planId && one(params.step) !== "settings") redirect(`/showrunner/video/${encodeURIComponent(planId)}`);
   const channel = await showChannelBrand(brand);
   const context = createBrandDataContext({ brandId: channel.id, actorUserId: dataContext.actorUserId });
   const [saved, idea, plans] = await Promise.all([
@@ -42,8 +46,12 @@ export default async function NewVideoPage({
   ]);
   const current = saved?.versions.at(-1);
   // The script rides along under the plan, so ripley knows what Tom meant to say in each clip.
-  const instructions = saved && current
-    ? [planInstructions(saved.id, current.plan, saved.picked), saved.script ? scriptInstructions(saved.script) : ""].filter(Boolean).join("\n").slice(0, 50000)
+  // A video filmed without a plan still carries its marker, so ripley's row links back to its phases page.
+  const instructions = saved
+    ? [
+        current ? planInstructions(saved.id, current.plan, saved.picked) : planMarker(saved.id),
+        saved.script ? scriptInstructions(saved.script) : "",
+      ].filter(Boolean).join("\n").slice(0, 50000)
     : "";
   const title = current?.plan.options[Math.min(saved?.picked ?? 0, current.plan.options.length - 1)]?.title ?? null;
   const step = one(params.step) === "settings" ? "settings" : "plan";
@@ -82,16 +90,16 @@ export default async function NewVideoPage({
         </p>
       ) : null}
       <ConceptForm key={idea?.id ?? "blank"} ideaId={idea?.id} initialConcept={idea ? ideaConcept(idea) : undefined} />
-      {plans.length ? (
+      {plans.some((plan) => plan.versions.length > 0) ? (
         <section>
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Or pick a saved plan</h2>
           <ul className="mt-2 space-y-2">
-            {plans.slice(0, 8).map((plan) => {
+            {plans.filter((plan) => plan.versions.length > 0).slice(0, 8).map((plan) => {
               const latest = plan.versions.at(-1)?.plan;
               const option = latest?.options[Math.min(plan.picked, latest.options.length - 1)];
               return (
                 <li key={plan.id}>
-                  <Link href={`/showrunner/new?plan=${plan.id}`} className="block rounded-2xl border border-slate-200 bg-white p-3 hover:border-slate-500">
+                  <Link href={`/showrunner/video/${plan.id}`} className="block rounded-2xl border border-slate-200 bg-white p-3 hover:border-slate-500">
                     <span className="block font-semibold text-slate-900">{option?.title ?? plan.concept.slice(0, 80)}</span>
                     <span className="mt-0.5 block truncate text-sm text-slate-600">{plan.concept}</span>
                   </Link>

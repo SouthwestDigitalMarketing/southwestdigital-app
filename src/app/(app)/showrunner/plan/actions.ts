@@ -9,6 +9,8 @@ import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/
 import { isIdeaId } from "@/lib/showrunner/ideas";
 import { directPlan, parseVersions, withEditedOption, type PlanVersion } from "@/lib/showrunner/plan";
 import { parseScript, withEditedPart, writeScript } from "@/lib/showrunner/script";
+import { scriptJsonWithNewVersion } from "@/lib/showrunner/script-analyze";
+import { mergePhaseState, parsePhaseState } from "@/lib/showrunner/phases";
 
 export type PlanFormState = { error: string | null };
 
@@ -57,7 +59,8 @@ export async function createPlan(_state: PlanFormState, data: FormData): Promise
   }
   revalidatePath("/showrunner/plan");
   if (isIdeaId(ideaId)) revalidatePath("/showrunner/ideas");
-  redirect(`/showrunner/new?plan=${encodeURIComponent(id)}`);
+  // The video page (Tom, 2026-12-05): a new plan opens on its Hook phase.
+  redirect(`/showrunner/video/${encodeURIComponent(id)}?phase=hook`);
 }
 
 /** Refine by chat: Tom's ask rewrites the whole plan; every version is kept. */
@@ -90,6 +93,7 @@ export async function refinePlan(_state: PlanFormState, data: FormData): Promise
     return { error: message(error) };
   }
   revalidatePath("/showrunner/new");
+  revalidatePath(`/showrunner/video/${id}`);
   return { error: null };
 }
 
@@ -122,6 +126,7 @@ export async function editOption(_state: PlanFormState, data: FormData): Promise
     return { error: message(error) };
   }
   revalidatePath("/showrunner/new");
+  revalidatePath(`/showrunner/video/${id}`);
   return { error: null };
 }
 
@@ -139,12 +144,19 @@ export async function makeScript(_state: PlanFormState, data: FormData): Promise
     const current = parseVersions(row.versions).at(-1);
     if (!current) return { error: "That plan has no version yet." };
     const script = await writeScript({ concept: row.concept, plan: current.plan, picked: row.picked, current: ask ? parseScript(row.script) : null, ask });
-    await withBrandDataTransaction(context, (tx) => tx.showrunnerPlan.updateMany({ where: { id, brandId: context.brandId }, data: { script } }));
+    // Keep the older versions (the Script phase's version switcher): read the stored script under a lock.
+    await withBrandDataTransaction(context, async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ShowrunnerPlan" WHERE "id" = ${id} FOR UPDATE`;
+      const stored = await tx.showrunnerPlan.findFirst({ where: { id, brandId: context.brandId }, select: { script: true } });
+      if (!stored) return;
+      await tx.showrunnerPlan.update({ where: { id }, data: { script: scriptJsonWithNewVersion(stored.script, script) } });
+    });
   } catch (error) {
     return { error: message(error) };
   }
   revalidatePath("/showrunner/new");
   revalidatePath(`/showrunner/script/${id}`);
+  revalidatePath(`/showrunner/video/${id}`);
   return { error: null };
 }
 
@@ -162,7 +174,9 @@ export async function editScriptPart(_state: PlanFormState, data: FormData): Pro
       if (!script) return { error: "Write the script first." };
       const edited = withEditedPart(script, index, say);
       if ("error" in edited) return edited;
-      await tx.showrunnerPlan.update({ where: { id }, data: { script: edited.script } });
+      if (edited.script.parts[index].say === script.parts[index].say) return { error: null };
+      const next = { ...edited.script, at: new Date().toISOString(), model: "tom", ask: `You edited ${script.parts[index].name}.` };
+      await tx.showrunnerPlan.update({ where: { id }, data: { script: scriptJsonWithNewVersion(row?.script, next) } });
       return { error: null };
     });
     if (result.error) return result;
@@ -171,16 +185,24 @@ export async function editScriptPart(_state: PlanFormState, data: FormData): Pro
   }
   revalidatePath("/showrunner/new");
   revalidatePath(`/showrunner/script/${id}`);
+  revalidatePath(`/showrunner/video/${id}`);
   return { error: null };
 }
 
 /** Use this one: which title option Start filming carries. */
 export async function pickOption(id: string, index: number) {
   const context = await planContext();
-  await withBrandDataTransaction(context, (tx) =>
-    tx.showrunnerPlan.updateMany({ where: { id, brandId: context.brandId }, data: { picked: Math.max(0, Math.min(2, Math.trunc(index))) } }),
-  );
+  const picked = Math.max(0, Math.min(2, Math.trunc(index)));
+  await withBrandDataTransaction(context, async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "ShowrunnerPlan" WHERE "id" = ${id} FOR UPDATE`;
+    const row = await tx.showrunnerPlan.findFirst({ where: { id, brandId: context.brandId }, select: { phases: true } });
+    if (!row) return;
+    // The video page's Hook phase counts as done once Tom confirms a pick (phases.hook.picked).
+    const phases = parsePhaseState(mergePhaseState(parsePhaseState(row.phases), { hook: { picked } }));
+    await tx.showrunnerPlan.update({ where: { id }, data: { picked, phases } });
+  });
   revalidatePath("/showrunner/new");
+  revalidatePath(`/showrunner/video/${id}`);
 }
 
 /** Start filming: mark the plan used and open New video with it as the instructions. */

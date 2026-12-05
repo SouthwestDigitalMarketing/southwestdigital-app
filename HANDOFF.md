@@ -1,5 +1,28 @@
 # SWapp handoff
 
+## 2026-12-05 — Showrunner video page: Plan · Make · Ship (Johnny)
+
+Branch `johnny/video-phases`, draft PR #431 (do not merge until Tom approves on dev). Worktree ripley
+`~/projects/worktrees/swapp-video-phases` (own node_modules). Dev: http://100.98.89.93:3110 on a private
+prod copy db `swapp_phases` (migration applied there); sign in as thomas@bookkeepingconroe.com.
+- Done and pushed: 12→14-step video page `/showrunner/video/[id]?phase=` (Map, Spark, Idea, Hook, Script /
+  Beats, B-roll, Screens, Graphics, Animations / Build, Review, Publish, Results), score bar (~ = estimate),
+  Johnny modal (`/api/showrunner/johnny`, one-use token), Improve idea/hook/script (`/api/showrunner/improve`),
+  Spark idea generator (`/api/showrunner/ideas`), Gemini Flash→Flash-Lite fallback in llm.ts.
+- Map, weekly search demand (Google+YouTube autocomplete), live channel map, gap cards and Spark evidence are now
+  implemented. Commit `738178f` adds them; main was merged locally (do not rebase the already-published branch).
+- Checks: `npm test` 2,948 passed / 5 skipped; `npm run lint` 0 errors / 11 existing warnings; `npm run typecheck`
+  passes after `npx next typegen` clears a stale `.next/types` route reference.
+- **One red button per screen (Tom, 2026-12-05):** red only for the button that moves the video on. Current group
+  tab, current step pill, picked hook and repeated card buttons are `bg-slate-900` (`6327af2`). Scores keep green/yellow/red.
+- Still needed: Tom's signed-in 390px browser pass and a real search refresh. `http://100.98.89.93:3110/showrunner`
+  currently redirects to `/login`; agents do not sign in for Tom.
+- Migration `20261205120000_showrunner_plan_phases` (additive: 3 JSONB columns) is applied by the production deploy
+  (`scripts/vercel-build.sh` runs `prisma migrate deploy`); nothing to run by hand.
+  Local-only: `src/app/api/proposal/[token]` is moved aside to run `next dev` (main's
+  slug clash, reported to Ummon) — never commit that deletion.
+- ripley follow-ups (not built): auto-tag clips to beats, auto screen capture + robot-check flag, hold build
+  for approvals, read publish details, YouTube "up next" capture in a signed-out Chrome.
 ## 2026-12-05 — Phone pomodoro timer (Ummon)
 
 Tom: add the pomodoro timer to SWapp so a phone can sit on the desk in landscape or portrait.

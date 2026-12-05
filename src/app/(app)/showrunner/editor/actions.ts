@@ -7,6 +7,9 @@ import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/
 
 import { writeLocalFinish, writeLocalTeaser, writeLocalThumbnail, writeLocalTitleScreen, writeLocalVisibility } from "@/lib/showrunner/finish";
 
+/** The video phases page (/showrunner/video/[planId]) shows the same ripley row as the old episode page. */
+const VIDEO_PAGE = "/showrunner/video/[id]";
+
 /** Run review (Tom, 2026-11-25): ripley picks the request up within a minute and sends back a new scorecard. */
 export async function requestReview(batch: string) {
   if (!/^[A-Za-z0-9-]{1,60}$/.test(batch)) throw new Error("Not a video.");
@@ -16,6 +19,7 @@ export async function requestReview(batch: string) {
     tx.showrunnerVideoStatus.updateMany({ where: { brandId: brand.id, batch }, data: { reviewRequestedAt: new Date() } }),
   );
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
 }
 
 /** Run editors (Tom, 2026-12-04): ripley's AI editors review the cut again. */
@@ -27,6 +31,7 @@ export async function requestEditors(batch: string) {
     tx.showrunnerVideoStatus.updateMany({ where: { brandId: brand.id, batch }, data: { editorsRequestedAt: new Date() } }),
   );
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
 }
 
 /** Talk to the editors (Tom, 2026-12-04): each replies and revises its notes on ripley. */
@@ -40,6 +45,7 @@ export async function askEditors(batch: string, message: string) {
     tx.showrunnerVideoStatus.updateMany({ where: { brandId: brand.id, batch }, data: { editorsAsk: text, editorsRequestedAt: new Date() } }),
   );
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
 }
 
 /** Finish (Tom, 2026-11-27): tell ripley to build the waiting video. Optional note goes to Johnny. */
@@ -57,6 +63,7 @@ export async function requestFinish(data: FormData) {
   );
   await writeLocalFinish(batch, note);
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
   revalidatePath(`/showrunner/production/${batch}`);
 }
 
@@ -78,6 +85,7 @@ export async function requestThumbnailText(data: FormData) {
   );
   await writeLocalThumbnail(batch, text);
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
   revalidatePath(`/showrunner/production/${batch}`);
   revalidatePath("/showrunner");
 }
@@ -123,6 +131,7 @@ export async function requestTeaser(data: FormData) {
   });
   await writeLocalTeaser(batch, request);
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
   revalidatePath(`/showrunner/production/${batch}`);
   revalidatePath("/showrunner");
 }
@@ -150,6 +159,7 @@ export async function requestVisibility(data: FormData) {
   );
   await writeLocalVisibility(batch, visibility);
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
   revalidatePath(`/showrunner/production/${batch}`);
   revalidatePath("/showrunner");
 }
@@ -172,6 +182,7 @@ export async function approveTitleScreen(data: FormData) {
   );
   await writeLocalTitleScreen(batch);
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
   revalidatePath(`/showrunner/production/${batch}`);
   revalidatePath("/showrunner");
 }
@@ -187,6 +198,7 @@ export async function requestHold(data: FormData) {
     tx.showrunnerVideoStatus.updateMany({ where: { brandId: brand.id, batch }, data: { held, holdRequestedAt: new Date() } }),
   );
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
   revalidatePath(`/showrunner/production/${batch}`);
   revalidatePath("/showrunner");
 }
@@ -209,6 +221,7 @@ export async function saveVideoSettings(data: FormData) {
     }),
   );
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
   revalidatePath("/showrunner");
 }
 
@@ -230,6 +243,7 @@ export async function saveOriginalAudio(data: FormData) {
     }),
   );
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
   revalidatePath("/showrunner");
 }
 
@@ -252,5 +266,6 @@ export async function requestChanges(data: FormData) {
     }),
   );
   revalidatePath(`/showrunner/editor/${batch}`);
+  revalidatePath(VIDEO_PAGE, "page");
   revalidatePath("/showrunner");
 }

@@ -2436,6 +2436,10 @@ model ShowrunnerStudio {
   milestoneOverrides Json     @default("{}")
   /// The Sunday wrap-up week pushed from ripley (POST /api/showrunner/weekly).
   weekly             Json?
+  /// Map step (Tom, 2026-12-05): weekly Google + YouTube autocomplete results (signed out). Shape: src/lib/showrunner/search-demand.ts.
+  searchDemand       Json?
+  /// Map step (Tom, 2026-12-05): the live channel map, topics and every published video with its topics and views. Shape: src/lib/showrunner/channel-map.ts.
+  channelMap         Json?
   updatedAt          DateTime @updatedAt
   brand              Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
 }
@@ -2453,6 +2457,8 @@ model ShowrunnerPlan {
   startedAt   DateTime?
   /// The word-for-word script, beat by beat (Tom, 2026-12-03): { parts: [{ kind, name, say, tip }], at, model, ask }.
   script      Json?
+  /// The video phases page (Tom, 2026-12-05): Tom's per-phase choices — hook pick, approvals (graphics, animations, screens, storyboard), beat and shot upload tags, publish details, score estimate. Shape: src/lib/showrunner/phases.ts.
+  phases      Json?
   createdById String?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt

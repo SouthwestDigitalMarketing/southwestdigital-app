@@ -23,6 +23,8 @@ export type JsonAsk = { instructions: string; input: string; schema: object; nam
 export type JsonAnswer = { raw: string; model: string };
 
 const GEMINI_DEFAULT = "gemini-flash-latest";
+/** When Flash is overloaded (503) or stalls, the lighter model still answers in seconds (2026-12-05: Flash took 45-60 s to say hi). */
+const GEMINI_BACKUP = "gemini-flash-lite-latest"; // a Gemini 3 model: takes thinkingLevel, rejects thinkingBudget (400)
 
 async function askOpenAI(ask: JsonAsk, key: string, fetcher: typeof fetch): Promise<JsonAnswer> {
   const model = ask.model || process.env.SHOWRUNNER_PLAN_MODEL || "gpt-5.5";
@@ -46,8 +48,7 @@ async function askOpenAI(ask: JsonAsk, key: string, fetcher: typeof fetch): Prom
   return { raw, model };
 }
 
-async function askGemini(ask: JsonAsk, key: string, fetcher: typeof fetch): Promise<JsonAnswer> {
-  const model = process.env.SHOWRUNNER_GEMINI_MODEL || GEMINI_DEFAULT;
+async function askGemini(ask: JsonAsk, key: string, fetcher: typeof fetch, model: string, timeoutMs: number): Promise<JsonAnswer> {
   const response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
@@ -57,9 +58,9 @@ async function askGemini(ask: JsonAsk, key: string, fetcher: typeof fetch): Prom
       },
       contents: [{ role: "user", parts: [{ text: ask.input }] }],
       // No extra thinking: the free Flash model otherwise takes ~50 s, near the page's time limit.
-      generationConfig: { responseMimeType: "application/json", maxOutputTokens: Math.max(ask.maxTokens, 8000), thinkingConfig: { thinkingBudget: 0 } },
+      generationConfig: { responseMimeType: "application/json", maxOutputTokens: Math.max(ask.maxTokens, 8000), thinkingConfig: model === GEMINI_BACKUP ? { thinkingLevel: "minimal" } : { thinkingBudget: 0 } },
     }),
-    signal: AbortSignal.timeout(55_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error(`Gemini ${response.status}`);
   const data = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
@@ -68,7 +69,7 @@ async function askGemini(ask: JsonAsk, key: string, fetcher: typeof fetch): Prom
   return { raw, model };
 }
 
-/** OpenAI, then Gemini. Throws a plain message when neither can answer. */
+/** OpenAI, then Gemini Flash, then Gemini Flash-Lite. Throws a plain message when neither can answer. */
 export async function askJson(ask: JsonAsk, fetcher: typeof fetch = fetch): Promise<JsonAnswer> {
   const openai = process.env.OPENAI_API_KEY;
   const gemini = process.env.GEMINI_API_KEY;
@@ -80,8 +81,14 @@ export async function askJson(ask: JsonAsk, fetcher: typeof fetch = fetch): Prom
       if (!gemini) throw new Error(`Johnny could not be reached (${error instanceof Error ? error.message : "error"}). Try again.`);
     }
   }
+  const main = process.env.SHOWRUNNER_GEMINI_MODEL || GEMINI_DEFAULT;
   try {
-    return await askGemini(ask, gemini!, fetcher);
+    return await askGemini(ask, gemini!, fetcher, main, 40_000);
+  } catch (error) {
+    if (main === GEMINI_BACKUP) throw new Error(`Johnny could not be reached (${error instanceof Error ? error.message : "error"}). Try again.`);
+  }
+  try {
+    return await askGemini(ask, gemini!, fetcher, GEMINI_BACKUP, 40_000);
   } catch (error) {
     throw new Error(`Johnny could not be reached (${error instanceof Error ? error.message : "error"}). Try again.`);
   }
