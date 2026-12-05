@@ -488,12 +488,29 @@ export function cleanupPaymentPlanText(plan: CleanupPlan, installments: CleanupI
  * (replacing, never stacking with, the $150 file-maintenance fee for that
  * month); delay we cause moves the wrap-up date free.
  */
-export function cleanupExtensionClauseText(input: { monthlyRate: number; brandName: string; mentionFileFee?: boolean }): string {
+export function cleanupExtensionClauseText(input: {
+  monthlyRate: number;
+  brandName: string;
+  mentionFileFee?: boolean;
+  /**
+   * Monthly service already runs alongside the cleanup (Tom, 2026-12-05):
+   * a late wrap-up never bills anything beyond the running monthly service.
+   */
+  monthlyAlongside?: boolean;
+}): string {
   const rate = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
     maximumFractionDigits: 0,
   }).format(Math.max(0, input.monthlyRate));
+  if (input.monthlyAlongside === true) {
+    return (
+      `Monthly service runs alongside cleanup. If cleanup runs past the wrap-up date, nothing extra is billed ` +
+      `beyond your running monthly service (currently ${rate} per month), and no file-maintenance fee is charged ` +
+      `for any month monthly service is billed. ` +
+      `If the delay is caused by ${input.brandName}, the wrap-up date moves.`
+    );
+  }
   return (
     `If cleanup runs past the wrap-up date because documents, access, or answers from you were missing or late, ` +
     `each month past the wrap-up date is billed at the monthly service rate (currently ${rate}) until cleanup is complete. ` +

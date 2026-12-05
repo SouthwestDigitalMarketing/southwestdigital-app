@@ -125,8 +125,10 @@ import {
   type CleanupPlan,
 } from "@/lib/quotes/cleanupPlan";
 import {
+  currentServiceStartMonth,
   formatServiceStartMonth,
   isServiceStartMonth,
+  monthlyAlongsideStartText,
   normalizeServiceStartMonth,
   serviceStartMonthForPlan,
 } from "@/lib/quotes/serviceStart";
@@ -434,6 +436,13 @@ export type AssessmentState = {
    * plan, the wrap-up month. An explicit month always wins.
    */
   serviceStartMonth: string;
+  /**
+   * Owner decision (Tom, 2026-12-05): start monthly service on
+   * `serviceStartMonth` while the cleanup runs, instead of at wrap-up. The
+   * first month is due at signing with onboarding. Absent/false = today's
+   * behaviour; only active with a valid `serviceStartMonth`.
+   */
+  monthlyAlongsideCleanup?: boolean;
   showOriginalOneTimePrices: boolean;
   annualSavingsPercent: number;
   packageNames: ProposalPackageNames;
@@ -3553,13 +3562,59 @@ export default function ProposalCreationWorkspaceDemo({
                               const wrapMonth = storedPlan && getCleanupMonthCount(assessment) > 0
                                 ? serviceStartMonthForPlan(storedPlan)
                                 : null;
-                              // With a cleanup plan the start month is always
-                              // the wrap-up month: read-only, no override. A
-                              // stale explicit month stays stored but is
-                              // ignored everywhere (checkout, display,
-                              // agreement).
+                              // With a cleanup plan the start month is the
+                              // wrap-up month: read-only, no override — unless
+                              // staff starts monthly service now, alongside
+                              // the cleanup (Tom, 2026-12-05). Then the month
+                              // is editable and the first month is due at
+                              // signing. Unchecked (the default), a stale
+                              // explicit month stays stored but is ignored
+                              // everywhere (checkout, display, agreement).
                               if (wrapMonth) {
+                                const alongside = assessment.monthlyAlongsideCleanup === true;
+                                const alongsideToggle = (
+                                  <label className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-medium text-slate-700">
+                                    <input
+                                      type="checkbox"
+                                      checked={alongside}
+                                      onChange={(event) => {
+                                        const checked = event.target.checked;
+                                        updateAssessment("monthlyAlongsideCleanup", checked);
+                                        if (checked && !isServiceStartMonth(assessment.serviceStartMonth)) {
+                                          updateAssessment("serviceStartMonth", currentServiceStartMonth());
+                                        }
+                                      }}
+                                      className="h-4 w-4 rounded border-slate-300 text-brandnavy focus:ring-brandnavy"
+                                    />
+                                    <span><span className="block">Start monthly service now, alongside the cleanup</span><span className="block text-base font-normal text-slate-500">The first month is due at signing with onboarding. Cleanup pricing and installments do not change.</span></span>
+                                  </label>
+                                );
+                                if (alongside) {
+                                  const alongsideMonth = isServiceStartMonth(assessment.serviceStartMonth)
+                                    ? assessment.serviceStartMonth
+                                    : currentServiceStartMonth();
+                                  return (<>
+                                    {alongsideToggle}
+                                    <FieldLabel label="Service starts">
+                                      <input
+                                        type="month"
+                                        value={alongsideMonth}
+                                        onChange={(event) => {
+                                          // Never clear the month while the option is on.
+                                          if (isServiceStartMonth(event.target.value)) {
+                                            updateAssessment("serviceStartMonth", event.target.value);
+                                          }
+                                        }}
+                                        className={INPUT_CLASS_NAME}
+                                      />
+                                    </FieldLabel>
+                                    <p className="mt-2 text-base text-slate-500">
+                                      {`Starts on the 1st, full first month. Client sees: ${monthlyAlongsideStartText(alongsideMonth, { prepaidAnnual: false })}`}
+                                    </p>
+                                  </>);
+                                }
                                 return (<>
+                                  {alongsideToggle}
                                   <FieldLabel label="Service starts">
                                     <input
                                       type="month"

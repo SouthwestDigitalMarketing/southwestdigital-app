@@ -37,6 +37,12 @@ function money(value: number): number {
   return Math.round(Math.max(0, value) * 100) / 100;
 }
 
+/** The current firm-Chicago civil month, "YYYY-MM". */
+export function currentServiceStartMonth(opts?: { todayISO?: string }): string {
+  const todayISO = isIsoDateString(opts?.todayISO) ? (opts?.todayISO as string) : staffDateKey(new Date());
+  return todayISO.slice(0, 7);
+}
+
 /**
  * Tolerant normalize: a valid "YYYY-MM" passes through, anything else falls
  * back to the default — the 1st of NEXT month in the firm-Chicago calendar.
@@ -62,16 +68,39 @@ export type ServiceStartInput = {
   hasCleanup: boolean;
   plan?: CleanupPlan | null;
   startMonth?: string | null;
+  /**
+   * Owner decision (Tom, 2026-12-05): monthly service runs alongside the
+   * cleanup from the explicit staff month. Only honoured with a valid
+   * `startMonth`; absent keeps the wrap-up rule.
+   */
+  monthlyAlongsideCleanup?: boolean;
 };
 
 /**
- * With cleanup, service starts in the wrap-up month — always. A stored
+ * Per-offer "start monthly service now, alongside the cleanup" option,
+ * stored on the offer assessment (`monthlyAlongsideCleanup: true`) next to
+ * the explicit `serviceStartMonth`. Active only when both are set — a flag
+ * without a valid month reads as off, so every legacy offer is unchanged.
+ */
+export function readMonthlyAlongsideCleanup(assessment: unknown): string | null {
+  if (!assessment || typeof assessment !== "object" || Array.isArray(assessment)) return null;
+  const record = assessment as Record<string, unknown>;
+  if (record.monthlyAlongsideCleanup !== true) return null;
+  return isServiceStartMonth(record.serviceStartMonth) ? record.serviceStartMonth : null;
+}
+
+/**
+ * With cleanup, service starts in the wrap-up month — unless the offer runs
+ * monthly alongside the cleanup (then the explicit month wins). A stored
  * explicit month is ignored on a cleanup proposal (the builder offers no
  * override there), so display and agreement can never name two different
  * months. Without cleanup, the stored month wins, else the default (1st of
  * next month).
  */
 export function resolveServiceStartMonth(input: ServiceStartInput, opts?: { todayISO?: string }): string {
+  if (input.hasCleanup && input.monthlyAlongsideCleanup === true && isServiceStartMonth(input.startMonth)) {
+    return input.startMonth;
+  }
   if (input.hasCleanup && input.plan) {
     return serviceStartMonthForPlan(input.plan);
   }
@@ -120,6 +149,18 @@ export function serviceStartText(yearMonth: string): string {
 /** Annual variant: "Your 12 months run from <Month 1, YYYY>." */
 export function annualServiceStartText(yearMonth: string): string {
   return `Your 12 months run from ${serviceStartFirst(yearMonth)}.`;
+}
+
+/**
+ * Monthly-alongside-cleanup start rule (single source for the proposal
+ * payment step, cleanup terms, and agreement):
+ * "Monthly service starts December 1, 2026; your first month is due today.
+ * Cleanup runs alongside and is billed as shown."
+ */
+export function monthlyAlongsideStartText(yearMonth: string, opts?: { prepaidAnnual?: boolean }): string {
+  return opts?.prepaidAnnual === true
+    ? `Your 12 months of service start ${serviceStartFirst(yearMonth)} and are paid in full today. Cleanup runs alongside and is billed as shown.`
+    : `Monthly service starts ${serviceStartFirst(yearMonth)}; your first month is due today. Cleanup runs alongside and is billed as shown.`;
 }
 
 /** The spec's one-line no-proration sentence (single source). */
