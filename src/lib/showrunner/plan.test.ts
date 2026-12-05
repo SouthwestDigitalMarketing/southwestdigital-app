@@ -128,8 +128,21 @@ describe("directPlan", () => {
 
   it("throws a plain error on a failed call or a plan that does not fit", async () => {
     vi.stubEnv("OPENAI_API_KEY", "k");
-    await expect(directPlan({ concept: "x" }, reply({}, 500))).rejects.toThrow(/could not be reached \(500\)/);
+    await expect(directPlan({ concept: "x" }, reply({}, 500))).rejects.toThrow(/could not be reached \(OpenAI 500\)/);
     await expect(directPlan({ concept: "x" }, reply({ status: "completed", output_text: "{\"viewer\":\"cat\"}" }))).rejects.toThrow(/did not fit/);
-    await expect(directPlan({ concept: "x" }, reply({ status: "incomplete" }))).rejects.toThrow(/no plan/);
+    await expect(directPlan({ concept: "x" }, reply({ status: "incomplete" }))).rejects.toThrow(/returned nothing/);
+  });
+  it("falls back to Gemini when OpenAI has no credit", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "k");
+    vi.stubEnv("GEMINI_API_KEY", "g");
+    const calls: string[] = [];
+    const fetcher = (async (url: string) => {
+      calls.push(String(url));
+      if (String(url).includes("openai")) return new Response("{}", { status: 429 });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(plan) }] } }] }));
+    }) as unknown as typeof fetch;
+    const out = await directPlan({ concept: "Invoice day" }, fetcher);
+    expect(out.model).toBe("gemini-flash-latest");
+    expect(calls.map((u) => (u.includes("openai") ? "openai" : "gemini"))).toEqual(["openai", "gemini"]);
   });
 });

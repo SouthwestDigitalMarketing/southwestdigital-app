@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { INTRO_LINE, PLAN_GUIDANCE } from "./plan-guidance";
-import { outputText, type Plan } from "./plan";
+import type { Plan } from "./plan";
+import { askJson } from "./llm";
 
 /**
  * The script, beat by beat (Tom, 2026-12-03: no teleprompter budget, so he films one beat at a time). Johnny writes
@@ -77,9 +78,6 @@ export type ScriptInput = {
 
 /** Johnny writes (or rewrites) the script for the picked option. Throws with a plain message on failure. */
 export async function writeScript(input: ScriptInput, fetcher: typeof fetch = fetch): Promise<Script> {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new Error("Johnny is not set up here (no AI key). Nothing was saved.");
-  const model = process.env.SHOWRUNNER_PLAN_MODEL || "gpt-5.5";
   const option = input.plan.options[Math.min(Math.max(input.picked, 0), input.plan.options.length - 1)];
   const payload = {
     concept: input.concept.slice(0, 50000),
@@ -87,28 +85,10 @@ export async function writeScript(input: ScriptInput, fetcher: typeof fetch = fe
     ...(input.current ? { currentScript: input.current.parts } : {}),
     ...(input.ask ? { tomAsks: input.ask.trim().slice(0, 50000) } : {}),
   };
-  let response: Response;
-  try {
-    response = await fetcher("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        store: false,
-        max_output_tokens: 8000,
-        ...(model.startsWith("gpt-5") ? { reasoning: { effort: process.env.SHOWRUNNER_PLAN_EFFORT || "none" } } : {}),
-        instructions: SCRIPT_GUIDANCE,
-        input: JSON.stringify(payload),
-        text: { format: { type: "json_schema", name: "video_script", strict: true, schema: draftJsonSchema } },
-      }),
-      signal: AbortSignal.timeout(55_000),
-    });
-  } catch {
-    throw new Error("Johnny could not be reached. Try again.");
-  }
-  if (!response.ok) throw new Error(`Johnny could not be reached (${response.status}). Try again.`);
-  const raw = outputText(await response.json());
-  if (!raw) throw new Error("Johnny returned no script. Try again.");
+  const { raw, model } = await askJson(
+    { instructions: SCRIPT_GUIDANCE, input: JSON.stringify(payload), schema: draftJsonSchema, name: "video_script", maxTokens: 8000 },
+    fetcher,
+  );
   let draft: z.infer<typeof draftSchema>;
   try {
     draft = draftSchema.parse(JSON.parse(raw));
