@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
+import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { loadEpisodes } from "@/lib/showrunner/load";
@@ -9,10 +10,14 @@ import { existingPlanIds, plansInPlanning } from "@/lib/showrunner/phase-load";
 import { isWaitingForYou } from "@/lib/showrunner/production";
 import { isInProgressSend, listedVideos, videoListStatus, videoListTitle } from "@/lib/showrunner/video-list";
 import { createBrandDataContext } from "@/lib/tenancy/context";
+import { startVideo } from "../video/actions";
 
 export const dynamic = "force-dynamic";
 
-/** Editor tab (Tom, 2026-11-25): choose the episode to change, newest first. Live phone sends sit at the top. */
+/**
+ * Editor tab (Tom, 2026-11-25): choose the episode to change, newest first. Live phone sends sit at the top. Cards fill
+ * the width and a New video button sits over them, as on Overview (Tom, 2026-12-05).
+ */
 export default async function EditorPage() {
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
@@ -24,8 +29,13 @@ export default async function EditorPage() {
   return (
     <div className="px-4 py-5 sm:p-8">
       <h1 className="text-lg font-semibold text-slate-900">Videos</h1>
+      <form action={startVideo} className="mt-3">
+        <PendingButton className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700">
+          <Plus size={18} aria-hidden="true" /> New video
+        </PendingButton>
+      </form>
       {planning.length ? (
-        <section className="mt-3 max-w-3xl">
+        <section className="mt-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Planning</h2>
           <ul className="mt-2 flex flex-col gap-2">
             {planning.map((plan) => {
@@ -53,7 +63,7 @@ export default async function EditorPage() {
       {episodes.length === 0 ? (
         <p className="mt-4 text-sm text-slate-500">No episodes from ripley yet.</p>
       ) : (
-        <ul className="mt-3 flex max-w-3xl flex-col gap-2">
+        <ul className="mt-3 flex flex-col gap-2">
           {episodes.map((episode) => {
             const sending = isInProgressSend(episode);
             const waiting = !episode.url && isWaitingForYou(
