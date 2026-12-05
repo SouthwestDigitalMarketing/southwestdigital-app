@@ -13,7 +13,8 @@ const views = (value: number | null) => (value === null ? "views not known" : `$
 
 /**
  * The live channel map (Map step): the Series page's graph layout (graph-layout.ts), with topics sized by how many
- * videos cover them and colored by how much people search for them. Tap a dot for details.
+ * videos cover them and colored by how much people search for them. Tap a dot for details. No border, and the key
+ * only on wide screens: on a phone the map gets all the room (Tom, 2026-12-05).
  */
 export function LiveMapGraph({ map, hasDemand }: { map: ChannelMap; hasDemand: boolean }) {
   const data = useMemo(() => mapGraphData(map), [map]);
@@ -32,8 +33,8 @@ export function LiveMapGraph({ map, hasDemand }: { map: ChannelMap; hasDemand: b
     node.type === "topic" ? topicRadius(topicBy.get(node.name)?.videos ?? 0) : 6 + Math.min(8, Math.sqrt((node.video.views ?? 0) + 1));
 
   return (
-    <section aria-label="Channel map" className="rounded-2xl border border-slate-200 bg-white p-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 pb-2 text-xs text-slate-600">
+    <section aria-label="Channel map">
+      <div className="hidden flex-wrap items-center gap-x-4 gap-y-1 px-1 pb-2 text-xs text-slate-600 sm:flex">
         <span>Bigger circle = more videos</span>
         {hasDemand ? (
           <span className="inline-flex items-center gap-1">
@@ -129,7 +130,7 @@ export function LiveMapGraph({ map, hasDemand }: { map: ChannelMap; hasDemand: b
           );
         })}
       </svg>
-      <div className="min-h-14 px-1 pt-2" aria-live="polite">
+      <div className="min-h-14 px-4 pt-2 sm:px-1" aria-live="polite">
         {currentVideo ? (
           <VideoDetail
             title={currentVideo.title}

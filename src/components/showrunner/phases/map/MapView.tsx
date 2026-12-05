@@ -39,19 +39,9 @@ async function refreshAll(): Promise<{ data: MapRefreshResult } | { error: strin
   }
 }
 
-function Section({ title, children, note }: { title: string; note?: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
-      {note ? <p className="mt-1 text-xs text-slate-500">{note}</p> : null}
-      <div className="mt-3">{children}</div>
-    </section>
-  );
-}
-
 /**
- * The Map step's screen (Tom, 2026-12-05): where this video fits. The live channel map, what people search for, the
- * gaps (each with a Spark link), and Refresh searches (POST /api/showrunner/map {refresh:"all"}, 1–2 minutes).
+ * The Map step's screen (Tom, 2026-12-05): pick the next video's topic. The live channel map edge to edge, the gaps
+ * (top one red, each with a Spark link), what people search for (folded), and Refresh searches (POST /api/showrunner/map {refresh:"all"}, 1–2 minutes).
  */
 export function MapView({ initial, planId }: { initial: MapData; planId: string }) {
   const [data, setData] = useState(initial);
@@ -92,7 +82,7 @@ export function MapView({ initial, planId }: { initial: MapData; planId: string 
         onClick={refresh}
         disabled={running}
         className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-semibold disabled:opacity-50 sm:w-auto ${
-          hasDemand ? "border border-slate-300 bg-white text-slate-800" : "bg-[#ff0000] text-white"
+          hasDemand ? "border border-slate-300 bg-white text-slate-800" : "bg-[#ff0000] text-white hover:bg-red-700"
         }`}
       >
         <RefreshCw size={18} aria-hidden="true" className={running ? "animate-spin" : undefined} />
@@ -115,44 +105,46 @@ export function MapView({ initial, planId }: { initial: MapData; planId: string 
     </div>
   );
 
+  // What the screen is for (Tom, 2026-12-05): pick the next video's topic. The map shows where we are thin; the top
+  // gap is the suggested topic (the one red button), the rest are other options. No explainer cards, no map border.
   return (
-    <div className="space-y-3">
-      <section className="rounded-2xl border border-slate-200 bg-white p-4">
-        <h2 className="text-lg font-semibold text-slate-900">Where this video fits</h2>
-        <p className="mt-1 text-sm text-slate-700">See what the channel already covers and what people search for. Then pick a gap to fill.</p>
-        <p className="mt-2 text-xs text-slate-500">
-          Searches come from Google and YouTube autocomplete, signed out: the phrases anyone sees when they start typing. They are not
-          search counts. &ldquo;Search hits&rdquo; means how many times autocomplete offered a phrase.
-        </p>
-        {hasDemand ? <div className="mt-3">{refreshBlock}</div> : null}
-      </section>
-
-      <Section title="The channel map" note="Each big circle is a topic. Small dots are videos. Open dots are not public yet.">
+    <div className="space-y-4">
+      <div className="-mx-4 sm:mx-0">
         <LiveMapGraph map={data.map} hasDemand={hasDemand} />
-      </Section>
+      </div>
 
       {hasDemand ? (
         <>
-          <Section title="Gaps" note="Topics people search for more than we have videos on.">
-            <Gaps gaps={data.gaps} planId={planId} />
-          </Section>
-          <Section title="What people search for" note="Top phrases by topic. G = Google, YT = YouTube.">
-            <SearchTerms terms={terms} topics={data.map.topics} />
-          </Section>
+          <section>
+            <h2 className="text-lg font-semibold text-slate-900">Make the next video about a gap</h2>
+            <p className="mt-0.5 text-sm text-slate-600">People search for these more than we have videos on them. Filling one brings in new viewers.</p>
+            <div className="mt-3">
+              <Gaps gaps={data.gaps} planId={planId} />
+            </div>
+          </section>
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-semibold text-slate-700">
+              <ChevronRight size={16} aria-hidden="true" className="transition group-open:rotate-90" /> What people search for
+            </summary>
+            <div className="mt-2">
+              <SearchTerms terms={terms} topics={data.map.topics} />
+            </div>
+          </details>
+          {refreshBlock}
         </>
       ) : (
-        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-4 text-center">
+        <section className="text-center">
           <p className="text-base font-semibold text-slate-900">No search data yet</p>
-          <p className="mt-1 text-sm text-slate-600">Tap Refresh searches to see what people type into Google and YouTube, and where our gaps are.</p>
+          <p className="mt-1 text-sm text-slate-600">Refresh searches to find the topics people want that we have not covered.</p>
           <div className="mx-auto mt-3 max-w-md">{refreshBlock}</div>
         </section>
       )}
 
       <Link
         href={`/showrunner/video/${encodeURIComponent(planId)}?phase=ideas`}
-        className="flex min-h-12 w-full items-center justify-center gap-1 rounded-xl bg-slate-900 px-5 py-3 text-base font-semibold text-white"
+        className="flex min-h-11 items-center justify-center gap-1 text-sm font-semibold text-slate-600 underline underline-offset-4"
       >
-        Next: Spark ideas <ChevronRight size={18} aria-hidden="true" />
+        Skip: Spark ideas on any topic <ChevronRight size={16} aria-hidden="true" />
       </Link>
     </div>
   );
