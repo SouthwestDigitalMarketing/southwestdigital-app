@@ -109,6 +109,16 @@ export function EditorsRoom({
     setPicked(next);
   }
 
+  /** Select all / Clear for one editor's notes (Tom, 2026-12-04). */
+  function setMany(keys: string[], on: boolean) {
+    const next = new Set(picked);
+    for (const key of keys) {
+      if (on) next.add(key);
+      else next.delete(key);
+    }
+    setPicked(next);
+  }
+
   function apply() {
     const lines = done.flatMap((editor) =>
       editor.notes.flatMap((note, index) =>
@@ -150,7 +160,7 @@ export function EditorsRoom({
           <EditorsThread batch={batch} chat={editors.chat} waiting={requested} />
           <div className="grid gap-3 lg:grid-cols-2">
             {shown.map((editor) => (
-              <EditorCard key={editor.name} editor={editor} picked={picked} onToggle={toggle} />
+              <EditorCard key={editor.name} editor={editor} picked={picked} onToggle={toggle} onSetMany={setMany} />
             ))}
           </div>
           {canChange ? (
@@ -175,7 +185,19 @@ export function EditorsRoom({
   );
 }
 
-function EditorCard({ editor, picked, onToggle }: { editor: EditorReview; picked: Set<string>; onToggle: (key: string) => void }) {
+function EditorCard({
+  editor,
+  picked,
+  onToggle,
+  onSetMany,
+}: {
+  editor: EditorReview;
+  picked: Set<string>;
+  onToggle: (key: string) => void;
+  onSetMany: (keys: string[], on: boolean) => void;
+}) {
+  const keys = editor.notes.map((_, index) => `${editor.name}-${index}`);
+  const all = keys.length > 0 && keys.every((key) => picked.has(key));
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4">
       <div className="flex items-center gap-3">
@@ -192,6 +214,16 @@ function EditorCard({ editor, picked, onToggle }: { editor: EditorReview; picked
       {editor.state === "off" ? <p className="mt-3 text-sm text-slate-600">{editor.message}</p> : null}
       {editor.state === "error" ? <p className="mt-3 text-sm text-rose-700">This editor could not finish: {editor.message}</p> : null}
       {editor.summary ? <p className="mt-3 text-sm font-medium text-slate-800">{editor.summary}</p> : null}
+      {editor.notes.length ? (
+        <button
+          type="button"
+          onClick={() => onSetMany(keys, !all)}
+          className="mt-3 inline-flex items-center gap-2 rounded-full border border-slate-300 px-3.5 py-1.5 text-sm font-semibold text-slate-700"
+        >
+          <input type="checkbox" checked={all} readOnly tabIndex={-1} aria-hidden="true" className="theme-checkbox pointer-events-none h-4 w-4" />
+          {all ? "Clear all" : `Select all ${keys.length}`}
+        </button>
+      ) : null}
       {editor.notes.length ? (
         <ol className="mt-3 space-y-2">
           {editor.notes.map((note, index) => {
