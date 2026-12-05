@@ -202,6 +202,7 @@ export type EpisodeRow = VideoStatusRow & {
   /** The editors' room: AI editors' reviews, and when Tom asked for a new run. */
   editors: VideoEditors | null;
   editorsRequestedAt: Date | null;
+  editorsAsk: string | null;
 };
 
 /** Every episode ripley has reported, newest first, for the Videos tab, with its scorecard (Tom, 2026-11-25). */
@@ -221,7 +222,7 @@ export async function loadEpisodes(context: BrandDataContext): Promise<EpisodeRo
         titleScreen: true, titleScreenKind: true, titleScreenDay: true, titleScreenApprovedAt: true,
         titleScreenBusy: true, titleScreenRecutRequestedAt: true, files: true, held: true,
         instructions: true, fullAuto: true, originalAudio: true, settingsRequestedAt: true, phoneBlocked: true,
-        changeRequest: true, changeRequestedAt: true, changes: true, footage: true, graphics: true, editors: true, editorsRequestedAt: true,
+        changeRequest: true, changeRequestedAt: true, changes: true, footage: true, graphics: true, editors: true, editorsRequestedAt: true, editorsAsk: true,
       },
     }),
   );

@@ -40,7 +40,8 @@ export type EditorReview = {
   message: string;
   notes: EditorNote[];
 };
-export type VideoEditors = { at: string; editors: EditorReview[] };
+export type EditorChat = { at: string; from: string; text: string };
+export type VideoEditors = { at: string; editors: EditorReview[]; chat: EditorChat[] };
 
 /** One show graphic, numbered as on the Graphics tab (Tom, 2026-12-03); times are seconds in the finished video. */
 export type VideoGraphic = { n: number; kind: string; headline: string; start: number; end: number; picture: string };
@@ -409,7 +410,14 @@ export function parseEditors(value: unknown): VideoEditors | null {
     const score = typeof item.score === "number" && item.score >= 0 && item.score <= 100 ? Math.round(item.score) : null;
     return [{ name, model: text(item.model, 40) ?? "", state, score, summary: text(item.summary, 500) ?? "", message: text(item.message, 300) ?? "", notes }];
   });
-  return editors.length ? { at: text(raw.at, 40) ?? "", editors } : null;
+  const chat = (Array.isArray(raw.chat) ? raw.chat : []).slice(-60).flatMap((line): EditorChat[] => {
+    if (!line || typeof line !== "object") return [];
+    const item = line as Record<string, unknown>;
+    const from = text(item.from, 40);
+    const said = text(item.text, 20000);
+    return from && said ? [{ at: text(item.at, 40) ?? "", from, text: said }] : [];
+  });
+  return editors.length ? { at: text(raw.at, 40) ?? "", editors, chat } : null;
 }
 
 /** Plain words for Tom: where his change request is. */

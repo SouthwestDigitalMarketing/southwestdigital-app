@@ -42,11 +42,16 @@ export async function GET(request: Request): Promise<NextResponse> {
       where: { brandId: found.brand.id, editorsRequestedAt: { not: null } },
       orderBy: { editorsRequestedAt: "asc" },
       take: 10,
-      select: { batch: true, project: true, editorsRequestedAt: true },
+      select: { batch: true, project: true, editorsRequestedAt: true, editorsAsk: true },
     }),
   );
   return NextResponse.json({
-    requests: rows.map((row) => ({ batch: row.batch, project: row.project, requestedAt: row.editorsRequestedAt!.toISOString() })),
+    requests: rows.map((row) => ({
+      batch: row.batch,
+      project: row.project,
+      requestedAt: row.editorsRequestedAt!.toISOString(),
+      ...(row.editorsAsk ? { ask: row.editorsAsk } : {}),
+    })),
   });
 }
 
@@ -62,7 +67,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const cleared = await withBrandDataTransaction(found.context, (tx) =>
     tx.showrunnerVideoStatus.updateMany({
       where: { brandId: found.brand.id, batch, editorsRequestedAt: at },
-      data: { editorsRequestedAt: null },
+      data: { editorsRequestedAt: null, editorsAsk: null },
     }),
   );
   return NextResponse.json({ cleared: cleared.count });
