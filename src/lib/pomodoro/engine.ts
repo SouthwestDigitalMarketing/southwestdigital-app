@@ -58,7 +58,7 @@ export function segmentFills(
   });
 }
 
-/** Fill the sitting with work/rest blocks that add up to `totalMinutes`. */
+/** Four work/rest pairs filling the sitting, sized by the chosen focus:break ratio. */
 export function planSession(
   totalMinutes: number,
   division: { focus: number | null; brk: number | null },
@@ -69,22 +69,24 @@ export function planSession(
   }
   const focus = division.focus;
   const short = division.brk ?? SHORT_BREAK_MINUTES;
-  const long = short * LONG_BREAK_RATIO;
+  const cycles = FOCUS_ROUNDS_PER_LONG_BREAK;
+  const pair = sitting / cycles;
+  const work = pair * (focus / (focus + short));
+  const rest = pair - work;
   const segments: SessionSegment[] = [];
-  let left = sitting;
-  let focuses = 0;
-  while (left > 0) {
-    const work = Math.min(focus, left);
+  for (let round = 1; round <= cycles; round += 1) {
     segments.push({ kind: "focus", minutes: work });
-    left -= work;
-    focuses += 1;
-    if (left <= 0) break;
-    const restKind: Phase = focuses % FOCUS_ROUNDS_PER_LONG_BREAK === 0 ? "long" : "short";
-    const rest = Math.min(restKind === "long" ? long : short, left);
-    segments.push({ kind: restKind, minutes: rest });
-    left -= rest;
+    segments.push({
+      kind: round === cycles ? "long" : "short",
+      minutes: rest,
+    });
   }
   return segments;
+}
+
+function formatMinutes(minutes: number): string {
+  const rounded = Math.round(minutes * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
 }
 
 export function describeSession(totalMinutes: number, division: Division): string {
@@ -93,25 +95,23 @@ export function describeSession(totalMinutes: number, division: Division): strin
     return `One ${totalMinutes}-minute sitting, no breaks.`;
   }
   if (segments.length === 1) {
-    return `One ${segments[0]?.minutes}-minute focus.`;
+    return `One ${formatMinutes(segments[0]?.minutes ?? totalMinutes)}-minute focus.`;
   }
   const focuses = segments.filter((segment) => segment.kind === "focus");
-  const shorts = segments.filter((segment) => segment.kind === "short");
-  const longs = segments.filter((segment) => segment.kind === "long");
-  const fullFocus = focuses.every((segment) => segment.minutes === division.focus);
-  if (fullFocus && longs.length === 0 && shorts.length === focuses.length) {
-    if (focuses.length === 1) {
-      return `One ${division.focus}-minute focus, then a ${shorts[0]?.minutes}-minute break.`;
-    }
-    return `${focuses.length} × ${division.focus}-minute focus with ${division.brk}-minute breaks.`;
+  const rests = segments.filter((segment) => segment.kind !== "focus");
+  const work = focuses[0]?.minutes;
+  const rest = rests[0]?.minutes;
+  const evenWork = work != null && focuses.every((segment) => segment.minutes === work);
+  const evenRest = rest != null && rests.every((segment) => segment.minutes === rest);
+  if (focuses.length === FOCUS_ROUNDS_PER_LONG_BREAK && evenWork && evenRest) {
+    return `Four ${formatMinutes(work)}-minute focuses with ${formatMinutes(rest)}-minute breaks.`;
   }
-  if (fullFocus && longs.length === 1 && shorts.length === focuses.length - 1) {
-    return `${focuses.length} × ${division.focus}-minute focus with ${division.brk}-minute breaks, then a ${longs[0]?.minutes}-minute long break.`;
-  }
-  return segments
-    .map((segment) => `${segment.minutes}-minute ${segment.kind === "focus" ? "focus" : "break"}`)
-    .join(", ")
-    .replace(/, ([^,]*)$/, ", then $1") + ".";
+  return (
+    segments
+      .map((segment) => `${formatMinutes(segment.minutes)}-minute ${segment.kind === "focus" ? "focus" : "break"}`)
+      .join(", ")
+      .replace(/, ([^,]*)$/, ", then $1") + "."
+  );
 }
 
 export type Phase = "focus" | "short" | "long";
@@ -371,10 +371,7 @@ export class Engine {
     const useDivision = Boolean(focusMinutes && focusMinutes <= totalMinutes);
     this.oneSitting = !useDivision;
     if (useDivision && focusMinutes) {
-      this.phaseMinutes.focus = focusMinutes;
-      this.phaseMinutes.short = breakMinutes ?? SHORT_BREAK_MINUTES;
-      this.phaseMinutes.long = (breakMinutes ?? SHORT_BREAK_MINUTES) * LONG_BREAK_RATIO;
-      this.roundsPerLongBreak = Math.max(1, Math.round(totalMinutes / focusMinutes));
+      this.roundsPerLongBreak = FOCUS_ROUNDS_PER_LONG_BREAK;
     }
     this.plan = planSession(totalMinutes, {
       focus: useDivision ? focusMinutes : null,
