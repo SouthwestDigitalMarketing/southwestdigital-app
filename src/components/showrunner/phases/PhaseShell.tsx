@@ -21,7 +21,7 @@ export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children
   return (
     // data-no-swipe: Showrunner's SwipeBetweenTabs must not turn a sideways swipe here (the slider invites one) into
     // a jump to another tab.
-    <div data-no-swipe className="mx-auto w-full max-w-2xl px-4 pb-28 pt-4 sm:px-8">
+    <div data-no-swipe className="w-full px-4 pb-28 pt-4 sm:px-8">
       <div className="flex min-h-10 items-center gap-2">
         <Link href="/showrunner/editor" className="-ml-1 inline-flex h-10 shrink-0 items-center gap-0.5 pr-1 text-sm font-semibold text-slate-600 hover:text-slate-900">
           <ChevronLeft size={18} aria-hidden="true" /> Videos

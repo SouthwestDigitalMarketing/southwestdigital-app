@@ -43,7 +43,7 @@ export function ResultsPhase({ ctx }: PhaseProps) {
         </p>
         {waiting ? <p className="mt-1 text-sm text-slate-600">YouTube numbers: {waiting}</p> : null}
         {!review ? <p className="mt-1 text-sm text-slate-600">Waiting for ripley&rsquo;s review of the video. It reads YouTube&rsquo;s numbers then.</p> : null}
-        <dl className="mt-3 grid grid-cols-2 gap-2">
+        <dl className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
           {tiles.map((tile) => (
             <div key={tile.label} className="rounded-xl bg-slate-50 p-3">
               <dt className="text-xs font-semibold text-slate-500">{tile.label}</dt>

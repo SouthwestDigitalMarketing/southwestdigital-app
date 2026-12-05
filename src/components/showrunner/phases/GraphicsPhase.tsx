@@ -25,7 +25,7 @@ export function GraphicsPhase({ ctx }: PhaseProps) {
           ) : (
             <p className="mt-2 text-xs text-slate-500">ripley has built these. Approve the ones you like.</p>
           )}
-          <ol className="mt-3 grid grid-cols-2 gap-3">
+          <ol className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-4">
             {tiles.map((tile) => (
               <li key={tile.key}>
                 <ApprovalFrame id={tile.key} className="flex h-full flex-col overflow-hidden">

@@ -49,7 +49,7 @@ export default async function VideoScorePage({
   const totalTone = scoreTone(scores.total.value);
 
   return (
-    <div data-no-swipe className="mx-auto w-full max-w-2xl px-4 pb-16 pt-4 sm:px-8">
+    <div data-no-swipe className="w-full px-4 pb-16 pt-4 sm:px-8">
       <Link href={`${base}?phase=${back}`} className="-ml-1 inline-flex h-10 items-center gap-0.5 pr-1 text-sm font-semibold text-slate-600 hover:text-slate-900">
         <ChevronLeft size={18} aria-hidden="true" /> Back to {phaseLabel(back)}
       </Link>
