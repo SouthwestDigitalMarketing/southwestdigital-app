@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, PenLine, Scissors, Send } from "lucide-react";
+import { Check, Copy, Eye, PenLine, Scissors, Send } from "lucide-react";
 import { askEditors, requestChanges, requestEditors } from "@/app/(app)/showrunner/editor/actions";
 import { transcriptText, type EditorChat, type EditorReview, type TranscriptCue, type VideoEditors } from "@/lib/showrunner/video-status";
 
@@ -20,6 +20,7 @@ const KIND_LABELS: Record<string, string> = {
 const AVATARS: Record<string, { bg: string; Icon: typeof PenLine; tag: string }> = {
   Claude: { bg: "#d97757", Icon: PenLine, tag: "Story editor" },
   ChatGPT: { bg: "#10a37f", Icon: Scissors, tag: "Cutting editor" },
+  Gemini: { bg: "#4285f4", Icon: Eye, tag: "Fresh eyes" },
 };
 
 export function EditorAvatar({ name, size = 40 }: { name: string; size?: number }) {
@@ -68,7 +69,7 @@ export function CopyTranscript({ transcript, cues }: { transcript: string | null
 }
 
 /**
- * The editors' room (Tom, 2026-12-04): Claude and ChatGPT each review the cut on their own. Tom talks to them in the
+ * The editors' room (Tom, 2026-12-04): Claude, ChatGPT and Gemini (once it has a key) each review the cut on their own. Tom talks to them in the
  * thread (each replies and revises its notes), ticks the notes he agrees with, and Apply sends them as one change
  * request.
  */
@@ -158,7 +159,7 @@ export function EditorsRoom({
       ) : (
         <>
           <EditorsThread batch={batch} chat={editors.chat} waiting={requested} />
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className={`grid gap-3 ${shown.length > 2 ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
             {shown.map((editor) => (
               <EditorCard key={editor.name} editor={editor} picked={picked} onToggle={toggle} onSetMany={setMany} />
             ))}
