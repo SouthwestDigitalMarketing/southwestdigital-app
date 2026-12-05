@@ -11,7 +11,7 @@ const PLAN_ID = /^[a-z0-9]{20,40}$/;
 export type PickIdeaResult = { ok: true; href: string } | { ok: false; error: string };
 
 /**
- * Use this (Ideas phase, Tom 2026-12-05): the picked idea card becomes the video's brain dump
+ * Use this (Spark phase, Tom 2026-12-05): the picked idea card becomes the video's brain dump
  * (ShowrunnerPlan.concept), and the page moves on to Idea, where Plan it works from it. Plans live with the channel's
  * videos, like video/actions.ts. A filmed video (startedAt set) is refused; a planned one keeps its plan until Plan it
  * runs again (IdeaCards says so).

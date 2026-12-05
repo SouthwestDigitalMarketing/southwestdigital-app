@@ -26,7 +26,7 @@ describe("PHASES", () => {
       "ideas", "idea", "hook", "script", "beats", "broll", "screens", "graphics", "animations", "build", "review", "publish", "results",
     ]);
     expect(PHASES).toHaveLength(13);
-    expect(PHASES[0]).toEqual({ id: "ideas", label: "Ideas" });
+    expect(PHASES[0]).toEqual({ id: "ideas", label: "Spark" });
     expect(PHASES[5].label).toBe("B-roll");
     expect(isPhaseId("beats")).toBe(true);
     expect(isPhaseId("leads")).toBe(false);

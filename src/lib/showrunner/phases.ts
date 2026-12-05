@@ -6,7 +6,7 @@ import { z } from "zod";
  * read them later; ripley's own progress stays in ShowrunnerVideoStatus.
  */
 export const PHASES = [
-  { id: "ideas", label: "Ideas" },
+  { id: "ideas", label: "Spark" }, // the idea generator; named Spark so it is not confused with Idea (Tom, 2026-12-05)
   { id: "idea", label: "Idea" },
   { id: "hook", label: "Hook" },
   { id: "script", label: "Script" },

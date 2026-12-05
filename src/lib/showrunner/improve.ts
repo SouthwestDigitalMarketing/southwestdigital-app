@@ -170,14 +170,14 @@ export function knownHookReasons(review: VideoReview | null, estimate: PhaseEsti
 /** The scorecard line, shared by both prompts (SHOW_GUIDANCE does not carry it). */
 const SCORECARD = `THE SCORECARD (100 points): Title and thumbnail 30, Opening 35, Middle and end 35. Every video: cold open with the reveal first, title screen, Tom's fixed intro line ("${INTRO_LINE}"), the content, one call to action near the close ("${DEFAULT_CTA}"), a mid-video Pitch and a Watch next at the end.`;
 
-/** Improve hook's picture of the channel (playlists as the Ideas phase uses them, show-guidance.ts). */
+/** Improve hook's picture of the channel (playlists as the Spark phase uses them, show-guidance.ts). */
 const CHANNEL = `Tom's YouTube channel is The Real Estate Bookkeeper. Tom runs a small bookkeeping firm in Conroe, Texas and is growing it into a national real estate bookkeeping brand. He films alone on his phone, talking to camera, plus his own b-roll.
 WHAT THE VIDEOS ARE FOR: win clients. The main viewer is a landlord or real estate investor who needs a bookkeeper (prospects first: show what working with us is like and how easy it is). The second viewer is a bookkeeper growing a firm (an inside look at how we do it). Speak to the viewer's problem or goal, never to Tom's week.
 THE SHOW: character-driven. Tom is the character; the season follows the business climbing to $10,000 a month of free cash flow. Playlists: ${IDEA_PLAYLISTS.map((p) => `"${p}"`).join(", ")}. Each video answers one clear question, with stakes, an obstacle, the answer and a payoff.
 ${SCORECARD}
 RULES: never invent facts, client results, prices or numbers (use "[our number]" for a number Tom must pull). No client names. Never imply Tom answers the phone himself. Plain words, short sentences, 5th-grade reading level, in Tom's voice (clear, candid, practical, a little self-deprecating).`;
 
-/** Improve idea works from the same picture of the show as the Ideas phase (show-guidance.ts), plus the scorecard. */
+/** Improve idea works from the same picture of the show as the Spark phase (show-guidance.ts), plus the scorecard. */
 export const IDEA_GUIDANCE = `You are Johnny, the showrunner. Tom typed a brain dump for his next video. Before he taps Plan it, make the idea stronger.
 ${SHOW_GUIDANCE}
 ${SCORECARD}

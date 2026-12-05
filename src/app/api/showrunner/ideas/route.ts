@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * Ideas phase (Tom, 2026-12-05): Johnny's 5 video ideas for this video, from the show's goal and what already exists.
+ * Spark phase (Tom, 2026-12-05): Johnny's 5 video ideas for this video, from the show's goal and what already exists.
  * POST { planId, shown?: string[] } -> { ideas }. shown = idea titles already on screen ("5 more" must not repeat
  * them). Nothing is saved.
  */

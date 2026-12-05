@@ -3,7 +3,7 @@ import { askJson } from "./llm";
 import { IDEA_PLAYLISTS, SHOW_GUIDANCE } from "./show-guidance";
 
 /**
- * Ideas phase, the idea generator (Tom, 2026-12-05: "an idea generator phase before the idea. It should draw from an
+ * Spark phase, the idea generator (Tom, 2026-12-05: "an idea generator phase before the idea. It should draw from an
  * understanding of what we're trying to achieve with these videos, as well as an awareness of what has already been
  * built and how it all ties together"). Johnny reads the show's goal (show-guidance.ts) and a short list of what
  * exists (videos, plans, the series), and returns 5 ideas. Nothing is saved (Tom: no saved idea lists); the page keeps

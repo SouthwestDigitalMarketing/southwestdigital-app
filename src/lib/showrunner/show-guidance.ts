@@ -1,6 +1,6 @@
 /**
  * What the show is going after (Tom, 2026-12-05: the idea generator "should draw from an understanding of what we're
- * trying to achieve with these videos"). Read by the Ideas phase (ideas.ts) and shown in short on its screen.
+ * trying to achieve with these videos"). Read by the Spark phase (ideas.ts) and shown in short on its screen.
  *
  * Sources (refresh this file when they change): Johnny's memories "Show format" (2026-12-03), "Two playlists",
  * "Series arc, weekly", "Thumbnail matches title"; showrunner-app SHOW-BIBLE.md and CTA-MATRIX.md; canon.json.
@@ -13,7 +13,7 @@ import { DEFAULT_CTA, INTRO_LINE, PLAYLISTS } from "./plan-guidance";
 export const IDEA_PLAYLISTS = ["Lessons", "The $10K Month"] as const satisfies readonly (typeof PLAYLISTS)[number][];
 export type IdeaPlaylist = (typeof IDEA_PLAYLISTS)[number];
 
-/** The one line the Ideas screen shows at the top (5th-grade words). */
+/** The one line the Spark screen shows at the top (5th-grade words). */
 export const SEASON_GOAL_LINE =
   "Season 1 runs until the business makes $10,000 a month in free cash flow. Then we cut the best 8 or so episodes, one a week.";
 
