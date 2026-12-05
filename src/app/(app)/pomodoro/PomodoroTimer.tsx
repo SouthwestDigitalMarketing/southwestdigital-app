@@ -11,6 +11,7 @@ import {
   describeSession,
   formatClock,
   parseSnapshot,
+  planSession,
   preferredRhythm,
   rhythmFits,
   rhythmsFor,
@@ -387,6 +388,12 @@ export function PomodoroTimer() {
               />
             </div>
             <p className="text-center text-sm text-zinc-400">{sessionSummary}</p>
+            <div className="flex justify-center">
+              <SessionBar
+                segments={segmentFills(planSession(total, sessionDivision), 0)}
+                running={false}
+              />
+            </div>
             <div className="grid gap-3">
               <Button primary onClick={startFromSetup}>
                 Start
@@ -483,12 +490,12 @@ function SessionBar({
   running: boolean;
 }) {
   return (
-    <div className="mt-6 flex h-2.5 w-[min(72vw,28rem)] gap-0.5" aria-hidden>
+    <div className="mt-6 flex h-2.5 w-[min(72vw,28rem)] gap-px" aria-hidden>
       {segments.map((segment, index) => (
         <div
           key={`${segment.kind}-${index}`}
-          className="relative h-full min-w-1 overflow-hidden rounded-full bg-zinc-800"
-          style={{ flexGrow: Math.max(segment.minutes, 0.5), flexBasis: 0 }}
+          className="relative h-full overflow-hidden rounded-sm bg-zinc-800"
+          style={{ flex: `${Math.max(segment.minutes, 0.25)} 1 0%` }}
         >
           <div
             className={`h-full ${
