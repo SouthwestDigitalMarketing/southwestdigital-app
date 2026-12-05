@@ -4,7 +4,8 @@ import { onePerEpisode } from "@/lib/showrunner/load";
 import { parseVersions } from "@/lib/showrunner/plan";
 import { parseWeek } from "@/lib/showrunner/weekly";
 import { storylineSchema } from "@/lib/showrunner/storylines";
-import { CATALOG_MAX, type CatalogItem, type IdeasInput } from "@/lib/showrunner/idea-generator";
+import { CATALOG_MAX, type CatalogItem, type IdeasEvidence, type IdeasInput } from "@/lib/showrunner/idea-generator";
+import { loadMapData, type MapData } from "@/lib/showrunner/map-data";
 import { withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
 
 const short = (value: string | null | undefined, max = 200) => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -97,5 +98,25 @@ export async function loadIdeasInput(context: BrandDataContext, planId: string):
     catalog: catalog.slice(0, CATALOG_MAX),
     week: week ? { title: week.title, question: week.question, hookNext: week.hookNext } : null,
     storylines,
+  };
+}
+
+/**
+ * Spark's evidence from the Map step's saved data (Tom, 2026-12-05): topics with coverage, gaps, every saved search
+ * term and the map's videos; evidence is null before Map has refreshed the searches once (Spark then works without
+ * it). topics = the map's topic names (the starter map's before any refresh), for checking focus.
+ */
+export async function loadIdeasEvidence(context: BrandDataContext): Promise<{ evidence: IdeasEvidence | null; topics: string[] }> {
+  const data = await loadMapData(context);
+  return { evidence: evidenceFrom(data), topics: data.map.topics.map((topic) => topic.name) };
+}
+
+export function evidenceFrom(data: MapData): IdeasEvidence | null {
+  if (!data.demand?.terms.length) return null;
+  return {
+    topics: data.map.topics.map((topic) => ({ name: topic.name, videos: topic.videos, views: topic.views, demand: topic.demand })),
+    gaps: data.gaps.map((gap) => ({ topic: gap.topic, demand: gap.demand, videos: gap.videos, gap: gap.gap, terms: gap.terms.map((term) => term.term) })),
+    terms: data.demand.terms.map((term) => ({ term: term.term, google: term.google, youtube: term.youtube, ...(term.topic ? { topic: term.topic } : {}) })),
+    videos: data.map.videos.filter((video) => video.published).map((video) => ({ title: video.title, topics: video.topics })),
   };
 }

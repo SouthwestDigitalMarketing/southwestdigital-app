@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IDEAS_GUIDANCE, generateIdeas, ideaBrainDump, ideasPayload, ideasResult, type IdeasInput } from "./idea-generator";
+import {
+  IDEAS_GUIDANCE,
+  focusTopic,
+  generateIdeas,
+  generatedIdeaSchema,
+  ideaBrainDump,
+  ideasPayload,
+  ideasResult,
+  type IdeasEvidence,
+  type IdeasInput,
+} from "./idea-generator";
 
 const input: IdeasInput = {
   catalog: [
@@ -105,5 +115,77 @@ describe("ideasPayload and ideaBrainDump", () => {
     expect(dump).toContain('First line: "Your rent roll lies to you every month."');
     expect(dump).toContain('Builds on our video "How We Close the Books Each Month".');
     expect(dump).toContain("Playlist: Lessons.");
+  });
+});
+
+const evidence: IdeasEvidence = {
+  topics: [
+    { name: "QuickBooks", videos: 6, views: 900, demand: 40 },
+    { name: "Cash & payments", videos: 1, views: null, demand: 30 },
+  ],
+  gaps: [{ topic: "Cash & payments", demand: 30, videos: 1, gap: 0.3, terms: ["rent payments app", "security deposit accounting"] }],
+  terms: [
+    { term: "quickbooks for landlords", google: true, youtube: true, topic: "QuickBooks" },
+    { term: "rent payments app", google: true, youtube: false, topic: "Cash & payments" },
+    ...Array.from({ length: 90 }, (_, n) => ({ term: `filler term ${n}`, google: true, youtube: false })),
+  ],
+  videos: [{ title: "The BEST Receive Payments Tutorial", topics: ["QuickBooks", "Cash & payments"] }],
+};
+
+describe("Spark evidence", () => {
+  const withEvidence: IdeasInput = { ...input, evidence };
+
+  it("keeps only real searches, a real gap topic and a real video", () => {
+    const raw = idea({}) as Record<string, unknown>;
+    raw.evidence = {
+      searches: ["Rent Payments App", "made up search", "quickbooks for landlords", "rent payments app", "filler term 80"],
+      gap: "cash & payments",
+      nextTo: "the best receive payments tutorial",
+    };
+    const [card] = ideasResult(JSON.stringify({ ideas: [raw] }), withEvidence);
+    expect(card.evidence).toEqual({
+      searches: ["rent payments app", "quickbooks for landlords", "filler term 80"],
+      gap: "Cash & payments",
+      nextTo: "The BEST Receive Payments Tutorial",
+    });
+  });
+
+  it("drops a gap claim for a topic that is not a real gap", () => {
+    const raw = { ...idea(), evidence: { searches: ["rent payments app"], gap: "QuickBooks", nextTo: "" } };
+    expect(ideasResult(JSON.stringify({ ideas: [raw] }), withEvidence)[0].evidence).toEqual({ searches: ["rent payments app"] });
+  });
+
+  it("drops evidence that names nothing real, and every search when there is no demand data", () => {
+    const raw = { ...idea(), evidence: { searches: ["quickbooks for landlords"], gap: "Taxes", nextTo: "Nope" } };
+    expect(ideasResult(JSON.stringify({ ideas: [raw] }), input)[0].evidence).toBeUndefined();
+    const bad = { ...idea(), evidence: { searches: ["nobody typed this"], gap: "Taxes", nextTo: "" } };
+    expect(ideasResult(JSON.stringify({ ideas: [bad] }), withEvidence)[0].evidence).toBeUndefined();
+    // Old answers without evidence still parse; old cards without evidence still pass Use this.
+    expect(ideasResult(JSON.stringify({ ideas: [idea()] }), withEvidence)[0].evidence).toBeUndefined();
+    expect(generatedIdeaSchema.safeParse(ideasResult(JSON.stringify({ ideas: [idea()] }), input)[0]).success).toBe(true);
+  });
+
+  it("sends gaps, top searches, coverage and focus to the model", () => {
+    const sent = JSON.parse(ideasPayload({ ...withEvidence, focus: "Cash & payments" }));
+    expect(sent.focus).toBe("Cash & payments");
+    expect(sent.gaps[0]).toEqual({ topic: "Cash & payments", videos: 1, searchHits: 30, topSearches: ["rent payments app", "security deposit accounting"] });
+    expect(sent.searches).toHaveLength(60);
+    expect(sent.searches[0]).toEqual({ term: "quickbooks for landlords", where: "G+YT", topic: "QuickBooks" });
+    expect(sent.topics[1]).toEqual({ name: "Cash & payments", videos: 1, searchHits: 30 });
+    expect(sent.channelVideos[0].title).toBe("The BEST Receive Payments Tutorial");
+    expect(JSON.parse(ideasPayload(input)).searches).toBeUndefined();
+  });
+
+  it("accepts focus only when it is a channel topic", () => {
+    expect(focusTopic("cash & payments", ["QuickBooks", "Cash & payments"])).toBe("Cash & payments");
+    expect(focusTopic("Crypto", ["QuickBooks"])).toBeNull();
+    expect(focusTopic(null, ["QuickBooks"])).toBeNull();
+  });
+
+  it("puts the evidence in the brain dump", () => {
+    const raw = { ...idea(), evidence: { searches: ["rent payments app"], gap: "Cash & payments", nextTo: "" } };
+    const dump = ideaBrainDump(ideasResult(JSON.stringify({ ideas: [raw] }), withEvidence)[0]);
+    expect(dump).toContain('People search: "rent payments app".');
+    expect(dump).toContain("Fills a gap in Cash & payments.");
   });
 });

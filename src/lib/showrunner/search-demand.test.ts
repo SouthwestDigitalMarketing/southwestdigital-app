@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   MAX_REQUESTS,
+  demandUsable,
   expansionOrder,
   fetchSearchDemand,
   parseSearchDemand,
@@ -98,5 +99,33 @@ describe("fetchSearchDemand", () => {
     });
     await fetchSearchDemand(TOPICS, { fetcher: fetcher as unknown as typeof fetch, delayMs: 0, maxRequests: 12, concurrency: 5 });
     expect(peak).toBe(2);
+  });
+
+  it("stops after 10 failures in a row (blocked or rate limited) and is not usable", async () => {
+    const fetcher = vi.fn(async () => reply(null, false));
+    const demand = await fetchSearchDemand(TOPICS, { fetcher: fetcher as unknown as typeof fetch, delayMs: 0 });
+    expect(fetcher.mock.calls.length).toBeLessThanOrEqual(12);
+    expect(demand).toMatchObject({ terms: [], incomplete: true, planned: MAX_REQUESTS });
+    expect(demandUsable(demand)).toBe(false);
+  });
+
+  it("takes no new request after the deadline and returns what it has", async () => {
+    const fetcher = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return reply(["q", ["rental income tax"]]);
+    });
+    const demand = await fetchSearchDemand(TOPICS, { fetcher: fetcher as unknown as typeof fetch, delayMs: 0, deadlineMs: 40 });
+    expect(fetcher.mock.calls.length).toBeLessThan(20);
+    expect(demand.incomplete).toBe(true);
+    expect(demand.terms[0]).toMatchObject({ term: "rental income tax" });
+    expect(demandUsable(demand)).toBe(false);
+  });
+
+  it("is usable when most requests answered", async () => {
+    const fetcher = vi.fn(async () => reply(["q", ["rental income tax"]]));
+    const demand = await fetchSearchDemand(TOPICS, { fetcher: fetcher as unknown as typeof fetch, delayMs: 0, maxRequests: 20 });
+    expect(demand).toMatchObject({ planned: 20, asked: 20, failed: 0 });
+    expect(demand.incomplete).toBeUndefined();
+    expect(demandUsable(demand)).toBe(true);
   });
 });

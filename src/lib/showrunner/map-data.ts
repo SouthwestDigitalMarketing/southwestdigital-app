@@ -8,7 +8,7 @@ import { createBrandDataContext, withBrandDataTransaction, type BrandDataContext
 import { getTopVideos } from "@/lib/youtube/analytics";
 import { getYouTubeRefreshToken } from "@/lib/youtube/credentials";
 import { youtubeSampleMode } from "@/lib/youtube/devSample";
-import { getChannelUploads } from "@/lib/youtube/uploads";
+import { getChannelUploads, getVideoPrivacy } from "@/lib/youtube/uploads";
 import {
   buildChannelMap,
   gapsFor,
@@ -21,7 +21,7 @@ import {
   type KnownVideo,
   type TopicGap,
 } from "./channel-map";
-import { fetchSearchDemand, parseSearchDemand, type SearchDemand } from "./search-demand";
+import { DEMAND_DEADLINE_MS, demandUsable, fetchSearchDemand, parseSearchDemand, type SearchDemand } from "./search-demand";
 
 /** Older than this, the map and demand show as stale (Tom: weekly). */
 export const MAP_STALE_MS = 7 * 24 * 60 * 60_000;
@@ -105,17 +105,24 @@ async function knownVideos(context: BrandDataContext, slug: string): Promise<Kno
     } catch (error) {
       console.warn("[showrunner/map] YouTube views skipped:", error instanceof Error ? error.message : error);
     }
-    const now = Date.now();
+    // Uploads include unlisted and private videos: only YouTube's privacyStatus says public. Without it, a status
+    // row decides, and an upload with neither counts as not public.
+    let privacy: Map<string, string> | null = null;
+    try {
+      privacy = await getVideoPrivacy(uploads.map((upload) => upload.videoId), refreshToken);
+    } catch (error) {
+      console.warn("[showrunner/map] YouTube privacy skipped:", error instanceof Error ? error.message : error);
+    }
     const visibility = new Map(known.filter((video) => video.id).map((video) => [video.id!, video.published]));
     for (const upload of uploads) {
-      const out = upload.publishedAt ? Date.parse(upload.publishedAt) <= now : false;
+      const status = privacy?.get(upload.videoId);
       known.push({
         id: upload.videoId,
         title: upload.title,
         url: `https://www.youtube.com/watch?v=${upload.videoId}`,
         // Lifetime views when Analytics has the video; null (unknown), never 0, when it does not.
         views: views.get(upload.videoId) ?? null,
-        published: out && (visibility.get(upload.videoId) ?? true),
+        published: status ? status === "public" : (visibility.get(upload.videoId) ?? false),
       });
     }
   } catch (error) {
@@ -129,7 +136,20 @@ async function knownVideos(context: BrandDataContext, slug: string): Promise<Kno
  * map's topics (~300 autocomplete requests, about a minute); "all": map first, then demand from its topics.
  * Network work happens outside the database transaction.
  */
-export async function refreshMapData(context: BrandDataContext, slug: string, what: MapRefresh): Promise<MapData & { tagged?: number; untagged?: number }> {
+export type MapRefreshResult = MapData & {
+  tagged?: number;
+  untagged?: number;
+  /** "all" only: the search refresh found nothing usable (blocked or down); the saved searches were kept. */
+  demandFailed?: boolean;
+  /** The saved searches stopped early (time limit or failures): some phrases may be missing. */
+  demandIncomplete?: boolean;
+};
+
+/** The whole refresh must end well inside the route's 300 s. */
+const REFRESH_BUDGET_MS = 240_000;
+
+export async function refreshMapData(context: BrandDataContext, slug: string, what: MapRefresh): Promise<MapRefreshResult> {
+  const started = Date.now();
   const saved = await withBrandDataTransaction(context, (tx) =>
     tx.showrunnerStudio.findUnique({ where: { brandId: context.brandId }, select: { channelMap: true, searchDemand: true } }),
   );
@@ -137,6 +157,8 @@ export async function refreshMapData(context: BrandDataContext, slug: string, wh
   let demand = parseSearchDemand(saved?.searchDemand ?? null);
   let tagged: number | undefined;
   let untagged: number | undefined;
+  let demandFailed: boolean | undefined;
+  let fresh = false;
 
   if (what === "map" || what === "all") {
     const built = await buildChannelMap({ known: await knownVideos(context, slug), previous: map, demand, tag: modelTagger() });
@@ -145,16 +167,32 @@ export async function refreshMapData(context: BrandDataContext, slug: string, wh
     untagged = built.untagged;
   }
   if (what === "demand" || what === "all") {
-    demand = await fetchSearchDemand((map ?? starterMap()).topics.map((topic) => topic.name));
+    const deadlineMs = Math.max(30_000, Math.min(DEMAND_DEADLINE_MS, REFRESH_BUDGET_MS - (Date.now() - started)));
+    const found = await fetchSearchDemand((map ?? starterMap()).topics.map((topic) => topic.name), { deadlineMs });
+    if (demandUsable(found)) {
+      demand = found;
+      fresh = true;
+    } else {
+      // Keep the last good searches. A searches-only refresh fails (502); "all" still saves the map.
+      console.warn(`[showrunner/map] search refresh unusable: ${found.terms.length} terms, ${found.failed} of ${found.asked ?? "?"} failed`);
+      if (what === "demand") throw new Error("Search demand refresh found nothing usable.");
+      demandFailed = true;
+    }
   }
   const current = map ? withTotals(map, demand) : null;
 
   const data: { channelMap?: Prisma.InputJsonValue; searchDemand?: Prisma.InputJsonValue } = {};
   // After a demand-only refresh, a saved map is saved again so its topic demand follows the new terms.
   if (current) data.channelMap = current as unknown as Prisma.InputJsonValue;
-  if (demand && what !== "map") data.searchDemand = demand as unknown as Prisma.InputJsonValue;
+  if (demand && fresh) data.searchDemand = demand as unknown as Prisma.InputJsonValue;
   await withBrandDataTransaction(context, (tx) =>
     tx.showrunnerStudio.upsert({ where: { brandId: context.brandId }, create: { brandId: context.brandId, ...data }, update: data }),
   );
-  return { ...mapDataFrom({ channelMap: current, searchDemand: demand }), tagged, untagged };
+  return {
+    ...mapDataFrom({ channelMap: current, searchDemand: demand }),
+    tagged,
+    untagged,
+    ...(demandFailed ? { demandFailed } : {}),
+    ...(demand?.incomplete ? { demandIncomplete: true } : {}),
+  };
 }

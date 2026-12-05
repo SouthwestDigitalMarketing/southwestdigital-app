@@ -27,6 +27,22 @@ export type CatalogItem = {
   summary?: string;
 };
 
+/**
+ * The Map step's data as Spark's evidence (Tom, 2026-12-05): the channel's topics with how many videos cover them,
+ * the topics people search for more than we cover (gaps), and the saved autocomplete terms. Built from map-data.ts by
+ * the ideas route; missing until Map has refreshed the searches once.
+ */
+export type IdeasEvidence = {
+  /** Channel topics with coverage. views is null when no video on it has a known number. */
+  topics: { name: string; videos: number; views: number | null; demand: number }[];
+  /** Topics sorted by gap (search share minus video share), with their strongest terms. */
+  gaps: { topic: string; demand: number; videos: number; gap: number; terms: string[] }[];
+  /** Every saved search term, strongest first (searches are checked against all of them; the model sees the top ones). */
+  terms: { term: string; google: boolean; youtube: boolean; topic?: string }[];
+  /** Videos on the channel map (titles and topics): "Sits next to" may name one of these too. */
+  videos: { title: string; topics: string[] }[];
+};
+
 /** What the generator reads besides the guidance. */
 export type IdeasInput = {
   catalog: CatalogItem[];
@@ -36,7 +52,16 @@ export type IdeasInput = {
   storylines?: string[];
   /** Idea titles already on screen; the next 5 must be different. */
   shown?: string[];
+  /** Search and coverage data from Map; null or missing before the first refresh. */
+  evidence?: IdeasEvidence | null;
+  /** A channel topic Tom tapped "Spark ideas for this" on (checked with focusTopic by the caller); most ideas then fit it. */
+  focus?: string | null;
 };
+
+export const SEARCHES_PER_IDEA = 4;
+const TERMS_IN_PROMPT = 60;
+const GAPS_IN_PROMPT = 6;
+const MAP_VIDEOS_IN_PROMPT = 80;
 
 const line = (max: number) => z.string().trim().min(1).max(max);
 
@@ -51,6 +76,17 @@ export const generatedIdeaSchema = z.object({
   playlist: z.enum(IDEA_PLAYLISTS),
   viewer: z.enum(["landlord", "bookkeeper"]),
   firstLine: line(300),
+  /**
+   * Why this idea, from real data: searches = saved autocomplete terms it answers (only terms that exist), gap = a
+   * channel topic it fills, nextTo = an existing video title it sits next to. Missing on ideas made before Map.
+   */
+  evidence: z
+    .object({
+      searches: z.array(line(200)).max(SEARCHES_PER_IDEA),
+      gap: line(80).optional(),
+      nextTo: line(300).optional(),
+    })
+    .optional(),
 });
 export type GeneratedIdea = z.infer<typeof generatedIdeaSchema>;
 
@@ -65,6 +101,9 @@ const rawSchema = z.object({
       playlist: z.string(),
       viewer: z.string(),
       firstLine: z.string(),
+      evidence: z
+        .object({ searches: z.array(z.string()).default([]), gap: z.string().default(""), nextTo: z.string().default("") })
+        .optional(),
     }),
   ),
 });
@@ -80,7 +119,7 @@ export const ideasJsonSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["title", "angle", "why", "followsFrom", "watchNext", "playlist", "viewer", "firstLine"],
+        required: ["title", "angle", "why", "followsFrom", "watchNext", "playlist", "viewer", "firstLine", "evidence"],
         properties: {
           title: str,
           angle: str,
@@ -90,6 +129,12 @@ export const ideasJsonSchema = {
           playlist: { type: "string", enum: [...IDEA_PLAYLISTS] },
           viewer: { type: "string", enum: ["landlord", "bookkeeper"] },
           firstLine: str,
+          evidence: {
+            type: "object",
+            additionalProperties: false,
+            required: ["searches", "gap", "nextTo"],
+            properties: { searches: { type: "array", items: str }, gap: str, nextTo: str },
+          },
         },
       },
     },
@@ -101,6 +146,7 @@ export const IDEAS_GUIDANCE = `You are Johnny, the showrunner for Tom's YouTube 
 ${SHOW_GUIDANCE}
 
 WHAT YOU GET (JSON): "made" lists what already exists: videos ripley has (published or not), videos planned but not filmed, and $10K Month storyboard episodes; each with a title, state, maybe a playlist and a one-line summary. "week" is this week's $10K Month wrap-up when there is one. "storylines" are real things that happened in the business this week. "alreadyShown" are idea titles Tom has seen; do not repeat them or their angle.
+When Map has run you also get: "topics" (the channel's topics, how many videos cover each, and how many search hits each has), "gaps" (topics people search for more than the channel covers them, best first, each with its top searches), "searches" (real phrases people type into Google and YouTube, from autocomplete; G = Google, YT = YouTube, topic when known) and "channelVideos" (videos on the channel with their topics). When "focus" is set, Tom picked that topic: at least 3 of the ideas must be about it. Prefer ideas that answer real searches and fill a gap; never invent a search.
 
 FOR EACH IDEA
 - "title": under 50 characters, a strong specific position, honest, no clickbait.
@@ -111,12 +157,23 @@ FOR EACH IDEA
 - "playlist": "Lessons" or "The $10K Month".
 - "viewer": "landlord" or "bookkeeper" (mostly landlord).
 - "firstLine": the cold-open sentence Tom says first, natural speech, that confirms the title at once.
+- "evidence": {"searches": up to ${SEARCHES_PER_IDEA} EXACT phrases copied from "searches" that this video answers ([] if none or no searches given); "gap": the EXACT topic name from "gaps" this video fills, or ""; "nextTo": the EXACT title of one video in "channelVideos" or "made" that this video sits next to on the map, or ""}. Never make up a search, topic or title.
 
 MIX: at least 2 "Lessons" ideas a landlord would search for, at least 1 "The $10K Month" idea from the real work (the week, storylines, speaking engagements, clients won, systems), and at least 1 idea that answers a question an existing video left open. Do not repeat a video that already exists; build on it instead.
 
 Return only the requested JSON.`;
 
 const norm = (value: string) => value.toLowerCase().replace(/[^a-z0-9$]+/g, " ").trim();
+
+/** Index of real names by their loose form, first spelling kept. */
+function indexOf(names: Iterable<string>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const name of names) {
+    const key = norm(name);
+    if (key && !out.has(key)) out.set(key, name);
+  }
+  return out;
+}
 
 /** The catalog title this names, matched loosely; undefined when it is not a real one. */
 function realTitle(name: string, titles: Map<string, string>): string | undefined {
@@ -135,11 +192,12 @@ export function ideasResult(raw: string, input: IdeasInput): GeneratedIdea[] {
   } catch {
     throw new Error("Johnny's ideas did not come back right. Try again.");
   }
-  const titles = new Map<string, string>();
-  for (const item of input.catalog) {
-    const key = norm(item.title);
-    if (key && !titles.has(key)) titles.set(key, item.title);
-  }
+  const titles = indexOf(input.catalog.map((item) => item.title));
+  const evidence = input.evidence ?? null;
+  const nextToTitles = indexOf([...(evidence?.videos ?? []).map((video) => video.title), ...input.catalog.map((item) => item.title)]);
+  const searchTerms = indexOf((evidence?.terms ?? []).map((term) => term.term));
+  // Only real gaps (searched for, and more than we cover) back a "Fills a gap in X" claim.
+  const gapTopics = indexOf((evidence?.gaps ?? []).filter((gap) => gap.gap > 0 && gap.demand > 0).map((gap) => gap.topic));
   const taken = new Set([...(input.shown ?? []), ...input.catalog.map((item) => item.title)].map(norm));
   const ideas: GeneratedIdea[] = [];
   for (const idea of data.ideas) {
@@ -152,6 +210,7 @@ export function ideasResult(raw: string, input: IdeasInput): GeneratedIdea[] {
       playlist: idea.playlist,
       viewer: idea.viewer,
       firstLine: idea.firstLine,
+      evidence: ideaEvidence(idea.evidence, searchTerms, gapTopics, nextToTitles),
     });
     if (!parsed.success) continue;
     const key = norm(parsed.data.title);
@@ -164,8 +223,34 @@ export function ideasResult(raw: string, input: IdeasInput): GeneratedIdea[] {
   return ideas;
 }
 
+/** The model's evidence kept only where it names real searches, a real topic and a real video. */
+function ideaEvidence(
+  raw: { searches: string[]; gap: string; nextTo: string } | undefined,
+  searchTerms: Map<string, string>,
+  gapTopics: Map<string, string>,
+  nextToTitles: Map<string, string>,
+): GeneratedIdea["evidence"] {
+  if (!raw) return undefined;
+  const searches = [...new Set(raw.searches.map((term) => realTitle(term, searchTerms)).filter((term): term is string => Boolean(term)))].slice(
+    0,
+    SEARCHES_PER_IDEA,
+  );
+  const gap = realTitle(raw.gap, gapTopics);
+  const nextTo = realTitle(raw.nextTo, nextToTitles);
+  if (!searches.length && !gap && !nextTo) return undefined;
+  return { searches, ...(gap ? { gap } : {}), ...(nextTo ? { nextTo: nextTo.slice(0, 300) } : {}) };
+}
+
+/** focus as one of the channel's topic names (loosely matched), or null. */
+export function focusTopic(focus: string | null | undefined, topics: string[]): string | null {
+  if (!focus) return null;
+  return realTitle(focus, indexOf(topics)) ?? null;
+}
+
 /** The compact JSON the model reads. */
 export function ideasPayload(input: IdeasInput): string {
+  const evidence = input.evidence ?? null;
+  const focus = input.focus?.trim().slice(0, 80);
   return JSON.stringify({
     made: input.catalog.slice(0, CATALOG_MAX).map((item) => ({
       title: item.title.slice(0, 150),
@@ -177,6 +262,22 @@ export function ideasPayload(input: IdeasInput): string {
     ...(input.week ? { week: input.week } : {}),
     ...(input.storylines?.length ? { storylines: input.storylines.slice(0, 8) } : {}),
     alreadyShown: (input.shown ?? []).slice(0, 50),
+    ...(evidence
+      ? {
+          topics: evidence.topics.map((topic) => ({ name: topic.name, videos: topic.videos, searchHits: topic.demand, ...(topic.views !== null ? { views: topic.views } : {}) })),
+          gaps: evidence.gaps
+            .filter((gap) => gap.demand > 0)
+            .slice(0, GAPS_IN_PROMPT)
+            .map((gap) => ({ topic: gap.topic, videos: gap.videos, searchHits: gap.demand, topSearches: gap.terms.slice(0, 5) })),
+          searches: evidence.terms.slice(0, TERMS_IN_PROMPT).map((term) => ({
+            term: term.term,
+            where: term.google && term.youtube ? "G+YT" : term.youtube ? "YT" : "G",
+            ...(term.topic ? { topic: term.topic } : {}),
+          })),
+          channelVideos: evidence.videos.slice(0, MAP_VIDEOS_IN_PROMPT).map((video) => ({ title: video.title.slice(0, 150), topics: video.topics })),
+        }
+      : {}),
+    ...(focus ? { focus } : {}),
   });
 }
 
@@ -199,6 +300,9 @@ export function ideaBrainDump(idea: GeneratedIdea): string {
     `First line: "${idea.firstLine}"`,
     idea.followsFrom ? `Builds on our video "${idea.followsFrom}".` : "",
     idea.watchNext ? `At the end, point to "${idea.watchNext}" (watch next).` : "",
+    idea.evidence?.searches.length ? `People search: ${idea.evidence.searches.map((term) => `"${term}"`).join(", ")}.` : "",
+    idea.evidence?.gap ? `Fills a gap in ${idea.evidence.gap}.` : "",
+    idea.evidence?.nextTo ? `Sits next to "${idea.evidence.nextTo}".` : "",
   ];
   return lines.filter(Boolean).join(" ").slice(0, 50000);
 }

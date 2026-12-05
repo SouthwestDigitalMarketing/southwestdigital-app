@@ -24,6 +24,11 @@ export const searchDemandSchema = z.object({
   terms: z.array(searchTermSchema),
   /** Requests that failed or timed out (skipped). */
   failed: z.number().int().min(0),
+  /** Requests planned and actually asked (missing on data saved before these were kept). */
+  planned: z.number().int().min(0).optional(),
+  asked: z.number().int().min(0).optional(),
+  /** Stopped early (time limit or a run of failures), so some planned requests were never asked. */
+  incomplete: z.boolean().optional(),
 });
 export type SearchDemand = z.infer<typeof searchDemandSchema>;
 
@@ -195,6 +200,10 @@ export function rankTerms(tallies: Iterable<Tally>, topics: string[]): SearchTer
 
 export type DemandOptions = {
   fetcher?: typeof fetch;
+  /** Workers take no new request after this many ms (default 180 s); the result is partial and incomplete. */
+  deadlineMs?: number;
+  /** Stop after this many failures in a row (default 10): the source is down or rate limiting us. */
+  maxConsecutiveFailures?: number;
   /** Pause each worker takes between requests (default 200 ms). */
   delayMs?: number;
   maxRequests?: number;
@@ -205,9 +214,23 @@ export type DemandOptions = {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export const DEMAND_DEADLINE_MS = 180_000;
+
+/**
+ * Whether a refresh found enough to replace the saved demand: some terms, and at least a quarter of the planned
+ * requests answered. A blocked or rate-limited run (every request failing) is not usable.
+ */
+export function demandUsable(demand: SearchDemand): boolean {
+  if (!demand.terms.length) return false;
+  if (demand.planned === undefined || demand.asked === undefined) return true;
+  const answered = demand.asked - demand.failed;
+  return answered >= Math.max(1, Math.ceil(demand.planned / 4));
+}
+
 /**
  * One refresh: asks Google and YouTube autocomplete for every planned query, gently (2 at a time, a pause between
- * requests, at most 300, 5 s each, failures skipped), and returns the ranked terms with their topic.
+ * requests, at most 300, 5 s each, failures skipped), and returns the ranked terms with their topic. Stops taking new
+ * requests at the deadline or after a run of failures, and then marks the result incomplete.
  */
 export async function fetchSearchDemand(topics: string[], options: DemandOptions = {}): Promise<SearchDemand> {
   const fetcher = options.fetcher ?? fetch;
@@ -216,11 +239,19 @@ export async function fetchSearchDemand(topics: string[], options: DemandOptions
   const seeds = seedsFor(topics);
   const requests = planRequests(seeds, Math.min(options.maxRequests ?? MAX_REQUESTS, MAX_REQUESTS));
   const tallies = new Map<string, Tally>();
+  const deadline = Date.now() + (options.deadlineMs ?? DEMAND_DEADLINE_MS);
+  const maxRun = Math.max(1, options.maxConsecutiveFailures ?? 10);
   let failed = 0;
+  let run = 0;
   let next = 0;
+  let stopped = false;
 
   const worker = async () => {
     while (next < requests.length) {
+      if (run >= maxRun || Date.now() >= deadline) {
+        stopped = true;
+        return;
+      }
       const request = requests[next++];
       try {
         const expansion = `${request.source}:${request.query}`;
@@ -232,8 +263,10 @@ export async function fetchSearchDemand(topics: string[], options: DemandOptions
           if (request.topic) tally.topics.set(request.topic, (tally.topics.get(request.topic) ?? 0) + 1);
           tallies.set(term, tally);
         }
+        run = 0;
       } catch {
         failed += 1;
+        run += 1;
       }
       if (next < requests.length && delayMs > 0) await sleep(delayMs + Math.floor(Math.random() * 50));
     }
@@ -245,5 +278,8 @@ export async function fetchSearchDemand(topics: string[], options: DemandOptions
     seeds: seeds.map((s) => s.seed),
     terms: rankTerms(tallies.values(), topics),
     failed,
+    planned: requests.length,
+    asked: next,
+    ...(stopped && next < requests.length ? { incomplete: true } : {}),
   };
 }

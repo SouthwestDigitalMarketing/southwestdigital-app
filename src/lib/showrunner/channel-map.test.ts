@@ -56,6 +56,8 @@ describe("buildChannelMap", () => {
     expect(untagged).toBe(0);
     expect(map.videos).toHaveLength(27);
     expect(map.videos.find((video) => video.id === "M4rCoX4CAoM")?.views).toBe(999);
+    // Starter videos YouTube gave no number for drop the old hand-made snapshot.
+    expect(map.videos.filter((video) => video.id !== "M4rCoX4CAoM" && starterMap().videos.some((s) => s.id === video.id)).every((video) => video.views === null)).toBe(true);
     const rent = map.videos.find((video) => video.id === "AAAAAAAAAAA");
     expect(rent).toMatchObject({ views: null, topics: ["Cash & payments"], published: true });
     expect(map.videos.find((video) => video.title === "Screen Tenants Fast")).toMatchObject({ topics: ["Tenant screening"], published: false });

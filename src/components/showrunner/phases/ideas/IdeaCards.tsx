@@ -1,19 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { pickIdea } from "@/app/(app)/showrunner/video/ideas-actions";
 import type { GeneratedIdea } from "@/lib/showrunner/idea-generator";
 import { Waiting } from "../script/Waiting";
+import { IdeaEvidence } from "./IdeaEvidence";
 
-async function askIdeas(planId: string, shown: string[]): Promise<{ ideas: GeneratedIdea[] } | { error: string }> {
+async function askIdeas(planId: string, shown: string[], focus: string | null): Promise<{ ideas: GeneratedIdea[] } | { error: string }> {
   try {
     const response = await fetch("/api/showrunner/ideas", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ planId, shown }),
+      body: JSON.stringify({ planId, shown, ...(focus ? { focus } : {}) }),
     });
     const data = (await response.json().catch(() => null)) as { ideas?: GeneratedIdea[]; error?: string } | null;
     if (!response.ok || !data?.ideas) return { error: data?.error ?? "Johnny could not think of ideas. Try again." };
@@ -33,6 +34,8 @@ export function IdeaCards({
   hasConcept,
   planned = false,
   filmed = false,
+  hasDemand = false,
+  topics = [],
 }: {
   planId: string;
   hasConcept: boolean;
@@ -40,8 +43,14 @@ export function IdeaCards({
   planned?: boolean;
   /** Filming started: the idea is locked (pickIdea refuses), so Use this is hidden. */
   filmed?: boolean;
+  /** Map has saved search data: ideas come with "People search" evidence. */
+  hasDemand?: boolean;
+  /** The channel map's topic names (?focus= must be one of them). */
+  topics?: string[];
 }) {
   const router = useRouter();
+  const asked = useSearchParams().get("focus")?.trim().toLowerCase() ?? "";
+  const focus = asked ? (topics.find((topic) => topic.toLowerCase() === asked) ?? null) : null;
   const [ideas, setIdeas] = useState<GeneratedIdea[]>([]);
   const [loading, setLoading] = useState(false);
   const [using, setUsing] = useState<number | null>(null);
@@ -51,7 +60,7 @@ export function IdeaCards({
   async function ask() {
     setLoading(true);
     setError(null);
-    const result = await askIdeas(planId, ideas.map((idea) => idea.title));
+    const result = await askIdeas(planId, ideas.map((idea) => idea.title), focus);
     setLoading(false);
     if ("error" in result) setError(result.error);
     else setIdeas((before) => [...before, ...result.ideas]);
@@ -72,6 +81,16 @@ export function IdeaCards({
   const busy = loading || using !== null;
   return (
     <div className="space-y-3">
+      {focus ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-950">
+          <span>
+            <span className="font-semibold">Ideas for:</span> {focus}
+          </span>
+          <Link href={`${base}?phase=ideas`} className="inline-flex min-h-10 items-center font-semibold underline underline-offset-2">
+            Any topic
+          </Link>
+        </div>
+      ) : null}
       {ideas.length > 0 ? (
         <ul className="space-y-3">
           {ideas.map((idea, index) => (
@@ -94,6 +113,7 @@ export function IdeaCards({
                   <span className="font-semibold">Watch next:</span> {idea.watchNext}
                 </p>
               ) : null}
+              <IdeaEvidence evidence={idea.evidence} />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Chip>{idea.playlist}</Chip>
                 <Chip>For {idea.viewer === "landlord" ? "landlords" : "bookkeepers"}</Chip>
@@ -132,8 +152,18 @@ export function IdeaCards({
       {loading ? (
         <Waiting label="Johnny is looking at the show and thinking." hint="Usually under a minute." />
       ) : ideas.length === 0 ? (
-        <p className="text-center text-xs text-slate-500">Johnny reads the show&apos;s goal and every video so far.</p>
+        <p className="text-center text-xs text-slate-500">
+          Johnny reads the show&apos;s goal and every video so far{hasDemand ? ", plus what people search for." : "."}
+        </p>
       ) : null}
+      {hasDemand ? null : (
+        <Link
+          href={`${base}?phase=map`}
+          className="flex min-h-11 items-center justify-center gap-1 text-sm font-semibold text-slate-600 underline underline-offset-2"
+        >
+          Run Map first for search data <ChevronRight size={16} aria-hidden="true" />
+        </Link>
+      )}
       {error && !loading ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
       <Link
         href={`${base}?phase=idea`}

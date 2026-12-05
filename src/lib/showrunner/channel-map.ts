@@ -103,7 +103,7 @@ export type Tagger = (videos: { title: string }[], topics: string[]) => Promise<
 
 /**
  * Merges the starter map, the previous saved map and the known videos: a known video matches by YouTube id, then by
- * title; it updates views (when it has a number) and published. Videos still without topics are tagged by [tag]
+ * title; it sets views (when it has a number; starter videos start with none) and published. Videos still without topics are tagged by [tag]
  * (one call for all of them); a failed call leaves them untagged until the next refresh.
  */
 export async function buildChannelMap(input: {
@@ -117,7 +117,8 @@ export async function buildChannelMap(input: {
   const topics = [...starter.topics.map((topic) => topic.name)];
   for (const topic of input.previous?.topics ?? []) if (!topics.includes(topic.name) && topics.length < MAX_TOPICS) topics.push(topic.name);
 
-  const videos: MapVideo[] = starter.videos.map((video) => ({ ...video, topics: [...video.topics] }));
+  // The hand-made map's view counts are an old snapshot: a refreshed map shows only views YouTube just gave us.
+  const videos: MapVideo[] = starter.videos.map((video) => ({ ...video, views: null, topics: [...video.topics] }));
   const byId = new Map<string, MapVideo>();
   const byTitle = new Map<string, MapVideo>();
   const index = (video: MapVideo) => {
