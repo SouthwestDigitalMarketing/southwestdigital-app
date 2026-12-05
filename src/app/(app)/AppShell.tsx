@@ -34,6 +34,7 @@ import {
   Tag,
   BadgePercent,
   Radar,
+  Timer,
   MapPinned,
   ScrollText,
   Sun,
@@ -69,6 +70,7 @@ const NAV: Array<{
   { label: "Financial Reports", href: "/reports", icon: FileText },
   { label: "Donna", href: "/donna", icon: Radar },
   { label: "Operations", href: "/operations", icon: ListChecks },
+  { label: "Timer", href: "/pomodoro", icon: Timer },
   { label: "Local SEO", href: "/local-seo", icon: MapPinned },
   { label: "Website", href: "/website", icon: Globe },
   { label: "Showrunner", href: "/showrunner", icon: Clapperboard },
@@ -213,6 +215,7 @@ export function AppShell({
   // The phone menu closes when the route actually changes (Tom, 2026-11-20: closing it on tap
   // showed the previous page, usually the Dashboard, until the new one loaded).
   const pathname = usePathname();
+  const immersive = pathname === "/pomodoro";
   // Header Scan button (sop-money-playbook): Lochside operators only. Contigo
   // is a separate tenant and the scan sources are Lochside's.
   const [menuPath, setMenuPath] = useState(pathname);
@@ -466,7 +469,7 @@ export function AppShell({
         Skip to content
       </a>
 
-      <aside className="hidden lg:flex">{sidebar}</aside>
+      {immersive ? null : <aside className="hidden lg:flex">{sidebar}</aside>}
 
       {open && (
         <Modal onClose={() => setOpen(false)} label="Main navigation" className="ui-navigation-drawer">
@@ -479,6 +482,7 @@ export function AppShell({
       )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {immersive ? null : (
         <header className="flex h-14 shrink-0 items-center border-b border-slate-200 bg-white px-4 lg:hidden">
           <button
             type="button"
@@ -512,14 +516,15 @@ export function AppShell({
             {mode === "dark" ? <Sun size={20} /> : <Moon size={20} />}
           </button>
         </header>
-        <ProductionBar />
-        <DonnaCleanBar />
+        )}
+        {immersive ? null : <ProductionBar />}
+        {immersive ? null : <DonnaCleanBar />}
 
         <main
           id="main-content"
           tabIndex={-1}
-          className="app-shell-main min-w-0 flex-1 overflow-y-auto"
-          style={{ background: mainPanelBackground }}
+          className={`app-shell-main min-w-0 flex-1 ${immersive ? "overflow-hidden" : "overflow-y-auto"}`}
+          style={{ background: immersive ? "#09090b" : mainPanelBackground }}
         >
           {curtain ? (
             <>

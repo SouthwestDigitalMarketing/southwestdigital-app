@@ -1,0 +1,352 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ADJUST_SECONDS,
+  DIVISIONS,
+  Engine,
+  PRESET_MINUTES,
+  STORAGE_KEY,
+  formatClock,
+  parseSnapshot,
+  type Alert,
+  type EngineSnapshot,
+} from "@/lib/pomodoro/engine";
+
+function loadSnapshot(): EngineSnapshot | null {
+  try {
+    return parseSnapshot(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"));
+  } catch {
+    return null;
+  }
+}
+
+function saveSnapshot(snapshot: EngineSnapshot) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Private mode can refuse storage; the timer still runs in memory.
+  }
+}
+
+function beep() {
+  const AudioCtx = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+  const ctx = new AudioCtx();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.value = 880;
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  gain.gain.setValueAtTime(0.12, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+  osc.start();
+  osc.stop(ctx.currentTime + 0.45);
+  osc.onended = () => {
+    void ctx.close();
+  };
+}
+
+function announce(alert: Alert) {
+  beep();
+  try {
+    navigator.vibrate?.([180, 80, 180]);
+  } catch {
+    // Some browsers throw if vibration is not allowed.
+  }
+  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+    try {
+      new Notification(alert.summary, { body: alert.body, silent: true });
+    } catch {
+      // Notifications are a bonus; the beep is the real signal.
+    }
+  }
+}
+
+function Button({
+  children,
+  onClick,
+  primary = false,
+  type = "button",
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  primary?: boolean;
+  type?: "button" | "submit";
+}) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      className={`min-h-14 w-full rounded-2xl px-4 text-lg font-semibold tracking-tight transition active:scale-[0.99] ${
+        primary
+          ? "bg-blue-500 text-white shadow-sm hover:bg-blue-600"
+          : "bg-white/10 text-white hover:bg-white/15"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function PomodoroTimer() {
+  const engineRef = useRef<Engine | null>(null);
+  if (!engineRef.current) engineRef.current = new Engine();
+  const engine = engineRef.current;
+
+  const [ready, setReady] = useState(false);
+  const [, setTick] = useState(0);
+  const [totalIndex, setTotalIndex] = useState(() => Math.max(0, PRESET_MINUTES.indexOf(25)));
+  const [divisionIndex, setDivisionIndex] = useState(0);
+  const running = engine.running;
+  const setupVisible = engine.setupVisible;
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+
+  const refresh = useCallback(() => setTick((n) => n + 1), []);
+
+  useEffect(() => {
+    const saved = loadSnapshot();
+    if (saved) engineRef.current = new Engine({ snapshot: saved });
+    const current = engineRef.current!;
+    const alert = current.poll();
+    if (alert) announce(alert);
+    // Browser-only restore from localStorage after hydration, same pattern as AppShell.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReady(true);
+    refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const id = window.setInterval(() => {
+      const alert = engine.poll();
+      if (alert) announce(alert);
+      saveSnapshot(engine.snapshot());
+      refresh();
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [engine, ready, refresh]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+
+    async function lockScreen() {
+      const nav = navigator as Navigator & {
+        wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+      };
+      if (!running || !nav.wakeLock) return;
+      try {
+        const sentinel = await nav.wakeLock.request("screen");
+        if (cancelled) {
+          await sentinel.release();
+          return;
+        }
+        wakeLockRef.current = sentinel;
+      } catch {
+        // Browser refused (battery saver, permissions). Timer still runs.
+      }
+    }
+
+    void lockScreen();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void lockScreen();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      void wakeLockRef.current?.release();
+      wakeLockRef.current = null;
+    };
+  }, [engine, running, ready]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.isContentEditable)) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (setupVisible) {
+        if (key === "enter") {
+          event.preventDefault();
+          startFromSetup();
+        } else if (key === "escape") {
+          event.preventDefault();
+          engine.hideSetup();
+          refresh();
+        }
+        return;
+      }
+      if (key === " " || key === "enter") {
+        event.preventDefault();
+        engine.toggle();
+        refresh();
+      } else if (key === "m") {
+        event.preventDefault();
+        engine.showSetup();
+        refresh();
+      } else if (key === "n") {
+        event.preventDefault();
+        engine.skip();
+        refresh();
+      } else if (key === "r") {
+        event.preventDefault();
+        engine.reset();
+        refresh();
+      } else if (key === "+" || key === "=") {
+        event.preventDefault();
+        engine.adjust(ADJUST_SECONDS);
+        refresh();
+      } else if (key === "-") {
+        event.preventDefault();
+        engine.adjust(-ADJUST_SECONDS);
+        refresh();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // startFromSetup reads latest chooser indexes via the closure on each bind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, setupVisible, refresh, totalIndex, divisionIndex]);
+
+  function startFromSetup() {
+    const total = PRESET_MINUTES[totalIndex] ?? 25;
+    const division = DIVISIONS[divisionIndex] ?? DIVISIONS[0];
+    if (typeof Notification !== "undefined" && Notification.permission === "default") {
+      void Notification.requestPermission();
+    }
+    engine.startSession(total, division.focus, division.brk);
+    saveSnapshot(engine.snapshot());
+    refresh();
+  }
+
+  if (!ready) {
+    return <div className="h-dvh bg-zinc-950" />;
+  }
+
+  const left = Math.max(0, engine.timeLeft());
+  const progress = engine.total > 0 ? Math.min(1, Math.max(0, 1 - left / engine.total)) : 0;
+  const phase = engine.phase === "focus" ? "Focus" : engine.phase === "long" ? "Long break" : "Break";
+  const primary = engine.running ? "Pause" : engine.everStarted ? "Start" : "Start";
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-zinc-950 text-white [padding:max(12px,env(safe-area-inset-top))_max(16px,env(safe-area-inset-right))_max(16px,env(safe-area-inset-bottom))_max(16px,env(safe-area-inset-left))]">
+      <div className="flex items-center justify-between text-sm text-zinc-400">
+        <Link href="/dashboard" className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white">
+          Back
+        </Link>
+        <span className="tracking-wide">{engine.setupVisible ? "New session" : phase}</span>
+        <span className="w-12" />
+      </div>
+
+      {engine.setupVisible ? (
+        <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-4 pt-4">
+          <p className="text-center text-zinc-300">Pick a length and a rhythm, then start. The phone can sit on the desk in either direction.</p>
+          <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
+            <Chooser
+              label="Length"
+              options={PRESET_MINUTES.map((minutes) => `${minutes} min`)}
+              selected={totalIndex}
+              onSelect={setTotalIndex}
+            />
+            <Chooser
+              label="Rhythm"
+              options={DIVISIONS.map((item) => item.label)}
+              selected={divisionIndex}
+              onSelect={setDivisionIndex}
+            />
+          </div>
+          <div className="grid gap-3">
+            <Button primary onClick={startFromSetup}>
+              Start
+            </Button>
+            {engine.everStarted ? (
+              <Button
+                onClick={() => {
+                  engine.hideSetup();
+                  refresh();
+                }}
+              >
+                Back
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-4 pt-2 landscape:flex-row landscape:items-center">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+            <p className="font-mono text-[22vw] font-semibold leading-none tracking-tight tabular-nums landscape:text-[18vw]">
+              {formatClock(left)}
+            </p>
+            <div className="mt-4 h-2 w-full max-w-md overflow-hidden rounded-full bg-zinc-800">
+              <div
+                className={`h-full ${engine.phase === "focus" ? "bg-blue-500" : "bg-emerald-400"}`}
+                style={{ width: `${progress * 100}%` }}
+              />
+            </div>
+          </div>
+          <div className="grid w-full gap-3 landscape:w-[min(280px,36vw)] landscape:shrink-0">
+            <Button primary onClick={() => { engine.toggle(); refresh(); }}>
+              {primary}
+            </Button>
+            <Button
+              onClick={() => {
+                engine.showSetup();
+                refresh();
+              }}
+            >
+              New session
+            </Button>
+            <div className="grid grid-cols-3 gap-3">
+              <Button onClick={() => { engine.adjust(-ADJUST_SECONDS); refresh(); }}>−1</Button>
+              <Button onClick={() => { engine.reset(); refresh(); }}>Reset</Button>
+              <Button onClick={() => { engine.adjust(ADJUST_SECONDS); refresh(); }}>+1</Button>
+            </div>
+            <Button onClick={() => { engine.skip(); refresh(); }}>Skip</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Chooser({
+  label,
+  options,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  options: string[];
+  selected: number;
+  onSelect: (index: number) => void;
+}) {
+  return (
+    <div className="flex min-h-0 flex-col">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">{label}</p>
+      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto rounded-2xl bg-zinc-900 p-1">
+        {options.map((option, index) => {
+          const active = index === selected;
+          return (
+            <li key={option}>
+              <button
+                type="button"
+                onClick={() => onSelect(index)}
+                className={`min-h-12 w-full rounded-xl px-3 text-left text-base ${
+                  active ? "bg-blue-500 text-white" : "text-zinc-200 hover:bg-white/10"
+                }`}
+              >
+                {option}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

@@ -1,5 +1,12 @@
 # SWapp handoff
 
+## 2026-12-05 — Phone pomodoro timer (Ummon)
+
+Tom: add the pomodoro timer to SWapp so a phone can sit on the desk in landscape or portrait.
+Branch `ummon/pomodoro-phone` from `origin/main`. Staff route `/pomodoro` (sidebar **Timer**, `g t`):
+full-screen, same 25/5/15 rhythm as the Mac app, setup screen for length + rhythm, wake-lock while
+running, localStorage so a refresh keeps the round. No server state.
+
 ## 2026-12-03 — Speaking calls go through Quo (Ummon)
 
 Tom: Call opened the phone's own dialer; speaking calls must go out on the Real Estate Bookkeeper Quo line
