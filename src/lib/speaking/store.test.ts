@@ -10,9 +10,9 @@ vi.mock("@/lib/pipe/contacts", () => ({
   splitPipeName: (name: string) => name.split(" ") as [string, string],
 }));
 import {
-  findOrganizer, importOpportunities, importUpdate, logActivity, organizerCompany, placeholderName, researchedPerson, saveDraft, setDraftStatus, setTalkLead,
+  findOrganizer, importOpportunities, importUpdate, logActivity, organizerCompany, placeholderName, researchedPerson, saveDraft, setDraftStatus, setTalkLead, savePresentation,
 } from "./store";
-import { opportunitySchema } from "./fields";
+import { opportunitySchema, presentationSchema } from "./fields";
 
 const context = { brandId: "brand-a", actorUserId: "user-a" } as never;
 const now = new Date("2026-12-02T15:00:00Z");
@@ -26,6 +26,7 @@ function fakeTx() {
     meetingLead: { findFirst: vi.fn() },
     contact: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     contactTag: { upsert: vi.fn() },
+    speakingPresentation: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     contactTagLink: { upsert: vi.fn() },
   };
 }
@@ -272,10 +273,28 @@ describe("leads and drafts stay in the brand", () => {
   });
 });
 
+describe("savePresentation", () => {
+  const talk = presentationSchema.parse({ title: "Ready to Sell?", topic: "succession" });
+  it("updates a talk with the same title instead of adding it twice", async () => {
+    tx.speakingPresentation.findFirst.mockResolvedValue({ id: "p1" });
+    expect(await savePresentation(context, null, talk)).toBe("p1");
+    expect(tx.speakingPresentation.findFirst.mock.calls[0][0].where).toEqual({ brandId: "brand-a", title: { equals: "Ready to Sell?", mode: "insensitive" } });
+    expect(tx.speakingPresentation.create).not.toHaveBeenCalled();
+  });
+  it("adds a new talk in the caller's brand and refuses another brand's id", async () => {
+    tx.speakingPresentation.findFirst.mockResolvedValue(null);
+    tx.speakingPresentation.create.mockResolvedValue({ id: "p2" });
+    expect(await savePresentation(context, null, talk)).toBe("p2");
+    expect(tx.speakingPresentation.create.mock.calls[0][0].data).toMatchObject({ brandId: "brand-a", title: "Ready to Sell?" });
+    await expect(savePresentation(context, "p-of-b", talk)).rejects.toThrow(/not found/);
+    expect(tx.speakingPresentation.findFirst.mock.calls[1][0].where).toEqual({ id: "p-of-b", brandId: "brand-a" });
+  });
+});
+
 describe("nothing in Speaking sends", () => {
   it("no Speaking file imports mail, SMS or Quo code", () => {
     const root = join(__dirname, "../../..");
-    const dirs = ["src/lib/speaking", "src/app/(app)/speaking", "src/app/(app)/speaking/opportunities", "src/app/(app)/speaking/opportunities/[id]", "src/app/(app)/speaking/opportunities/[id]/contacts", "src/app/(app)/speaking/opportunities/[id]/needs", "src/app/(app)/speaking/opportunities/[id]/history", "src/app/(app)/speaking/calendar", "src/app/api/speaking", "src/app/api/speaking/feed/[token]"];
+    const dirs = ["src/lib/speaking", "src/app/(app)/speaking", "src/app/(app)/speaking/opportunities", "src/app/(app)/speaking/opportunities/[id]", "src/app/(app)/speaking/opportunities/[id]/contacts", "src/app/(app)/speaking/opportunities/[id]/needs", "src/app/(app)/speaking/opportunities/[id]/history", "src/app/(app)/speaking/calendar", "src/app/(app)/speaking/(tabs)", "src/app/(app)/speaking/(tabs)/funnel", "src/app/(app)/speaking/(tabs)/presentations", "src/app/api/speaking", "src/app/api/speaking/feed/[token]"];
     const sources = dirs.flatMap((dir) => readdirSync(join(root, dir)).filter((name) => /\.tsx?$/.test(name) && !name.endsWith(".test.ts")).map((name) => readFileSync(join(root, dir, name), "utf8")));
     expect(sources.length).toBeGreaterThan(10);
     for (const source of sources) {

@@ -6,10 +6,10 @@ import { z } from "zod";
 import { pinRequired } from "@/lib/app-lock/policy";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { readOpportunityCsv, toInput } from "@/lib/speaking/csv";
-import { ACTIVITY_KINDS, addDays, parseEventDate, validDay } from "@/lib/speaking/fields";
+import { ACTIVITY_KINDS, addDays, parseEventDate, presentationSchema, validDay } from "@/lib/speaking/fields";
 import { firmDateKey } from "@/lib/operations/schedule";
 import {
-  importOpportunities, logActivity, type ImportReport, saveDraft, saveOpportunity, saveSettings, setDraftStatus, setTalkLead,
+  importOpportunities, logActivity, type ImportReport, saveDraft, saveOpportunity, savePresentation, saveSettings, setDraftStatus, setTalkLead,
 } from "@/lib/speaking/store";
 
 type Result = { error?: string };
@@ -161,3 +161,16 @@ export async function saveSettingsAction(raw: unknown): Promise<Result> {
     return {};
   } catch (error) { return { error: reason(error) }; }
 }
+
+/** Presentations tab: form fields arrive as text. */
+export async function savePresentationAction(id: string | null, fields: Record<string, string>): Promise<Result> {
+  const { dataContext } = await staff();
+  try {
+    const clean = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, String(value ?? "").trim() || null]));
+    const input = presentationSchema.parse({ ...clean, title: clean.title ?? "", status: clean.status ?? undefined, sortOrder: clean.sortOrder ?? undefined });
+    await savePresentation(dataContext, id ? z.string().min(1).max(64).parse(id) : null, input);
+    done();
+    return {};
+  } catch (error) { return { error: reason(error) }; }
+}
+

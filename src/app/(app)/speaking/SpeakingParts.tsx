@@ -6,12 +6,12 @@ import { useState, useTransition } from "react";
 import {
   ACTIVITY_KINDS, ADMISSIONS, ADMISSION_LABEL, CATEGORIES, CATEGORY_LABEL, CHANNELS, FOLLOW_UP_LIMIT, FORMATS, FORMAT_LABEL, FUNNEL,
   NEXT_STEP, OPEN_STATUSES, REGION_ORDER, funnelStep, type Region,
-  INTENTS, INTENT_LABEL, RECORDING, RECORDING_LABEL, REGIONS, REGION_LABEL, STATUSES, STATUS_LABEL, TOPICS, TOPIC_LABEL,
-  type Status,
+  INTENTS, INTENT_LABEL, PRESENTATION_STATUSES, PRESENTATION_STATUS_LABEL, RECORDING, RECORDING_LABEL, REGIONS, REGION_LABEL,
+  STATUSES, STATUS_LABEL, TOPICS, TOPIC_LABEL, type Status,
 } from "@/lib/speaking/fields";
 import type { ImportReport, OrganizerResult } from "@/lib/speaking/store";
 import {
-  importCsvAction, logActivityAction, quickLogAction, saveDraftAction, saveOpportunityAction, saveSettingsAction, setDraftStatusAction, setTalkLeadAction,
+  importCsvAction, logActivityAction, quickLogAction, saveDraftAction, saveOpportunityAction, savePresentationAction, saveSettingsAction, setDraftStatusAction, setTalkLeadAction,
 } from "./actions";
 import { button, card, primary, quoDialLink } from "./format";
 import { FunnelStages } from "@/components/FunnelStages";
@@ -460,5 +460,53 @@ export function CalendarSettings({ feedUrl, bookingUrl }: { feedUrl: string | nu
       <ErrorLine error={error} />
     </div>
   );
+}
+
+export type PresentationFields = {
+  title: string; topic: string | null; audience: string | null; summary: string | null; lengths: string | null;
+  status: string; slidesUrl: string | null; notes: string | null; sortOrder: number;
+};
+
+/** Add or edit one talk on the Presentations tab. */
+export function PresentationForm({ id, initial, onDone }: { id: string | null; initial?: PresentationFields; onDone: () => void }) {
+  const { pending, error, run } = useAction();
+  return (
+    <form className="grid grid-cols-1 gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      const fields = Object.fromEntries([...new FormData(event.currentTarget).entries()].map(([key, value]) => [key, String(value)]));
+      run(() => savePresentationAction(id, fields), onDone);
+    }}>
+      <label className={label}>Title<input className={input} name="title" required maxLength={200} defaultValue={initial?.title ?? ""} /></label>
+      <label className={label}>Status
+        <select className={input} name="status" defaultValue={initial?.status ?? "draft"}>{PRESENTATION_STATUSES.map((value) => <option key={value} value={value}>{PRESENTATION_STATUS_LABEL[value]}</option>)}</select>
+      </label>
+      <label className={label}>Topic (links it to groups that chose this talk)
+        <select className={input} name="topic" defaultValue={initial?.topic ?? ""}><option value="">Other</option>{TOPICS.map((value) => <option key={value} value={value}>{TOPIC_LABEL[value]}</option>)}</select>
+      </label>
+      <label className={label}>Who it is for<textarea className={`${input} min-h-20`} name="audience" defaultValue={initial?.audience ?? ""} /></label>
+      <label className={label}>What it covers<textarea className={`${input} min-h-36`} name="summary" defaultValue={initial?.summary ?? ""} /></label>
+      <label className={label}>Lengths<input className={input} name="lengths" maxLength={200} placeholder="10, 20-30, 45-60 min" defaultValue={initial?.lengths ?? ""} /></label>
+      <label className={label}>Slides link<input className={input} name="slidesUrl" type="url" placeholder="https://…" defaultValue={initial?.slidesUrl ?? ""} /></label>
+      <label className={label}>Notes<textarea className={`${input} min-h-20`} name="notes" defaultValue={initial?.notes ?? ""} /></label>
+      <input type="hidden" name="sortOrder" value={String(initial?.sortOrder ?? 100)} />
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <button className={primary} type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+        <button className={button} type="button" onClick={onDone}>Cancel</button>
+      </div>
+      <ErrorLine error={error} />
+    </form>
+  );
+}
+
+export function EditPresentation({ id, initial }: { id: string; initial: PresentationFields }) {
+  const [open, setOpen] = useState(false);
+  if (!open) return <button className={button} onClick={() => setOpen(true)}>Edit</button>;
+  return <div className="mt-3 w-full"><PresentationForm id={id} initial={initial} onDone={() => setOpen(false)} /></div>;
+}
+
+export function NewPresentation() {
+  const [open, setOpen] = useState(false);
+  if (!open) return <button className={primary} onClick={() => setOpen(true)}>Add presentation</button>;
+  return <div className={`${card} mt-3 w-full`}><h2 className="mb-3 text-lg font-semibold">New presentation</h2><PresentationForm id={null} onDone={() => setOpen(false)} /></div>;
 }
 

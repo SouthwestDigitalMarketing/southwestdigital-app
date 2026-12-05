@@ -1,5 +1,23 @@
 # SWapp handoff
 
+## 2026-12-05 — Speaking: three tabs, Calendar · Funnel · Presentations (Ummon)
+
+Tom: "tabs, starting with three tabs: the calendar/upcoming speaking engagements tab, then the speaking
+engagement leads funnel, then the presentations tab." Replaces the 2026-12-03 "funnel only, no tabs".
+
+- Route group `src/app/(app)/speaking/(tabs)/` with its own `SectionTabs` layout: `/speaking` = Calendar
+  (booked talks, groups' own events in the next 30 days, past talks, Zoho/Cal.com links folded at the
+  bottom), `/speaking/funnel` = the funnel page (was `/speaking`), `/speaking/presentations`. The group
+  page `opportunities/[id]` stays outside the group so it keeps only its own tabs; its back link is
+  "Funnel". `/speaking/calendar` → `/speaking`, `/speaking/opportunities` → `/speaking/funnel`.
+- New `SpeakingPresentation` (migration `20261205200000_speaking_presentations`, RLS like the other
+  Speaking tables): title, topic (links to `SpeakingOpportunity.topic`), audience, summary, lengths,
+  status draft|ready|retired, slidesUrl, notes, sortOrder. Edit in the tab; API `view=presentations`,
+  `op=presentation` (same title updates instead of duplicating).
+- Checks: vitest 3015 passed / 5 skipped (Speaking 93); eslint 0 errors; tsc clean apart from the shared
+  local node_modules lag (CI installs). Not checked on screen locally (#384 slug clash still blocks
+  `next dev`).
+
 ## 2026-12-05 — Showrunner video page: Plan · Make · Ship (Johnny)
 
 Branch `johnny/video-phases`, draft PR #431 (do not merge until Tom approves on dev). Worktree ripley

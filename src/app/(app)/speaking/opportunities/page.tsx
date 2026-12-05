@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** The list moved to /speaking (Tom, 2026-12-03); old links land on the funnel. */
+/** The list is the Funnel tab (Tom, 2026-12-05); old links land there. */
 export default function SpeakingOpportunitiesPage() {
-  redirect("/speaking");
+  redirect("/speaking/funnel");
 }

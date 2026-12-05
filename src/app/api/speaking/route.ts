@@ -4,9 +4,9 @@ import { firmDateKey } from "@/lib/operations/schedule";
 import { PipeBrandError, authenticatePipeRequest, resolveBrand } from "@/lib/pipe/contacts";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { toInput, type ImportRow } from "@/lib/speaking/csv";
-import { ACTIVITY_KINDS, dueFollowUps, funnelStatus, parseEventDate, talksThisWeek, validDay } from "@/lib/speaking/fields";
+import { ACTIVITY_KINDS, dueFollowUps, funnelStatus, parseEventDate, presentationSchema, talksThisWeek, validDay } from "@/lib/speaking/fields";
 import {
-  addContactResearch, getOpportunity, getSettings, saveNeeds, importOpportunities, listDrafts, saveOpportunity, listOpportunities, logActivity, saveDraft, setDraftStatus,
+  addContactResearch, getOpportunity, getSettings, saveNeeds, importOpportunities, listDrafts, listPresentations, saveOpportunity, listOpportunities, logActivity, saveDraft, savePresentation, setDraftStatus,
 } from "@/lib/speaking/store";
 import { needsSchema, readNeeds } from "@/lib/speaking/needs";
 import { createBrandDataContext } from "@/lib/tenancy/context";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  * Donna's Speaking API (pipe token). Nothing here sends a message: drafts are words for
  * Tom to approve in SWapp, and "handed_off" records that Donna made the Zoho draft.
  *
- * GET  ?brand=<slug>&view=today|all|drafts
+ * GET  ?brand=<slug>&view=today|all|drafts|presentations
  * POST { brand, op: "upsert", rows: [{ organization, ... snake_case as the CSV }], dry_run?: true }
  *      dry_run does the whole import and rolls it back: the report is what saving would do.
  * POST { brand, op: "edit", id, fields: { snake_case as the CSV } }   change some fields, keep the rest
@@ -26,6 +26,8 @@ export const dynamic = "force-dynamic";
  * POST { brand, op: "activity", id, kind, note?, next_follow_up?, next_action?, event_date? }
  * POST { brand, op: "draft", opportunity_id, to?, subject, body }
  * POST { brand, op: "handed_off", draft_id }
+ * POST { brand, op: "presentation", id?, title, topic?, audience?, summary?, lengths?, status?, slides_url?, notes?, sort_order? }
+ *      without id, the same title (any case) is updated rather than added twice
  */
 async function authorize(request: Request, brandSlug: string | null | undefined) {
   const auth = authenticatePipeRequest(request.headers.get("authorization"));
@@ -50,6 +52,7 @@ export async function GET(request: Request) {
   const checked = await authorize(request, url.searchParams.get("brand"));
   if (checked.response) return checked.response;
   const view = url.searchParams.get("view") ?? "today";
+  if (view === "presentations") return NextResponse.json({ presentations: await listPresentations(checked.context) });
   if (view === "drafts") {
     const drafts = await listDrafts(checked.context, ["draft", "approved", "handed_off"]);
     return NextResponse.json({ drafts: drafts.map((draft) => ({ id: draft.id, opportunity_id: draft.opportunityId, organization: draft.opportunity.organization, to: draft.toEmail, subject: draft.subject, body: draft.body, status: draft.status, approved_at: draft.approvedAt })) });
@@ -152,11 +155,17 @@ export async function POST(request: Request) {
       await saveDraft(checked.context, { opportunityId: input.opportunity_id, draftId: null, toEmail: input.to, subject: input.subject, body: input.body });
       return NextResponse.json({ ok: true });
     }
+    if (body.op === "presentation") {
+      const fields = Object.fromEntries(Object.entries(body).map(([key, value]) => [snakeToCamel(key), value]));
+      const id = typeof body.id === "string" && body.id ? body.id : null;
+      const saved = await savePresentation(checked.context, id, presentationSchema.parse(fields));
+      return NextResponse.json({ ok: true, id: saved });
+    }
     if (body.op === "handed_off") {
       await setDraftStatus(checked.context, z.string().min(1).max(64).parse(body.draft_id), "handed_off", new Date());
       return NextResponse.json({ ok: true });
     }
-    return NextResponse.json({ error: "op must be upsert, edit, needs, contact_research, activity, draft or handed_off." }, { status: 400 });
+    return NextResponse.json({ error: "op must be upsert, edit, needs, contact_research, activity, draft, handed_off or presentation." }, { status: 400 });
   } catch (error) {
     if (error instanceof z.ZodError) return NextResponse.json({ error: error.issues[0]?.message ?? "Check the fields." }, { status: 400 });
     if (error instanceof Error && /not found|not in a state|needs its date/.test(error.message)) return NextResponse.json({ error: error.message }, { status: 409 });
