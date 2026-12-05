@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Phone preview over the tailnet; dev server only.
-  allowedDevOrigins: ["100.98.89.93"],
+  allowedDevOrigins: ["100.98.89.93", "127.0.0.1"],
   async redirects() {
     return [
       { source: "/quotes", destination: "/offers", permanent: false },
