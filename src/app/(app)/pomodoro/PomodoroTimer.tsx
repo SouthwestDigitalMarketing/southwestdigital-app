@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ADJUST_SECONDS,
   DIVISIONS,
@@ -13,6 +13,12 @@ import {
   type Alert,
   type EngineSnapshot,
 } from "@/lib/pomodoro/engine";
+
+const emptySubscribe = () => () => {};
+
+function useIsClient() {
+  return useSyncExternalStore(emptySubscribe, () => true, () => false);
+}
 
 function loadSnapshot(): EngineSnapshot | null {
   try {
@@ -92,34 +98,27 @@ function Button({
 }
 
 export function PomodoroTimer() {
+  const isClient = useIsClient();
   const engineRef = useRef<Engine | null>(null);
-  if (!engineRef.current) engineRef.current = new Engine();
+  if (isClient && !engineRef.current) {
+    const saved = loadSnapshot();
+    engineRef.current = new Engine({ snapshot: saved ?? undefined });
+    const alert = engineRef.current.poll();
+    if (alert) announce(alert);
+  }
   const engine = engineRef.current;
 
-  const [ready, setReady] = useState(false);
   const [, setTick] = useState(0);
   const [totalIndex, setTotalIndex] = useState(() => Math.max(0, PRESET_MINUTES.indexOf(25)));
   const [divisionIndex, setDivisionIndex] = useState(0);
-  const running = engine.running;
-  const setupVisible = engine.setupVisible;
+  const running = engine?.running ?? false;
+  const setupVisible = engine?.setupVisible ?? true;
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
   const refresh = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
-    const saved = loadSnapshot();
-    if (saved) engineRef.current = new Engine({ snapshot: saved });
-    const current = engineRef.current!;
-    const alert = current.poll();
-    if (alert) announce(alert);
-    // Browser-only restore from localStorage after hydration, same pattern as AppShell.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setReady(true);
-    refresh();
-  }, [refresh]);
-
-  useEffect(() => {
-    if (!ready) return;
+    if (!engine) return;
     const id = window.setInterval(() => {
       const alert = engine.poll();
       if (alert) announce(alert);
@@ -127,10 +126,10 @@ export function PomodoroTimer() {
       refresh();
     }, 250);
     return () => window.clearInterval(id);
-  }, [engine, ready, refresh]);
+  }, [engine, refresh]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!engine) return;
     let cancelled = false;
 
     async function lockScreen() {
@@ -161,7 +160,7 @@ export function PomodoroTimer() {
       void wakeLockRef.current?.release();
       wakeLockRef.current = null;
     };
-  }, [engine, running, ready]);
+  }, [engine, running]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -170,6 +169,7 @@ export function PomodoroTimer() {
       if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.isContentEditable)) {
         return;
       }
+      if (!engine) return;
       const key = event.key.toLowerCase();
       if (setupVisible) {
         if (key === "enter") {
@@ -220,13 +220,13 @@ export function PomodoroTimer() {
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
       void Notification.requestPermission();
     }
-    engine.startSession(total, division.focus, division.brk);
-    saveSnapshot(engine.snapshot());
+    engine?.startSession(total, division.focus, division.brk);
+    if (engine) saveSnapshot(engine.snapshot());
     refresh();
   }
 
-  if (!ready) {
-    return <div className="h-dvh bg-zinc-950" />;
+  if (!engine) {
+    return <div className="h-full bg-zinc-950" />;
   }
 
   const left = Math.max(0, engine.timeLeft());

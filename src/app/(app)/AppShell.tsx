@@ -199,6 +199,7 @@ export function AppShell({
   privacy,
   isPlatformOperator,
   platformAdminHref,
+  pinChangeDue = false,
 }: {
   children: React.ReactNode;
   user: { name?: string | null; email?: string | null };
@@ -208,6 +209,7 @@ export function AppShell({
   privacy: boolean;
   isPlatformOperator: boolean;
   platformAdminHref: string;
+  pinChangeDue?: boolean;
 }) {
   const { brand } = useBrand();
   const [deviceTheme, setDeviceTheme] = useState<"light" | "dark" | null>(null);
@@ -526,6 +528,14 @@ export function AppShell({
           className={`app-shell-main min-w-0 flex-1 ${immersive ? "overflow-hidden" : "overflow-y-auto"}`}
           style={{ background: immersive ? "#09090b" : mainPanelBackground }}
         >
+          {!immersive && pinChangeDue ? (
+            <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-8">
+              Monthly PIN change is due.{" "}
+              <Link href="/settings/security" className="font-semibold underline">
+                Change your PIN
+              </Link>
+            </div>
+          ) : null}
           {curtain ? (
             <>
               <div
