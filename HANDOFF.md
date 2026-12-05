@@ -17,7 +17,8 @@ prod copy db `swapp_phases` (migration applied there); sign in as thomas@bookkee
   tab, current step pill, picked hook and repeated card buttons are `bg-slate-900` (`6327af2`). Scores keep green/yellow/red.
 - Still needed: Tom's signed-in 390px browser pass and a real search refresh. `http://100.98.89.93:3110/showrunner`
   currently redirects to `/login`; agents do not sign in for Tom.
-- Before merge: apply migration `20261205120000_showrunner_plan_phases` to prod (Tom sees the command first).
+- Migration `20261205120000_showrunner_plan_phases` (additive: 3 JSONB columns) is applied by the production deploy
+  (`scripts/vercel-build.sh` runs `prisma migrate deploy`); nothing to run by hand.
   Local-only: `src/app/api/proposal/[token]` is moved aside to run `next dev` (main's
   slug clash, reported to Ummon) — never commit that deletion.
 - ripley follow-ups (not built): auto-tag clips to beats, auto screen capture + robot-check flag, hold build
