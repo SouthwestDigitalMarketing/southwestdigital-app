@@ -62,11 +62,11 @@ export function HookPhase({ ctx }: PhaseProps) {
           return (
             <li
               key={`${index}-${option.title}`}
-              className={`rounded-2xl border bg-white p-4 ${picked ? "border-[#ff0000] ring-1 ring-[#ff0000]" : "border-slate-200"}`}
+              className={`rounded-2xl border bg-white p-4 ${picked ? "border-slate-900 ring-1 ring-slate-900" : "border-slate-200"}`}
             >
               <p className="text-xs font-semibold uppercase tracking-wide">
                 {picked ? (
-                  <span className="inline-flex items-center gap-1 text-[#d6141b]">
+                  <span className="inline-flex items-center gap-1 text-slate-900">
                     <Check size={14} aria-hidden="true" /> Picked
                   </span>
                 ) : (
@@ -84,7 +84,7 @@ export function HookPhase({ ctx }: PhaseProps) {
                 {/* The default pick (option 1) also needs a tap to confirm it, which ticks Hook (phases.hook.picked). */}
                 {!picked || ctx.phases.hook.picked === undefined ? (
                   <form action={pickOption.bind(null, ctx.planId, index)}>
-                    <button type="submit" className="min-h-10 rounded-full bg-[#ff0000] px-4 text-sm font-semibold text-white">
+                    <button type="submit" className="min-h-10 rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">
                       Use this
                     </button>
                   </form>

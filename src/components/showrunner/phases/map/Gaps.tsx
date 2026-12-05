@@ -27,7 +27,7 @@ export function Gaps({ gaps, planId }: { gaps: TopicGap[]; planId: string }) {
           </ul>
           <Link
             href={`/showrunner/video/${encodeURIComponent(planId)}?phase=ideas&focus=${encodeURIComponent(gap.topic)}`}
-            className="mt-3 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#ff0000] px-4 text-sm font-semibold text-white"
+            className="mt-3 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
           >
             <Sparkles size={16} aria-hidden="true" /> Spark ideas for this
           </Link>

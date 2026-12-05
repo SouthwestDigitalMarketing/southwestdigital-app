@@ -123,7 +123,7 @@ export function IdeaCards({
                   type="button"
                   onClick={() => use(index)}
                   disabled={busy}
-                  className="mt-3 min-h-10 rounded-full bg-[#ff0000] px-4 text-sm font-semibold text-white disabled:opacity-50"
+                  className="mt-3 min-h-10 rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                 >
                   {using === index ? "Saving…" : "Use this"}
                 </button>
