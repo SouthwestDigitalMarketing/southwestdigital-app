@@ -103,38 +103,6 @@ function Button({
   );
 }
 
-type FullscreenNode = HTMLElement & {
-  webkitRequestFullscreen?: () => Promise<void> | void;
-};
-type FullscreenDocument = Document & {
-  webkitFullscreenElement?: Element | null;
-  webkitExitFullscreen?: () => Promise<void> | void;
-};
-
-function fullscreenElement() {
-  const doc = document as FullscreenDocument;
-  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
-}
-
-async function requestStageFullscreen(node: HTMLElement) {
-  const el = node as FullscreenNode;
-  if (el.requestFullscreen) {
-    await el.requestFullscreen({ navigationUI: "hide" });
-    return;
-  }
-  await el.webkitRequestFullscreen?.();
-}
-
-async function exitStageFullscreen() {
-  const doc = document as FullscreenDocument;
-  if (fullscreenElement() == null) return;
-  if (document.exitFullscreen) {
-    await document.exitFullscreen();
-    return;
-  }
-  await doc.webkitExitFullscreen?.();
-}
-
 export function PomodoroTimer() {
   const isClient = useIsClient();
   const engineRef = useRef<Engine | null>(null);
@@ -152,49 +120,14 @@ export function PomodoroTimer() {
   const running = engine?.running ?? false;
   const setupVisible = engine?.setupVisible ?? true;
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const [chromeVisible, setChromeVisible] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
 
   const refresh = useCallback(() => setTick((n) => n + 1), []);
-
-  const enterFullscreen = useCallback(async () => {
-    const node = stageRef.current;
-    if (!node) return;
-    try {
-      await requestStageFullscreen(node);
-    } catch {
-      // iOS or a policy can refuse; the clock view still hides the controls.
-    }
-    setChromeVisible(false);
-  }, []);
-
-  const leaveFullscreen = useCallback(async () => {
-    try {
-      await exitStageFullscreen();
-    } catch {
-      // Already left, or the browser has no fullscreen API.
-    }
-    setFullscreen(false);
-    setChromeVisible(true);
-  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.add("pomodoro-immersive");
     return () => root.classList.remove("pomodoro-immersive");
-  }, []);
-
-  useEffect(() => {
-    function sync() {
-      setFullscreen(fullscreenElement() != null);
-    }
-    document.addEventListener("fullscreenchange", sync);
-    document.addEventListener("webkitfullscreenchange", sync);
-    return () => {
-      document.removeEventListener("fullscreenchange", sync);
-      document.removeEventListener("webkitfullscreenchange", sync);
-    };
   }, []);
 
   useEffect(() => {
@@ -270,8 +203,7 @@ export function PomodoroTimer() {
       }
       if (key === "escape") {
         event.preventDefault();
-        if (fullscreen) void leaveFullscreen();
-        else setChromeVisible((open) => !open);
+        setChromeVisible((open) => !open);
         return;
       }
       if (key === " " || key === "enter") {
@@ -304,7 +236,7 @@ export function PomodoroTimer() {
     return () => window.removeEventListener("keydown", onKey);
     // startFromSetup reads latest chooser indexes via the closure on each bind.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, setupVisible, refresh, totalIndex, divisionIndex, fullscreen, leaveFullscreen]);
+  }, [engine, setupVisible, refresh, totalIndex, divisionIndex]);
 
   function pickLength(index: number) {
     setTotalIndex(index);
@@ -328,7 +260,6 @@ export function PomodoroTimer() {
     engine?.startSession(total, division.focus, division.brk);
     if (engine) saveSnapshot(engine.snapshot());
     refresh();
-    void enterFullscreen();
   }
 
   if (!engine) {
@@ -350,7 +281,6 @@ export function PomodoroTimer() {
 
   return (
     <div
-      ref={stageRef}
       className="pomodoro-stage relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-zinc-950 text-white [padding:max(12px,env(safe-area-inset-top))_max(16px,env(safe-area-inset-right))_max(16px,env(safe-area-inset-bottom))_max(16px,env(safe-area-inset-left))]"
       onClick={
         engine.setupVisible
@@ -424,31 +354,11 @@ export function PomodoroTimer() {
               className="absolute inset-x-0 top-0 flex items-center justify-between px-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[max(12px,env(safe-area-inset-top))] text-sm text-zinc-400"
               onClick={(event) => event.stopPropagation()}
             >
-              {fullscreen ? (
-                <button
-                  type="button"
-                  className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white"
-                  onClick={() => void leaveFullscreen()}
-                >
-                  Exit
-                </button>
-              ) : (
-                <Link href="/dashboard" className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white">
-                  Back
-                </Link>
-              )}
+              <Link href="/dashboard" className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white">
+                Back
+              </Link>
               <span className="tracking-wide">{phase}</span>
-              {fullscreen ? (
-                <span className="w-12" />
-              ) : (
-                <button
-                  type="button"
-                  className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white"
-                  onClick={() => void enterFullscreen()}
-                >
-                  Full screen
-                </button>
-              )}
+              <span className="w-12" />
             </div>
           ) : null}
           {showChrome ? (
@@ -461,7 +371,6 @@ export function PomodoroTimer() {
               </Button>
               <Button
                 onClick={() => {
-                  void leaveFullscreen();
                   engine.showSetup();
                   refresh();
                 }}

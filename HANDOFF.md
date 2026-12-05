@@ -37,9 +37,10 @@ The running clock bar is the whole session: blue work blocks and green rest bloc
 Mac menu-bar. `/pomodoro` paints html/body black and sets `viewport-fit=cover` so iOS landscape
 does not show a white home-indicator strip.
 
-The running view is the clock. Controls hide after Start. Tap the screen to bring them back,
-including **Full screen**, which uses the browser fullscreen API so Safari's white home-indicator
-bar can go away. Tap Start also requests fullscreen (same gesture).
+The running view is the clock. Controls hide after Start. Tap the screen to bring them back.
+The page stays a normal Safari tab: native fullscreen put a persistent
+"drag to exit full screen" banner over the clock, so Start no longer calls
+`requestFullscreen`. `html.pomodoro-immersive` still paints the page black.
 
 The session bar is always four work blocks and four breaks when a rhythm is on, filling the
 sitting and sized by the focus:break ratio. 60 min at 45/15 is 11.25 / 3.75 eight times
