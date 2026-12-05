@@ -314,7 +314,7 @@ export function AppShell({
       {/* No profile row: one user (Tom, 2026-11-24). Sign out is the last item in the menu. */}
       {/* No brand logo or brand switcher: SWapp is Lochside LLC's one app (Tom, 2026-11-24). */}
 
-      {/* Scan lives on the Scanner page now (Tom, 2026-11-24); on a computer the privacy switch keeps this row. */}
+      {/* On a computer the privacy switch keeps this row. */}
       <div className={`flex items-center ${collapsed ? "flex-col gap-2 px-1" : "justify-between gap-2 px-5"} py-3 max-lg:hidden`} style={{ borderBottom: `1px solid ${dividerColor}` }}>
         <PrivacyToggle on={privacy} iconOnly={collapsed} />
         <button

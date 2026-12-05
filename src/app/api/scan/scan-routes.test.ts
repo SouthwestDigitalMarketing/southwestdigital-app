@@ -46,7 +46,7 @@ vi.mock("@/lib/scan/questions", () => ({
   MAX_OPEN_QUESTIONS: 5,
   QUESTION_OPTIONS: { "sms-lead": [{ key: "create-lead", label: "Create lead" }] },
 }));
-vi.mock("@/lib/scanner/post", () => ({ postScanFinding: mocks.finding }));
+vi.mock("@/lib/scan/findings", () => ({ postScanFinding: mocks.finding }));
 vi.mock("@/lib/simpleRateLimit", () => ({ checkRateLimit: () => ({ allowed: true, remaining: 1 }) }));
 
 process.env.SCAN_STATUS_TOKEN = "x".repeat(32);

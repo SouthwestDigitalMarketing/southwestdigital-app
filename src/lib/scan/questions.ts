@@ -1,8 +1,8 @@
 import type { LeadStatus, Prisma, PrismaClient } from "@prisma/client";
 import { PIPE_PROSPECTS_KEY } from "@/lib/pipe/deals";
 import { applyPipeTag } from "@/lib/pipe/tags";
-import { postScanFinding } from "@/lib/scanner/post";
-import type { ScanRoleKey, ScanRoom } from "@/lib/scanner/vocab";
+import { postScanFinding } from "@/lib/scan/findings";
+import type { ScanRoleKey, ScanRoom } from "@/lib/scan/vocab";
 
 const roleOf = (role: string | null): ScanRoleKey =>
   role === "mail-desk" || role === "client-delivery" || role === "systems" ? role : "sales-pipeline";
