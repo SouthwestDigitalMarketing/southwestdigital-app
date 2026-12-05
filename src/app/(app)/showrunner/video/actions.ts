@@ -79,7 +79,7 @@ export async function startVideo() {
     });
   });
   revalidatePath("/showrunner/editor");
-  redirect(`/showrunner/video/${encodeURIComponent(row.id)}?phase=ideas`);
+  redirect(`/showrunner/video/${encodeURIComponent(row.id)}?phase=map`);
 }
 
 export type PlanVideoState = { error: string | null };

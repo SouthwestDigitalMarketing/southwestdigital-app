@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { scoresFor } from "@/lib/showrunner/scores";
 import { JohnnyButton } from "./JohnnyButton";
+import { PhaseGroups } from "./PhaseGroups";
 import { PhaseSlider } from "./PhaseSlider";
 import { ScoreBar } from "./ScoreBar";
 import type { VideoPhaseContext } from "./types";
@@ -13,8 +14,8 @@ function hasNews(ctx: VideoPhaseContext): boolean {
 }
 
 /**
- * The frame of every phase screen (Tom, 2026-12-05): back to Videos and the title, the score bar, the phase slider,
- * the phase itself, and Johnny's button. Phase components fill `children` only.
+ * The frame of every phase screen (Tom, 2026-12-05): back to Videos and the title, the score bar, the three group
+ * tabs (Plan, Make, Ship), the slider with that group's steps, the phase itself, and Johnny's button. Phase components fill `children` only.
  */
 export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children: React.ReactNode }) {
   const scoreHref = `/showrunner/video/${encodeURIComponent(ctx.planId)}/score?from=${ctx.phase}`;
@@ -32,6 +33,9 @@ export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children
         <ScoreBar scores={scoresFor(ctx)} href={scoreHref} />
       </div>
       <div className="mt-3">
+        <PhaseGroups planId={ctx.planId} active={ctx.phase} current={ctx.current} done={ctx.done} />
+      </div>
+      <div className="mt-2">
         <PhaseSlider planId={ctx.planId} active={ctx.phase} done={ctx.done} />
       </div>
       <div className="mt-4">{children}</div>

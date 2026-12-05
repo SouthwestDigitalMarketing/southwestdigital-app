@@ -1,5 +1,25 @@
 # SWapp handoff
 
+## 2026-12-05 — Showrunner video page: Plan · Make · Ship (Johnny)
+
+Branch `johnny/video-phases`, draft PR #431 (do not merge until Tom approves on dev). Worktree ripley
+`~/projects/worktrees/swapp-video-phases` (own node_modules). Dev: http://100.98.89.93:3110 on a private
+prod copy db `swapp_phases` (migration applied there); sign in as thomas@bookkeepingconroe.com.
+- Done and pushed: 12→14-step video page `/showrunner/video/[id]?phase=` (Map, Spark, Idea, Hook, Script /
+  Beats, B-roll, Screens, Graphics, Animations / Build, Review, Publish, Results), score bar (~ = estimate),
+  Johnny modal (`/api/showrunner/johnny`, one-use token), Improve idea/hook/script (`/api/showrunner/improve`),
+  Spark idea generator (`/api/showrunner/ideas`), Gemini Flash→Flash-Lite fallback in llm.ts.
+- In flight at wrap-up: workflow adding Plan/Make/Ship group tabs, Map step, search demand (Google+YouTube
+  autocomplete) and live channel map (`ShowrunnerStudio.searchDemand`, `.channelMap`), Spark evidence. Snapshot
+  committed as WIP; re-run tsc/eslint/vitest and a 390px browser pass before trusting it.
+- Checks before the WIP: tsc clean (except leaflet / stale .next types), 258 showrunner tests pass, all
+  phases render at 390px and 1440px.
+- Before merge: apply migration `20261205120000_showrunner_plan_phases` to prod (Tom sees the command first);
+  rebase on origin/main. Local-only: `src/app/api/proposal/[token]` is moved aside to run `next dev` (main's
+  slug clash, reported to Ummon) — never commit that deletion.
+- ripley follow-ups (not built): auto-tag clips to beats, auto screen capture + robot-check flag, hold build
+  for approvals, read publish details, YouTube "up next" capture in a signed-out Chrome.
+
 ## 2026-12-03 — Speaking calls go through Quo (Ummon)
 
 Tom: Call opened the phone's own dialer; speaking calls must go out on the Real Estate Bookkeeper Quo line

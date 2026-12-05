@@ -3,18 +3,20 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
-import { PHASES, type PhaseId } from "@/lib/showrunner/phases";
+import { PHASES, groupOf, phaseLabel, type PhaseId } from "@/lib/showrunner/phases";
 
 const FADE = "linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent)";
 
 /**
- * The phase bar as a slider (Tom, 2026-12-05: 13 steps is too many for one row, wrapping was too tall): one
- * sideways-scrolling row of full-name pills, opened centered on the phase on screen, faded edges, ‹ › at the ends
- * go to the previous and next phase. Done = check, on screen = red, the rest = outline.
+ * The step bar as a slider (Tom, 2026-12-05): only the steps of the group on screen (Plan, Make or Ship, see
+ * PhaseGroups), numbered within the group, in one row that scrolls sideways if it must, opened centered on the step
+ * on screen, faded edges. ‹ › go to the previous and next step, crossing into the next or previous group at its
+ * ends. On wide screens the pills share the full width. Done = check, on screen = red, the rest = outline.
  */
 export function PhaseSlider({ planId, active, done }: { planId: string; active: PhaseId; done: PhaseId[] }) {
   const row = useRef<HTMLDivElement>(null);
   const index = PHASES.findIndex((phase) => phase.id === active);
+  const steps = groupOf(active).steps as readonly PhaseId[];
   const previous = index > 0 ? PHASES[index - 1] : null;
   const next = index < PHASES.length - 1 ? PHASES[index + 1] : null;
   const href = (id: PhaseId) => `/showrunner/video/${encodeURIComponent(planId)}?phase=${id}`;
@@ -41,19 +43,19 @@ export function PhaseSlider({ planId, active, done }: { planId: string; active: 
       )}
       <div
         ref={row}
-        className="relative flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{ WebkitMaskImage: FADE, maskImage: FADE }}
       >
-        {PHASES.map((phase, at) => {
-          const isActive = phase.id === active;
-          const isDone = done.includes(phase.id);
+        {steps.map((id, at) => {
+          const isActive = id === active;
+          const isDone = done.includes(id);
           return (
             <Link
-              key={phase.id}
-              href={href(phase.id)}
+              key={id}
+              href={href(id)}
               data-current={isActive ? "" : undefined}
               aria-current={isActive ? "step" : undefined}
-              className={`flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold ${
+              className={`flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-3 text-xs font-semibold sm:flex-1 ${
                 isActive
                   ? "bg-[#ff0000] text-white"
                   : isDone
@@ -62,7 +64,7 @@ export function PhaseSlider({ planId, active, done }: { planId: string; active: 
               }`}
             >
               {isDone && !isActive ? <Check size={13} aria-label="done" className="text-emerald-600" /> : null}
-              {at + 1} {phase.label}
+              {at + 1} {phaseLabel(id)}
             </Link>
           );
         })}

@@ -1,11 +1,13 @@
 import { z } from "zod";
 
 /**
- * The video page's 13 phases (Tom, 2026-12-05, approved prototype): one page walks a video from finding an idea to
- * its YouTube results. Ideas (the idea generator) came first later the same day. Tom's choices on each phase live in ShowrunnerPlan.phases (this file's PhaseState) so ripley can
+ * The video page's 14 steps (Tom, 2026-12-05, approved prototype): one page walks a video from finding an idea to
+ * its YouTube results. Ideas (the idea generator) came first later the same day; Map (a look at the channel before
+ * picking an idea) went in front of it after that, and the steps were grouped into Plan, Make and Ship (PHASE_GROUPS). Tom's choices on each phase live in ShowrunnerPlan.phases (this file's PhaseState) so ripley can
  * read them later; ripley's own progress stays in ShowrunnerVideoStatus.
  */
 export const PHASES = [
+  { id: "map", label: "Map" }, // a look at the channel map before Spark; done whenever Spark is (Tom, 2026-12-05)
   { id: "ideas", label: "Spark" }, // the idea generator; named Spark so it is not confused with Idea (Tom, 2026-12-05)
   { id: "idea", label: "Idea" },
   { id: "hook", label: "Hook" },
@@ -32,9 +34,49 @@ export function phaseLabel(id: PhaseId): string {
   return PHASES.find((phase) => phase.id === id)?.label ?? id;
 }
 
-/** 1-based position, as the slider shows it ("4 Beats"). */
+/** 1-based position in the whole list of steps. The slider numbers steps within their group (stepNumber). */
 export function phaseNumber(id: PhaseId): number {
   return PHASE_IDS.indexOf(id) + 1;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The three groups (Tom, 2026-12-05): 1 Plan, 2 Make, 3 Ship. Every step is in exactly one group, in PHASES order.
+// ---------------------------------------------------------------------------------------------------------------
+
+export const PHASE_GROUPS = [
+  { id: "plan", label: "Plan", steps: ["map", "ideas", "idea", "hook", "script"] },
+  { id: "make", label: "Make", steps: ["beats", "broll", "screens", "graphics", "animations"] },
+  { id: "ship", label: "Ship", steps: ["build", "review", "publish", "results"] },
+] as const satisfies readonly { id: string; label: string; steps: readonly PhaseId[] }[];
+
+export type PhaseGroup = (typeof PHASE_GROUPS)[number];
+export type PhaseGroupId = PhaseGroup["id"];
+
+/** The group a step belongs to. */
+export function groupOf(step: PhaseId): PhaseGroup {
+  return PHASE_GROUPS.find((group) => (group.steps as readonly PhaseId[]).includes(step)) ?? PHASE_GROUPS[0];
+}
+
+/** Whether every step of the group is done. */
+export function groupDone(group: PhaseGroup | PhaseGroupId, done: readonly PhaseId[]): boolean {
+  const g = typeof group === "string" ? PHASE_GROUPS.find((item) => item.id === group) : group;
+  if (!g) return false;
+  return (g.steps as readonly PhaseId[]).every((step) => done.includes(step));
+}
+
+/** 1-based position within its group, as the slider shows it ("2 B-roll"). */
+export function stepNumber(step: PhaseId): number {
+  return (groupOf(step).steps as readonly PhaseId[]).indexOf(step) + 1;
+}
+
+/**
+ * Where tapping a group goes: the video's current step if it is in that group, else the group's first step not
+ * done, else its first step.
+ */
+export function groupTarget(group: PhaseGroup, current: PhaseId, done: readonly PhaseId[]): PhaseId {
+  const steps = group.steps as readonly PhaseId[];
+  if (steps.includes(current)) return current;
+  return steps.find((step) => !done.includes(step)) ?? steps[0];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -278,6 +320,7 @@ export function phaseDone(id: PhaseId, plan: PhasePlanInput, status: PhaseStatus
   const online = Boolean(status?.url);
   const out = online && (status?.visibility === "public" || status?.visibility === "scheduled");
   switch (id) {
+    case "map": // a look, not a task: done whenever Spark is
     case "ideas":
       return Boolean(plan?.concept?.trim()) || planned || filmed;
     case "idea":
@@ -302,7 +345,7 @@ export function phaseDone(id: PhaseId, plan: PhasePlanInput, status: PhaseStatus
   }
 }
 
-/** The first phase that is not done (Results once everything else is). */
+/** The first phase that is not done (Map for a new video; Results once everything else is). */
 export function currentPhase(plan: PhasePlanInput, status: PhaseStatusInput): PhaseId {
   return PHASE_IDS.find((id) => !phaseDone(id, plan, status)) ?? "results";
 }
