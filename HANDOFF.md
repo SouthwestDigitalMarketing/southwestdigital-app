@@ -13,6 +13,8 @@ prod copy db `swapp_phases` (migration applied there); sign in as thomas@bookkee
   implemented. Commit `738178f` adds them; main was merged locally (do not rebase the already-published branch).
 - Checks: `npm test` 2,948 passed / 5 skipped; `npm run lint` 0 errors / 11 existing warnings; `npm run typecheck`
   passes after `npx next typegen` clears a stale `.next/types` route reference.
+- **One red button per screen (Tom, 2026-12-05):** red only for the button that moves the video on. Current group
+  tab, current step pill, picked hook and repeated card buttons are `bg-slate-900` (`6327af2`). Scores keep green/yellow/red.
 - Still needed: Tom's signed-in 390px browser pass and a real search refresh. `http://100.98.89.93:3110/showrunner`
   currently redirects to `/login`; agents do not sign in for Tom.
 - Before merge: apply migration `20261205120000_showrunner_plan_phases` to prod (Tom sees the command first).
