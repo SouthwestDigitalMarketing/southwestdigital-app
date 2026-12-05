@@ -163,8 +163,22 @@ describe("Engine", () => {
     engine.start();
     clock.advance(40);
     engine.reset();
-    expect(engine.running).toBe(false);
+    expect(engine.running).toBe(true);
     expect(engine.timeLeft()).toBe(FOCUS_MINUTES * 60);
+    expect(engine.sittingLeft()).toBe(FOCUS_MINUTES * 60);
+  });
+
+  it("reset starts the whole sitting over after a new length and rhythm", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(60, 45, 15);
+    clock.advance(6);
+    expect(engine.sittingLeft()).toBeCloseTo(60 * 60 - 6, 5);
+    engine.reset();
+    expect(engine.planIndex).toBe(0);
+    expect(engine.sittingLeft()).toBeCloseTo(60 * 60, 5);
+    expect(engine.timeLeft()).toBeCloseTo(11.25 * 60, 5);
+    engine.startSession(25, 25, 5);
+    expect(engine.sittingLeft()).toBeCloseTo(25 * 60, 5);
   });
 
   it("round-trips a snapshot, including a live deadline", () => {
@@ -202,10 +216,10 @@ describe("presets", () => {
 
   it("says in plain words what Start will do", () => {
     expect(describeSession(15, preferredRhythm(15))).toBe("One 15-minute sitting, no breaks.");
-    expect(describeSession(25, DIVISIONS[0])).toBe("Four 5.21-minute focuses with 1.04-minute breaks.");
-    expect(describeSession(60, DIVISIONS[0])).toBe("Four 12.5-minute focuses with 2.5-minute breaks.");
-    expect(describeSession(60, DIVISIONS[2])).toBe("Four 11.25-minute focuses with 3.75-minute breaks.");
-    expect(describeSession(50, DIVISIONS[0])).toBe("Four 10.42-minute focuses with 2.08-minute breaks.");
+    expect(describeSession(25, DIVISIONS[0])).toBe("25 minutes in four work/break pairs at 25:5.");
+    expect(describeSession(60, DIVISIONS[0])).toBe("60 minutes in four work/break pairs at 25:5.");
+    expect(describeSession(60, DIVISIONS[2])).toBe("60 minutes in four work/break pairs at 45:15.");
+    expect(describeSession(50, DIVISIONS[0])).toBe("50 minutes in four work/break pairs at 25:5.");
   });
 });
 
@@ -225,6 +239,7 @@ describe("session plan", () => {
     engine.startSession(60, 45, 15);
     expect(engine.sessionSegments()).toEqual(planSession(60, DIVISIONS[2]));
     expect(engine.timeLeft()).toBeCloseTo(11.25 * 60, 5);
+    expect(engine.sittingLeft()).toBeCloseTo(60 * 60, 5);
   });
 
   it("scales a 60-minute 25/5 sitting into four 12.5/2.5 pairs", () => {

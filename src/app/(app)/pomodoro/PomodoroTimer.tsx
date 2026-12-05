@@ -221,6 +221,7 @@ export function PomodoroTimer() {
       } else if (key === "r") {
         event.preventDefault();
         engine.reset();
+        saveSnapshot(engine.snapshot());
         refresh();
       } else if (key === "+" || key === "=") {
         event.preventDefault();
@@ -266,7 +267,7 @@ export function PomodoroTimer() {
     return <div className="h-full bg-zinc-950" />;
   }
 
-  const left = Math.max(0, engine.timeLeft());
+  const left = Math.max(0, engine.sittingLeft());
   const sessionBar = segmentFills(engine.sessionSegments(), engine.sessionElapsed());
   const phase = engine.phase === "focus" ? "Focus" : engine.phase === "long" ? "Long break" : "Break";
   const primary = engine.running ? "Pause" : engine.everStarted ? "Start" : "Start";
@@ -379,7 +380,15 @@ export function PomodoroTimer() {
               </Button>
               <div className="grid grid-cols-3 gap-3">
                 <Button onClick={() => { engine.adjust(-ADJUST_SECONDS); refresh(); }}>−1</Button>
-                <Button onClick={() => { engine.reset(); refresh(); }}>Reset</Button>
+                <Button
+                  onClick={() => {
+                    engine.reset();
+                    saveSnapshot(engine.snapshot());
+                    refresh();
+                  }}
+                >
+                  Reset
+                </Button>
                 <Button onClick={() => { engine.adjust(ADJUST_SECONDS); refresh(); }}>+1</Button>
               </div>
               <Button onClick={() => { engine.skip(); refresh(); }}>Skip</Button>
