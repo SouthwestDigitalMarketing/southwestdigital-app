@@ -36,6 +36,7 @@ import {
   type OfferStats,
   type OfferStatsPeriod,
 } from "@/lib/quotes/offerStats";
+import { aggregateOfferAddOnStats, type OfferAddOnStats } from "@/lib/quotes/offerAddOnStats";
 import { OfferStatusButtons } from "./OfferStatusButtons";
 import { OffersListControls } from "./OffersListControls";
 import { OfferContactCell } from "./OfferContactCell";
@@ -248,6 +249,59 @@ function OffersOverviewStats({
   );
 }
 
+function OffersAddOnStats({ stats }: { stats: OfferAddOnStats }) {
+  return (
+    <section className="pt-6">
+      <h2 className="text-lg font-semibold text-slate-700">Add-ons</h2>
+      <p className="mt-1 text-sm text-slate-500">
+        Optional add-ons the client could buy. Offered counts offers sent in the period that showed it; picked
+        counts offers signed in the period that included it. Pick rate is of the offers sent in the period.
+      </p>
+      {stats.addOns.length === 0 ? (
+        <p className="mt-3 text-sm text-slate-500">No offers in this period showed an optional add-on.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-left text-slate-500">
+                <th scope="col" className="px-4 py-2 font-medium">Add-on</th>
+                <th scope="col" className="px-4 py-2 text-right font-medium">Offered</th>
+                <th scope="col" className="px-4 py-2 text-right font-medium">Picked</th>
+                <th scope="col" className="px-4 py-2 text-right font-medium">Pick rate</th>
+                <th scope="col" className="px-4 py-2 text-right font-medium">Revenue from picks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stats.addOns.map((item) => (
+                <tr key={item.id} className="border-t border-slate-100">
+                  <th scope="row" className="px-4 py-2 text-left font-medium text-slate-900">{item.name}</th>
+                  <td className="px-4 py-2 text-right tabular-nums">{item.offered}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">
+                    {item.picked}
+                    {item.unknown > 0 ? <span className="text-slate-500"> (+{item.unknown} unknown*)</span> : null}
+                  </td>
+                  <td className="px-4 py-2 text-right tabular-nums">{formatRate(item.pickRate)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">
+                    {formatUsd(item.revenue)}
+                    {item.cadence === "monthly" ? "/mo" : " one-time"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-slate-500">
+        Revenue is the list price shown on the offer, before any 12-month discount. Picks are read from the
+        selection frozen when the client signed.
+        {stats.unknownOffers > 0
+          ? ` *${stats.unknownOffers} signed ${stats.unknownOffers === 1 ? "offer has" : "offers have"} no stored selection (older or hourly sign-ups), so ${stats.unknownOffers === 1 ? "its" : "their"} add-on picks are unknown and left out of the counts and rates.`
+          : ""}
+      </p>
+    </section>
+  );
+}
+
 export default async function QuotesPage({ searchParams }: { searchParams: SearchParams }) {
   const { brand, isPlatformOperator, dataContext } = await requireQuoteStaff();
   const params = await searchParams;
@@ -287,6 +341,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
       lastActivityAt: true,
       lastFollowUpAt: true,
       snapshotJson: true,
+      publishedSnapshotJson: true,
       totalRecurring: true,
       totalOneTime: true,
       client: true,
@@ -387,6 +442,16 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
           classified
             .filter((row) => !row.isTest)
             .map((row) => ({ ...row.quote, monthly: row.monthly, oneTime: row.oneTime })),
+          period,
+        )
+      : null;
+
+  const addOnStats =
+    tab === "overview"
+      ? aggregateOfferAddOnStats(
+          classified
+            .filter((row) => !row.isTest)
+            .map((row) => ({ ...row.quote, snapshot: row.quote.publishedSnapshotJson ?? row.quote.snapshotJson })),
           period,
         )
       : null;
@@ -523,6 +588,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Searc
       <OffersTabBar current={tab} counts={tabCounts} params={params} />
 
       {stats ? <OffersOverviewStats stats={stats} period={period} params={params} /> : null}
+      {addOnStats ? <OffersAddOnStats stats={addOnStats} /> : null}
 
       {tab === "overview" && followUpItems.length > 0 ? (
         <section className="pb-6 pt-8">
