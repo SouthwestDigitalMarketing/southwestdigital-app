@@ -102,6 +102,38 @@ function Button({
   );
 }
 
+type FullscreenNode = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+
+function fullscreenElement() {
+  const doc = document as FullscreenDocument;
+  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+}
+
+async function requestStageFullscreen(node: HTMLElement) {
+  const el = node as FullscreenNode;
+  if (el.requestFullscreen) {
+    await el.requestFullscreen({ navigationUI: "hide" });
+    return;
+  }
+  await el.webkitRequestFullscreen?.();
+}
+
+async function exitStageFullscreen() {
+  const doc = document as FullscreenDocument;
+  if (fullscreenElement() == null) return;
+  if (document.exitFullscreen) {
+    await document.exitFullscreen();
+    return;
+  }
+  await doc.webkitExitFullscreen?.();
+}
+
 export function PomodoroTimer() {
   const isClient = useIsClient();
   const engineRef = useRef<Engine | null>(null);
@@ -119,14 +151,56 @@ export function PomodoroTimer() {
   const running = engine?.running ?? false;
   const setupVisible = engine?.setupVisible ?? true;
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [chromeVisible, setChromeVisible] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
 
   const refresh = useCallback(() => setTick((n) => n + 1), []);
+
+  const enterFullscreen = useCallback(async () => {
+    const node = stageRef.current;
+    if (!node) return;
+    try {
+      await requestStageFullscreen(node);
+    } catch {
+      // iOS or a policy can refuse; the clock view still hides the controls.
+    }
+    setChromeVisible(false);
+  }, []);
+
+  const leaveFullscreen = useCallback(async () => {
+    try {
+      await exitStageFullscreen();
+    } catch {
+      // Already left, or the browser has no fullscreen API.
+    }
+    setFullscreen(false);
+    setChromeVisible(true);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.add("pomodoro-immersive");
     return () => root.classList.remove("pomodoro-immersive");
   }, []);
+
+  useEffect(() => {
+    function sync() {
+      setFullscreen(fullscreenElement() != null);
+    }
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("webkitfullscreenchange", sync);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      document.removeEventListener("webkitfullscreenchange", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!chromeVisible || setupVisible || !running) return;
+    const id = window.setTimeout(() => setChromeVisible(false), 4000);
+    return () => window.clearTimeout(id);
+  }, [chromeVisible, setupVisible, running]);
 
   useEffect(() => {
     if (!engine) return;
@@ -193,6 +267,12 @@ export function PomodoroTimer() {
         }
         return;
       }
+      if (key === "escape") {
+        event.preventDefault();
+        if (fullscreen) void leaveFullscreen();
+        else setChromeVisible((open) => !open);
+        return;
+      }
       if (key === " " || key === "enter") {
         event.preventDefault();
         engine.toggle();
@@ -223,7 +303,7 @@ export function PomodoroTimer() {
     return () => window.removeEventListener("keydown", onKey);
     // startFromSetup reads latest chooser indexes via the closure on each bind.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, setupVisible, refresh, totalIndex, divisionIndex]);
+  }, [engine, setupVisible, refresh, totalIndex, divisionIndex, fullscreen, leaveFullscreen]);
 
   function pickLength(index: number) {
     setTotalIndex(index);
@@ -243,9 +323,11 @@ export function PomodoroTimer() {
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
       void Notification.requestPermission();
     }
+    setChromeVisible(false);
     engine?.startSession(total, division.focus, division.brk);
     if (engine) saveSnapshot(engine.snapshot());
     refresh();
+    void enterFullscreen();
   }
 
   if (!engine) {
@@ -263,82 +345,131 @@ export function PomodoroTimer() {
     rhythmFits(total, selectedDivision) ? selectedDivision : availableRhythms[0] ?? selectedDivision;
   const sessionSummary = describeSession(total, sessionDivision);
 
-  return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-zinc-950 text-white [padding:max(12px,env(safe-area-inset-top))_max(16px,env(safe-area-inset-right))_max(16px,env(safe-area-inset-bottom))_max(16px,env(safe-area-inset-left))]">
-      <div className="flex items-center justify-between text-sm text-zinc-400">
-        <Link href="/dashboard" className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white">
-          Back
-        </Link>
-        <span className="tracking-wide">{engine.setupVisible ? "New session" : phase}</span>
-        <span className="w-12" />
-      </div>
+  const showChrome = engine.setupVisible || chromeVisible;
 
+  return (
+    <div
+      ref={stageRef}
+      className="pomodoro-stage relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-zinc-950 text-white [padding:max(12px,env(safe-area-inset-top))_max(16px,env(safe-area-inset-right))_max(16px,env(safe-area-inset-bottom))_max(16px,env(safe-area-inset-left))]"
+      onClick={
+        engine.setupVisible
+          ? undefined
+          : () => setChromeVisible((open) => !open)
+      }
+    >
       {engine.setupVisible ? (
-        <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-4 pt-4">
-          <p className="text-center text-zinc-300">Pick a length and a rhythm, then start. The phone can sit on the desk in either direction.</p>
-          <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
-            <Chooser
-              label="Length"
-              options={PRESET_MINUTES.map((minutes) => `${minutes} min`)}
-              selected={totalIndex}
-              onSelect={pickLength}
-            />
-            <Chooser
-              label="Rhythm"
-              options={availableRhythms.map((item) => item.label)}
-              selected={Math.max(0, availableRhythms.findIndex((item) => item === selectedDivision))}
-              onSelect={(index) => {
-                const next = availableRhythms[index];
-                if (!next) return;
-                setDivisionIndex(DIVISIONS.findIndex((item) => item === next));
-              }}
-            />
+        <>
+          <div className="flex items-center justify-between text-sm text-zinc-400">
+            <Link href="/dashboard" className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white">
+              Back
+            </Link>
+            <span className="tracking-wide">New session</span>
+            <span className="w-12" />
           </div>
-          <p className="text-center text-sm text-zinc-400">{sessionSummary}</p>
-          <div className="grid gap-3">
-            <Button primary onClick={startFromSetup}>
-              Start
-            </Button>
-            {engine.everStarted ? (
-              <Button
-                onClick={() => {
-                  engine.hideSetup();
-                  refresh();
+          <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-4 pt-4">
+            <p className="text-center text-zinc-300">Pick a length and a rhythm, then start. The phone can sit on the desk in either direction.</p>
+            <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
+              <Chooser
+                label="Length"
+                options={PRESET_MINUTES.map((minutes) => `${minutes} min`)}
+                selected={totalIndex}
+                onSelect={pickLength}
+              />
+              <Chooser
+                label="Rhythm"
+                options={availableRhythms.map((item) => item.label)}
+                selected={Math.max(0, availableRhythms.findIndex((item) => item === selectedDivision))}
+                onSelect={(index) => {
+                  const next = availableRhythms[index];
+                  if (!next) return;
+                  setDivisionIndex(DIVISIONS.findIndex((item) => item === next));
                 }}
-              >
-                Back
+              />
+            </div>
+            <p className="text-center text-sm text-zinc-400">{sessionSummary}</p>
+            <div className="grid gap-3">
+              <Button primary onClick={startFromSetup}>
+                Start
               </Button>
-            ) : null}
+              {engine.everStarted ? (
+                <Button
+                  onClick={() => {
+                    engine.hideSetup();
+                    refresh();
+                  }}
+                >
+                  Back
+                </Button>
+              ) : null}
+            </div>
           </div>
-        </div>
+        </>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-4 pt-2 landscape:flex-row landscape:items-center">
+        <>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-            <p className="font-mono text-[22vw] font-semibold leading-none tracking-tight tabular-nums landscape:text-[18vw]">
+            <p className="font-mono text-[min(28vw,42vh)] font-semibold leading-none tracking-tight tabular-nums landscape:text-[min(32vw,52vh)]">
               {formatClock(left)}
             </p>
             <SessionBar segments={sessionBar} running={engine.running} />
           </div>
-          <div className="grid w-full gap-3 landscape:w-[min(280px,36vw)] landscape:shrink-0">
-            <Button primary onClick={() => { engine.toggle(); refresh(); }}>
-              {primary}
-            </Button>
-            <Button
-              onClick={() => {
-                engine.showSetup();
-                refresh();
-              }}
+          {showChrome ? (
+            <div
+              className="absolute inset-x-0 top-0 flex items-center justify-between px-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[max(12px,env(safe-area-inset-top))] text-sm text-zinc-400"
+              onClick={(event) => event.stopPropagation()}
             >
-              New session
-            </Button>
-            <div className="grid grid-cols-3 gap-3">
-              <Button onClick={() => { engine.adjust(-ADJUST_SECONDS); refresh(); }}>−1</Button>
-              <Button onClick={() => { engine.reset(); refresh(); }}>Reset</Button>
-              <Button onClick={() => { engine.adjust(ADJUST_SECONDS); refresh(); }}>+1</Button>
+              {fullscreen ? (
+                <button
+                  type="button"
+                  className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white"
+                  onClick={() => void leaveFullscreen()}
+                >
+                  Exit
+                </button>
+              ) : (
+                <Link href="/dashboard" className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white">
+                  Back
+                </Link>
+              )}
+              <span className="tracking-wide">{phase}</span>
+              {fullscreen ? (
+                <span className="w-12" />
+              ) : (
+                <button
+                  type="button"
+                  className="rounded-lg px-2 py-1 hover:bg-white/10 hover:text-white"
+                  onClick={() => void enterFullscreen()}
+                >
+                  Full screen
+                </button>
+              )}
             </div>
-            <Button onClick={() => { engine.skip(); refresh(); }}>Skip</Button>
-          </div>
-        </div>
+          ) : null}
+          {showChrome ? (
+            <div
+              className="absolute inset-x-0 bottom-0 grid w-full gap-3 bg-gradient-to-t from-zinc-950 via-zinc-950/95 to-transparent px-[max(16px,env(safe-area-inset-left))] pb-[max(12px,env(safe-area-inset-bottom))] pt-8 pr-[max(16px,env(safe-area-inset-right))] sm:mx-auto sm:max-w-xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Button primary onClick={() => { engine.toggle(); refresh(); }}>
+                {primary}
+              </Button>
+              <Button
+                onClick={() => {
+                  void leaveFullscreen();
+                  engine.showSetup();
+                  refresh();
+                }}
+              >
+                New session
+              </Button>
+              <div className="grid grid-cols-3 gap-3">
+                <Button onClick={() => { engine.adjust(-ADJUST_SECONDS); refresh(); }}>−1</Button>
+                <Button onClick={() => { engine.reset(); refresh(); }}>Reset</Button>
+                <Button onClick={() => { engine.adjust(ADJUST_SECONDS); refresh(); }}>+1</Button>
+              </div>
+              <Button onClick={() => { engine.skip(); refresh(); }}>Skip</Button>
+            </div>
+          ) : null}
+        </>
       )}
     </div>
   );
@@ -352,7 +483,7 @@ function SessionBar({
   running: boolean;
 }) {
   return (
-    <div className="mt-4 flex h-2.5 w-full max-w-md gap-0.5" aria-hidden>
+    <div className="mt-6 flex h-2.5 w-[min(72vw,28rem)] gap-0.5" aria-hidden>
       {segments.map((segment, index) => (
         <div
           key={`${segment.kind}-${index}`}
