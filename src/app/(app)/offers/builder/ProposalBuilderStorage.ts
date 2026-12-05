@@ -99,6 +99,11 @@ function urlParam(name: string) {
   return new URLSearchParams(window.location.search).get(name) ?? undefined;
 }
 
+/** The saved offer the builder is editing, from `?offer=`; null for none. */
+export function currentOfferIdFromUrl(): string | null {
+  return urlParam("offer") ?? null;
+}
+
 /** The audience a builder draft belongs to, as carried in the URL. */
 function audienceStorageKey() {
   return urlParam("offer") ?? urlParam("contacts") ?? urlParam("contact");
@@ -147,7 +152,7 @@ export function readProposalBuilderLocalState(engagementId?: string | null) {
 }
 
 export function writeProposalBuilderLocalState(
-  engagementId: string,
+  engagementId: string | null | undefined,
   state: ReturnType<typeof readProposalBuilderLocalState>,
 ) {
   // Must use the same helpers the read path uses, or this writes to keys

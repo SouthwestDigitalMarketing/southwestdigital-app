@@ -23,7 +23,15 @@ export type OfferAutosaveSnapshot = {
   frozen: boolean;
   /** True when builder edits arrived since the last successful save. */
   dirty: boolean;
+  /**
+   * Whether the saved offer has been loaded into this browser
+   * (offerBuilderHydration). Nothing saves until "ready" — INCIDENT
+   * 2026-12-05: empty defaults were autosaved over a populated offer.
+   */
+  hydration: OfferAutosaveHydration;
 };
+
+export type OfferAutosaveHydration = "loading" | "ready" | "failed";
 
 /** A frozen quote refuses writes server-side; match it once, then stop. */
 export function isFrozenSaveError(error: unknown): boolean {
@@ -40,6 +48,7 @@ export class OfferAutosave {
   private cachedSnapshot: OfferAutosaveSnapshot | null = null;
   private frozen = false;
   private dirty = false;
+  private hydration: OfferAutosaveHydration;
   private inFlight = false;
   private trailing = false;
   private failures = 0;
@@ -53,8 +62,12 @@ export class OfferAutosave {
       save: () => Promise<OfferLiveStatus>;
       debounceMs?: number;
       retryBaseMs?: number;
+      /** Start gated until setHydration("ready"). Defaults to "ready". */
+      hydration?: OfferAutosaveHydration;
     },
-  ) {}
+  ) {
+    this.hydration = hooks.hydration ?? "ready";
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -69,7 +82,13 @@ export class OfferAutosave {
    */
   getSnapshot = (): OfferAutosaveSnapshot => {
     if (!this.cachedSnapshot) {
-      this.cachedSnapshot = { live: this.live, phase: this.phase, frozen: this.frozen, dirty: this.dirty };
+      this.cachedSnapshot = {
+        live: this.live,
+        phase: this.phase,
+        frozen: this.frozen,
+        dirty: this.dirty,
+        hydration: this.hydration,
+      };
     }
     return this.cachedSnapshot;
   };
@@ -84,6 +103,26 @@ export class OfferAutosave {
       clearTimeout(this.timer);
       this.timer = null;
     }
+  }
+
+  /**
+   * Record whether the saved offer is loaded into this browser. Changes seen
+   * while not "ready" were never queued, so becoming ready saves nothing by
+   * itself; the next real edit does.
+   */
+  setHydration(hydration: OfferAutosaveHydration): void {
+    if (this.disposed || this.hydration === hydration) return;
+    this.hydration = hydration;
+    if (hydration !== "ready") {
+      this.clearTimer();
+      this.dirty = false;
+      this.trailing = false;
+    }
+    this.emit();
+  }
+
+  private canSave(): boolean {
+    return !this.disposed && !this.frozen && this.hydration === "ready";
   }
 
   /** Initial status fetch. Frozen stays frozen; other load errors stay quiet. */
@@ -106,7 +145,7 @@ export class OfferAutosave {
 
   /** A builder change arrived. Debounced; one request in flight at a time. */
   markDirty(): void {
-    if (this.disposed || this.frozen) return;
+    if (!this.canSave()) return;
     // One render per dirty cycle so the header's "Unsaved changes" state
     // appears promptly; the save itself emits again when it runs.
     const becameDirty = !this.dirty;
@@ -127,7 +166,7 @@ export class OfferAutosave {
 
   /** Best-effort immediate save: step change, pagehide, hidden tab. */
   flush(): void {
-    if (this.disposed || this.frozen || !this.dirty) return;
+    if (!this.canSave() || !this.dirty) return;
     if (this.inFlight) {
       this.trailing = true;
       return;
@@ -142,7 +181,7 @@ export class OfferAutosave {
    * offer, which must always run so the staff link exists.
    */
   saveNow(): void {
-    if (this.disposed || this.frozen) return;
+    if (!this.canSave()) return;
     if (!this.dirty && this.live !== null && this.live.state !== "new") return;
     if (this.inFlight) {
       this.trailing = true;
@@ -168,7 +207,7 @@ export class OfferAutosave {
   }
 
   private async doSave(): Promise<void> {
-    if (this.disposed || this.frozen || this.inFlight) return;
+    if (!this.canSave() || this.inFlight) return;
     this.inFlight = true;
     this.dirty = false;
     this.phase = "saving";

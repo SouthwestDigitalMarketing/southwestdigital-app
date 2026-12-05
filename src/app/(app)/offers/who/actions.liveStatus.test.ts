@@ -454,3 +454,75 @@ describe("getOfferLiveStatusAction", () => {
     await expect(getOfferLiveStatusAction("quote")).rejects.toThrow("archived");
   });
 });
+
+// INCIDENT 2026-12-05: empty builder defaults were autosaved and republished
+// over a populated offer. The server now refuses that shape of write.
+describe("saveOfferBuilderStateAction erase guard", () => {
+  const populated = {
+    kind: "bookkeeping",
+    contactInfo: {
+      companyName: "Acme Holdings LLC",
+      owners: [{ id: "owner-1", firstName: "Jane", lastName: "Doe", email: "jane@acme.test" }],
+    },
+    assessment: { accounts: [{ id: "a1", name: "Chase checking" }], companyName: "Acme Holdings LLC" },
+  };
+  const blankDefaults = {
+    contactInfo: {
+      companyName: "",
+      owners: [{ id: "owner-1", firstName: "", lastName: "", email: "" }],
+    },
+    assessment: { accounts: [], companyName: "", clientName: "" },
+  };
+
+  it("refuses blank defaults over a populated offer: no write, no publish", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(existingRow({
+      snapshotJson: populated,
+      publicToken: "tok",
+      publishedAt: PUBLISHED_AT,
+      publishedSnapshotJson: populated,
+    }));
+    await expect(saveOfferBuilderStateAction("quote", blankDefaults)).rejects.toThrow(/erase the saved offer/);
+    expect(mocks.lock).not.toHaveBeenCalled();
+    expect(mocks.txQuoteUpdate).not.toHaveBeenCalled();
+    expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
+    expect(mocks.txRevisionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the locked re-read is populated even if the first read was not", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(existingRow({ snapshotJson: { kind: "bookkeeping" } }));
+    mocks.txQuoteFindFirst.mockResolvedValue(existingRow({ snapshotJson: populated }));
+    await expect(saveOfferBuilderStateAction("quote", blankDefaults)).rejects.toThrow(/erase the saved offer/);
+    expect(mocks.txQuoteUpdate).not.toHaveBeenCalled();
+    expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
+  });
+
+  it("still saves a normal edit (every account removed, company kept)", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(existingRow({ snapshotJson: populated }));
+    const status = await saveOfferBuilderStateAction("quote", {
+      contactInfo: populated.contactInfo,
+      assessment: { accounts: [], companyName: "Acme Holdings LLC" },
+    });
+    expect(status.state).toBe("live");
+    expect(mocks.txQuoteUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("still saves the first save of a brand-new offer", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(existingRow({ snapshotJson: { kind: "bookkeeping", contactIds: ["c1"] } }));
+    const status = await saveOfferBuilderStateAction("quote", blankDefaults);
+    expect(status.state).toBe("live");
+    expect(mocks.txQuoteUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("publishOfferChangesAction refuses blank defaults over a sent offer", async () => {
+    mocks.quoteFindFirst.mockResolvedValue(existingRow({
+      status: "sent",
+      firstSentAt: SENT_AT,
+      publishedAt: PUBLISHED_AT,
+      publicToken: "tok",
+      snapshotJson: populated,
+    }));
+    await expect(publishOfferChangesAction("quote", blankDefaults)).rejects.toThrow(/erase the saved offer/);
+    expect(mocks.txQuoteUpdate).not.toHaveBeenCalled();
+    expect(mocks.txRevisionCreate).not.toHaveBeenCalled();
+  });
+});
