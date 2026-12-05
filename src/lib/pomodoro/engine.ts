@@ -23,6 +23,39 @@ export const DIVISIONS = [
   { label: "One sitting (no breaks)", focus: null, brk: null },
 ] as const;
 
+export type Division = (typeof DIVISIONS)[number];
+
+/** A 25-minute focus cannot run inside a 15-minute sitting. */
+export function rhythmFits(totalMinutes: number, division: Division): boolean {
+  return division.focus == null || division.focus <= totalMinutes;
+}
+
+export function rhythmsFor(totalMinutes: number): Division[] {
+  return DIVISIONS.filter((division) => rhythmFits(totalMinutes, division));
+}
+
+export function preferredRhythm(totalMinutes: number): Division {
+  const available = rhythmsFor(totalMinutes);
+  return (
+    available.find((division) => division.focus === totalMinutes) ??
+    available.find((division) => division.focus === FOCUS_MINUTES) ??
+    available.find((division) => division.focus == null) ??
+    available[0]
+  );
+}
+
+export function describeSession(totalMinutes: number, division: Division): string {
+  if (!division.focus) {
+    return `One ${totalMinutes}-minute sitting, no breaks.`;
+  }
+  const rounds = Math.max(1, Math.round(totalMinutes / division.focus));
+  const longBreak = (division.brk ?? SHORT_BREAK_MINUTES) * LONG_BREAK_RATIO;
+  if (rounds === 1) {
+    return `One ${division.focus}-minute focus, then a ${longBreak}-minute long break.`;
+  }
+  return `${rounds} × ${division.focus}-minute focus with ${division.brk}-minute breaks, then a ${longBreak}-minute long break.`;
+}
+
 export type Phase = "focus" | "short" | "long";
 
 export const PHASE_LABELS: Record<Phase, string> = {
@@ -219,14 +252,15 @@ export class Engine {
   startSession(totalMinutes: number, focusMinutes: number | null, breakMinutes: number | null): void {
     this.pause();
     this.endSession();
-    if (focusMinutes) {
+    const useDivision = Boolean(focusMinutes && focusMinutes <= totalMinutes);
+    if (useDivision && focusMinutes) {
       this.phaseMinutes.focus = focusMinutes;
       this.phaseMinutes.short = breakMinutes ?? SHORT_BREAK_MINUTES;
       this.phaseMinutes.long = (breakMinutes ?? SHORT_BREAK_MINUTES) * LONG_BREAK_RATIO;
       this.roundsPerLongBreak = Math.max(1, Math.round(totalMinutes / focusMinutes));
     }
     this.phase = "focus";
-    this.remaining = this.total = focusMinutes ? this.duration() : totalMinutes * 60;
+    this.remaining = this.total = useDivision ? this.duration() : totalMinutes * 60;
     this.start();
   }
 
