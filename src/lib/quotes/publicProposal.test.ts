@@ -42,6 +42,28 @@ describe("public proposal data boundary", () => {
     expect(result.accountInventory).toBeNull();
   });
 
+  it("publishes only the whitelisted per-transaction basis for a per-transaction offer", () => {
+    const basis = { rate: 3, monthlyTransactions: 406, amount: 1218, minimum: 250, base: 1218 };
+    const result = toPublicBookkeepingProposal({
+      assessment: {},
+      pricing: {
+        maintain: { monthly: 1218, perTransaction: { ...basis, monthly: 1218, secret: "PRIVATE" } },
+        improve: { monthly: 1525, perTransaction: { ...basis, monthly: 1525 } },
+        grow: { monthly: 1830, perTransaction: { ...basis, monthly: 1830 } },
+      },
+    });
+    expect(result.perTransactionWhy).toEqual({
+      monthlyTransactions: 406,
+      rate: 3,
+      amount: 1218,
+      minimum: 250,
+      monthlyByTier: { maintain: 1218, improve: 1525, grow: 1830 },
+    });
+    expect(JSON.stringify(result)).not.toContain("PRIVATE");
+    expect(result.pricing).toEqual({ maintain: { monthly: 1218 }, improve: { monthly: 1525 }, grow: { monthly: 1830 } });
+    expect("perTransactionWhy" in toPublicBookkeepingProposal({ assessment: {}, pricing })).toBe(false);
+  });
+
   it("keeps a legacy snapshot's existing payload and stored data unchanged", () => {
     const snapshot = { assessment: { introHeadline: "Legacy plan", bankAccountsCount: 3 }, pricing };
     const before = structuredClone(snapshot);

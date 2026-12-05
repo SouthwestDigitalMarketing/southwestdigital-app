@@ -13,6 +13,7 @@ import {
   toPublicDesktopMigration,
 } from "@/lib/quotes/desktopMigration";
 import { desktopMigrationChoiceLabel } from "@/lib/quotes/desktopMigrationWiring";
+import { toPublicPerTransactionWhy } from "@/lib/quotes/packagePricing";
 import {
   isServiceStartMonth,
   readCreditCarryover,
@@ -468,6 +469,10 @@ export function toPublicBookkeepingProposal(
   // payloads stay byte-identical (the legacy toEqual test pins the shape).
   const serviceStartMonth = publicServiceStartMonthForSnapshot(snapshotValue);
   const firstPaymentCreditReason = publicFirstPaymentCreditReasonForSnapshot(snapshotValue);
+  // Per-transaction rule (Tom, 2026-12-05): the whitelisted numbers behind
+  // the "Why this price" sentence. Spread only when the offer was priced by
+  // the rule, so legacy payloads stay byte-identical.
+  const perTransactionWhy = toPublicPerTransactionWhy(snapshot.pricing);
   return {
     accountInventory,
     assessment: {
@@ -489,6 +494,7 @@ export function toPublicBookkeepingProposal(
     ...(cleanupPlan !== null ? { cleanupPlan } : {}),
     // Spec 05 sized migration; same conditional-spread rule as the plan.
     ...(desktopMigration !== null ? { desktopMigration } : {}),
+    ...(perTransactionWhy !== null ? { perTransactionWhy } : {}),
     // Per-tier Why lists for the tier tabs (selected tab's amounts); null for
     // legacy. `complexityWhy` stays as the maintain-tier alias.
     complexityWhyByTier: publicComplexityWhyByTierForSnapshot(snapshotValue),

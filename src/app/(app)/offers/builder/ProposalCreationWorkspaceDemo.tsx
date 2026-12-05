@@ -63,7 +63,10 @@ import {
   applyGrowPriceOverride,
   buildPackagePricing,
   countValue,
+  DEFAULT_PRICE_PER_TRANSACTION,
   getMonthlyRateBreakdown,
+  perTransactionBasis,
+  resolvePricePerTransaction,
   hasComplexRealEstateOperations,
   knownPaymentPlatformCount,
   knownRealEstateOperationCount,
@@ -478,6 +481,13 @@ export type AssessmentState = {
   cleanupPurchasedOrSoldPropertiesCount: CountValue;
   discretionaryMultiplier: number;
   discretionaryMultiplierNote: string;
+  /**
+   * Per-transaction rate (Tom, 2026-12-05): Maintain monthly = rate x the
+   * account inventory's average monthly transactions. Defaults to
+   * DEFAULT_PRICE_PER_TRANSACTION; stored snapshots from before the rule
+   * gain it only when loaded and re-saved in the builder.
+   */
+  pricePerTransaction: number;
   currentBookkeepingStatus: string;
   assessmentNotes: string;
   qboAccessStatus: QboAccessStatus;
@@ -621,6 +631,7 @@ const INITIAL_ASSESSMENT: AssessmentState = {
   cleanupPurchasedOrSoldPropertiesCount: 0,
   discretionaryMultiplier: 1,
   discretionaryMultiplierNote: "",
+  pricePerTransaction: DEFAULT_PRICE_PER_TRANSACTION,
   currentBookkeepingStatus: "",
   assessmentNotes: "",
   qboAccessStatus: "not_requested",
@@ -1115,6 +1126,18 @@ function resolveContactSourceValues(
 
 function parseCountInput(value: string): CountValue {
   return value === "" ? "" : Number(value) || 0;
+}
+
+/**
+ * Raw rate while typing: an empty or invalid field stores 0 so the input can
+ * be cleared; pricing reads 0 as the $3.00 fallback
+ * (`resolvePricePerTransaction`).
+ */
+export function parsePricePerTransactionInput(value: string) {
+  if (value.trim() === "") return 0;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  return resolvePricePerTransaction(parsed);
 }
 
 function parseMultiplierInput(value: string) {
@@ -1911,6 +1934,7 @@ export function getProposalPricingSnapshotData(assessment: AssessmentState) {
         totalOneTime: 1,
       };
       delete priced.complexity;
+      delete priced.perTransaction;
       packagePricing[pkg.id] = priced;
     }
   }
@@ -2175,6 +2199,8 @@ export default function ProposalCreationWorkspaceDemo({
   const { baseItems: maintainBaseItems, adjustmentItems: maintainAdjustmentItems } =
     getMonthlyRateBreakdown(MAINTAIN_PACKAGE, pricingAssessment, maintainPricing.complexityLevel);
   const maintainBaseMonthlyTotal = maintainBaseItems.reduce((sum, item) => sum + item.amount, 0);
+  // Per-transaction rule basis for the Adjustments hint (null = band pricing).
+  const maintainPerTransactionBasis = perTransactionBasis(pricingAssessment);
   const labelFor = (options: readonly { value: string; label: string }[], value: string) =>
     value ? options.find((option) => option.value === value)?.label ?? value : "Not set";
   const selectedLabels = (options: readonly { value: string; label: string }[], values: string[]) =>
@@ -2256,6 +2282,9 @@ export default function ProposalCreationWorkspaceDemo({
     ],
     "Required Adjustments": [
       ["Calculated adjustments", maintainAdjustmentItems.map((item) => `${item.label}: ${formatCurrency(item.amount, "/mo")}`).join("\n") || "No adjustments applied"],
+      ...(maintainPerTransactionBasis
+        ? [["Price per transaction", `$${maintainPerTransactionBasis.rate.toFixed(2)}`] as [string, string]]
+        : []),
       ["Adjusted monthly rate", formatCurrency(maintainPricing.monthly, "/mo")],
       ["Discretionary multiplier", `${assessment.discretionaryMultiplier}x`],
       ...(assessment.discretionaryMultiplier !== 1 ? [["Override reason", assessment.discretionaryMultiplierNote] as [string, string]] : []),
@@ -3410,6 +3439,39 @@ export default function ProposalCreationWorkspaceDemo({
                             ) : (
                               <div />
                             )}
+                          </div>
+                          <div className="grid gap-4 border-t border-slate-200 px-5 py-4 md:grid-cols-[220px_minmax(0,1fr)]">
+                            <FieldLabel label="Price per transaction">
+                              <div className="relative">
+                                <span className="pointer-events-none absolute inset-y-0 left-3 inline-flex items-center text-base font-semibold text-slate-400">
+                                  $
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0.01}
+                                  step="0.25"
+                                  aria-label="Price per transaction"
+                                  value={assessment.pricePerTransaction || ""}
+                                  placeholder={DEFAULT_PRICE_PER_TRANSACTION.toFixed(2)}
+                                  onChange={(event) =>
+                                    updateAssessment(
+                                      "pricePerTransaction",
+                                      parsePricePerTransactionInput(event.target.value),
+                                    )
+                                  }
+                                  className={`${INPUT_CLASS_NAME} pl-8`}
+                                />
+                              </div>
+                            </FieldLabel>
+                            <p className="self-center text-sm text-slate-500">
+                              {maintainPerTransactionBasis
+                                ? `Maintain = ${maintainPerTransactionBasis.monthlyTransactions.toLocaleString("en-US")} average transactions per month × the rate${
+                                    maintainPerTransactionBasis.amount < maintainPerTransactionBasis.minimum
+                                      ? `, raised to the ${formatCurrency(maintainPerTransactionBasis.minimum, "/mo")} minimum`
+                                      : ""
+                                  }. The multiplier applies after.`
+                                : "Used once the account inventory lists an open account. Until then the monthly price uses the transaction band."}
+                            </p>
                           </div>
                           <div className="grid gap-4 border-t border-slate-200 px-5 py-4 md:grid-cols-[220px_minmax(0,1fr)]">
                             <FieldLabel label="Annual Savings">

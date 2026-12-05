@@ -126,6 +126,11 @@ import type {
   PublicDesktopMigration,
   PublicProposalPricing,
 } from "@/lib/quotes/publicProposal";
+import {
+  perTransactionWhyText,
+  toPublicPerTransactionWhy,
+  type PublicPerTransactionWhy,
+} from "@/lib/quotes/packagePricing";
 import { resolveProposalPackageName } from "./proposalPackageNames";
 import { includedServicePackages, proposalServiceAddOns, serviceIsApplicable } from "@/lib/quotes/proposalServices";
 
@@ -824,6 +829,7 @@ export default function OfferProposalPreview(props: OfferProposalPreviewProps = 
         publicCompanyBundle={publicBundle}
         publicComplexityWhyByTier={props.publicProposal.complexityWhyByTier}
         publicComplexityWhy={props.publicProposal.complexityWhy}
+        publicPerTransactionWhy={props.publicProposal.perTransactionWhy ?? null}
         publicCleanupPlan={props.publicProposal.cleanupPlan ?? null}
         publicDesktopMigration={props.publicProposal.desktopMigration ?? null}
         livePublic
@@ -884,6 +890,7 @@ function OfferProposalPreviewView({
   publicCompanyBundle = null,
   publicComplexityWhyByTier = null,
   publicComplexityWhy: legacyPublicComplexityWhy = null,
+  publicPerTransactionWhy = null,
   publicCleanupPlan = null,
   publicDesktopMigration = null,
 }: Omit<OfferProposalPreviewProps, "assessment" | "initialAssessment" | "initialContactInfo" | "publicProposal"> & {
@@ -906,6 +913,11 @@ function OfferProposalPreviewView({
    * The per-tier map is preferred; this is only the fallback.
    */
   publicComplexityWhy?: ComplexityPublicWhy[] | null;
+  /**
+   * Whitelisted per-transaction basis (Tom, 2026-12-05) for the public
+   * "Why this price" sentence. Null for offers priced by the old bands.
+   */
+  publicPerTransactionWhy?: PublicPerTransactionWhy | null;
   /**
    * Whitelisted Spec 04 plan for the public page; the view shows its terms
    * pre-selection labelled as an estimate. Null (legacy) shows legacy terms.
@@ -1502,7 +1514,22 @@ function OfferProposalPreviewView({
   // the selected tier; the public page renders the whitelisted per-tier field
   // for the selected tier tab (no recompute). Either side with no selection
   // renders nothing (legacy unchanged).
-  const staffComplexityAssessment = livePublic ? null : (assessment as AssessmentState);
+  // Per-transaction rule (Tom, 2026-12-05): staff preview prices the live
+  // assessment; the public page reads the whitelisted stored basis. When it
+  // is present the Why list shows only the price math, never driver lines.
+  const perTransactionWhy: PublicPerTransactionWhy | null = livePublic
+    ? (publicPerTransactionWhy ?? null)
+    : toPublicPerTransactionWhy(getProposalPricingSnapshotData(assessment as AssessmentState).packagePricing);
+  const perTransactionLine = perTransactionWhy
+    ? perTransactionWhyText({
+        why: perTransactionWhy,
+        tier: bundleTier,
+        maintainName: options.maintain.name,
+        tierName: options[bundleTier].name,
+        mainCompanyOnly: staffBundleCompanies.length > 0 || publicBundleMap !== null,
+      })
+    : null;
+  const staffComplexityAssessment = livePublic || perTransactionWhy ? null : (assessment as AssessmentState);
   const staffComplexityWhy =
     staffComplexityAssessment !== null && hasComplexitySelection(staffComplexityAssessment.complexity)
       ? toPublicComplexityWhy(
@@ -1514,7 +1541,7 @@ function OfferProposalPreviewView({
           }).lines,
         )
       : null;
-  const publicComplexityWhy = livePublic
+  const publicComplexityWhy = livePublic && !perTransactionWhy
     ? (publicComplexityWhyByTier?.[bundleTier] ?? legacyPublicComplexityWhy)
     : null;
 
@@ -2441,6 +2468,7 @@ function OfferProposalPreviewView({
               <ComplexityWhyList
                 lines={livePublic ? publicComplexityWhy : staffComplexityWhy}
                 tierName={options[bundleTier].name}
+                perTransactionLine={perTransactionLine}
               />
 
               <DesktopMigrationSummary migration={desktopMigrationBlock} />

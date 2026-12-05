@@ -419,6 +419,12 @@ function syntheticCompanyInputs(
     vehicleNotesCount: summary.derivedCounts.vehicleNotesCount,
     complexity: company.complexity,
     complexityDriverDefaults: base.complexityDriverDefaults,
+    // Per-transaction rule (Tom, 2026-12-05): an owned file prices from its
+    // OWN accounts' monthly total at the offer's rate. The rate key rides
+    // only when the offer carries it, so pre-rule snapshots keep band pricing.
+    ...(base.pricePerTransaction !== undefined
+      ? { accounts: company.accounts, pricePerTransaction: base.pricePerTransaction }
+      : {}),
   };
 }
 
