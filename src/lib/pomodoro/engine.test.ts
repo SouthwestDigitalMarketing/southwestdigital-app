@@ -7,8 +7,11 @@ import {
   LONG_BREAK_MINUTES,
   PRESET_MINUTES,
   SHORT_BREAK_MINUTES,
+  describeSession,
   formatClock,
   parseSnapshot,
+  preferredRhythm,
+  rhythmsFor,
 } from "./engine";
 
 class Clock {
@@ -77,6 +80,13 @@ describe("Engine", () => {
     engine.startSession(90, null, null);
     expect(engine.timeLeft()).toBe(90 * 60);
     expect(engine.phase).toBe("focus");
+  });
+
+  it("ignores a focus round that is longer than the sitting", () => {
+    const { engine } = makeEngine();
+    engine.startSession(15, 25, 5);
+    expect(engine.timeLeft()).toBe(15 * 60);
+    expect(engine.phaseMinutes.focus).toBe(FOCUS_MINUTES);
   });
 
   it("auto-starts a short break when a focus round ends", () => {
@@ -167,5 +177,26 @@ describe("presets", () => {
   it("includes 25 minutes and the 25/5 rhythm", () => {
     expect(PRESET_MINUTES).toContain(25);
     expect(DIVISIONS[0]).toMatchObject({ focus: 25, brk: 5 });
+  });
+
+  it("hides focus rounds that are longer than the sitting", () => {
+    expect(rhythmsFor(15).map((item) => item.focus)).toEqual([null]);
+    expect(rhythmsFor(25).map((item) => item.focus)).toEqual([25, null]);
+    expect(rhythmsFor(90).map((item) => item.focus)).toEqual([25, 50, 45, 90, null]);
+  });
+
+  it("prefers a matching focus length, then 25/5 if it fits", () => {
+    expect(preferredRhythm(15).focus).toBeNull();
+    expect(preferredRhythm(25).focus).toBe(25);
+    expect(preferredRhythm(45).focus).toBe(45);
+    expect(preferredRhythm(30).focus).toBe(25);
+  });
+
+  it("says in plain words what Start will do", () => {
+    expect(describeSession(15, preferredRhythm(15))).toBe("One 15-minute sitting, no breaks.");
+    expect(describeSession(25, DIVISIONS[0])).toBe("One 25-minute focus, then a 15-minute long break.");
+    expect(describeSession(50, DIVISIONS[0])).toBe(
+      "2 × 25-minute focus with 5-minute breaks, then a 15-minute long break.",
+    );
   });
 });

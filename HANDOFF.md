@@ -7,6 +7,9 @@ Branch `ummon/pomodoro-phone` from `origin/main`. Staff route `/pomodoro` (sideb
 full-screen, same 25/5/15 rhythm as the Mac app, setup screen for length + rhythm, wake-lock while
 running, localStorage so a refresh keeps the round. No server state.
 
+A 15-minute sitting used to keep 25/5 selected. Rhythm list now hides any focus round longer than
+the length, Start ignores a too-long focus, and a one-line summary says what Start will do.
+
 ## 2026-12-03 — Speaking calls go through Quo (Ummon)
 
 Tom: Call opened the phone's own dialer; speaking calls must go out on the Real Estate Bookkeeper Quo line

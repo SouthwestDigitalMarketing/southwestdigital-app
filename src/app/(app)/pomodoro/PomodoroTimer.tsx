@@ -8,8 +8,12 @@ import {
   Engine,
   PRESET_MINUTES,
   STORAGE_KEY,
+  describeSession,
   formatClock,
   parseSnapshot,
+  preferredRhythm,
+  rhythmFits,
+  rhythmsFor,
   type Alert,
   type EngineSnapshot,
 } from "@/lib/pomodoro/engine";
@@ -214,9 +218,21 @@ export function PomodoroTimer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, setupVisible, refresh, totalIndex, divisionIndex]);
 
+  function pickLength(index: number) {
+    setTotalIndex(index);
+    const minutes = PRESET_MINUTES[index] ?? 25;
+    const current = DIVISIONS[divisionIndex] ?? DIVISIONS[0];
+    if (!rhythmFits(minutes, current)) {
+      const next = preferredRhythm(minutes);
+      setDivisionIndex(DIVISIONS.findIndex((item) => item === next));
+    }
+  }
+
   function startFromSetup() {
     const total = PRESET_MINUTES[totalIndex] ?? 25;
-    const division = DIVISIONS[divisionIndex] ?? DIVISIONS[0];
+    const available = rhythmsFor(total);
+    const picked = DIVISIONS[divisionIndex];
+    const division = picked && rhythmFits(total, picked) ? picked : available[0] ?? DIVISIONS[0];
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
       void Notification.requestPermission();
     }
@@ -233,6 +249,12 @@ export function PomodoroTimer() {
   const progress = engine.total > 0 ? Math.min(1, Math.max(0, 1 - left / engine.total)) : 0;
   const phase = engine.phase === "focus" ? "Focus" : engine.phase === "long" ? "Long break" : "Break";
   const primary = engine.running ? "Pause" : engine.everStarted ? "Start" : "Start";
+  const total = PRESET_MINUTES[totalIndex] ?? 25;
+  const selectedDivision = DIVISIONS[divisionIndex] ?? DIVISIONS[0];
+  const availableRhythms = rhythmsFor(total);
+  const sessionDivision =
+    rhythmFits(total, selectedDivision) ? selectedDivision : availableRhythms[0] ?? selectedDivision;
+  const sessionSummary = describeSession(total, sessionDivision);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-zinc-950 text-white [padding:max(12px,env(safe-area-inset-top))_max(16px,env(safe-area-inset-right))_max(16px,env(safe-area-inset-bottom))_max(16px,env(safe-area-inset-left))]">
@@ -252,15 +274,20 @@ export function PomodoroTimer() {
               label="Length"
               options={PRESET_MINUTES.map((minutes) => `${minutes} min`)}
               selected={totalIndex}
-              onSelect={setTotalIndex}
+              onSelect={pickLength}
             />
             <Chooser
               label="Rhythm"
-              options={DIVISIONS.map((item) => item.label)}
-              selected={divisionIndex}
-              onSelect={setDivisionIndex}
+              options={availableRhythms.map((item) => item.label)}
+              selected={Math.max(0, availableRhythms.findIndex((item) => item === selectedDivision))}
+              onSelect={(index) => {
+                const next = availableRhythms[index];
+                if (!next) return;
+                setDivisionIndex(DIVISIONS.findIndex((item) => item === next));
+              }}
             />
           </div>
+          <p className="text-center text-sm text-zinc-400">{sessionSummary}</p>
           <div className="grid gap-3">
             <Button primary onClick={startFromSetup}>
               Start
