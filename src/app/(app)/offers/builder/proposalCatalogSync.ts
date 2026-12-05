@@ -5,6 +5,7 @@ import {
 } from "@/lib/quotes/accountInventory";
 import { type PackageId } from "./proposalPackageNames";
 import { normalizeTierPackageIds } from "./proposalTierRanges";
+import { resolveBudgetReportingPrice } from "@/lib/quotes/budgetReportingPrice";
 
 export type SyncedProposalAdditionalOption = {
   id: string;
@@ -44,6 +45,8 @@ export type ProposalCatalogSyncAssessment = {
   advancedReceiptManagementPriceOverride: number | null;
   projectTrackingPriceOverride: number | null;
   budgetReportingPriceOverride: number | null;
+  /** P&L accounts with activity in the last 12 months (typed in per offer). */
+  budgetLineCount?: number | null;
   salesTaxFilingPriceOverride: number | null;
   offerAdvancedReceiptManagement: boolean;
   offerProjectTracking: boolean;
@@ -88,7 +91,7 @@ export function proposalCatalogOptionPrice(
     return assessment.projectTrackingPriceOverride ?? 150;
   }
   if (item.offerKey === "budget-reporting") {
-    return assessment.budgetReportingPriceOverride ?? 150;
+    return resolveBudgetReportingPrice(assessment);
   }
   if (item.offerKey === "sales-tax-filing") {
     return assessment.salesTaxFilingPriceOverride ?? 650;

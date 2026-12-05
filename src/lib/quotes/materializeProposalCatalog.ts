@@ -168,6 +168,7 @@ export async function materializeProposalCatalog(
         value,
         "salesTaxFilingPriceOverride",
       ),
+      budgetLineCount: numericValue(value, "budgetLineCount"),
       offerAdvancedReceiptManagement: booleanValue(
         value,
         "offerAdvancedReceiptManagement",

@@ -10,6 +10,11 @@ import {
   type PackageId,
 } from "./proposalPackageNames";
 import type { ServiceConfiguration } from "./proposalServiceConfiguration";
+import {
+  BUDGET_LINE_COUNT_HELP,
+  budgetReportingMonthlyPrice,
+  normalizeBudgetLineCount,
+} from "@/lib/quotes/budgetReportingPrice";
 
 // `outline-brandnavy` is missing from the brandnavy remap in globals.css, so it
 // keeps the literal navy and disappears on dark themes. This is the only focus
@@ -23,6 +28,7 @@ export default function ServiceOfferEditor({
   initial,
   names,
   catalogHref,
+  budgetLineCount,
   onApply,
   onCancel,
 }: {
@@ -31,11 +37,24 @@ export default function ServiceOfferEditor({
   initial: ServiceConfiguration;
   names: AssessmentState["packageNames"];
   catalogHref?: string;
-  onApply: (config: ServiceConfiguration) => void;
+  /**
+   * Budget add-on only: the offer's saved budget line count. When present
+   * (including null) the editor shows the line-count input, which re-prices
+   * the add-on by the formula; the price field stays editable as an override.
+   */
+  budgetLineCount?: number | null;
+  onApply: (
+    config: ServiceConfiguration,
+    extras?: { budgetLineCount: number | null },
+  ) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(initial);
   const [price, setPrice] = useState(String(initial.price));
+  const showBudgetLines = budgetLineCount !== undefined;
+  const [lines, setLines] = useState(
+    budgetLineCount == null ? "" : String(budgetLineCount),
+  );
   const validPrice =
     price.trim() !== "" && Number.isFinite(Number(price)) && Number(price) >= 0;
   return (
@@ -44,10 +63,15 @@ export default function ServiceOfferEditor({
       onSubmit={(event) => {
         event.preventDefault();
         if (draft.optional.length > 0 && !validPrice) return;
-        onApply({
-          ...draft,
-          price: validPrice ? Number(price) : initial.price,
-        });
+        onApply(
+          {
+            ...draft,
+            price: validPrice ? Number(price) : initial.price,
+          },
+          showBudgetLines
+            ? { budgetLineCount: normalizeBudgetLineCount(lines) }
+            : undefined,
+        );
       }}
       className="space-y-5 rounded-xl border border-brandnavy/15 bg-slate-50 p-4 sm:p-5"
     >
@@ -124,6 +148,30 @@ export default function ServiceOfferEditor({
             No separate charge. Package base prices stay unchanged.
           </p>
         )}
+        {showBudgetLines ? (
+          <label className="grid gap-2 text-sm font-medium text-slate-700">
+            Budget lines (P&amp;L accounts with activity)
+            <input
+              type="number"
+              min="0"
+              step="1"
+              inputMode="numeric"
+              className={CONTROL}
+              value={lines}
+              onChange={(event) => {
+                setLines(event.target.value);
+                // Re-price by the formula; an empty count prices at the minimum.
+                const next = normalizeBudgetLineCount(event.target.value);
+                if (event.target.value.trim() === "" || next != null)
+                  setPrice(String(budgetReportingMonthlyPrice(next)));
+              }}
+            />
+            <span className="text-xs font-normal text-slate-500">
+              {BUDGET_LINE_COUNT_HELP} Changing the count resets the add-on
+              price; edit the price afterwards to override it.
+            </span>
+          </label>
+        ) : null}
       </div>
       <label className="flex items-center gap-2 text-sm text-slate-700">
         <input

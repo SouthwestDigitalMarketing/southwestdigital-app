@@ -140,6 +140,10 @@ import {
   setCleanupWrapUpOverride,
 } from "./cleanupPlanState";
 import CleanupWrapUpCard from "./CleanupWrapUpCard";
+import {
+  normalizeBudgetLineCount,
+  resolveBudgetReportingPrice,
+} from "@/lib/quotes/budgetReportingPrice";
 
 export {
   reconcileProposalAssessmentWithCatalog,
@@ -461,6 +465,9 @@ export type AssessmentState = {
   projectTrackingPriceOverride: number | null;
   offerBudgetReporting: boolean;
   budgetReportingPriceOverride: number | null;
+  // Budget add-on price input: P&L accounts with activity in the last 12
+  // months. Null = not counted yet (priced at the minimum).
+  budgetLineCount: number | null;
   offerSalesTaxFiling: boolean;
   salesTaxFilingPriceOverride: number | null;
   includeRegisteredAgentService: boolean;
@@ -619,6 +626,7 @@ const INITIAL_ASSESSMENT: AssessmentState = {
   projectTrackingPriceOverride: null,
   offerBudgetReporting: false,
   budgetReportingPriceOverride: null,
+  budgetLineCount: null,
   offerSalesTaxFiling: false,
   salesTaxFilingPriceOverride: null,
   includeRegisteredAgentService: false,
@@ -669,7 +677,7 @@ export function getProjectTrackingPrice(assessment: AssessmentState) {
 }
 
 export function getBudgetReportingPrice(assessment: AssessmentState) {
-  return assessment.budgetReportingPriceOverride ?? 150;
+  return resolveBudgetReportingPrice(assessment);
 }
 
 export function getSalesTaxFilingPrice(assessment: AssessmentState) {
@@ -1367,6 +1375,7 @@ export function mergeStoredAssessment(
             ? parsed.annualSavingsPercent
             : initialState.annualSavingsPercent,
       }),
+      budgetLineCount: normalizeBudgetLineCount(parsed.budgetLineCount),
       realEstateOperations: Array.isArray(parsed.realEstateOperations)
         ? parsed.realEstateOperations
         : initialState.realEstateOperations,
