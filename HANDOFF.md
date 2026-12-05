@@ -14,6 +14,10 @@ The running clock bar is the whole session: blue work blocks and green rest bloc
 Mac menu-bar. `/pomodoro` paints html/body black and sets `viewport-fit=cover` so iOS landscape
 does not show a white home-indicator strip.
 
+The running view is the clock. Controls hide after Start. Tap the screen to bring them back,
+including **Full screen**, which uses the browser fullscreen API so Safari's white home-indicator
+bar can go away. Tap Start also requests fullscreen (same gesture).
+
 ## 2026-12-03 — Speaking calls go through Quo (Ummon)
 
 Tom: Call opened the phone's own dialer; speaking calls must go out on the Real Estate Bookkeeper Quo line
