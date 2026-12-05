@@ -9,8 +9,8 @@ import { PHASE_COMPONENTS } from "@/components/showrunner/phases/registry";
 export const dynamic = "force-dynamic";
 
 /**
- * One video, phase by phase (Tom, 2026-12-05, approved prototype): Idea · Hook · Script · Beats · B-roll · Screens ·
- * Graphics · Animations · Build · Review · Publish · Results. The id is the ShowrunnerPlan id; ?phase= picks the
+ * One video, phase by phase (Tom, 2026-12-05, approved prototype): Ideas · Idea · Hook · Script · Beats · B-roll ·
+ * Screens · Graphics · Animations · Build · Review · Publish · Results. The id is the ShowrunnerPlan id; ?phase= picks the
  * screen (default: the first phase not done).
  */
 export default async function VideoPhasePage({

@@ -53,7 +53,7 @@ export async function savePhaseState(planId: string, patch: PhaseStatePatch): Pr
   }
 }
 
-/** New video (Tom, 2026-12-05): an empty plan that opens on the Idea phase. */
+/** New video (Tom, 2026-12-05): an empty plan that opens on the Ideas phase (the idea generator). */
 export async function startVideo() {
   const context = await videoContext();
   if (!checkRateLimit(`showrunner-video-new:${context.actorUserId}`, 60, 60 * 60_000).allowed) {
@@ -79,7 +79,7 @@ export async function startVideo() {
     });
   });
   revalidatePath("/showrunner/editor");
-  redirect(`/showrunner/video/${encodeURIComponent(row.id)}?phase=idea`);
+  redirect(`/showrunner/video/${encodeURIComponent(row.id)}?phase=ideas`);
 }
 
 export type PlanVideoState = { error: string | null };

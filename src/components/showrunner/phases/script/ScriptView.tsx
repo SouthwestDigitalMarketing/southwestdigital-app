@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Check, ChevronRight, Pencil, Sparkles } from "lucide-react";
 import type { Script, ScriptPart } from "@/lib/showrunner/script";
 import {
@@ -17,7 +16,8 @@ import {
   type Segment,
 } from "@/lib/showrunner/script-analyze";
 import { editPartVersion, type EditPartState } from "./actions";
-import { AnalyzeSheet } from "./AnalyzeSheet";
+import { useImproveOpen } from "../improve/ImproveButton";
+import { AnalyzeSheet, type ScriptImprove } from "./AnalyzeSheet";
 
 const LABEL: Record<ScriptPart["kind"], string> = { open: "Cold open", intro: "Your intro", beat: "Beat", end: "Ending" };
 
@@ -62,7 +62,7 @@ function EnergyStrip({ parts, scores }: { parts: ScriptPart[]; scores: (PartScor
       <p className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500">
         <span>Energy</span>
         {!scores ? (
-          <span className="normal-case">Analyze to see it</span>
+          <span className="normal-case">Improve script to see it</span>
         ) : risk >= 0 ? (
           <span className="normal-case text-rose-600">▲ drop risk at {clock(starts[risk])}</span>
         ) : (
@@ -112,23 +112,23 @@ function EditPart({ planId, index, say, onDone }: { planId: string; index: numbe
 /**
  * Phase 3: the living script (Tom, 2026-12-05). Read time, a version switcher with tracked changes against the
  * version before, an energy strip, a strength per part (from the last Analyze), the required Pitch and Watch next
- * sections, and Analyze script as a sheet over the page.
+ * sections, and Improve script (the editors' read, was Analyze script) as a sheet over the page.
  */
 export function ScriptView({
   planId,
   title,
   versions,
   analysis,
+  improve,
 }: {
   planId: string;
   title: string;
   /** Oldest first; the last is current. */
   versions: Script[];
   analysis: ScriptAnalysis | null;
+  /** The bar's Open and Body and the review's reasons, for "Why it's at N". */
+  improve?: ScriptImprove;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const search = useSearchParams();
   const latest = versions.length - 1;
   const latestAt = versions[latest].at;
   // Which version is on screen, by its time; null (or a version that is gone) = the newest, so a new version from
@@ -136,8 +136,8 @@ export function ScriptView({
   const [shownAt, setShownAt] = useState<string | null>(null);
   // The part being edited, tied to the version it was opened on.
   const [editing, setEditingState] = useState<{ at: string; index: number } | null>(null);
-  // The Score page links here with analyze=1.
-  const [analyzing, setAnalyzing] = useState(() => search.get("analyze") === "1");
+  // The Score page links here with analyze=1, the score bar with improve=1.
+  const [analyzing, setAnalyzing] = useImproveOpen();
   const found = shownAt === null ? -1 : versions.findIndex((v) => v.at === shownAt);
   const at = found >= 0 ? found : latest;
   const isCurrent = at === latest;
@@ -145,14 +145,7 @@ export function ScriptView({
   const setShown = (index: number) => setShownAt(index === latest ? null : versions[index].at);
   const setEditing = (index: number | null) => setEditingState(index === null ? null : { at: latestAt, index });
 
-  function closeAnalyze() {
-    setAnalyzing(false);
-    if (search.get("analyze")) {
-      const params = new URLSearchParams(search.toString());
-      params.delete("analyze");
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-    }
-  }
+  const closeAnalyze = () => setAnalyzing(false);
 
   const version = versions[at];
   const { parts, removed } = useMemo(() => diffVersions(at > 0 ? versions[at - 1] : null, version), [versions, at, version]);
@@ -214,7 +207,7 @@ export function ScriptView({
           onClick={() => setAnalyzing(true)}
           className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white"
         >
-          <Sparkles size={18} aria-hidden="true" /> Analyze script
+          <Sparkles size={18} aria-hidden="true" /> Improve script
         </button>
       ) : null}
 
@@ -237,7 +230,7 @@ export function ScriptView({
       </div>
       {required.pitch === null || required.watchNext === null ? (
         <p className="text-xs text-slate-500">
-          Every script needs a Pitch (a funny mid-video ad for realestatebookkeeper.com) and a Watch next (a reason to watch another video). Analyze script drafts the missing ones.
+          Every script needs a Pitch (a funny mid-video ad for realestatebookkeeper.com) and a Watch next (a reason to watch another video). Improve script drafts the missing ones.
         </p>
       ) : null}
 
@@ -299,7 +292,7 @@ export function ScriptView({
         Script done · Beats <ChevronRight size={18} aria-hidden="true" />
       </Link>
 
-      {analyzing ? <AnalyzeSheet planId={planId} title={title} onClose={closeAnalyze} /> : null}
+      {analyzing ? <AnalyzeSheet planId={planId} title={title} improve={improve} onClose={closeAnalyze} /> : null}
     </div>
   );
 }

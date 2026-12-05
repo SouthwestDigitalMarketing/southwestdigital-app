@@ -8,7 +8,7 @@ import { PHASES, type PhaseId } from "@/lib/showrunner/phases";
 const FADE = "linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent)";
 
 /**
- * The phase bar as a slider (Tom, 2026-12-05: 12 steps is too many for one row, wrapping was too tall): one
+ * The phase bar as a slider (Tom, 2026-12-05: 13 steps is too many for one row, wrapping was too tall): one
  * sideways-scrolling row of full-name pills, opened centered on the phase on screen, faded edges, ‹ › at the ends
  * go to the previous and next phase. Done = check, on screen = red, the rest = outline.
  */

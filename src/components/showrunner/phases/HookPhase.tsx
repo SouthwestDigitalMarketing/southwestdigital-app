@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { pickOption } from "@/app/(app)/showrunner/plan/actions";
 import { saysThumbnail, titleTooLong } from "@/lib/showrunner/plan";
 import { EditPlanOption } from "@/components/showrunner/EditPlanOption";
 import type { PhaseProps } from "./types";
+import { HookImprove } from "./improve/HookImprove";
 
 /** Thumbnail words as they would sit on the thumbnail: "LINE ONE / LINE TWO" on two lines, the second in red. */
 function ThumbnailWords({ words }: { words: string }) {
@@ -24,7 +26,7 @@ function ThumbnailWords({ words }: { words: string }) {
 /**
  * Phase 2: Hook (Tom, 2026-12-05). The plan's title options, each with its thumbnail words and first line; the
  * picked one is highlighted and Use this picks another (ShowrunnerPlan.picked, the same pick Start filming carries).
- * Changes to the options go through Johnny or Edit.
+ * Changes to the options go through Johnny, Edit, or Improve hook (fix cards for the picked option).
  */
 export function HookPhase({ ctx }: PhaseProps) {
   const base = `/showrunner/video/${encodeURIComponent(ctx.planId)}`;
@@ -44,6 +46,16 @@ export function HookPhase({ ctx }: PhaseProps) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-600">Pick one. Tell Johnny to change any of it.</p>
+      <Suspense>
+        <HookImprove
+          planId={ctx.planId}
+          title={ctx.title}
+          index={chosen}
+          option={plan.options[chosen]}
+          filmed={ctx.status !== null}
+          uploaded={Boolean(ctx.status?.url)}
+        />
+      </Suspense>
       <ul className="space-y-3">
         {plan.options.map((option, index) => {
           const picked = index === chosen;

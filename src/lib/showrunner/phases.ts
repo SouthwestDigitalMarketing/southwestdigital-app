@@ -1,11 +1,12 @@
 import { z } from "zod";
 
 /**
- * The video page's 12 phases (Tom, 2026-12-05, approved prototype): one page walks a video from the idea to its
- * YouTube results. Tom's choices on each phase live in ShowrunnerPlan.phases (this file's PhaseState) so ripley can
+ * The video page's 13 phases (Tom, 2026-12-05, approved prototype): one page walks a video from finding an idea to
+ * its YouTube results. Ideas (the idea generator) came first later the same day. Tom's choices on each phase live in ShowrunnerPlan.phases (this file's PhaseState) so ripley can
  * read them later; ripley's own progress stays in ShowrunnerVideoStatus.
  */
 export const PHASES = [
+  { id: "ideas", label: "Ideas" },
   { id: "idea", label: "Idea" },
   { id: "hook", label: "Hook" },
   { id: "script", label: "Script" },
@@ -252,6 +253,8 @@ export function markJohnnyUsed(state: PhaseState, id: string): PhaseState {
 
 /** What currentPhase needs from the plan (a SavedPlan fits) plus the parsed phases. */
 export type PhasePlanInput = {
+  /** Tom's brain dump; Ideas is done once there is one (Use this on an idea card saves it). */
+  concept?: string;
   versions: readonly unknown[];
   script: unknown | null;
   startedAt: Date | string | null;
@@ -262,7 +265,8 @@ export type PhasePlanInput = {
 export type PhaseStatusInput = { url: string | null; visibility: string | null } | null;
 
 /**
- * Whether a phase is done. Before ripley has the video, Tom's steps decide (planned, hook picked, script written);
+ * Whether a phase is done. Before ripley has the video, Tom's steps decide (an idea picked, planned, hook picked,
+ * script written);
  * once ripley has it, the pre-build phases count as done (ripley does not wait for approvals yet) and ripley's
  * state decides the rest: building until it is on YouTube, then Review and Publish until it is public or scheduled.
  */
@@ -274,6 +278,8 @@ export function phaseDone(id: PhaseId, plan: PhasePlanInput, status: PhaseStatus
   const online = Boolean(status?.url);
   const out = online && (status?.visibility === "public" || status?.visibility === "scheduled");
   switch (id) {
+    case "ideas":
+      return Boolean(plan?.concept?.trim()) || planned || filmed;
     case "idea":
       return planned || filmed;
     case "hook":

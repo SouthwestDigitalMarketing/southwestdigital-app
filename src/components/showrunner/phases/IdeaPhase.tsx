@@ -6,14 +6,14 @@ import { PendingButton } from "./PendingButton";
 import { startFilming } from "@/app/(app)/showrunner/plan/actions";
 
 /**
- * Phase 1: Idea (Tom, 2026-12-05). A brain dump and Plan it, or skip planning and film without a script.
+ * Phase 1: Idea (Tom, 2026-12-05). A brain dump, Improve idea, and Plan it, or skip planning and film without a script.
  * Plan it runs planVideo: the first plan, or a new version when planned again.
  */
 export function IdeaPhase({ ctx }: PhaseProps) {
   const base = `/showrunner/video/${encodeURIComponent(ctx.planId)}`;
   return (
     <div className="space-y-3">
-      <IdeaForm planId={ctx.planId} concept={ctx.concept} planned={ctx.plan !== null} />
+      <IdeaForm planId={ctx.planId} concept={ctx.concept} planned={ctx.plan !== null} title={ctx.title} canImprove={ctx.status === null} />
       {ctx.plan ? (
         <Link
           href={`${base}?phase=hook`}

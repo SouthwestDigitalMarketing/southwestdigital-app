@@ -21,11 +21,13 @@ const plan = (over: Partial<NonNullable<PhasePlanInput>> = {}): PhasePlanInput =
 });
 
 describe("PHASES", () => {
-  it("lists the 12 phases in Tom's order", () => {
+  it("lists the 13 phases in Tom's order, Ideas first", () => {
     expect(PHASES.map((p) => p.id)).toEqual([
-      "idea", "hook", "script", "beats", "broll", "screens", "graphics", "animations", "build", "review", "publish", "results",
+      "ideas", "idea", "hook", "script", "beats", "broll", "screens", "graphics", "animations", "build", "review", "publish", "results",
     ]);
-    expect(PHASES[4].label).toBe("B-roll");
+    expect(PHASES).toHaveLength(13);
+    expect(PHASES[0]).toEqual({ id: "ideas", label: "Ideas" });
+    expect(PHASES[5].label).toBe("B-roll");
     expect(isPhaseId("beats")).toBe(true);
     expect(isPhaseId("leads")).toBe(false);
   });
@@ -101,9 +103,20 @@ describe("mergePhaseState", () => {
 });
 
 describe("currentPhase", () => {
-  it("starts at Idea with no plan or an empty plan", () => {
-    expect(currentPhase(null, null)).toBe("idea");
-    expect(currentPhase(plan(), null)).toBe("idea");
+  it("starts at Ideas with no plan or an empty plan", () => {
+    expect(currentPhase(null, null)).toBe("ideas");
+    expect(currentPhase(plan(), null)).toBe("ideas");
+    expect(currentPhase(plan({ concept: "   " }), null)).toBe("ideas");
+  });
+
+  it("moves to Idea once the plan has a brain dump", () => {
+    expect(currentPhase(plan({ concept: "Why landlords lose receipts" }), null)).toBe("idea");
+    expect(donePhases(plan({ concept: "x" }), null)).toEqual(["ideas"]);
+  });
+
+  it("counts Ideas done for a planned or filmed video with no brain dump", () => {
+    expect(donePhases(plan({ versions: [{}] }), null)).toContain("ideas");
+    expect(donePhases(plan(), { url: null, visibility: null })).toContain("ideas");
   });
 
   it("walks Hook, Script and Beats before filming", () => {
@@ -122,7 +135,7 @@ describe("currentPhase", () => {
     expect(currentPhase(p, { url: "https://youtu.be/x", visibility: "public" })).toBe("results");
     expect(currentPhase(p, { url: "https://youtu.be/x", visibility: "scheduled" })).toBe("results");
     expect(donePhases(p, { url: null, visibility: null })).toEqual([
-      "idea", "hook", "script", "beats", "broll", "screens", "graphics", "animations",
+      "ideas", "idea", "hook", "script", "beats", "broll", "screens", "graphics", "animations",
     ]);
   });
 });
