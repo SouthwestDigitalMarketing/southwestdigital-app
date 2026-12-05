@@ -9,8 +9,8 @@ import { checkScanToken } from "@/lib/scan/auth";
 import { computeInternalChanges } from "@/lib/scan/internal";
 import { applyTagEvidence } from "@/lib/scan/tags";
 import { MAX_OPEN_QUESTIONS, QUESTION_OPTIONS, proposeBroaderRules, syncQuestions, type QuestionKind } from "@/lib/scan/questions";
-import { postScanFinding } from "@/lib/scanner/post";
-import { isScanRoom, type ScanRoom } from "@/lib/scanner/vocab";
+import { postScanFinding } from "@/lib/scan/findings";
+import { isScanRoom, type ScanRoom } from "@/lib/scan/vocab";
 import {
   looksLikeSignedReply,
   parseScanChange,
