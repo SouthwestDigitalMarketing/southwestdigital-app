@@ -390,6 +390,18 @@ archived (read-only); local checkouts in the Trash. Left alone: dalliance's old 
 uncommitted `gdrive` (Google Drive) work its `~/.local/bin/gdrive` still runs. Older notes below that
 name `~/projects/mailroom-app` are history.
 
+## 2026-12-05 — Van removed (Donna)
+
+Tom no longer wants Van in SWapp. The code as it stood (origin/main 5c98f4d) is kept on the
+branch `archive/van`; restore from there. Removed: `src/app/(app)/van/` (5 tab pages, layout,
+load, client, actions + test), `src/lib/van/` (plan, starter + test), the AppShell **Van** nav line
+(and its Caravan icon import) and the `nav.van` / `g v` command. **Kept on purpose:** the `VanHunt`
+Prisma model, the `Brand.vanHunt` relation and table (migration `20261128160000_van_hunt`).
+Dropping the table deletes production rows, which needs Tom's yes; if he gives it, add a migration
+that drops `VanHunt` and its policy, and remove the model. `~/Documents/van` is untouched.
+Checks: tsc clean; lint 0 errors (11 old warnings); vitest 2,764 passed / 5 skipped; `next build` ok.
+The two 2026-11-28 Van entries below are history.
+
 ## 2026-11-28 — Van: tabs, savings bar, one top pick (Donna)
 
 Tom: tabs like Showrunner, swipe between them; open on a savings status bar (target $40,000) and

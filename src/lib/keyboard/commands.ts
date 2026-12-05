@@ -45,7 +45,6 @@ export const NAV_DESTINATIONS: Array<{
   { id: "nav.music", title: "Music", href: "/music", aliases: ["band", "wedding band", "gigs", "easy wedding band"] },
   { id: "nav.musicSetList", title: "Music: Set list", href: "/music/set-list", aliases: ["set list", "songs", "song list"] },
   { id: "nav.musicPeople", title: "Music: People", href: "/music/people", aliases: ["wedding planners", "wedding djs", "venue coordinators", "wedding bands"] },
-  { id: "nav.van", title: "Van", href: "/van", keys: "g v", aliases: ["van", "camper", "shortlist"] },
   { id: "nav.reports", title: "Reports", href: "/reports", aliases: ["report", "pdf", "monthly"] },
   { id: "nav.reviews", title: "Reviews", href: "/reviews", keys: "g r" },
   { id: "nav.contacts", title: "Contacts", href: "/contacts", keys: "g c", aliases: ["people", "leads"] },
