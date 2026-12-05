@@ -58,16 +58,60 @@ export function segmentFills(
   });
 }
 
+/** Fill the sitting with work/rest blocks that add up to `totalMinutes`. */
+export function planSession(
+  totalMinutes: number,
+  division: { focus: number | null; brk: number | null },
+): SessionSegment[] {
+  const sitting = Math.max(1, totalMinutes);
+  if (!division.focus) {
+    return [{ kind: "focus", minutes: sitting }];
+  }
+  const focus = division.focus;
+  const short = division.brk ?? SHORT_BREAK_MINUTES;
+  const long = short * LONG_BREAK_RATIO;
+  const segments: SessionSegment[] = [];
+  let left = sitting;
+  let focuses = 0;
+  while (left > 0) {
+    const work = Math.min(focus, left);
+    segments.push({ kind: "focus", minutes: work });
+    left -= work;
+    focuses += 1;
+    if (left <= 0) break;
+    const restKind: Phase = focuses % FOCUS_ROUNDS_PER_LONG_BREAK === 0 ? "long" : "short";
+    const rest = Math.min(restKind === "long" ? long : short, left);
+    segments.push({ kind: restKind, minutes: rest });
+    left -= rest;
+  }
+  return segments;
+}
+
 export function describeSession(totalMinutes: number, division: Division): string {
+  const segments = planSession(totalMinutes, division);
   if (!division.focus) {
     return `One ${totalMinutes}-minute sitting, no breaks.`;
   }
-  const rounds = Math.max(1, Math.round(totalMinutes / division.focus));
-  const longBreak = (division.brk ?? SHORT_BREAK_MINUTES) * LONG_BREAK_RATIO;
-  if (rounds === 1) {
-    return `One ${division.focus}-minute focus, then a ${longBreak}-minute long break.`;
+  if (segments.length === 1) {
+    return `One ${segments[0]?.minutes}-minute focus.`;
   }
-  return `${rounds} × ${division.focus}-minute focus with ${division.brk}-minute breaks, then a ${longBreak}-minute long break.`;
+  const focuses = segments.filter((segment) => segment.kind === "focus");
+  const shorts = segments.filter((segment) => segment.kind === "short");
+  const longs = segments.filter((segment) => segment.kind === "long");
+  const fullFocus = focuses.every((segment) => segment.minutes === division.focus);
+  if (fullFocus && longs.length === 0 && shorts.length === focuses.length) {
+    if (focuses.length === 1) {
+      return `One ${division.focus}-minute focus, then a ${shorts[0]?.minutes}-minute break.`;
+    }
+    return `${focuses.length} × ${division.focus}-minute focus with ${division.brk}-minute breaks.`;
+  }
+  if (fullFocus && longs.length === 1 && shorts.length === focuses.length - 1) {
+    return `${focuses.length} × ${division.focus}-minute focus with ${division.brk}-minute breaks, then a ${longs[0]?.minutes}-minute long break.`;
+  }
+  return segments
+    .map((segment) => `${segment.minutes}-minute ${segment.kind === "focus" ? "focus" : "break"}`)
+    .join(", ")
+    .replace(/, ([^,]*)$/, ", then $1") + ".";
 }
 
 export type Phase = "focus" | "short" | "long";
@@ -95,6 +139,8 @@ export type EngineSnapshot = {
   setupVisible: boolean;
   /** True when the sitting is one block with no breaks in the plan. */
   oneSitting: boolean;
+  plan: SessionSegment[];
+  planIndex: number;
 };
 
 const defaultPhaseMinutes = (): Record<Phase, number> => ({
@@ -125,6 +171,8 @@ export function defaultSnapshot(): EngineSnapshot {
     everStarted: false,
     setupVisible: true,
     oneSitting: false,
+    plan: [{ kind: "focus", minutes: FOCUS_MINUTES }],
+    planIndex: 0,
   };
 }
 
@@ -158,7 +206,22 @@ export function parseSnapshot(raw: unknown): EngineSnapshot | null {
     everStarted: Boolean(value.everStarted),
     setupVisible: Boolean(value.setupVisible),
     oneSitting: Boolean(value.oneSitting),
+    plan: parsePlan(value.plan) ?? [{ kind: "focus" as const, minutes: FOCUS_MINUTES }],
+    planIndex: typeof value.planIndex === "number" && value.planIndex >= 0 ? Math.floor(value.planIndex) : 0,
   };
+}
+
+function parsePlan(raw: unknown): SessionSegment[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const plan: SessionSegment[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") return null;
+    const entry = item as { kind?: unknown; minutes?: unknown };
+    if (entry.kind !== "focus" && entry.kind !== "short" && entry.kind !== "long") return null;
+    if (typeof entry.minutes !== "number" || !(entry.minutes > 0)) return null;
+    plan.push({ kind: entry.kind, minutes: entry.minutes });
+  }
+  return plan;
 }
 
 export class Engine {
@@ -172,6 +235,8 @@ export class Engine {
   everStarted: boolean;
   setupVisible: boolean;
   oneSitting: boolean;
+  plan: SessionSegment[];
+  planIndex: number;
   private now: () => number;
 
   constructor(options: { now?: () => number; snapshot?: EngineSnapshot } = {}) {
@@ -187,6 +252,8 @@ export class Engine {
     this.everStarted = snap.everStarted;
     this.setupVisible = snap.setupVisible;
     this.oneSitting = snap.oneSitting;
+    this.plan = snap.plan.map((segment) => ({ ...segment }));
+    this.planIndex = snap.planIndex;
   }
 
   get running(): boolean {
@@ -215,37 +282,29 @@ export class Engine {
       everStarted: this.everStarted,
       setupVisible: this.setupVisible,
       oneSitting: this.oneSitting,
+      plan: this.plan.map((segment) => ({ ...segment })),
+      planIndex: this.planIndex,
     };
   }
 
-  /** Whole session as work/rest blocks, same plan as the Mac menu-bar. */
   sessionSegments(): SessionSegment[] {
-    if (this.oneSitting) {
-      return [{ kind: "focus", minutes: Math.max(this.total, 1) / 60 }];
-    }
-    const segments: SessionSegment[] = [];
-    for (let i = 0; i < this.roundsPerLongBreak; i += 1) {
-      segments.push({ kind: "focus", minutes: this.phaseMinutes.focus });
-      if (i < this.roundsPerLongBreak - 1) {
-        segments.push({ kind: "short", minutes: this.phaseMinutes.short });
-      } else {
-        segments.push({ kind: "long", minutes: this.phaseMinutes.long });
-      }
-    }
-    return segments;
+    return this.plan.map((segment) => ({ ...segment }));
   }
 
-  /** Seconds run so far across the current session cycle. */
+  /** Seconds run so far across the current session. */
   sessionElapsed(): number {
-    const segments = this.sessionSegments();
-    if (this.oneSitting) {
-      return Math.max(0, this.total - this.timeLeft());
-    }
-    const done = this.phase === "focus" ? this.focusDone * 2 : this.focusDone * 2 - 1;
-    const earlier = segments.slice(0, Math.max(0, done)).reduce((sum, segment) => sum + segment.minutes * 60, 0);
-    const current = segments[done];
-    const currentSeconds = current ? current.minutes * 60 : 0;
+    const earlier = this.plan.slice(0, this.planIndex).reduce((sum, segment) => sum + segment.minutes * 60, 0);
+    const current = this.plan[this.planIndex];
+    const currentSeconds = current ? current.minutes * 60 : this.total;
     return earlier + Math.max(0, currentSeconds - this.timeLeft());
+  }
+
+  private applyPlanSegment(): void {
+    const segment = this.plan[this.planIndex];
+    if (!segment) return;
+    this.phase = segment.kind;
+    this.phaseMinutes[segment.kind] = segment.minutes;
+    this.remaining = this.total = segment.minutes * 60;
   }
 
   start(startedAt?: number): void {
@@ -286,14 +345,15 @@ export class Engine {
 
   skip(): void {
     this.pause();
-    if (this.phase === "focus") {
-      this.focusDone += 1;
-      this.phase = this.focusDone % this.roundsPerLongBreak === 0 ? "long" : "short";
-    } else {
-      if (this.phase === "long") this.endSession();
+    if (this.phase === "focus") this.focusDone += 1;
+    this.planIndex += 1;
+    if (this.planIndex >= this.plan.length) {
+      this.endSession();
       this.phase = "focus";
+      this.remaining = this.total = this.duration();
+      return;
     }
-    this.remaining = this.total = this.duration();
+    this.applyPlanSegment();
   }
 
   endSession(): void {
@@ -301,6 +361,8 @@ export class Engine {
     this.roundsPerLongBreak = FOCUS_ROUNDS_PER_LONG_BREAK;
     this.focusDone = 0;
     this.oneSitting = false;
+    this.plan = [{ kind: "focus", minutes: FOCUS_MINUTES }];
+    this.planIndex = 0;
   }
 
   startSession(totalMinutes: number, focusMinutes: number | null, breakMinutes: number | null): void {
@@ -314,8 +376,12 @@ export class Engine {
       this.phaseMinutes.long = (breakMinutes ?? SHORT_BREAK_MINUTES) * LONG_BREAK_RATIO;
       this.roundsPerLongBreak = Math.max(1, Math.round(totalMinutes / focusMinutes));
     }
-    this.phase = "focus";
-    this.remaining = this.total = useDivision ? this.duration() : totalMinutes * 60;
+    this.plan = planSession(totalMinutes, {
+      focus: useDivision ? focusMinutes : null,
+      brk: useDivision ? breakMinutes ?? SHORT_BREAK_MINUTES : null,
+    });
+    this.planIndex = 0;
+    this.applyPlanSegment();
     this.start();
   }
 

@@ -18,6 +18,9 @@ The running view is the clock. Controls hide after Start. Tap the screen to brin
 including **Full screen**, which uses the browser fullscreen API so Safari's white home-indicator
 bar can go away. Tap Start also requests fullscreen (same gesture).
 
+The session bar fills the chosen length: 60 min at 25/5 is 25 / 5 / 25 / 5, not a 15-minute
+long break pasted on the end. Block widths follow those minutes.
+
 ## 2026-12-03 — Speaking calls go through Quo (Ummon)
 
 Tom: Call opened the phone's own dialer; speaking calls must go out on the Real Estate Bookkeeper Quo line
