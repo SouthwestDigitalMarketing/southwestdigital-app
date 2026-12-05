@@ -11,12 +11,14 @@ import { isWaitingForYou } from "@/lib/showrunner/production";
 import { isInProgressSend, listedVideos, videoListStatus, videoListTitle } from "@/lib/showrunner/video-list";
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import { startVideo } from "../video/actions";
+import { DiscardVideo } from "./DiscardVideo";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Editor tab (Tom, 2026-11-25): choose the episode to change, newest first. Live phone sends sit at the top. Cards fill
- * the width and a New video button sits over them, as on Overview (Tom, 2026-12-05).
+ * the width and a New video button sits over them, as on Overview (Tom, 2026-12-05). A video still in Planning (not
+ * sent to filming) has a trash icon to discard it (DiscardVideo).
  */
 export default async function EditorPage() {
   const { brand: active, dataContext } = await requireAppBrand();
@@ -42,10 +44,10 @@ export default async function EditorPage() {
               const latest = plan.versions.at(-1)?.plan;
               const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title;
               return (
-                <li key={plan.id}>
+                <li key={plan.id} className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white pr-1">
                   <Link
                     href={`/showrunner/video/${encodeURIComponent(plan.id)}`}
-                    className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:bg-slate-50"
+                    className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl p-3 hover:bg-slate-50"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{title ?? (plan.concept.slice(0, 80) || "New video")}</span>
@@ -53,6 +55,7 @@ export default async function EditorPage() {
                     </span>
                     <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
                   </Link>
+                  <DiscardVideo planId={plan.id} />
                 </li>
               );
             })}
