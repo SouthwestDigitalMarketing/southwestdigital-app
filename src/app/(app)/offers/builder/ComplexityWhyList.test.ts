@@ -24,6 +24,27 @@ function renderHtml(lines: ComplexityPublicWhy[] | null | undefined, tierName?: 
   return renderToStaticMarkup(createElement(ComplexityWhyList, { lines, tierName }));
 }
 
+describe("ComplexityWhyList per-transaction line", () => {
+  it("renders the price math alone for a per-transaction offer", () => {
+    const html = renderToStaticMarkup(
+      createElement(ComplexityWhyList, {
+        lines: null,
+        tierName: "Maintain",
+        perTransactionLine: "406 transactions a month × $3.00 = $1,218/mo for Maintain.",
+      }),
+    );
+    expect(html).toContain("Why this price — Maintain");
+    expect(html).toContain("406 transactions a month × $3.00 = $1,218/mo for Maintain.");
+    expect(html).not.toContain("<ul");
+  });
+
+  it("renders nothing with no line and no driver lines", () => {
+    expect(
+      renderToStaticMarkup(createElement(ComplexityWhyList, { lines: [], perTransactionLine: "  " })),
+    ).toBe("");
+  });
+});
+
 describe("ComplexityWhyList", () => {
   it("renders each line with its why text and amount", () => {
     const html = renderHtml(LINES);

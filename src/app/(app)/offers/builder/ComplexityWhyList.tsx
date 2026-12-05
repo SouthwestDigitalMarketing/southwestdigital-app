@@ -20,16 +20,25 @@ function formatMonthly(monthly: number): string {
  * feeds it the selected tier tab's entry of the whitelisted per-tier
  * `complexityWhyByTier` field. Null, undefined or an empty list renders
  * nothing, so legacy proposals read exactly as before.
+ *
+ * Per-transaction offers (Tom, 2026-12-05) pass `perTransactionLine`: the
+ * one sentence with the price math (`perTransactionWhyText`). Callers pass
+ * no driver lines for those offers, so the old add-on lines never show next
+ * to the new math.
  */
 export default function ComplexityWhyList({
   lines,
   tierName,
+  perTransactionLine,
 }: {
   lines: ComplexityPublicWhy[] | null | undefined;
   tierName?: string;
+  perTransactionLine?: string | null;
 }) {
   const presentable = Array.isArray(lines) ? lines.filter(isPresentable) : [];
-  if (presentable.length === 0) return null;
+  const basisLine =
+    typeof perTransactionLine === "string" && perTransactionLine.trim() ? perTransactionLine : null;
+  if (presentable.length === 0 && !basisLine) return null;
   return (
     <section
       aria-label="Why this price"
@@ -38,17 +47,20 @@ export default function ComplexityWhyList({
       <h2 className="text-lg font-bold">
         Why this price{tierName ? ` — ${tierName}` : ""}
       </h2>
-      <ul className="mt-3 space-y-3">
-        {presentable.map((line) => (
-          <li key={line.id} className="text-sm">
-            <p className="font-semibold">
-              {line.label} ·{" "}
-              {line.monthly === null ? <span className="font-normal text-slate-600">included</span> : formatMonthly(line.monthly)}
-            </p>
-            <p className="mt-0.5 text-slate-600">{line.why}</p>
-          </li>
-        ))}
-      </ul>
+      {basisLine ? <p className="mt-3 text-sm font-semibold">{basisLine}</p> : null}
+      {presentable.length > 0 ? (
+        <ul className="mt-3 space-y-3">
+          {presentable.map((line) => (
+            <li key={line.id} className="text-sm">
+              <p className="font-semibold">
+                {line.label} ·{" "}
+                {line.monthly === null ? <span className="font-normal text-slate-600">included</span> : formatMonthly(line.monthly)}
+              </p>
+              <p className="mt-0.5 text-slate-600">{line.why}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }

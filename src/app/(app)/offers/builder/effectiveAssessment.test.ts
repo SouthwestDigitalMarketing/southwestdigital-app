@@ -27,6 +27,13 @@ function freshAssessment() {
   return state!;
 }
 
+/** A pre-rule assessment: no per-transaction rate key, so band pricing applies. */
+function withoutRate(assessment: AssessmentState): AssessmentState {
+  const copy = { ...assessment } as Partial<AssessmentState>;
+  delete copy.pricePerTransaction;
+  return copy as AssessmentState;
+}
+
 function account(kind: AccountEntry["kind"], count = 100, status: AccountEntry["status"] = "open"): AccountEntry {
   return { id: kind, kind, label: kind, monthlyTransactions: count, status, basis: "measured" };
 }
@@ -64,7 +71,11 @@ describe("effective account inventory assessment", () => {
   it("feeds the same resolved inputs into tier pricing, scores, and receipt pricing", () => {
     const inventory = { ...freshAssessment(), accounts: [account("checking", 1100)] };
     const manual = { ...inventory, accounts: [], transactionBand: "1000+" as const, bankAccountsCount: 1 };
-    expect(getProposalPricingSnapshotData(inventory)).toEqual(getProposalPricingSnapshotData(manual));
+    // Band pricing (no per-transaction rate: a pre-2026-12-05 snapshot) sees
+    // identical resolved inputs from the inventory and the manual entry.
+    expect(getProposalPricingSnapshotData(withoutRate(inventory))).toEqual(getProposalPricingSnapshotData(withoutRate(manual)));
+    // With the rate (builder default $3.00) the inventory prices per transaction.
+    expect(getProposalPricingSnapshotData(inventory).packagePricing.maintain.monthly).toBe(3300);
     expect(getAdvancedReceiptManagementPrice(inventory)).toBe(getAdvancedReceiptManagementPrice(manual));
     expect(getProposalPricingSnapshotItems(inventory).every((item) => item.monthlyLabel !== "- /mo")).toBe(true);
   });
@@ -89,9 +100,10 @@ describe("effective account inventory assessment", () => {
       transactionBand: "0-99" as const,
       bankAccountsCount: 4,
     };
-    expect(getProposalPricingSnapshotData(inventoried)).toEqual(
-      getProposalPricingSnapshotData(manualTotal),
+    expect(getProposalPricingSnapshotData(withoutRate(inventoried))).toEqual(
+      getProposalPricingSnapshotData(withoutRate(manualTotal)),
     );
+    // Per-transaction rule: 40 x $3.00 = $120 is floored at the $250 base.
     expect(getProposalPricingSnapshotData(inventoried).packagePricing.maintain.monthly).toBe(250);
   });
 
