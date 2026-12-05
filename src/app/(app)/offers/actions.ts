@@ -411,6 +411,8 @@ export async function duplicateQuoteAction(formData: FormData) {
     delete freshAssessment.firstPaymentCredit;
     delete freshAssessment.firstPaymentCreditReason;
     delete freshAssessment.serviceStartMonth;
+    // The monthly-alongside-cleanup option rides that month; clear it too.
+    delete freshAssessment.monthlyAlongsideCleanup;
   }
   const snapshot = {
     ...sourceSnapshot,

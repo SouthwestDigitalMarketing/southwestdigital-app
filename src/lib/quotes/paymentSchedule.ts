@@ -7,14 +7,17 @@
 // add-ons), and this decides whether today buys 1 month or 12.
 //
 // Cleanup is the exception: when there is cleanup, recurring service has not
-// started yet, so no service is charged today on either term.
+// started yet, so no service is charged today on either term — unless the
+// offer starts monthly service alongside the cleanup (`monthlyAlongsideCleanup`
+// with a start month), in which case today charges it exactly as without
+// cleanup.
 //
 // Spec 04: passing a cleanupPlan switches the monthly-start text to the fixed
 // wrap-up-date rule and exposes the cleanup installment schedule. Without a
 // plan the result is byte-identical to the legacy shape above.
 import { buildCleanupInstallments, monthlyStartText } from "./cleanupPlan";
 import type { CleanupInstallment, CleanupPlan } from "./cleanupPlan";
-import { isServiceStartMonth } from "./serviceStart";
+import { isServiceStartMonth, monthlyAlongsideStartText } from "./serviceStart";
 
 export const ANNUAL_PREPAID_MONTHS = 12;
 
@@ -37,6 +40,12 @@ export type ProposalPaymentScheduleResult = {
    * result stays byte-identical to the legacy shape above.
    */
   serviceStartMonth?: string;
+  /**
+   * Monthly service runs alongside the cleanup from `serviceStartMonth`, so
+   * the first month (or prepaid year) is due today with onboarding. Present
+   * only when active; absent keeps the legacy shape byte-identical.
+   */
+  monthlyAlongsideCleanup?: true;
 };
 
 export type ProposalPaymentScheduleWithCleanupPlan = ProposalPaymentScheduleResult & {
@@ -58,11 +67,21 @@ export function proposalPaymentSchedule(input: {
   cleanupPlan?: CleanupPlan | null;
   /** Spec 06 service start month passthrough; math is untouched. */
   serviceStartMonth?: string | null;
+  /**
+   * Owner decision (Tom, 2026-12-05): start monthly service on
+   * `serviceStartMonth` while the cleanup runs. With cleanup and a valid
+   * month, today's payment adds the first month (or the prepaid year) on top
+   * of onboarding, exactly as without cleanup. Cleanup pricing and
+   * installments are unchanged. Ignored without cleanup or a valid month.
+   */
+  monthlyAlongsideCleanup?: boolean;
 }): ProposalPaymentScheduleResult | ProposalPaymentScheduleWithCleanupPlan {
   const money = (value: number) => Math.round(Math.max(0, value) * 100) / 100;
   const hasCleanup = input.cleanupMonths > 0;
   const prepaidMonths = input.annualPrepay ? ANNUAL_PREPAID_MONTHS : 1;
-  const recurringDueNow = hasCleanup ? 0 : money(input.recurringMonthlyTotal * prepaidMonths);
+  const startMonth = isServiceStartMonth(input.serviceStartMonth) ? input.serviceStartMonth : null;
+  const alongside = hasCleanup && input.monthlyAlongsideCleanup === true && startMonth !== null;
+  const recurringDueNow = hasCleanup && !alongside ? 0 : money(input.recurringMonthlyTotal * prepaidMonths);
   const oneTimeTotal = money(input.onboardingFee + input.additionalOneTimeTotal);
   const amountDueBeforeCredit = money(oneTimeTotal + recurringDueNow);
   const creditApplied = Math.min(money(input.creditApplied ?? 0), amountDueBeforeCredit);
@@ -83,20 +102,25 @@ export function proposalPaymentSchedule(input: {
   };
   // Spec 06 passthrough only: spread when a valid month was passed, so
   // legacy calls (absent or junk) return byte-identical results.
-  const startMonth = isServiceStartMonth(input.serviceStartMonth) ? input.serviceStartMonth : null;
-  if (!input.cleanupPlan) return startMonth ? { ...base, serviceStartMonth: startMonth } : base;
+  const withStart = {
+    ...base,
+    ...(startMonth ? { serviceStartMonth: startMonth } : {}),
+    ...(alongside ? { monthlyAlongsideCleanup: true as const } : {}),
+  };
+  if (!input.cleanupPlan) return startMonth ? withStart : base;
   const cleanupInstallments: CleanupInstallment[] = buildCleanupInstallments(
     Math.round(cleanupTotal * 100),
     input.cleanupPlan,
   );
   return {
-    ...base,
-    ...(startMonth ? { serviceStartMonth: startMonth } : {}),
-    monthlyStartText: monthlyStartText({
-      hasCleanup,
-      plan: input.cleanupPlan,
-      prepaidAnnual: input.annualPrepay === true,
-    }),
+    ...withStart,
+    monthlyStartText: alongside && startMonth
+      ? monthlyAlongsideStartText(startMonth, { prepaidAnnual: input.annualPrepay === true })
+      : monthlyStartText({
+          hasCleanup,
+          plan: input.cleanupPlan,
+          prepaidAnnual: input.annualPrepay === true,
+        }),
     cleanupInstallments,
   };
 }

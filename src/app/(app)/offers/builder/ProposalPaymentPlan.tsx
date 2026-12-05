@@ -14,6 +14,7 @@ import {
   annualServiceStartText,
   firstMonthFullText,
   isServiceStartMonth,
+  monthlyAlongsideStartText,
   serviceStartMonthForPlan,
   serviceStartText,
 } from "@/lib/quotes/serviceStart";
@@ -28,6 +29,7 @@ export default function ProposalPaymentPlan({
   cleanupPlan = null, cleanupInstallments, brandName = "us", complexityCleanupAdd = 0, cleanupIsEstimate = false,
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
+  monthlyAlongsideCleanup = false,
 }: {
   cleanupMonths: number;
   cleanupMonthlyRate: number;
@@ -107,11 +109,24 @@ export default function ProposalPaymentPlan({
    */
   creditRemaining?: number | null;
   creditRemainingReason?: string | null;
+  /**
+   * Monthly service runs alongside the cleanup from `serviceStartMonth`
+   * (Tom, 2026-12-05). With cleanup and a valid month, Due today adds the
+   * first month (or prepaid year) and every start/extension sentence says
+   * so. False (default) renders exactly as today.
+   */
+  monthlyAlongsideCleanup?: boolean;
 }) {
+  const alongsideMonth = monthlyAlongsideCleanup && cleanupMonths > 0 && isServiceStartMonth(serviceStartMonth)
+    ? serviceStartMonth
+    : null;
   const schedule = proposalPaymentSchedule({
     cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal, additionalOneTimeTotal, annualPrepay: annual, creditApplied,
     ...(cleanupPlan ? { cleanupPlan } : {}),
+    ...(alongsideMonth ? { monthlyAlongsideCleanup: true, serviceStartMonth: alongsideMonth } : {}),
   });
+  // Recurring service is charged today without cleanup, or alongside it.
+  const chargesServiceToday = !schedule.hasCleanup || alongsideMonth !== null;
   // The plan only takes effect alongside cleanup; a stray plan with zero
   // months renders the legacy block (the schedule has no installments then).
   const withCleanupPlan = Boolean(cleanupPlan) && schedule.hasCleanup && "cleanupInstallments" in schedule;
@@ -144,13 +159,16 @@ export default function ProposalPaymentPlan({
   // months. The month joins the wrap-up rule only with exact (post-selection)
   // dates. Under pre-selection length wording the relative rule covers the
   // start and no month is shown (it would go stale).
-  const planStartMonth = withCleanupPlan && cleanupPlan ? serviceStartMonthForPlan(cleanupPlan) : null;
-  const displayStartMonth = planStartMonth ?? (isServiceStartMonth(serviceStartMonth) ? serviceStartMonth : null);
-  const showMonthLine = displayStartMonth !== null && !(withCleanupPlan && showLengthWording);
-  const monthLine = showMonthLine && displayStartMonth
+  const planStartMonth = withCleanupPlan && cleanupPlan && !alongsideMonth ? serviceStartMonthForPlan(cleanupPlan) : null;
+  const displayStartMonth = alongsideMonth ?? planStartMonth ?? (isServiceStartMonth(serviceStartMonth) ? serviceStartMonth : null);
+  const showMonthLine = displayStartMonth !== null && (alongsideMonth !== null || !(withCleanupPlan && showLengthWording));
+  // Alongside, the start rule already names the month: no separate month line.
+  const monthLine = showMonthLine && displayStartMonth && !alongsideMonth
     ? (annual ? annualServiceStartText(displayStartMonth) : serviceStartText(displayStartMonth))
     : null;
-  const monthlyStartRule = monthLine !== null && !withCleanupPlan
+  const monthlyStartRule = alongsideMonth
+    ? monthlyAlongsideStartText(alongsideMonth, { prepaidAnnual: annual })
+    : monthLine !== null && !withCleanupPlan
     ? monthLine
     : showLengthWording && wordingPlan
       ? monthlyStartLengthText({ hasCleanup: schedule.hasCleanup, plan: wordingPlan, prepaidAnnual: annual })
@@ -175,8 +193,8 @@ export default function ProposalPaymentPlan({
       <div className="rounded-xl bg-slate-50 p-4">
         <p className="text-xs font-bold uppercase tracking-wide">Due today</p>
         <dl className="mt-3 space-y-2">
-          {!schedule.hasCleanup ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
-          {!schedule.hasCleanup && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
+          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
+          {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {onboardingFee > 0 ? (
             <div className="flex justify-between gap-3"><dt>{schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
           ) : (
@@ -211,6 +229,7 @@ export default function ProposalPaymentPlan({
                 isEstimate={cleanupIsEstimate}
                 dateWording={showLengthWording ? "length" : "exact"}
                 mentionFileFee={mentionFileFee}
+                alongsideStartMonth={alongsideMonth}
               />
             </div>
           ) : null}
@@ -219,8 +238,8 @@ export default function ProposalPaymentPlan({
       <div>
         <p className="font-semibold">Ongoing service: {discountFactor < 1 ? <span className="mr-1 font-normal text-slate-400 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</p>
         {annual ? <p className="mt-1">{fmt(recurringMonthlyTotal)} × 12 months = <strong>{fmt(schedule.annualTotal)}</strong></p> : null}
-        {annual && !schedule.hasCleanup ? <p className="mt-1 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-        {annual && schedule.hasCleanup ? <p className="mt-1 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+        {annual && chargesServiceToday ? <p className="mt-1 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+        {annual && !chargesServiceToday ? <p className="mt-1 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
         <p className="mt-2 text-xs leading-5 text-slate-600">{monthlyStartRule}</p>
         {monthLine !== null && withCleanupPlan ? <p className="mt-2 text-xs leading-5 text-slate-600">{monthLine}</p> : null}
         {showMonthLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{firstMonthFullText()}</p> : null}

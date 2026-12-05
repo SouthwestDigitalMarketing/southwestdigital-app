@@ -18,6 +18,7 @@ import { staffDateKey } from "@/lib/quotes/staffDates";
 import {
   creditCarryover,
   isServiceStartMonth,
+  readMonthlyAlongsideCleanup,
   resolveServiceStartMonth,
 } from "@/lib/quotes/serviceStart";
 import { proposalIncludedServices, proposalServiceAddOns } from "@/lib/quotes/proposalServices";
@@ -74,6 +75,13 @@ export type ProposalCheckoutSummary = ProposalCheckoutSelection & {
    * stored terms stay byte-identical.
    */
   serviceStartMonth?: string;
+  /**
+   * Monthly service runs alongside the cleanup from `serviceStartMonth`
+   * (Tom, 2026-12-05): `amountDueNow` includes the first month (or prepaid
+   * year). Present only when active; absent on every other checkout, whose
+   * stored terms stay byte-identical.
+   */
+  monthlyAlongsideCleanup?: true;
   /**
    * Spec 06 remainder when the first-payment credit exceeded today's amount.
    * Applied only against the next Donna-sent invoice. Absent unless the
@@ -187,6 +195,7 @@ export function parseStoredProposalCheckout(value: unknown): ProposalCheckoutSum
     // Spec 06 start month: a malformed stored month reads as legacy (absent).
     ...(typeof value.serviceStartMonth === "string" && isServiceStartMonth(value.serviceStartMonth) ? {
       serviceStartMonth: value.serviceStartMonth,
+      ...(value.monthlyAlongsideCleanup === true ? { monthlyAlongsideCleanup: true as const } : {}),
     } : {}),
     // Spec 06 carry-over: only a positive remainder parses; a stray reason
     // without an amount reads as no carry-over. Malformed values never fail
@@ -414,11 +423,16 @@ export function buildProposalCheckoutSummary(
   const publishedComplexity = isRecord(publishedMaintain.complexity) ? publishedMaintain.complexity : {};
   const complexityCleanupPerMonth = finiteNumber(publishedComplexity.cleanupPerMonthTotal);
   const complexityCleanupAdd = money(complexityCleanupPerMonth * selectedCleanupMonths);
+  // Monthly alongside cleanup (Tom, 2026-12-05): with cleanup selected and
+  // the offer option on, today's payment adds the first month (or prepaid
+  // year) from the staff start month. Off (the default) prices as before.
+  const alongsideStartMonth = selectedCleanupMonths > 0 ? readMonthlyAlongsideCleanup(assessment) : null;
   const { cleanupTotal, oneTimeTotal, amountDueNow, amountDueBeforeCredit, creditApplied, prepaidMonths } = proposalPaymentSchedule({
     cleanupMonths: selectedCleanupMonths, cleanupMonthlyRate: maintainMonthly,
     onboardingFee, additionalOneTimeTotal, recurringMonthlyTotal,
     annualPrepay: selection.hasTwelveMonthAgreement,
     creditApplied: money(finiteNumber(assessment.firstPaymentCredit)),
+    ...(alongsideStartMonth ? { monthlyAlongsideCleanup: true, serviceStartMonth: alongsideStartMonth } : {}),
   });
   const cleanupTotalWithComplexity = money(cleanupTotal + complexityCleanupAdd);
   // Spec 04: store the wrap-up plan + frozen installments only when the
@@ -463,6 +477,7 @@ export function buildProposalCheckoutSummary(
     hasCleanup: selectedCleanupMonths > 0,
     plan: normalizedCleanupPlan,
     startMonth: hasExplicitStartMonth ? (assessment.serviceStartMonth as string) : null,
+    monthlyAlongsideCleanup: alongsideStartMonth !== null,
   }, { todayISO });
   // Spec 06 credit reason: the client-readable reason rides the checkout
   // whenever a credit with a reason exists — even when fully applied with no
@@ -499,6 +514,8 @@ export function buildProposalCheckoutSummary(
     ...(hasCreditWithReason ? { firstPaymentCreditReason: storedCreditReason } : {}),
     // Spec 06 start month, always frozen (legacy: absent).
     serviceStartMonth: resolvedStartMonth,
+    // Only present when monthly runs alongside the cleanup (legacy: absent).
+    ...(alongsideStartMonth ? { monthlyAlongsideCleanup: true as const } : {}),
     // Only present when a complexity cleanup add applies (legacy: absent).
     ...(complexityCleanupAdd > 0 ? { complexityCleanupAdd } : {}),
     // Only present when the snapshot had a cleanupPlan and months were
