@@ -36,6 +36,7 @@ export const NAV_DESTINATIONS: Array<{
 }> = [
   { id: "nav.dashboard", title: "Dashboard", href: "/dashboard", keys: "g d", aliases: ["home"] },
   { id: "nav.operations", title: "Operations", href: "/operations", aliases: ["playbook", "duties", "daily", "today"] },
+  { id: "nav.pomodoro", title: "Timer", href: "/pomodoro", keys: "g t", aliases: ["pomodoro", "focus", "clock"] },
   { id: "nav.scorecard", title: "Scorecard", href: "/scorecard", aliases: ["response time", "speed", "how fast", "kpi"] },
   { id: "nav.scanner", title: "Donna", href: "/donna", keys: "g n", aliases: ["scan", "scanner", "email", "findings"] },
   { id: "nav.localSeo", title: "Local SEO", href: "/local-seo", aliases: ["geo grid", "maps", "local search"] },
@@ -45,7 +46,6 @@ export const NAV_DESTINATIONS: Array<{
   { id: "nav.music", title: "Music", href: "/music", aliases: ["band", "wedding band", "gigs", "easy wedding band"] },
   { id: "nav.musicSetList", title: "Music: Set list", href: "/music/set-list", aliases: ["set list", "songs", "song list"] },
   { id: "nav.musicPeople", title: "Music: People", href: "/music/people", aliases: ["wedding planners", "wedding djs", "venue coordinators", "wedding bands"] },
-  { id: "nav.van", title: "Van", href: "/van", keys: "g v", aliases: ["van", "camper", "shortlist"] },
   { id: "nav.reports", title: "Reports", href: "/reports", aliases: ["report", "pdf", "monthly"] },
   { id: "nav.reviews", title: "Reviews", href: "/reviews", keys: "g r" },
   { id: "nav.contacts", title: "Contacts", href: "/contacts", keys: "g c", aliases: ["people", "leads"] },

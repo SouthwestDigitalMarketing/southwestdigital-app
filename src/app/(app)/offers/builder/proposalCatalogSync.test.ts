@@ -180,3 +180,18 @@ describe("saved offer preservation", () => {
     expect(reconcileProposalAssessmentWithCatalog({ ...saved, ...result }, [curated])).toEqual(result);
   });
 });
+
+describe("budget reporting add-on price", () => {
+  const budgetItem = catalogItem("budget-reporting", { defaultInclusion: "optional", billingCadence: "monthly" });
+  it("prices by budget lines with a $500 floor", () => {
+    expect(proposalCatalogOptionPrice(budgetItem, assessment({}))).toBe(500);
+    expect(proposalCatalogOptionPrice(budgetItem, assessment({ budgetLineCount: 0 }))).toBe(500);
+    expect(proposalCatalogOptionPrice(budgetItem, assessment({ budgetLineCount: 10 }))).toBe(500);
+    expect(proposalCatalogOptionPrice(budgetItem, assessment({ budgetLineCount: 28 }))).toBe(670);
+  });
+  it("lets an explicit override win", () => {
+    expect(
+      proposalCatalogOptionPrice(budgetItem, assessment({ budgetLineCount: 28, budgetReportingPriceOverride: 150 })),
+    ).toBe(150);
+  });
+});

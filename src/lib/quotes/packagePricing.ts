@@ -25,6 +25,7 @@ import {
   type ComplexityDriverDefaultsPatch,
   type ComplexityPriceResult,
 } from "./complexityDrivers";
+import { normalizeAccountInventory, summarizeAccountInventory } from "./accountInventory";
 export type PackageId = "grow" | "improve" | "maintain";
 
 export type CountValue = number | "";
@@ -80,6 +81,17 @@ export interface PackagePricingInputs {
   historicalCleanupPeriods: Array<{ purchasedOrSoldPropertiesCount?: CountValue }>;
   cleanupPurchasedOrSoldPropertiesCount: CountValue;
   discretionaryMultiplier: number;
+  /**
+   * Per-transaction rule inputs (Tom, 2026-12-05). `accounts` is the offer's
+   * account inventory (its open-account total is the "Total average
+   * transactions per month" in How we sized this). `pricePerTransaction` is
+   * the per-offer rate from the Adjustments step. The rule applies only when
+   * the key is PRESENT (the builder's defaults always carry it) and the
+   * inventory lists an open account; stored snapshots from before the rule
+   * lack the key, so recomputing them keeps their old band pricing.
+   */
+  accounts?: unknown;
+  pricePerTransaction?: unknown;
 }
 
 /** Per-package price book (id + base monthly + tuning), without any presentation fields. */
@@ -104,6 +116,27 @@ export interface PackagePricingSummary {
    * snapshots stay byte-identical.
    */
   complexity?: ComplexityPriceResult;
+  /**
+   * Per-transaction rule basis (Tom, 2026-12-05). Present ONLY for offers
+   * priced by the rule, so legacy summaries keep their exact shape.
+   */
+  perTransaction?: PerTransactionBasis;
+}
+
+/** How a per-transaction monthly was reached; stored on each tier's summary. */
+export interface PerTransactionBasis {
+  /** Dollars per transaction (default DEFAULT_PRICE_PER_TRANSACTION). */
+  rate: number;
+  /** Open-account inventory total: average transactions per month. */
+  monthlyTransactions: number;
+  /** round(rate x monthlyTransactions), whole dollars. */
+  amount: number;
+  /** Floor: the base monthly package amount. */
+  minimum: number;
+  /** max(amount, minimum): the Maintain monthly before the multiplier. */
+  base: number;
+  /** This tier's charged monthly (after multiplier and tier scaling). */
+  monthly: number;
 }
 
 export interface MonthlyRateBreakdownItem {
@@ -114,6 +147,12 @@ export interface MonthlyRateBreakdownItem {
 export const GROW_PRICE_MULTIPLIER_FROM_MAINTAIN = 1.5;
 
 export const CLEANUP_PURCHASED_OR_SOLD_PROPERTY_COST = 200;
+
+/** Fallback rate when an offer has no valid per-transaction rate (Tom, 2026-12-05). */
+export const DEFAULT_PRICE_PER_TRANSACTION = 3;
+
+/** Upper bound for a per-transaction rate, so a typo cannot price in the millions. */
+export const MAX_PRICE_PER_TRANSACTION = 1000;
 
 export const PACKAGE_PRICING: Record<PackageId, PackagePricingSpec> = {
   grow: {
@@ -210,6 +249,64 @@ export const PACKAGE_PRICING: Record<PackageId, PackagePricingSpec> = {
     },
   },
 };
+
+/**
+ * Improve's existing relationship to Maintain: the engine's tier-scaling
+ * anchor (complexOperationsMonthly, improve 150 / maintain 120 = 1.25), the
+ * same ratio `complexityDrivers` scales every driver by. Under the
+ * per-transaction rule Improve = ceil5(Maintain x this); Grow stays
+ * ceil5(Maintain x GROW_PRICE_MULTIPLIER_FROM_MAINTAIN) via the grow override.
+ */
+export const IMPROVE_PRICE_MULTIPLIER_FROM_MAINTAIN =
+  PACKAGE_PRICING.improve.pricing.complexOperationsMonthly /
+  PACKAGE_PRICING.maintain.pricing.complexOperationsMonthly;
+
+/** Per-offer rate, or the $3.00 fallback when missing or invalid. Cents precision. */
+export function resolvePricePerTransaction(value: unknown): number {
+  const rate =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : NaN;
+  if (!Number.isFinite(rate) || rate <= 0) return DEFAULT_PRICE_PER_TRANSACTION;
+  return Math.round(Math.min(rate, MAX_PRICE_PER_TRANSACTION) * 100) / 100;
+}
+
+/**
+ * The per-transaction basis for an offer, or null when the old band logic
+ * applies: either the inputs predate the rule (no `pricePerTransaction`
+ * key — stored legacy snapshots keep pricing as signed/published), or the
+ * offer has no account inventory total to multiply (no open account
+ * listed), so legacy offers without an inventory still price from the band
+ * add-ons.
+ *
+ * Floor: the Maintain monthly never drops below the base monthly package
+ * amount (PACKAGE_PRICING.maintain.monthlyPrice, $250 today), so a tiny
+ * client is not priced near $0.
+ */
+export function perTransactionBasis(
+  assessment: Pick<PackagePricingInputs, "accounts" | "pricePerTransaction">,
+): Omit<PerTransactionBasis, "monthly"> | null {
+  if (assessment.pricePerTransaction === undefined || assessment.pricePerTransaction === null) return null;
+  const summary = summarizeAccountInventory(normalizeAccountInventory(assessment.accounts));
+  if (!summary.hasInventory) return null;
+  const rate = resolvePricePerTransaction(assessment.pricePerTransaction);
+  const monthlyTransactions = summary.openMonthlyTotal;
+  const amount = Math.round(rate * monthlyTransactions);
+  const minimum = PACKAGE_PRICING.maintain.monthlyPrice;
+  return { rate, monthlyTransactions, amount, minimum, base: Math.max(amount, minimum) };
+}
+
+/** Maintain monthly under the rule: the multiplier applies after, whole dollars. */
+function perTransactionMaintainMonthly(base: number, multiplier: number): number {
+  return Math.round(base * multiplier);
+}
+
+/** "$3.00" style rate label. */
+export function formatPricePerTransaction(rate: number): string {
+  return `$${rate.toFixed(2)}`;
+}
 
 export function roundUpToNearestIncrement(value: number, increment = 5) {
   if (!Number.isFinite(value) || increment <= 0) return value;
@@ -429,6 +526,33 @@ export function getMonthlyRateBreakdown(
   assessment: PackagePricingInputs,
   complexityLevel: DemoComplexityLevel,
 ) {
+  // Per-transaction rule: the Maintain base is rate x average monthly
+  // transactions (floored at the base package), replacing the add-on lines.
+  // The discretionary multiplier still applies after, as an adjustment row.
+  const basis = perTransactionBasis(assessment);
+  if (basis) {
+    const baseItems: MonthlyRateBreakdownItem[] = [
+      {
+        label: `Average transactions per month ${basis.monthlyTransactions.toLocaleString("en-US")} × ${formatPricePerTransaction(basis.rate)} =`,
+        amount: basis.amount,
+      },
+    ];
+    if (basis.amount < basis.minimum) {
+      baseItems.push({
+        label: `Minimum monthly (base package $${basis.minimum.toLocaleString("en-US")})`,
+        amount: basis.minimum - basis.amount,
+      });
+    }
+    const multiplierDelta =
+      perTransactionMaintainMonthly(basis.base, assessment.discretionaryMultiplier) - basis.base;
+    const adjustmentItems: MonthlyRateBreakdownItem[] = [
+      {
+        label: `Discretionary multiplier (${assessment.discretionaryMultiplier.toFixed(2)}x)`,
+        amount: multiplierDelta,
+      },
+    ].filter((item) => item.amount !== 0);
+    return { baseItems, adjustmentItems };
+  }
   const propertyCount = countValue(assessment.numberOfProperties);
   const entityCount = countValue(assessment.numberOfEntities);
   const headcount = countValue(assessment.employeesCount) + countValue(assessment.contractorsCount);
@@ -528,19 +652,15 @@ export function buildPackagePricing(
   cleanupMonths: number,
   manualAdjustmentAmount: number,
 ): PackagePricingSummary {
+  const basis = perTransactionBasis(assessment);
+  if (basis) {
+    return buildPerTransactionPackagePricing(pkg, assessment, cleanupMonths, manualAdjustmentAmount, basis);
+  }
   const complexityLevel = derivedPricingComplexityLevel(assessment);
   const propertyCount = countValue(assessment.numberOfProperties);
   const entityCount = countValue(assessment.numberOfEntities);
   const reconciliationCount = reconciliationAccountCount(assessment);
-  const hasYearSpecificPropertyCounts = assessment.historicalCleanupPeriods.some(
-    (period) => period.purchasedOrSoldPropertiesCount !== undefined,
-  );
-  const cleanupPurchasedOrSoldPropertiesCount = hasYearSpecificPropertyCounts
-    ? assessment.historicalCleanupPeriods.reduce(
-        (total, period) => total + countValue(period.purchasedOrSoldPropertiesCount ?? 0),
-        0,
-      )
-    : countValue(assessment.cleanupPurchasedOrSoldPropertiesCount);
+  const cleanupPurchasedOrSoldPropertiesCount = cleanupPurchasedOrSoldCount(assessment);
   const hasComplexOperations = hasComplexRealEstateOperations(assessment);
   const multipleOperations = knownRealEstateOperationCount(assessment) >= 2;
   const transactionBandMonthly = assessment.transactionBand
@@ -601,6 +721,65 @@ export function buildPackagePricing(
   };
 }
 
+/** Cleanup purchased/sold property count (year-specific counts win). */
+function cleanupPurchasedOrSoldCount(assessment: PackagePricingInputs): number {
+  const hasYearSpecificPropertyCounts = assessment.historicalCleanupPeriods.some(
+    (period) => period.purchasedOrSoldPropertiesCount !== undefined,
+  );
+  return hasYearSpecificPropertyCounts
+    ? assessment.historicalCleanupPeriods.reduce(
+        (total, period) => total + countValue(period.purchasedOrSoldPropertiesCount ?? 0),
+        0,
+      )
+    : countValue(assessment.cleanupPurchasedOrSoldPropertiesCount);
+}
+
+/**
+ * Per-transaction rule (Tom, 2026-12-05): Maintain = round(rate x average
+ * monthly transactions), floored at the base package, then the
+ * discretionary multiplier (whole dollars). Improve = ceil5(Maintain x
+ * IMPROVE_PRICE_MULTIPLIER_FROM_MAINTAIN); Grow = ceil5(Maintain x 1.5)
+ * (re-affirmed by `applyGrowPriceOverride`). The band add-on lines and the
+ * Spec 03 complexity-driver monthlies no longer add in, so no `complexity`
+ * key rides on the summary. Cleanup keeps deriving from the monthly
+ * (catchUpBase = monthly x cleanup months) with the same one-time
+ * adjustments as before.
+ */
+function buildPerTransactionPackagePricing(
+  pkg: PackagePricingSpec,
+  assessment: PackagePricingInputs,
+  cleanupMonths: number,
+  manualAdjustmentAmount: number,
+  basis: Omit<PerTransactionBasis, "monthly">,
+): PackagePricingSummary {
+  const complexityLevel = derivedPricingComplexityLevel(assessment);
+  const maintainMonthly = perTransactionMaintainMonthly(basis.base, assessment.discretionaryMultiplier);
+  const monthly =
+    pkg.id === "maintain"
+      ? maintainMonthly
+      : roundUpToNearestIncrement(
+          maintainMonthly *
+            (pkg.id === "improve" ? IMPROVE_PRICE_MULTIPLIER_FROM_MAINTAIN : GROW_PRICE_MULTIPLIER_FROM_MAINTAIN),
+        );
+  const catchUpBase = monthly * cleanupMonths;
+  const assessmentOneTimeAdjustments =
+    countValue(assessment.numberOfProperties) * pkg.pricing.backlogPerProperty +
+    countValue(assessment.numberOfEntities) * pkg.pricing.backlogPerEntity +
+    cleanupPurchasedOrSoldCount(assessment) * CLEANUP_PURCHASED_OR_SOLD_PROPERTY_COST +
+    Math.round(catchUpBase * pkg.pricing.catchUpComplexityMultiplier[complexityLevel]);
+  const totalOneTimeBeforeManual = roundUpToNearestIncrement(catchUpBase + assessmentOneTimeAdjustments);
+  return {
+    packageId: pkg.id,
+    complexityLevel,
+    monthly,
+    catchUpBase,
+    assessmentOneTimeAdjustments,
+    totalOneTimeBeforeManual,
+    totalOneTime: roundUpToNearestIncrement(totalOneTimeBeforeManual + manualAdjustmentAmount),
+    perTransaction: { ...basis, monthly },
+  };
+}
+
 /**
  * Grow override, extracted from the snapshot builder: grow is NOT priced
  * bottom-up — every grow figure is ceil5(maintain x 1.5). The grow
@@ -635,6 +814,9 @@ export function applyGrowPriceOverride(
       maintainPricing.totalOneTime * GROW_PRICE_MULTIPLIER_FROM_MAINTAIN,
     ),
   };
+  if (grow.perTransaction) {
+    grow.perTransaction = { ...grow.perTransaction, monthly: grow.monthly };
+  }
   if (growComplexity && maintainComplexity) {
     grow.complexity = {
       ...growComplexity,
@@ -675,4 +857,96 @@ export function emptyPackagePricingInputs(): PackagePricingInputs {
     cleanupPurchasedOrSoldPropertiesCount: 0,
     discretionaryMultiplier: 1,
   };
+}
+
+/**
+ * Client-facing per-transaction basis (whitelist): the numbers behind the
+ * "Why this price" line, plus each tier's own monthly at pricing time (the
+ * main company's monthly when a company bundle is active).
+ */
+export interface PublicPerTransactionWhy {
+  monthlyTransactions: number;
+  rate: number;
+  amount: number;
+  minimum: number;
+  monthlyByTier: Record<PackageId, number>;
+}
+
+function finiteNonNegative(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * Whitelisted per-transaction basis from stored per-tier pricing, or null
+ * when the offer was not priced by the rule (legacy, test proposals) or the
+ * stored object is malformed.
+ */
+export function toPublicPerTransactionWhy(pricing: unknown): PublicPerTransactionWhy | null {
+  if (!pricing || typeof pricing !== "object" || Array.isArray(pricing)) return null;
+  const tiers = pricing as Record<string, unknown>;
+  const read = (tier: PackageId) => {
+    const summary = tiers[tier];
+    if (!summary || typeof summary !== "object") return null;
+    const basis = (summary as Record<string, unknown>).perTransaction;
+    return basis && typeof basis === "object" ? (basis as Record<string, unknown>) : null;
+  };
+  const maintain = read("maintain");
+  if (!maintain) return null;
+  const monthlyTransactions = finiteNonNegative(maintain.monthlyTransactions);
+  const rate = finiteNonNegative(maintain.rate);
+  const amount = finiteNonNegative(maintain.amount);
+  const minimum = finiteNonNegative(maintain.minimum);
+  const maintainMonthly = finiteNonNegative(maintain.monthly);
+  if (
+    monthlyTransactions === null ||
+    rate === null ||
+    amount === null ||
+    minimum === null ||
+    maintainMonthly === null
+  ) {
+    return null;
+  }
+  const tierMonthly = (tier: PackageId) => finiteNonNegative(read(tier)?.monthly) ?? maintainMonthly;
+  return {
+    monthlyTransactions,
+    rate,
+    amount,
+    minimum,
+    monthlyByTier: { maintain: maintainMonthly, improve: tierMonthly("improve"), grow: tierMonthly("grow") },
+  };
+}
+
+function wholeDollars(value: number): string {
+  return `$${value.toLocaleString("en-US")}`;
+}
+
+/**
+ * The one "Why this price" sentence for a per-transaction offer, e.g.
+ * "406 transactions a month × $3.00 = $1,218/mo for Maintain." Other tier
+ * tabs add that tier's own monthly; the floor and a discretionary
+ * multiplier are stated plainly so the line always matches the price.
+ */
+export function perTransactionWhyText(input: {
+  why: PublicPerTransactionWhy;
+  tier: PackageId;
+  maintainName: string;
+  tierName: string;
+  mainCompanyOnly?: boolean;
+}): string {
+  const { why, tier, maintainName, tierName } = input;
+  const maintainMonthly = why.monthlyByTier.maintain;
+  const math = `${why.monthlyTransactions.toLocaleString("en-US")} transactions a month × ${formatPricePerTransaction(why.rate)} = ${wholeDollars(why.amount)}`;
+  let sentence: string;
+  if (maintainMonthly === why.amount) {
+    sentence = `${math}/mo for ${maintainName}.`;
+  } else if (why.amount < why.minimum && maintainMonthly === why.minimum) {
+    sentence = `${math}, so ${maintainName} uses our ${wholeDollars(why.minimum)}/mo minimum.`;
+  } else {
+    sentence = `${math}. ${maintainName} is ${wholeDollars(maintainMonthly)}/mo for your setup.`;
+  }
+  if (input.mainCompanyOnly) sentence = `Main company: ${sentence}`;
+  if (tier !== "maintain") {
+    sentence += ` ${tierName} builds on ${maintainName} with more service: ${wholeDollars(why.monthlyByTier[tier])}/mo.`;
+  }
+  return sentence;
 }

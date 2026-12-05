@@ -16,6 +16,7 @@ describe("privacyCovers", () => {
     expect(privacyCovers("/reports/x")).toBe(true);
     expect(privacyCovers("/scorecards")).toBe(false);
     expect(privacyCovers("/dashboard")).toBe(true);
+    expect(privacyCovers("/pomodoro")).toBe(true);
     expect(privacyCovers("/operations")).toBe(false);
     expect(privacyCovers("/contacts/abc")).toBe(false);
   });

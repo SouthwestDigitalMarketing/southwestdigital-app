@@ -17,6 +17,7 @@ import {
   type CleanupInstallment,
   type CleanupPlan,
 } from "@/lib/quotes/cleanupPlan";
+import { isServiceStartMonth, monthlyAlongsideStartText } from "@/lib/quotes/serviceStart";
 
 const fmt = (value: number) =>
   value.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -35,6 +36,7 @@ export default function CleanupTermsBlock({
   isEstimate = false,
   dateWording = "exact",
   mentionFileFee,
+  alongsideStartMonth = null,
 }: {
   plan: CleanupPlan;
   installments: CleanupInstallment[];
@@ -62,13 +64,21 @@ export default function CleanupTermsBlock({
    * checkout dates. Defaults to "exact" so existing callers render as today.
    */
   dateWording?: "exact" | "length";
+  /**
+   * Monthly service runs alongside the cleanup from this "YYYY-MM" month
+   * (Tom, 2026-12-05): the start rule names the month and says the first
+   * month is due today, and the extension clause bills nothing beyond the
+   * running monthly service. Null (default) renders exactly as today.
+   */
+  alongsideStartMonth?: string | null;
 }) {
   const length = dateWording === "length";
+  const alongside = isServiceStartMonth(alongsideStartMonth) ? alongsideStartMonth : null;
   return (
     <div className="space-y-2">
       {isEstimate ? <p><em>Estimate — based on the full cleanup scope. Your selected periods set the final price.</em></p> : null}
       <p>{length ? cleanupWrapUpLengthText(plan) : cleanupWrapUpText(plan)}</p>
-      <p>{length ? monthlyStartLengthText({ hasCleanup: true, plan, prepaidAnnual: annual }) : monthlyStartText({ hasCleanup: true, plan, prepaidAnnual: annual })}</p>
+      <p>{alongside ? monthlyAlongsideStartText(alongside, { prepaidAnnual: annual }) : length ? monthlyStartLengthText({ hasCleanup: true, plan, prepaidAnnual: annual }) : monthlyStartText({ hasCleanup: true, plan, prepaidAnnual: annual })}</p>
       <p>{cleanupPaymentPlanText(plan, installments)}</p>
       {installments.length > 0 ? (
         <ul className="list-disc space-y-1 pl-5">
@@ -79,7 +89,7 @@ export default function CleanupTermsBlock({
           ))}
         </ul>
       ) : null}
-      {showExtension ? <p>{cleanupExtensionClauseText({ monthlyRate, brandName, mentionFileFee })}</p> : null}
+      {showExtension ? <p>{cleanupExtensionClauseText({ monthlyRate, brandName, mentionFileFee, monthlyAlongside: alongside !== null })}</p> : null}
     </div>
   );
 }

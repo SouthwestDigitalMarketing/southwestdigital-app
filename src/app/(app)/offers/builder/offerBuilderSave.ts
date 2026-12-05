@@ -1,6 +1,7 @@
 "use client";
 
 import { readProposalBuilderLocalState } from "./ProposalBuilderStorage";
+import { ensureOfferBuilderHydrated } from "./offerBuilderHydration";
 import {
   getProposalPricingSnapshotPricing,
   type AssessmentState,
@@ -58,6 +59,13 @@ export function readOfferBuilderSaveInput(): SaveOfferBuilderStateInput & {
 
 /** One builder save: sync contacts, then save builder state. Returns live status. */
 export async function saveOfferBuilderNow(offerId: string) {
+  // INCIDENT 2026-12-05: every save path (autosave, Save, Save & exit) waits
+  // until the saved offer is in this browser, and refuses if it could not be
+  // loaded, so local defaults are never sent in place of the real offer.
+  const hydration = await ensureOfferBuilderHydrated(offerId);
+  if (hydration !== "ready") {
+    throw new Error("Not saved: the saved offer could not be loaded. Reload the page.");
+  }
   const input = readOfferBuilderSaveInput();
   if (input.people.length > 0) {
     await syncOfferContactsAction({

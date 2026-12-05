@@ -20,7 +20,6 @@ import {
   Globe,
   Clapperboard,
   Music,
-  Caravan,
   Plane,
   DollarSign,
   Contact,
@@ -35,6 +34,7 @@ import {
   Tag,
   BadgePercent,
   Radar,
+  Timer,
   MapPinned,
   ScrollText,
   Sun,
@@ -70,6 +70,7 @@ const NAV: Array<{
   { label: "Financial Reports", href: "/reports", icon: FileText },
   { label: "Donna", href: "/donna", icon: Radar },
   { label: "Operations", href: "/operations", icon: ListChecks },
+  { label: "Timer", href: "/pomodoro", icon: Timer },
   { label: "Local SEO", href: "/local-seo", icon: MapPinned },
   { label: "Website", href: "/website", icon: Globe },
   { label: "Showrunner", href: "/showrunner", icon: Clapperboard },
@@ -77,7 +78,6 @@ const NAV: Array<{
   { label: "Japan", href: "/travel", icon: Plane },
   // Music (Tom, 2026-11-28): overview page, one more tap opens easyweddingband.com.
   { label: "Music", href: "/music", icon: Music },
-  { label: "Van", href: "/van", icon: Caravan },
   { label: "Reviews", href: "/reviews", icon: Star, dividerAfter: true },
   { label: "Contacts", href: "/contacts", icon: Contact },
   { label: "CRM", href: "/pipeline", icon: TrendingUp },
@@ -199,6 +199,7 @@ export function AppShell({
   privacy,
   isPlatformOperator,
   platformAdminHref,
+  pinChangeDue = false,
 }: {
   children: React.ReactNode;
   user: { name?: string | null; email?: string | null };
@@ -208,6 +209,7 @@ export function AppShell({
   privacy: boolean;
   isPlatformOperator: boolean;
   platformAdminHref: string;
+  pinChangeDue?: boolean;
 }) {
   const { brand } = useBrand();
   const [deviceTheme, setDeviceTheme] = useState<"light" | "dark" | null>(null);
@@ -215,6 +217,7 @@ export function AppShell({
   // The phone menu closes when the route actually changes (Tom, 2026-11-20: closing it on tap
   // showed the previous page, usually the Dashboard, until the new one loaded).
   const pathname = usePathname();
+  const immersive = pathname === "/pomodoro";
   // Header Scan button (sop-money-playbook): Lochside operators only. Contigo
   // is a separate tenant and the scan sources are Lochside's.
   const [menuPath, setMenuPath] = useState(pathname);
@@ -316,7 +319,7 @@ export function AppShell({
       {/* No profile row: one user (Tom, 2026-11-24). Sign out is the last item in the menu. */}
       {/* No brand logo or brand switcher: SWapp is Lochside LLC's one app (Tom, 2026-11-24). */}
 
-      {/* Scan lives on the Scanner page now (Tom, 2026-11-24); on a computer the privacy switch keeps this row. */}
+      {/* On a computer the privacy switch keeps this row. */}
       <div className={`flex items-center ${collapsed ? "flex-col gap-2 px-1" : "justify-between gap-2 px-5"} py-3 max-lg:hidden`} style={{ borderBottom: `1px solid ${dividerColor}` }}>
         <PrivacyToggle on={privacy} iconOnly={collapsed} />
         <button
@@ -449,7 +452,7 @@ export function AppShell({
       data-appearance={appearance}
       className="app-shell-root fixed inset-0 flex overflow-hidden"
       style={{
-        backgroundColor: "var(--app-canvas)",
+        backgroundColor: immersive ? "#09090b" : "var(--app-canvas)",
         "--theme-light": light,
         "--theme-dark": darkColor,
         "--theme-accent": accent,
@@ -468,7 +471,7 @@ export function AppShell({
         Skip to content
       </a>
 
-      <aside className="hidden lg:flex">{sidebar}</aside>
+      {immersive ? null : <aside className="hidden lg:flex">{sidebar}</aside>}
 
       {open && (
         <Modal onClose={() => setOpen(false)} label="Main navigation" className="ui-navigation-drawer">
@@ -481,6 +484,7 @@ export function AppShell({
       )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {immersive ? null : (
         <header className="flex h-14 shrink-0 items-center border-b border-slate-200 bg-white px-4 lg:hidden">
           <button
             type="button"
@@ -514,15 +518,24 @@ export function AppShell({
             {mode === "dark" ? <Sun size={20} /> : <Moon size={20} />}
           </button>
         </header>
-        <ProductionBar />
-        <DonnaCleanBar />
+        )}
+        {immersive ? null : <ProductionBar />}
+        {immersive ? null : <DonnaCleanBar />}
 
         <main
           id="main-content"
           tabIndex={-1}
-          className="app-shell-main min-w-0 flex-1 overflow-y-auto"
-          style={{ background: mainPanelBackground }}
+          className={`app-shell-main min-w-0 flex-1 ${immersive ? "overflow-hidden" : "overflow-y-auto"}`}
+          style={{ background: immersive ? "#09090b" : mainPanelBackground }}
         >
+          {!immersive && pinChangeDue ? (
+            <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-8">
+              Monthly PIN change is due.{" "}
+              <Link href="/settings/security" className="font-semibold underline">
+                Change your PIN
+              </Link>
+            </div>
+          ) : null}
           {curtain ? (
             <>
               <div

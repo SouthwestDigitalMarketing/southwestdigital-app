@@ -32,6 +32,7 @@ import {
 import { supersedeReplacedQuoteOnWrite } from "@/lib/quotes/supersedeReplaced";
 import { snapshotWithPromoStamp } from "@/lib/quotes/proposalValidity";
 import { applyTagPipelineAutomation } from "@/lib/contacts/automation";
+import { assertBuilderSaveKeepsOffer } from "@/lib/quotes/builderEraseGuard";
 
 export type OfferAudienceContact = {
   id: string;
@@ -347,6 +348,8 @@ export async function saveOfferDraftAction(
   if (!existing) throw new Error("Offer not found.");
   assertQuoteNotFrozen(existing);
   if (existing.status === "archived") throw new Error("This offer is archived.");
+  // 2026-12-05 incident guard: never blank a populated offer (builderEraseGuard).
+  assertBuilderSaveKeepsOffer(existing.snapshotJson, state);
 
   const previous =
     existing.snapshotJson && typeof existing.snapshotJson === "object"
@@ -584,6 +587,12 @@ export async function saveOfferBuilderStateAction(
   if (!existing) throw new Error("Offer not found.");
   if (existing.status === "archived") throw new Error("This offer is archived.");
   if (isQuoteFrozen(existing)) return frozenOfferStatus(brand.id, existing.publicToken);
+  // INCIDENT 2026-12-05: a browser with no local draft autosaved empty
+  // builder defaults over a populated offer and republished them. Refuse
+  // that shape of write outright: no draft write, no publish. The header
+  // shows the thrown error as a failed save. Re-checked against the locked
+  // row inside the transaction below.
+  assertBuilderSaveKeepsOffer(existing.snapshotJson, state);
 
   // Sent-draft saves materialize exactly like publish (freezeApplicability),
   // so an unchanged post-send save compares equal to its baseline instead of
@@ -626,6 +635,9 @@ export async function saveOfferBuilderStateAction(
         },
       });
       if (!fresh) throw new Error("Offer not found.");
+      // Same 2026-12-05 guard against the locked row (another save may have
+      // landed between the first read and the lock).
+      assertBuilderSaveKeepsOffer(fresh.snapshotJson, state);
       // lockQuoteMutation re-read this row and refused frozen ones; a send
       // that landed between our first read and the lock shows up here.
 
@@ -824,6 +836,9 @@ export async function publishOfferChangesAction(
   if (!existing.firstSentAt) {
     throw new Error("Only sent offers can be updated. Send the proposal first.");
   }
+  // 2026-12-05 incident guard: never publish a blanked builder state over a
+  // populated offer (builderEraseGuard).
+  assertBuilderSaveKeepsOffer(existing.snapshotJson, state);
 
   const previous =
     existing.snapshotJson && typeof existing.snapshotJson === "object"
@@ -1003,6 +1018,35 @@ export async function getOfferBuilderContextAction(offerId: string): Promise<{
   return quote
     ? { offerCode: quote.offerCode, contactName: quote.client.name }
     : null;
+}
+
+/**
+ * The saved builder state of an offer, for hydrating a browser that has no
+ * local draft for it (INCIDENT 2026-12-05: the builder used to start from
+ * empty defaults and autosave them over the server copy). Returns only the
+ * two builder blobs; null when the offer does not exist for this brand.
+ * Read-only, same staff/brand access as the save action.
+ */
+export async function getOfferBuilderSnapshotAction(offerId: string): Promise<{
+  contactInfo: Record<string, unknown> | null;
+  assessment: Record<string, unknown> | null;
+} | null> {
+  const { brand } = await requireQuoteStaffOrThrow();
+  const quote = await prisma.quote.findFirst({
+    where: { id: offerId, brandId: brand.id },
+    select: { snapshotJson: true },
+  });
+  if (!quote) return null;
+  const snapshot =
+    quote.snapshotJson && typeof quote.snapshotJson === "object" && !Array.isArray(quote.snapshotJson)
+      ? (quote.snapshotJson as Record<string, unknown>)
+      : {};
+  const objectOrNull = (value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  return {
+    contactInfo: objectOrNull(snapshot.contactInfo),
+    assessment: objectOrNull(snapshot.assessment),
+  };
 }
 
 export async function getOfferKindAction(offerId: string): Promise<string | null> {

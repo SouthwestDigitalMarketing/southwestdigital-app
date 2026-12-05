@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ tag: vi.fn(), finding: vi.fn() }));
 vi.mock("@/lib/pipe/tags", () => ({ applyPipeTag: mocks.tag }));
-vi.mock("@/lib/scanner/post", () => ({ postScanFinding: mocks.finding }));
+vi.mock("@/lib/scan/findings", () => ({ postScanFinding: mocks.finding }));
 
 import type { PrismaClient } from "@prisma/client";
 const { applyTagEvidence } = await import("./tags");

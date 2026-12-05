@@ -1,0 +1,241 @@
+import { describe, expect, it } from "vitest";
+import {
+  ADJUST_SECONDS,
+  DIVISIONS,
+  Engine,
+  FOCUS_MINUTES,
+  LONG_BREAK_MINUTES,
+  PRESET_MINUTES,
+  SHORT_BREAK_MINUTES,
+  describeSession,
+  formatClock,
+  parseSnapshot,
+  preferredRhythm,
+  rhythmsFor,
+  segmentFills,
+} from "./engine";
+
+class Clock {
+  ms = 1_000_000;
+  now = () => this.ms;
+  advance(seconds: number) {
+    this.ms += seconds * 1000;
+  }
+}
+
+function makeEngine() {
+  const clock = new Clock();
+  return { clock, engine: new Engine({ now: clock.now }) };
+}
+
+describe("formatClock", () => {
+  it("pads seconds", () => {
+    expect(formatClock(25 * 60)).toBe("25:00");
+    expect(formatClock(65)).toBe("1:05");
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(-3)).toBe("0:00");
+  });
+});
+
+describe("Engine", () => {
+  it("starts paused on a 25-minute focus round", () => {
+    const { engine } = makeEngine();
+    expect(engine.running).toBe(false);
+    expect(engine.phase).toBe("focus");
+    expect(engine.timeLeft()).toBe(FOCUS_MINUTES * 60);
+    expect(engine.setupVisible).toBe(true);
+  });
+
+  it("counts down while running and holds the time while paused", () => {
+    const { clock, engine } = makeEngine();
+    engine.start();
+    expect(engine.setupVisible).toBe(false);
+    clock.advance(10);
+    expect(engine.timeLeft()).toBeCloseTo(FOCUS_MINUTES * 60 - 10, 5);
+    engine.pause();
+    clock.advance(30);
+    expect(engine.timeLeft()).toBeCloseTo(FOCUS_MINUTES * 60 - 10, 5);
+    engine.toggle();
+    clock.advance(5);
+    expect(engine.timeLeft()).toBeCloseTo(FOCUS_MINUTES * 60 - 15, 5);
+  });
+
+  it("starts a 25/5 session on the first focus round", () => {
+    const { engine } = makeEngine();
+    engine.startSession(25, 25, 5);
+    expect(engine.running).toBe(true);
+    expect(engine.phase).toBe("focus");
+    expect(engine.timeLeft()).toBe(25 * 60);
+    expect(engine.roundsPerLongBreak).toBe(1);
+  });
+
+  it("treats a 100-minute 25/5 session as four focus rounds", () => {
+    const { engine } = makeEngine();
+    engine.startSession(100, 25, 5);
+    expect(engine.roundsPerLongBreak).toBe(4);
+    expect(engine.phaseMinutes.long).toBe(15);
+  });
+
+  it("uses the whole total for one sitting", () => {
+    const { engine } = makeEngine();
+    engine.startSession(90, null, null);
+    expect(engine.timeLeft()).toBe(90 * 60);
+    expect(engine.phase).toBe("focus");
+  });
+
+  it("ignores a focus round that is longer than the sitting", () => {
+    const { engine } = makeEngine();
+    engine.startSession(15, 25, 5);
+    expect(engine.timeLeft()).toBe(15 * 60);
+    expect(engine.phaseMinutes.focus).toBe(FOCUS_MINUTES);
+  });
+
+  it("auto-starts a short break when a focus round ends", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    clock.advance(25 * 60);
+    const alert = engine.poll();
+    expect(alert?.summary).toBe("Focus session done");
+    expect(alert?.body).toMatch(/Short break started/);
+    expect(engine.phase).toBe("short");
+    expect(engine.running).toBe(true);
+    expect(engine.timeLeft()).toBeCloseTo(SHORT_BREAK_MINUTES * 60, 5);
+  });
+
+  it("waits after a break instead of auto-starting focus", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    clock.advance(25 * 60);
+    engine.poll();
+    clock.advance(5 * 60);
+    const alert = engine.poll();
+    expect(alert?.summary).toBe("Break's over");
+    expect(alert?.body).toMatch(/Up next: focus/);
+    expect(engine.phase).toBe("focus");
+    expect(engine.running).toBe(false);
+    expect(engine.timeLeft()).toBe(FOCUS_MINUTES * 60);
+  });
+
+  it("takes a long break after the last focus round of a session", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(100, 25, 5);
+    for (let round = 0; round < 3; round += 1) {
+      clock.advance(25 * 60);
+      engine.poll();
+      clock.advance(5 * 60);
+      engine.poll();
+      engine.start();
+    }
+    clock.advance(25 * 60);
+    engine.poll();
+    expect(engine.phase).toBe("long");
+    expect(engine.timeLeft()).toBeCloseTo(LONG_BREAK_MINUTES * 60, 5);
+  });
+
+  it("catches up through skipped phases if the clock jumps", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    clock.advance(25 * 60 + 5 * 60 + 1);
+    engine.poll();
+    expect(engine.phase).toBe("focus");
+    expect(engine.running).toBe(false);
+  });
+
+  it("adds a minute, and will not subtract below one minute", () => {
+    const { engine } = makeEngine();
+    engine.adjust(ADJUST_SECONDS);
+    expect(engine.timeLeft()).toBe(FOCUS_MINUTES * 60 + 60);
+    engine.remaining = 90;
+    engine.total = 90;
+    engine.adjust(-ADJUST_SECONDS);
+    expect(engine.timeLeft()).toBe(60);
+  });
+
+  it("reset restores the current phase length", () => {
+    const { clock, engine } = makeEngine();
+    engine.start();
+    clock.advance(40);
+    engine.reset();
+    expect(engine.running).toBe(false);
+    expect(engine.timeLeft()).toBe(FOCUS_MINUTES * 60);
+  });
+
+  it("round-trips a snapshot, including a live deadline", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 50, 10);
+    clock.advance(12);
+    const snap = engine.snapshot();
+    const restored = new Engine({ now: clock.now, snapshot: snap });
+    expect(restored.running).toBe(true);
+    expect(restored.phase).toBe("focus");
+    expect(restored.timeLeft()).toBeCloseTo(50 * 60 - 12, 5);
+    expect(parseSnapshot(snap)?.version).toBe(1);
+    expect(parseSnapshot({ version: 2 })).toBeNull();
+  });
+});
+
+describe("presets", () => {
+  it("includes 25 minutes and the 25/5 rhythm", () => {
+    expect(PRESET_MINUTES).toContain(25);
+    expect(DIVISIONS[0]).toMatchObject({ focus: 25, brk: 5 });
+  });
+
+  it("hides focus rounds that are longer than the sitting", () => {
+    expect(rhythmsFor(15).map((item) => item.focus)).toEqual([null]);
+    expect(rhythmsFor(25).map((item) => item.focus)).toEqual([25, null]);
+    expect(rhythmsFor(90).map((item) => item.focus)).toEqual([25, 50, 45, 90, null]);
+  });
+
+  it("prefers a matching focus length, then 25/5 if it fits", () => {
+    expect(preferredRhythm(15).focus).toBeNull();
+    expect(preferredRhythm(25).focus).toBe(25);
+    expect(preferredRhythm(45).focus).toBe(45);
+    expect(preferredRhythm(30).focus).toBe(25);
+  });
+
+  it("says in plain words what Start will do", () => {
+    expect(describeSession(15, preferredRhythm(15))).toBe("One 15-minute sitting, no breaks.");
+    expect(describeSession(25, DIVISIONS[0])).toBe("One 25-minute focus, then a 15-minute long break.");
+    expect(describeSession(50, DIVISIONS[0])).toBe(
+      "2 × 25-minute focus with 5-minute breaks, then a 15-minute long break.",
+    );
+  });
+});
+
+describe("session plan", () => {
+  it("splits a 50-minute 25/5 sitting into work, rest, work, long rest", () => {
+    const { engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    expect(engine.sessionSegments()).toEqual([
+      { kind: "focus", minutes: 25 },
+      { kind: "short", minutes: 5 },
+      { kind: "focus", minutes: 25 },
+      { kind: "long", minutes: 15 },
+    ]);
+  });
+
+  it("keeps a one-sitting session as a single work block", () => {
+    const { engine } = makeEngine();
+    engine.startSession(15, null, null);
+    expect(engine.sessionSegments()).toEqual([{ kind: "focus", minutes: 15 }]);
+  });
+
+  it("counts elapsed across finished work and rest blocks", () => {
+    const { clock, engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    clock.advance(10 * 60);
+    expect(engine.sessionElapsed()).toBeCloseTo(10 * 60, 5);
+    clock.advance(15 * 60);
+    engine.poll();
+    clock.advance(2 * 60);
+    expect(engine.phase).toBe("short");
+    expect(engine.sessionElapsed()).toBeCloseTo(27 * 60, 5);
+  });
+
+  it("fills each block in order", () => {
+    const { engine } = makeEngine();
+    engine.startSession(50, 25, 5);
+    const fills = segmentFills(engine.sessionSegments(), 27 * 60);
+    expect(fills.map((item) => Number(item.fill.toFixed(2)))).toEqual([1, 0.4, 0, 0]);
+  });
+});

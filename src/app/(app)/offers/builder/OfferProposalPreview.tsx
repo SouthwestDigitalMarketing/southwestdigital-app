@@ -36,7 +36,7 @@ import {
   creditAppliedLabel,
   resolveDisplayServiceStartMonth,
 } from "@/lib/quotes/serviceStartDisplay";
-import { annualServiceStartText, serviceStartText } from "@/lib/quotes/serviceStart";
+import { annualServiceStartText, readMonthlyAlongsideCleanup, serviceStartText } from "@/lib/quotes/serviceStart";
 import { addDaysIso, buildCleanupInstallments, cleanupWeeksBetween } from "@/lib/quotes/cleanupPlan";
 import type { CleanupInstallment, CleanupPlan } from "@/lib/quotes/cleanupPlan";
 import { resolvePreviewCleanupDisplay } from "./previewCleanupPlan";
@@ -126,6 +126,11 @@ import type {
   PublicDesktopMigration,
   PublicProposalPricing,
 } from "@/lib/quotes/publicProposal";
+import {
+  perTransactionWhyText,
+  toPublicPerTransactionWhy,
+  type PublicPerTransactionWhy,
+} from "@/lib/quotes/packagePricing";
 import { resolveProposalPackageName } from "./proposalPackageNames";
 import { includedServicePackages, proposalServiceAddOns, serviceIsApplicable } from "@/lib/quotes/proposalServices";
 
@@ -276,6 +281,8 @@ type CheckoutSummary = {
   complexityCleanupAdd?: number;
   /** Spec 06 frozen start month + carry-over (stored checkout, post-selection). */
   serviceStartMonth?: string;
+  /** Monthly service runs alongside the cleanup (stored checkout, post-selection). */
+  monthlyAlongsideCleanup?: true;
   creditRemaining?: number;
   creditRemainingReason?: string;
   firstPaymentCreditReason?: string;
@@ -824,6 +831,7 @@ export default function OfferProposalPreview(props: OfferProposalPreviewProps = 
         publicCompanyBundle={publicBundle}
         publicComplexityWhyByTier={props.publicProposal.complexityWhyByTier}
         publicComplexityWhy={props.publicProposal.complexityWhy}
+        publicPerTransactionWhy={props.publicProposal.perTransactionWhy ?? null}
         publicCleanupPlan={props.publicProposal.cleanupPlan ?? null}
         publicDesktopMigration={props.publicProposal.desktopMigration ?? null}
         livePublic
@@ -884,6 +892,7 @@ function OfferProposalPreviewView({
   publicCompanyBundle = null,
   publicComplexityWhyByTier = null,
   publicComplexityWhy: legacyPublicComplexityWhy = null,
+  publicPerTransactionWhy = null,
   publicCleanupPlan = null,
   publicDesktopMigration = null,
 }: Omit<OfferProposalPreviewProps, "assessment" | "initialAssessment" | "initialContactInfo" | "publicProposal"> & {
@@ -906,6 +915,11 @@ function OfferProposalPreviewView({
    * The per-tier map is preferred; this is only the fallback.
    */
   publicComplexityWhy?: ComplexityPublicWhy[] | null;
+  /**
+   * Whitelisted per-transaction basis (Tom, 2026-12-05) for the public
+   * "Why this price" sentence. Null for offers priced by the old bands.
+   */
+  publicPerTransactionWhy?: PublicPerTransactionWhy | null;
   /**
    * Whitelisted Spec 04 plan for the public page; the view shows its terms
    * pre-selection labelled as an estimate. Null (legacy) shows legacy terms.
@@ -1444,6 +1458,15 @@ function OfferProposalPreviewView({
     (checkoutSummary as { serviceStartMonth?: unknown } | null)?.serviceStartMonth,
     (assessment as { serviceStartMonth?: unknown }).serviceStartMonth,
   );
+  // Monthly alongside cleanup (Tom, 2026-12-05): post-selection the frozen
+  // checkout flag decides; before selection the offer option (flag + month,
+  // whitelisted on the public payload). Off renders exactly as before.
+  const monthlyAlongsideCleanup = checkoutSummary
+    ? checkoutSummary.monthlyAlongsideCleanup === true && displayServiceStartMonth !== null
+    : readMonthlyAlongsideCleanup(assessment) !== null && displayServiceStartMonth !== null;
+  const alongsideScheduleInput = monthlyAlongsideCleanup && displayServiceStartMonth
+    ? { monthlyAlongsideCleanup: true, serviceStartMonth: displayServiceStartMonth }
+    : {};
   const assessmentCreditReason = (assessment as { firstPaymentCreditReason?: unknown }).firstPaymentCreditReason;
   const displayCreditReason = (
     typeof checkoutSummary?.firstPaymentCreditReason === "string" && checkoutSummary.firstPaymentCreditReason.trim()
@@ -1502,7 +1525,22 @@ function OfferProposalPreviewView({
   // the selected tier; the public page renders the whitelisted per-tier field
   // for the selected tier tab (no recompute). Either side with no selection
   // renders nothing (legacy unchanged).
-  const staffComplexityAssessment = livePublic ? null : (assessment as AssessmentState);
+  // Per-transaction rule (Tom, 2026-12-05): staff preview prices the live
+  // assessment; the public page reads the whitelisted stored basis. When it
+  // is present the Why list shows only the price math, never driver lines.
+  const perTransactionWhy: PublicPerTransactionWhy | null = livePublic
+    ? (publicPerTransactionWhy ?? null)
+    : toPublicPerTransactionWhy(getProposalPricingSnapshotData(assessment as AssessmentState).packagePricing);
+  const perTransactionLine = perTransactionWhy
+    ? perTransactionWhyText({
+        why: perTransactionWhy,
+        tier: bundleTier,
+        maintainName: options.maintain.name,
+        tierName: options[bundleTier].name,
+        mainCompanyOnly: staffBundleCompanies.length > 0 || publicBundleMap !== null,
+      })
+    : null;
+  const staffComplexityAssessment = livePublic || perTransactionWhy ? null : (assessment as AssessmentState);
   const staffComplexityWhy =
     staffComplexityAssessment !== null && hasComplexitySelection(staffComplexityAssessment.complexity)
       ? toPublicComplexityWhy(
@@ -1514,7 +1552,7 @@ function OfferProposalPreviewView({
           }).lines,
         )
       : null;
-  const publicComplexityWhy = livePublic
+  const publicComplexityWhy = livePublic && !perTransactionWhy
     ? (publicComplexityWhyByTier?.[bundleTier] ?? legacyPublicComplexityWhy)
     : null;
 
@@ -1634,6 +1672,7 @@ function OfferProposalPreviewView({
     additionalOneTimeTotal: selectedAdditionalOneTimeTotal,
     annualPrepay: hasTwelveMonthAgreement,
     creditApplied: firstPaymentCredit,
+    ...alongsideScheduleInput,
   });
   // Spec 04 wrap-up plan for the payment plan display (priority + legacy
   // gating live in resolvePreviewCleanupDisplay, unit-tested beside it).
@@ -1715,6 +1754,8 @@ function OfferProposalPreviewView({
   const requiresOnboardingPayment = chargeAmount > 0;
   const chargeLabel = isTestProposal
     ? "$1 Test Payment"
+    : stagedPayment && hasCleanup && monthlyAlongsideCleanup
+      ? (hasTwelveMonthAgreement ? "Onboarding + Discovery + 12 Months" : "Onboarding + Discovery + First Month")
     : stagedPayment && hasCleanup
       ? "Onboarding + Discovery"
     : selectedCleanupTotal > 0 && chargeOnboarding > 0
@@ -1733,6 +1774,8 @@ function OfferProposalPreviewView({
       : serviceStartText(displayServiceStartMonth);
   const chargeDescription = isTestProposal
     ? "This proposal is explicitly marked for testing. It exercises the real payment flow with a $1 total."
+    : stagedPayment && hasCleanup && monthlyAlongsideCleanup
+      ? `Covers onboarding and discovery, ${hasTwelveMonthAgreement ? "your first 12 months" : "your first month"} of service, plus any selected one-time add-ons. ${serviceStartSentence ?? ""} Cleanup runs alongside, is estimated separately, and requires your approval after discovery.`.replace(/  +/g, " ")
     : stagedPayment && hasCleanup
       ? "Covers onboarding and discovery, plus any selected one-time add-ons. Cleanup is estimated separately and requires your approval after discovery."
     : selectedCleanupTotal > 0
@@ -1780,6 +1823,7 @@ function OfferProposalPreviewView({
       amountDueNow: chargeAmount,
       creditApplied: isTestProposal ? 0 : checkoutSummary?.creditApplied ?? (checkoutSummary ? 0 : currentSchedule.creditApplied),
       serviceStartMonth: displayServiceStartMonth,
+      monthlyAlongsideCleanup,
       firstPaymentCreditReason: displayCreditReason,
       creditRemaining: summaryCreditRemaining,
       creditRemainingReason: summaryCreditRemainingReason,
@@ -1843,6 +1887,7 @@ function OfferProposalPreviewView({
       annualSavingsPercent={annualSavingsPercent}
       creditLabel={creditAppliedLabel(displayCreditReason)}
       serviceStartMonth={displayServiceStartMonth}
+      monthlyAlongsideCleanup={monthlyAlongsideCleanup}
       creditRemaining={summaryCreditRemaining}
       creditRemainingReason={summaryCreditRemainingReason}
       creditApplied={isTestProposal ? 0 : checkoutSummary?.creditApplied ?? (checkoutSummary ? 0 : firstPaymentCredit)}
@@ -2230,6 +2275,7 @@ function OfferProposalPreviewView({
                     onboardingFee, recurringMonthlyTotal: recurringTotal, additionalOneTimeTotal,
                     annualPrepay: hasTwelveMonthAgreement,
                     creditApplied: firstPaymentCredit,
+                    ...alongsideScheduleInput,
                   });
                   mobileDueToday[id] = isTestProposal ? 1 : schedule.amountDueNow;
                   const paidOneTime      = effectiveOneTimeRows.filter((r) => r.price > 0);
@@ -2382,6 +2428,7 @@ function OfferProposalPreviewView({
                             originalOnboardingFee={assessment.showOriginalOneTimePrices !== false && onboardingWaived ? originalOnboardingFee : undefined}
                             creditLabel={creditAppliedLabel(displayCreditReason)}
                             serviceStartMonth={displayServiceStartMonth}
+                            monthlyAlongsideCleanup={monthlyAlongsideCleanup}
                             creditRemaining={isTestProposal ? 0 : Math.max(0, Math.round((firstPaymentCredit - schedule.creditApplied) * 100) / 100)}
                             creditRemainingReason={typeof assessmentCreditReason === "string" ? assessmentCreditReason : ""}
                             creditApplied={isTestProposal ? 0 : firstPaymentCredit}
@@ -2441,6 +2488,7 @@ function OfferProposalPreviewView({
               <ComplexityWhyList
                 lines={livePublic ? publicComplexityWhy : staffComplexityWhy}
                 tierName={options[bundleTier].name}
+                perTransactionLine={perTransactionLine}
               />
 
               <DesktopMigrationSummary migration={desktopMigrationBlock} />

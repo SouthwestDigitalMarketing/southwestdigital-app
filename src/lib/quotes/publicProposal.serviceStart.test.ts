@@ -45,6 +45,18 @@ describe("spec 06 public whitelist", () => {
     expect(JSON.stringify(result)).not.toContain("October");
   });
 
+  it("publishes the monthly-alongside-cleanup flag only when active", () => {
+    const on = toPublicBookkeepingProposal({
+      assessment: { serviceStartMonth: "2026-12", monthlyAlongsideCleanup: true },
+      pricing,
+    });
+    expect(on.assessment).toMatchObject({ serviceStartMonth: "2026-12", monthlyAlongsideCleanup: true });
+    const noMonth = toPublicBookkeepingProposal({ assessment: { monthlyAlongsideCleanup: true }, pricing });
+    expect(noMonth.assessment).not.toHaveProperty("monthlyAlongsideCleanup");
+    const off = toPublicBookkeepingProposal({ assessment: { serviceStartMonth: "2026-12" }, pricing });
+    expect(off.assessment).not.toHaveProperty("monthlyAlongsideCleanup");
+  });
+
   it("exposes only the remaining-credit amount and reason from a stored checkout", () => {
     expect(publicCreditCarryoverForCheckout({
       creditApplied: 1100,

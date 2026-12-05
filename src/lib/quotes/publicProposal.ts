@@ -13,8 +13,10 @@ import {
   toPublicDesktopMigration,
 } from "@/lib/quotes/desktopMigration";
 import { desktopMigrationChoiceLabel } from "@/lib/quotes/desktopMigrationWiring";
+import { toPublicPerTransactionWhy } from "@/lib/quotes/packagePricing";
 import {
   isServiceStartMonth,
+  readMonthlyAlongsideCleanup,
   readCreditCarryover,
 } from "@/lib/quotes/serviceStart";
 import {
@@ -468,12 +470,21 @@ export function toPublicBookkeepingProposal(
   // payloads stay byte-identical (the legacy toEqual test pins the shape).
   const serviceStartMonth = publicServiceStartMonthForSnapshot(snapshotValue);
   const firstPaymentCreditReason = publicFirstPaymentCreditReasonForSnapshot(snapshotValue);
+  // Monthly alongside cleanup (Tom, 2026-12-05): only the boolean crosses,
+  // and only when active (flag + valid month), so legacy payloads stay
+  // byte-identical. The select route reads it back from this payload.
+  const monthlyAlongsideCleanup = readMonthlyAlongsideCleanup(record(snapshot).assessment) !== null;
+  // Per-transaction rule (Tom, 2026-12-05): the whitelisted numbers behind
+  // the "Why this price" sentence. Spread only when the offer was priced by
+  // the rule, so legacy payloads stay byte-identical.
+  const perTransactionWhy = toPublicPerTransactionWhy(snapshot.pricing);
   return {
     accountInventory,
     assessment: {
       ...assessment,
       ...(serviceStartMonth !== null ? { serviceStartMonth } : {}),
       ...(firstPaymentCreditReason !== null ? { firstPaymentCreditReason } : {}),
+      ...(monthlyAlongsideCleanup ? { monthlyAlongsideCleanup: true as const } : {}),
       additionalOptions: remapPublicDescription(assessment.additionalOptions, catalogCopy),
       bonuses: remapPublicDescription(assessment.bonuses, catalogCopy),
     },
@@ -489,6 +500,7 @@ export function toPublicBookkeepingProposal(
     ...(cleanupPlan !== null ? { cleanupPlan } : {}),
     // Spec 05 sized migration; same conditional-spread rule as the plan.
     ...(desktopMigration !== null ? { desktopMigration } : {}),
+    ...(perTransactionWhy !== null ? { perTransactionWhy } : {}),
     // Per-tier Why lists for the tier tabs (selected tab's amounts); null for
     // legacy. `complexityWhy` stays as the maintain-tier alias.
     complexityWhyByTier: publicComplexityWhyByTierForSnapshot(snapshotValue),

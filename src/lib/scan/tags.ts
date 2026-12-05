@@ -2,7 +2,7 @@ import type { EngagementStatus, PrismaClient } from "@prisma/client";
 import { ContactTagKind } from "@prisma/client";
 import { applyPipeTag } from "@/lib/pipe/tags";
 import { PIPE_PROSPECTS_KEY } from "@/lib/pipe/deals";
-import { postScanFinding } from "@/lib/scanner/post";
+import { postScanFinding } from "@/lib/scan/findings";
 import type { ScanChange } from "./scan";
 
 /**

@@ -126,11 +126,13 @@ export default async function ProposalReceiptPage({ params }: { params: Promise<
                     brandName={brand.name}
                     annual={checkout.hasTwelveMonthAgreement}
                     mentionFileFee={agreementMentionsFileFee(quote.engagement.agreementText ?? "")}
+                    alongsideStartMonth={checkout.monthlyAlongsideCleanup ? checkout.serviceStartMonth ?? null : null}
                   />
                 </div>
               ) : null}
               {checkout.hasTwelveMonthAgreement && (checkout.cleanupMonths ?? 0) === 0 ? <p>12-month service total: {formatUsd(checkout.recurringMonthlyTotal)} × 12 = {formatUsd(Math.round(checkout.recurringMonthlyTotal * 1200) / 100)}, paid monthly. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-              {checkout.hasTwelveMonthAgreement && (checkout.cleanupMonths ?? 0) > 0 ? <p>12-month service total: {formatUsd(checkout.recurringMonthlyTotal)} × 12 = {formatUsd(Math.round(checkout.recurringMonthlyTotal * 1200) / 100)}. Not due today; billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+              {checkout.hasTwelveMonthAgreement && (checkout.cleanupMonths ?? 0) > 0 && checkout.monthlyAlongsideCleanup ? <p>12-month service total: {formatUsd(checkout.recurringMonthlyTotal)} × 12 = {formatUsd(Math.round(checkout.recurringMonthlyTotal * 1200) / 100)}, paid in full today; service runs alongside cleanup. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+              {checkout.hasTwelveMonthAgreement && (checkout.cleanupMonths ?? 0) > 0 && !checkout.monthlyAlongsideCleanup ? <p>12-month service total: {formatUsd(checkout.recurringMonthlyTotal)} × 12 = {formatUsd(Math.round(checkout.recurringMonthlyTotal * 1200) / 100)}. Not due today; billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
               <p>See the signed agreement below for the service stages and monthly billing start.</p>
             </div>
           ) : null}

@@ -58,6 +58,7 @@ interface ExpectedPackage {
   assessmentOneTimeAdjustments: number;
   totalOneTimeBeforeManual: number;
   totalOneTime: number;
+  perTransaction?: unknown;
 }
 
 function pkg(
@@ -280,7 +281,12 @@ describe("spec 02 golden: legacy builder package pricing", () => {
     );
   });
 
-  it("derives the 500-999 band from account inventory (3 x 200/mo)", () => {
+  // Tom 2026-12-05: an offer with an account inventory now prices per
+  // transaction (600/mo x $3.00 = $1,800 Maintain; Improve = ceil5(x1.25),
+  // Grow = ceil5(x1.5)). The band is still derived for scoring/rationale.
+  // Before the rule this case priced 400 / 450 / 600.
+  it("prices an account inventory per transaction (3 x 200/mo = 600 x $3.00)", () => {
+    const basis = { rate: 3, monthlyTransactions: 600, amount: 1800, minimum: 250, base: 1800 };
     checkGolden(
       noHistory({
         ...freshAssessment(),
@@ -303,9 +309,9 @@ describe("spec 02 golden: legacy builder package pricing", () => {
           ],
           watchouts: [],
         },
-        grow: pkg("standard", 600, 0, 0, 0, 0),
-        improve: pkg("standard", 450, 0, 0, 0, 0),
-        maintain: pkg("standard", 400, 0, 0, 0, 0),
+        grow: { ...pkg("standard", 2700, 0, 0, 0, 0), perTransaction: { ...basis, monthly: 2700 } },
+        improve: { ...pkg("standard", 2250, 0, 0, 0, 0), perTransaction: { ...basis, monthly: 2250 } },
+        maintain: { ...pkg("standard", 1800, 0, 0, 0, 0), perTransaction: { ...basis, monthly: 1800 } },
         cleanupCard: {
           amountLabel: "$500",
           detailRows: ["Onboarding (due at signing): $500"],

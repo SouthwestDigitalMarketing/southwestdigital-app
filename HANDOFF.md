@@ -9,16 +9,34 @@ prod copy db `swapp_phases` (migration applied there); sign in as thomas@bookkee
   Beats, B-roll, Screens, Graphics, Animations / Build, Review, Publish, Results), score bar (~ = estimate),
   Johnny modal (`/api/showrunner/johnny`, one-use token), Improve idea/hook/script (`/api/showrunner/improve`),
   Spark idea generator (`/api/showrunner/ideas`), Gemini Flash→Flash-Lite fallback in llm.ts.
-- In flight at wrap-up: workflow adding Plan/Make/Ship group tabs, Map step, search demand (Google+YouTube
-  autocomplete) and live channel map (`ShowrunnerStudio.searchDemand`, `.channelMap`), Spark evidence. Snapshot
-  committed as WIP; re-run tsc/eslint/vitest and a 390px browser pass before trusting it.
-- Checks before the WIP: tsc clean (except leaflet / stale .next types), 258 showrunner tests pass, all
-  phases render at 390px and 1440px.
-- Before merge: apply migration `20261205120000_showrunner_plan_phases` to prod (Tom sees the command first);
-  rebase on origin/main. Local-only: `src/app/api/proposal/[token]` is moved aside to run `next dev` (main's
+- Map, weekly search demand (Google+YouTube autocomplete), live channel map, gap cards and Spark evidence are now
+  implemented. Commit `738178f` adds them; main was merged locally (do not rebase the already-published branch).
+- Checks: `npm test` 2,948 passed / 5 skipped; `npm run lint` 0 errors / 11 existing warnings; `npm run typecheck`
+  passes after `npx next typegen` clears a stale `.next/types` route reference.
+- Still needed: Tom's signed-in 390px browser pass and a real search refresh. `http://100.98.89.93:3110/showrunner`
+  currently redirects to `/login`; agents do not sign in for Tom.
+- Before merge: apply migration `20261205120000_showrunner_plan_phases` to prod (Tom sees the command first).
+  Local-only: `src/app/api/proposal/[token]` is moved aside to run `next dev` (main's
   slug clash, reported to Ummon) — never commit that deletion.
 - ripley follow-ups (not built): auto-tag clips to beats, auto screen capture + robot-check flag, hold build
   for approvals, read publish details, YouTube "up next" capture in a signed-out Chrome.
+## 2026-12-05 — Phone pomodoro timer (Ummon)
+
+Tom: add the pomodoro timer to SWapp so a phone can sit on the desk in landscape or portrait.
+Branch `ummon/pomodoro-phone` from `origin/main`. Staff route `/pomodoro` (sidebar **Timer**, `g t`):
+full-screen, same 25/5/15 rhythm as the Mac app, setup screen for length + rhythm, wake-lock while
+running, localStorage so a refresh keeps the round. No server state.
+
+A 15-minute sitting used to keep 25/5 selected. Rhythm list now hides any focus round longer than
+the length, Start ignores a too-long focus, and a one-line summary says what Start will do.
+
+The running clock bar is the whole session: blue work blocks and green rest blocks, same as the
+Mac menu-bar. `/pomodoro` paints html/body black and sets `viewport-fit=cover` so iOS landscape
+does not show a white home-indicator strip.
+
+The running view is the clock. Controls hide after Start. Tap the screen to bring them back,
+including **Full screen**, which uses the browser fullscreen API so Safari's white home-indicator
+bar can go away. Tap Start also requests fullscreen (same gesture).
 
 ## 2026-12-03 — Speaking calls go through Quo (Ummon)
 
@@ -409,6 +427,18 @@ the Mailroom web app; dalliance's `mail`/`cal` forward to ripley. GitHub `lochsi
 archived (read-only); local checkouts in the Trash. Left alone: dalliance's old checkout, which holds
 uncommitted `gdrive` (Google Drive) work its `~/.local/bin/gdrive` still runs. Older notes below that
 name `~/projects/mailroom-app` are history.
+
+## 2026-12-05 — Van removed (Donna)
+
+Tom no longer wants Van in SWapp. The code as it stood (origin/main 5c98f4d) is kept on the
+branch `archive/van`; restore from there. Removed: `src/app/(app)/van/` (5 tab pages, layout,
+load, client, actions + test), `src/lib/van/` (plan, starter + test), the AppShell **Van** nav line
+(and its Caravan icon import) and the `nav.van` / `g v` command. **Kept on purpose:** the `VanHunt`
+Prisma model, the `Brand.vanHunt` relation and table (migration `20261128160000_van_hunt`).
+Dropping the table deletes production rows, which needs Tom's yes; if he gives it, add a migration
+that drops `VanHunt` and its policy, and remove the model. `~/Documents/van` is untouched.
+Checks: tsc clean; lint 0 errors (11 old warnings); vitest 2,764 passed / 5 skipped; `next build` ok.
+The two 2026-11-28 Van entries below are history.
 
 ## 2026-11-28 — Van: tabs, savings bar, one top pick (Donna)
 

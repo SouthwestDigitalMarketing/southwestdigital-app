@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { staffProposalHref } from "@/lib/quotes/staffLinks";
 import { prisma } from "@/lib/prisma";
 import { requireQuoteStaff } from "@/lib/quotes/access";
 import { quoteContactSummaryFromSnapshot } from "@/lib/quotes/clientInfo";
@@ -125,7 +126,7 @@ export default async function OldLinksReviewPage({
                         <td className="px-4 py-3">
                           {row.publicToken ? (
                             <a
-                              href={`/proposal/${row.publicToken}?staffPreview=1`}
+                              href={staffProposalHref(`/proposal/${row.publicToken}`, { staffAccess: true })}
                               target="_blank"
                               rel="noreferrer"
                               className="underline"

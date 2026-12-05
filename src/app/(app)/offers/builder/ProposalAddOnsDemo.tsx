@@ -36,6 +36,7 @@ import {
   proposalServiceAddOns,
   serviceIsApplicable,
 } from "@/lib/quotes/proposalServices";
+import { BUDGET_REPORTING_OFFER_KEY } from "@/lib/quotes/budgetReportingPrice";
 import {
   proposalCatalogItemApplicability,
   type ProposalOptionCatalogItem,
@@ -541,14 +542,28 @@ export default function ProposalAddOnsDemo({
                                                 ? `${catalogHref}&service=${encodeURIComponent(catalogItem.id)}`
                                                 : undefined
                                             }
-                                            onApply={(next) => {
-                                              change((saved) =>
-                                                applyServiceConfiguration(
-                                                  saved,
-                                                  row.id,
-                                                  next,
-                                                ),
-                                              );
+                                            budgetLineCount={
+                                              row.id ===
+                                              BUDGET_REPORTING_OFFER_KEY
+                                                ? current.budgetLineCount
+                                                : undefined
+                                            }
+                                            onApply={(next, extras) => {
+                                              change((saved) => {
+                                                const applied =
+                                                  applyServiceConfiguration(
+                                                    saved,
+                                                    row.id,
+                                                    next,
+                                                  );
+                                                return extras
+                                                  ? {
+                                                      ...applied,
+                                                      budgetLineCount:
+                                                        extras.budgetLineCount,
+                                                    }
+                                                  : applied;
+                                              });
                                               setEditingId(null);
                                             }}
                                             onCancel={() => setEditingId(null)}

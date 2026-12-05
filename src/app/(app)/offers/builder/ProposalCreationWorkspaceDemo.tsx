@@ -18,6 +18,7 @@ import {
   announceProposalBuilderStateChange,
   assessmentStorageKey,
 } from "./ProposalBuilderStorage";
+import { ensureCurrentOfferBuilderHydrated, type OfferHydrationStatus } from "./offerBuilderHydration";
 import { useProposalBuilderStateSync } from "./useProposalBuilderStateSync";
 import {
   formatPersonName,
@@ -63,7 +64,10 @@ import {
   applyGrowPriceOverride,
   buildPackagePricing,
   countValue,
+  DEFAULT_PRICE_PER_TRANSACTION,
   getMonthlyRateBreakdown,
+  perTransactionBasis,
+  resolvePricePerTransaction,
   hasComplexRealEstateOperations,
   knownPaymentPlatformCount,
   knownRealEstateOperationCount,
@@ -121,8 +125,10 @@ import {
   type CleanupPlan,
 } from "@/lib/quotes/cleanupPlan";
 import {
+  currentServiceStartMonth,
   formatServiceStartMonth,
   isServiceStartMonth,
+  monthlyAlongsideStartText,
   normalizeServiceStartMonth,
   serviceStartMonthForPlan,
 } from "@/lib/quotes/serviceStart";
@@ -134,6 +140,10 @@ import {
   setCleanupWrapUpOverride,
 } from "./cleanupPlanState";
 import CleanupWrapUpCard from "./CleanupWrapUpCard";
+import {
+  normalizeBudgetLineCount,
+  resolveBudgetReportingPrice,
+} from "@/lib/quotes/budgetReportingPrice";
 
 export {
   reconcileProposalAssessmentWithCatalog,
@@ -430,6 +440,13 @@ export type AssessmentState = {
    * plan, the wrap-up month. An explicit month always wins.
    */
   serviceStartMonth: string;
+  /**
+   * Owner decision (Tom, 2026-12-05): start monthly service on
+   * `serviceStartMonth` while the cleanup runs, instead of at wrap-up. The
+   * first month is due at signing with onboarding. Absent/false = today's
+   * behaviour; only active with a valid `serviceStartMonth`.
+   */
+  monthlyAlongsideCleanup?: boolean;
   showOriginalOneTimePrices: boolean;
   annualSavingsPercent: number;
   packageNames: ProposalPackageNames;
@@ -448,6 +465,9 @@ export type AssessmentState = {
   projectTrackingPriceOverride: number | null;
   offerBudgetReporting: boolean;
   budgetReportingPriceOverride: number | null;
+  // Budget add-on price input: P&L accounts with activity in the last 12
+  // months. Null = not counted yet (priced at the minimum).
+  budgetLineCount: number | null;
   offerSalesTaxFiling: boolean;
   salesTaxFilingPriceOverride: number | null;
   includeRegisteredAgentService: boolean;
@@ -478,6 +498,13 @@ export type AssessmentState = {
   cleanupPurchasedOrSoldPropertiesCount: CountValue;
   discretionaryMultiplier: number;
   discretionaryMultiplierNote: string;
+  /**
+   * Per-transaction rate (Tom, 2026-12-05): Maintain monthly = rate x the
+   * account inventory's average monthly transactions. Defaults to
+   * DEFAULT_PRICE_PER_TRANSACTION; stored snapshots from before the rule
+   * gain it only when loaded and re-saved in the builder.
+   */
+  pricePerTransaction: number;
   currentBookkeepingStatus: string;
   assessmentNotes: string;
   qboAccessStatus: QboAccessStatus;
@@ -599,6 +626,7 @@ const INITIAL_ASSESSMENT: AssessmentState = {
   projectTrackingPriceOverride: null,
   offerBudgetReporting: false,
   budgetReportingPriceOverride: null,
+  budgetLineCount: null,
   offerSalesTaxFiling: false,
   salesTaxFilingPriceOverride: null,
   includeRegisteredAgentService: false,
@@ -621,6 +649,7 @@ const INITIAL_ASSESSMENT: AssessmentState = {
   cleanupPurchasedOrSoldPropertiesCount: 0,
   discretionaryMultiplier: 1,
   discretionaryMultiplierNote: "",
+  pricePerTransaction: DEFAULT_PRICE_PER_TRANSACTION,
   currentBookkeepingStatus: "",
   assessmentNotes: "",
   qboAccessStatus: "not_requested",
@@ -648,7 +677,7 @@ export function getProjectTrackingPrice(assessment: AssessmentState) {
 }
 
 export function getBudgetReportingPrice(assessment: AssessmentState) {
-  return assessment.budgetReportingPriceOverride ?? 150;
+  return resolveBudgetReportingPrice(assessment);
 }
 
 export function getSalesTaxFilingPrice(assessment: AssessmentState) {
@@ -1117,6 +1146,18 @@ function parseCountInput(value: string): CountValue {
   return value === "" ? "" : Number(value) || 0;
 }
 
+/**
+ * Raw rate while typing: an empty or invalid field stores 0 so the input can
+ * be cleared; pricing reads 0 as the $3.00 fallback
+ * (`resolvePricePerTransaction`).
+ */
+export function parsePricePerTransactionInput(value: string) {
+  if (value.trim() === "") return 0;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  return resolvePricePerTransaction(parsed);
+}
+
 function parseMultiplierInput(value: string) {
   if (value === "") return 1;
 
@@ -1334,6 +1375,7 @@ export function mergeStoredAssessment(
             ? parsed.annualSavingsPercent
             : initialState.annualSavingsPercent,
       }),
+      budgetLineCount: normalizeBudgetLineCount(parsed.budgetLineCount),
       realEstateOperations: Array.isArray(parsed.realEstateOperations)
         ? parsed.realEstateOperations
         : initialState.realEstateOperations,
@@ -1575,11 +1617,25 @@ export function useProposalAssessmentDemoState({
 
   useEffect(() => {
     if (!persistState && !syncExternal) return;
-    const timeoutId = window.setTimeout(() => {
-      setAssessment(readStoredAssessment(storageKey, initialAssessment, true));
-      setStorageReady(true);
-    }, 0);
-    return () => window.clearTimeout(timeoutId);
+    let cancelled = false;
+    let timeoutId: number | undefined;
+    // A writer must not read (and then persist) until a saved offer has been
+    // loaded into this browser — INCIDENT 2026-12-05, see offerBuilderHydration.
+    // On "failed" storage never becomes ready, so nothing is persisted.
+    const hydrated = persistState
+      ? ensureCurrentOfferBuilderHydrated()
+      : Promise.resolve<OfferHydrationStatus>("ready");
+    void hydrated.then((status) => {
+      if (cancelled || status !== "ready") return;
+      timeoutId = window.setTimeout(() => {
+        setAssessment(readStoredAssessment(storageKey, initialAssessment, true));
+        setStorageReady(true);
+      }, 0);
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
     // Matches the contact-info twin: initialAssessment is a fresh object each
     // render, so including it would re-run this effect on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1911,6 +1967,7 @@ export function getProposalPricingSnapshotData(assessment: AssessmentState) {
         totalOneTime: 1,
       };
       delete priced.complexity;
+      delete priced.perTransaction;
       packagePricing[pkg.id] = priced;
     }
   }
@@ -2175,6 +2232,8 @@ export default function ProposalCreationWorkspaceDemo({
   const { baseItems: maintainBaseItems, adjustmentItems: maintainAdjustmentItems } =
     getMonthlyRateBreakdown(MAINTAIN_PACKAGE, pricingAssessment, maintainPricing.complexityLevel);
   const maintainBaseMonthlyTotal = maintainBaseItems.reduce((sum, item) => sum + item.amount, 0);
+  // Per-transaction rule basis for the Adjustments hint (null = band pricing).
+  const maintainPerTransactionBasis = perTransactionBasis(pricingAssessment);
   const labelFor = (options: readonly { value: string; label: string }[], value: string) =>
     value ? options.find((option) => option.value === value)?.label ?? value : "Not set";
   const selectedLabels = (options: readonly { value: string; label: string }[], values: string[]) =>
@@ -2256,6 +2315,9 @@ export default function ProposalCreationWorkspaceDemo({
     ],
     "Required Adjustments": [
       ["Calculated adjustments", maintainAdjustmentItems.map((item) => `${item.label}: ${formatCurrency(item.amount, "/mo")}`).join("\n") || "No adjustments applied"],
+      ...(maintainPerTransactionBasis
+        ? [["Price per transaction", `$${maintainPerTransactionBasis.rate.toFixed(2)}`] as [string, string]]
+        : []),
       ["Adjusted monthly rate", formatCurrency(maintainPricing.monthly, "/mo")],
       ["Discretionary multiplier", `${assessment.discretionaryMultiplier}x`],
       ...(assessment.discretionaryMultiplier !== 1 ? [["Override reason", assessment.discretionaryMultiplierNote] as [string, string]] : []),
@@ -3412,6 +3474,39 @@ export default function ProposalCreationWorkspaceDemo({
                             )}
                           </div>
                           <div className="grid gap-4 border-t border-slate-200 px-5 py-4 md:grid-cols-[220px_minmax(0,1fr)]">
+                            <FieldLabel label="Price per transaction">
+                              <div className="relative">
+                                <span className="pointer-events-none absolute inset-y-0 left-3 inline-flex items-center text-base font-semibold text-slate-400">
+                                  $
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0.01}
+                                  step="0.25"
+                                  aria-label="Price per transaction"
+                                  value={assessment.pricePerTransaction || ""}
+                                  placeholder={DEFAULT_PRICE_PER_TRANSACTION.toFixed(2)}
+                                  onChange={(event) =>
+                                    updateAssessment(
+                                      "pricePerTransaction",
+                                      parsePricePerTransactionInput(event.target.value),
+                                    )
+                                  }
+                                  className={`${INPUT_CLASS_NAME} pl-8`}
+                                />
+                              </div>
+                            </FieldLabel>
+                            <p className="self-center text-sm text-slate-500">
+                              {maintainPerTransactionBasis
+                                ? `Maintain = ${maintainPerTransactionBasis.monthlyTransactions.toLocaleString("en-US")} average transactions per month × the rate${
+                                    maintainPerTransactionBasis.amount < maintainPerTransactionBasis.minimum
+                                      ? `, raised to the ${formatCurrency(maintainPerTransactionBasis.minimum, "/mo")} minimum`
+                                      : ""
+                                  }. The multiplier applies after.`
+                                : "Used once the account inventory lists an open account. Until then the monthly price uses the transaction band."}
+                            </p>
+                          </div>
+                          <div className="grid gap-4 border-t border-slate-200 px-5 py-4 md:grid-cols-[220px_minmax(0,1fr)]">
                             <FieldLabel label="Annual Savings">
                               <div className="relative">
                                 <input
@@ -3476,13 +3571,59 @@ export default function ProposalCreationWorkspaceDemo({
                               const wrapMonth = storedPlan && getCleanupMonthCount(assessment) > 0
                                 ? serviceStartMonthForPlan(storedPlan)
                                 : null;
-                              // With a cleanup plan the start month is always
-                              // the wrap-up month: read-only, no override. A
-                              // stale explicit month stays stored but is
-                              // ignored everywhere (checkout, display,
-                              // agreement).
+                              // With a cleanup plan the start month is the
+                              // wrap-up month: read-only, no override — unless
+                              // staff starts monthly service now, alongside
+                              // the cleanup (Tom, 2026-12-05). Then the month
+                              // is editable and the first month is due at
+                              // signing. Unchecked (the default), a stale
+                              // explicit month stays stored but is ignored
+                              // everywhere (checkout, display, agreement).
                               if (wrapMonth) {
+                                const alongside = assessment.monthlyAlongsideCleanup === true;
+                                const alongsideToggle = (
+                                  <label className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-medium text-slate-700">
+                                    <input
+                                      type="checkbox"
+                                      checked={alongside}
+                                      onChange={(event) => {
+                                        const checked = event.target.checked;
+                                        updateAssessment("monthlyAlongsideCleanup", checked);
+                                        if (checked && !isServiceStartMonth(assessment.serviceStartMonth)) {
+                                          updateAssessment("serviceStartMonth", currentServiceStartMonth());
+                                        }
+                                      }}
+                                      className="h-4 w-4 rounded border-slate-300 text-brandnavy focus:ring-brandnavy"
+                                    />
+                                    <span><span className="block">Start monthly service now, alongside the cleanup</span><span className="block text-base font-normal text-slate-500">The first month is due at signing with onboarding. Cleanup pricing and installments do not change.</span></span>
+                                  </label>
+                                );
+                                if (alongside) {
+                                  const alongsideMonth = isServiceStartMonth(assessment.serviceStartMonth)
+                                    ? assessment.serviceStartMonth
+                                    : currentServiceStartMonth();
+                                  return (<>
+                                    {alongsideToggle}
+                                    <FieldLabel label="Service starts">
+                                      <input
+                                        type="month"
+                                        value={alongsideMonth}
+                                        onChange={(event) => {
+                                          // Never clear the month while the option is on.
+                                          if (isServiceStartMonth(event.target.value)) {
+                                            updateAssessment("serviceStartMonth", event.target.value);
+                                          }
+                                        }}
+                                        className={INPUT_CLASS_NAME}
+                                      />
+                                    </FieldLabel>
+                                    <p className="mt-2 text-base text-slate-500">
+                                      {`Starts on the 1st, full first month. Client sees: ${monthlyAlongsideStartText(alongsideMonth, { prepaidAnnual: false })}`}
+                                    </p>
+                                  </>);
+                                }
                                 return (<>
+                                  {alongsideToggle}
                                   <FieldLabel label="Service starts">
                                     <input
                                       type="month"

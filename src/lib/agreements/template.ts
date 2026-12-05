@@ -17,6 +17,7 @@ import {
   annualServiceStartText,
   firstMonthFullText,
   isServiceStartMonth,
+  monthlyAlongsideStartText,
   serviceStartMonthForPlan,
   serviceStartText,
 } from "@/lib/quotes/serviceStart";
@@ -48,6 +49,13 @@ export function agreementMentionsFileFee(agreementText: string): boolean {
 /** Appended to the $150 file-maintenance bullet only when a cleanup plan exists. */
 export const FILE_MAINTENANCE_NO_STACKING_SENTENCE =
   "Once the wrap-up date has passed, the extension rate in the Cleanup Wrap-Up and Extension clause replaces this fee for that month; the two never apply to the same month.";
+
+/**
+ * Appended to the $150 file-maintenance bullet instead of the no-stacking
+ * sentence when monthly service runs alongside the cleanup.
+ */
+export const FILE_MAINTENANCE_ALONGSIDE_SENTENCE =
+  "While monthly service is running, this fee is not charged; the two never apply to the same month.";
 
 export const DEFAULT_AGREEMENT_TEMPLATE_KEY = "bookkeeping-services";
 export const DEFAULT_AGREEMENT_TEMPLATE_NAME = "Bookkeeping Services Agreement";
@@ -249,6 +257,15 @@ export type AgreementRenderInput = {
    * renders byte-identical to today.
    */
   serviceStartMonth?: string | null;
+  /**
+   * Monthly service runs alongside the cleanup from `serviceStartMonth`
+   * (stored checkout `monthlyAlongsideCleanup`, Tom 2026-12-05). On a staged
+   * cleanup agreement with a valid month: the first month (or prepaid year)
+   * is listed as due today, the start rule names the month, and a late
+   * wrap-up bills nothing beyond the running monthly service. Absent renders
+   * byte-identical to today.
+   */
+  monthlyAlongsideCleanup?: boolean | null;
   /** Client-readable reason for the applied credit; the default label when absent. */
   firstPaymentCreditReason?: string | null;
   /**
@@ -366,12 +383,21 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
   // line joins the wrap-up rule (annual variant on a 12-month term, matching
   // the proposal payment plan). Under pre-selection length wording no month
   // is shown at all. Absent or junk renders byte-identical to today.
+  // Monthly alongside cleanup: the explicit month wins over the wrap-up
+  // month, and (being a fixed staff date, never a stale default) it shows
+  // under length wording too.
+  const alongsideStartMonth = staged && input.hasCleanup && input.monthlyAlongsideCleanup === true
+    && isServiceStartMonth(input.serviceStartMonth)
+    ? input.serviceStartMonth
+    : null;
   const planStartMonth = cleanupPlan ? serviceStartMonthForPlan(cleanupPlan) : null;
   const displayStartMonth = !staged ? null
-    : planStartMonth ?? (isServiceStartMonth(input.serviceStartMonth) ? input.serviceStartMonth : null);
-  const showStartMonth = displayStartMonth !== null && input.wrapUpDateWording !== "length";
+    : alongsideStartMonth ?? planStartMonth ?? (isServiceStartMonth(input.serviceStartMonth) ? input.serviceStartMonth : null);
+  const showStartMonth = displayStartMonth !== null && (alongsideStartMonth !== null || input.wrapUpDateWording !== "length");
   const termStartText = input.agreementTerm === "12-month" ? annualServiceStartText : serviceStartText;
-  const ongoingStartText = cleanupPlan
+  const ongoingStartText = alongsideStartMonth
+    ? monthlyAlongsideStartText(alongsideStartMonth, { prepaidAnnual: input.agreementTerm === "12-month" })
+    : cleanupPlan
     ? input.wrapUpDateWording === "length"
       ? monthlyStartLengthText({ hasCleanup: true, plan: cleanupPlan, prepaidAnnual: input.agreementTerm === "12-month" })
       : `${monthlyStartText({ hasCleanup: true, plan: cleanupPlan, prepaidAnnual: input.agreementTerm === "12-month" })}${showStartMonth && displayStartMonth ? ` ${termStartText(displayStartMonth)}` : ""}`
@@ -382,7 +408,9 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
         : (input.hasCleanup ? CLEANUP_MONTHLY_START_TEXT : NO_CLEANUP_MONTHLY_START_TEXT);
   const scopeLines = [
     `${input.brandName} will provide the ${packageName} for ${input.clientName}.`,
-    staged && input.hasCleanup
+    staged && input.hasCleanup && alongsideStartMonth
+      ? `This initial payment covers onboarding and discovery, ${input.agreementTerm === "12-month" ? "your first 12 months" : "your first month"} of monthly service, plus any separately selected one-time add-ons. Historical cleanup is estimated only and is not authorized for performance or charged by this payment.`
+      : staged && input.hasCleanup
       ? "This initial payment covers onboarding and discovery, plus any separately selected one-time add-ons. Historical cleanup is estimated only and is not authorized for performance or charged by this payment."
       : input.hasCleanup
       ? "This engagement includes historical cleanup/catchup bookkeeping and ongoing monthly bookkeeping."
@@ -425,7 +453,7 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
       ? `${staged && input.hasCleanup ? "Onboarding + Discovery" : "Onboarding Fee"}:         ${formatCurrency(input.onboardingFee ?? 0)}`
       : `${staged && input.hasCleanup ? "Onboarding + Discovery" : "Onboarding Fee"}:         Waived`,
     ...companyOneTimeLines.map((line) => `${line.label}: ${formatCurrency(line.amount)} (one-time)`),
-    staged && !input.hasCleanup
+    staged && (!input.hasCleanup || alongsideStartMonth)
       ? input.agreementTerm === "12-month"
         ? `12 Months of Service (due today): ${formatCurrency(input.recurringMonthlyTotal ?? 0)} × 12 = ${formatCurrency(Math.round((input.recurringMonthlyTotal ?? 0) * 1200) / 100)}`
         : `First Month (due today): ${formatCurrency(input.recurringMonthlyTotal ?? 0)}`
@@ -436,7 +464,9 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
     `Total Due Upon Signing: ${formatCurrency(input.amountDueNow ?? 0)}`,
     remainingCreditLine(input.creditRemaining, input.creditRemainingReason),
     staged && input.agreementTerm === "12-month"
-      ? input.hasCleanup
+      ? input.hasCleanup && alongsideStartMonth
+        ? `12-Month Service Total: ${formatCurrency(input.recurringMonthlyTotal ?? 0)} × 12 months = ${formatCurrency(Math.round((input.recurringMonthlyTotal ?? 0) * 1200) / 100)}. Paid in full today at the discounted annual rate; excludes onboarding, cleanup, and one-time add-ons. The 12-month term begins on the service start date and runs alongside cleanup.`
+        : input.hasCleanup
         ? `12-Month Service Total: ${formatCurrency(input.recurringMonthlyTotal ?? 0)} × 12 months = ${formatCurrency(Math.round((input.recurringMonthlyTotal ?? 0) * 1200) / 100)}. Not due today; billed at the discounted annual rate when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.`
         : `12-Month Service Total: ${formatCurrency(input.recurringMonthlyTotal ?? 0)} × 12 months = ${formatCurrency(Math.round((input.recurringMonthlyTotal ?? 0) * 1200) / 100)}. Paid in full today at the discounted annual rate; excludes onboarding, cleanup, and one-time add-ons. The 12-month term begins on the confirmed service start date.` : null,
     "Recurring monthly services are billed according to the selected term. Any change to scope or pricing requires written agreement.",
@@ -482,11 +512,11 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
     const mentionsFileFee = agreementMentionsFileFee(withSchedule);
     withSchedule = withSchedule.replace(
       FILE_MAINTENANCE_SENTENCE,
-      `$& ${FILE_MAINTENANCE_NO_STACKING_SENTENCE}`,
+      `$& ${alongsideStartMonth ? FILE_MAINTENANCE_ALONGSIDE_SENTENCE : FILE_MAINTENANCE_NO_STACKING_SENTENCE}`,
     );
     const wrapUpLine = input.wrapUpDateWording === "length" ? cleanupWrapUpLengthText(cleanupPlan) : cleanupWrapUpText(cleanupPlan);
     const cleanupClauseBody =
-      `${wrapUpLine}\n\n${cleanupExtensionClauseText({ monthlyRate: extensionRate, brandName: input.brandName, mentionFileFee: mentionsFileFee })}`;
+      `${wrapUpLine}\n\n${cleanupExtensionClauseText({ monthlyRate: extensionRate, brandName: input.brandName, mentionFileFee: mentionsFileFee, monthlyAlongside: alongsideStartMonth !== null })}`;
     withSchedule = insertNumberedClauseAfter(
       withSchedule,
       ["Pricing Changes", "Service and Price Guarantee"],
