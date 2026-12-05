@@ -2232,6 +2232,8 @@ model ShowrunnerVideoStatus {
   editors                     Json?
   /// Tom tapped Run editors; ripley runs them, sends the notes on the card and clears this.
   editorsRequestedAt          DateTime?
+  /// What Tom said to the editors (the conversation panel); sent with the request, cleared when they answer.
+  editorsAsk                  String?   @db.Text
   updatedAt                   DateTime  @default(now()) @updatedAt
   brand                       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
 

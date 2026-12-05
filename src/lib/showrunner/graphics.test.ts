@@ -26,6 +26,8 @@ describe("parseEditors", () => {
     });
     expect(out?.editors.map((e) => [e.name, e.state, e.score, e.notes.length])).toEqual([["Claude", "done", 42, 1], ["Grok", "off", null, 0]]);
     expect(parseEditors({ editors: "nope" })).toBeNull();
+    const talked = parseEditors({ editors: [{ name: "Claude", state: "done", notes: [] }], chat: [{ at: "x", from: "Tom", text: "It feels like a vlog." }, { from: "", text: "dropped" }] });
+    expect(talked?.chat).toEqual([{ at: "x", from: "Tom", text: "It feels like a vlog." }]);
   });
 });
 
