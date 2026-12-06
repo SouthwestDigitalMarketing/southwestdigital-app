@@ -56,13 +56,15 @@ export function JourneyWheel({ storyId, journey, videos }: {
               style={{ left: `${left}%`, top: `${top}%` }}
               className="group absolute flex w-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-1 sm:w-28"
             >
+              {/* Hover colors are !important: SWapp's theme rules ([data-theme] .bg-white, .border-slate-300, .text-slate-500)
+                  sit outside Tailwind's layers and would otherwise beat them. */}
               <span
                 className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition duration-150 group-hover:scale-110 group-hover:shadow-md group-focus-visible:scale-110 sm:h-12 sm:w-12 ${
                   isOpen
                     ? "border-slate-900 bg-slate-900 text-white"
                     : filled
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-800 group-hover:border-[#0f172a] group-hover:bg-[#0f172a] group-hover:text-white"
-                      : "border-slate-300 bg-white text-slate-500 group-hover:border-[#0f172a] group-hover:bg-[#0f172a] group-hover:text-white"
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-800 group-hover:!border-[#0f172a] group-hover:!bg-[#0f172a] group-hover:!text-white"
+                      : "border-slate-300 bg-white text-slate-500 group-hover:!border-[#0f172a] group-hover:!bg-[#0f172a] group-hover:!text-white"
                 }`}
               >
                 {at + 1}
