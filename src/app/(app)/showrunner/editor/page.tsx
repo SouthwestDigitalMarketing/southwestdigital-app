@@ -12,6 +12,8 @@ import { createBrandDataContext } from "@/lib/tenancy/context";
 import { startVideoFromMoment } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
 import { VideoCard, cardDate } from "./VideoCard";
+import { SortButton } from "./SortButton";
+import { parseSort, sortRows } from "./sorts";
 import { youtubeId } from "@/lib/showrunner/channel-map";
 import { loadVideoViews } from "@/lib/showrunner/video-views";
 import { Editorial } from "./Editorial";
@@ -28,7 +30,11 @@ export const dynamic = "force-dynamic";
  * The heading, the 100-talk counter and New video from scratch were removed the same day. Johnny's takes waiting on
  * Tom, moments kept for later and the storylines sit above the videos.
  */
-export default async function EditorPage() {
+type Row = { key: string; href: string; thumbnail: string | null; title: string; line: string; score: number | null | undefined; highlight: boolean };
+const cardOf = ({ key, href, thumbnail, title, line, score, highlight }: Row) => ({ key, href, thumbnail, title, line, score: score ?? undefined, highlight });
+
+export default async function EditorPage({ searchParams }: { searchParams: Promise<{ sort?: string | string[] }> }) {
+  const sort = parseSort((await searchParams).sort);
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
   const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });
@@ -79,6 +85,40 @@ export default async function EditorPage() {
         };
       }),
   ].sort((x, y) => y.at.localeCompare(x.at));
+  const rows = episodes.map((episode, order) => {
+    const sending = isInProgressSend(episode);
+    const waiting = !episode.url && isWaitingForYou(
+      Array.isArray(episode.steps) ? (episode.steps as { state: string; label: string }[]) : null,
+      episode.stage,
+    );
+    // Filmed from a plan: the video phases page (Tom, 2026-12-05); older videos keep the episode page.
+    const found = planIdFromInstructions(episode.instructions);
+    const planId = found && planIds.has(found) ? found : null;
+    const stats = views.get(youtubeId(episode.url) ?? "");
+    // Published: the YouTube publish date and views (Tom, 2026-12-06); else ripley's filmed date and state.
+    const line = episode.url && stats?.publishedAt ? `${cardDate(stats.publishedAt)} · Published` : videoListStatus(episode, waiting);
+    const title = videoListTitle(episode);
+    return {
+      key: episode.batch,
+      published: Boolean(episode.url),
+      href: planId ? `/showrunner/video/${encodeURIComponent(planId)}` : `/showrunner/editor/${encodeURIComponent(episode.batch)}`,
+      thumbnail: episode.thumbnail,
+      title,
+      line: stats?.views != null ? `${line} · ${stats.views.toLocaleString("en-US")} ${stats.views === 1 ? "view" : "views"}` : line,
+      score: episode.review ? episode.review.score : undefined,
+      highlight: waiting || sending,
+      // Sort keys (sorts.ts).
+      at: stats?.publishedAt ?? null,
+      views: stats?.views ?? null,
+      order,
+    };
+  });
+  // Still being made (filmed, not public) sit with the drafts; the published ones get a heading and a sort.
+  const working = rows.filter((row) => !row.published).map(cardOf);
+  const published = sortRows(
+    rows.filter((row) => row.published).map((row) => ({ ...row, score: row.score ?? null })),
+    sort,
+  ).map(cardOf);
   return (
     <div className="px-4 py-5 sm:p-8">
       <h1 className="sr-only">Videos</h1>
@@ -101,35 +141,24 @@ export default async function EditorPage() {
             after={draft.discard}
           />
         ))}
-        {episodes.map((episode) => {
-          const sending = isInProgressSend(episode);
-          const waiting = !episode.url && isWaitingForYou(
-            Array.isArray(episode.steps) ? (episode.steps as { state: string; label: string }[]) : null,
-            episode.stage,
-          );
-          // Filmed from a plan: the video phases page (Tom, 2026-12-05); older videos keep the episode page.
-          const found = planIdFromInstructions(episode.instructions);
-          const planId = found && planIds.has(found) ? found : null;
-          const stats = views.get(youtubeId(episode.url) ?? "");
-          // Published: the YouTube publish date and views (Tom, 2026-12-06); else ripley's filmed date and state.
-          const line =
-            episode.url && stats?.publishedAt
-              ? `${cardDate(stats.publishedAt)} · Published`
-              : videoListStatus(episode, waiting);
-          return (
-            <VideoCard
-              key={episode.batch}
-              href={planId ? `/showrunner/video/${encodeURIComponent(planId)}` : `/showrunner/editor/${encodeURIComponent(episode.batch)}`}
-              thumbnail={episode.thumbnail}
-              title={videoListTitle(episode)}
-              line={stats?.views != null ? `${line} · ${stats.views.toLocaleString("en-US")} ${stats.views === 1 ? "view" : "views"}` : line}
-              score={episode.review ? episode.review.score : undefined}
-              highlight={waiting || sending}
-            />
-          );
-        })}
+        {working.map(({ key, ...card }) => (
+          <VideoCard key={key} {...card} />
+        ))}
       </ul>
-      {drafts.length === 0 && episodes.length === 0 ? <p className="mt-4 text-sm text-slate-500">No videos yet.</p> : null}
+      {published.length ? (
+        <section className="mt-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Published videos</h2>
+            <SortButton current={sort} />
+          </div>
+          <ul className="mt-2 flex flex-col gap-2">
+            {published.map(({ key, ...card }) => (
+              <VideoCard key={key} {...card} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {drafts.length === 0 && rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">No videos yet.</p> : null}
       <Editorial later={moments.later} stories={stories} />
     </div>
   );
