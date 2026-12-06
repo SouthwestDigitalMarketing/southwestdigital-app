@@ -155,7 +155,7 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
       <h1 className="sr-only">Videos</h1>
       {/* New video starts by picking a storyline (Tom, 2026-12-06: videos are driven by storylines). */}
       <Link
-        href="/showrunner/start"
+        href="/showrunner/journeys"
         className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700"
       >
         <Plus size={18} aria-hidden="true" /> New video

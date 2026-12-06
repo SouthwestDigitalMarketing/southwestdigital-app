@@ -1,7 +1,7 @@
 import { SectionTabs, SwipeBetweenTabs, type SectionTab } from "@/components/SectionTabs";
 
 // Showrunner and YouTube are one process (Tom, 2026-11-21); /youtube/* redirects here (next.config.ts).
-// Tabs (Tom, 2026-12-05, video phases page): only Overview, Series, Reports, Videos. Leads and Ideas left the tab bar;
+// Tabs (Tom, 2026-12-05, video phases page): Overview, Series, Reports, Journeys (2026-12-06), Videos. Leads and Ideas left the tab bar;
 // their routes still work.
 const TABS: SectionTab[] = [
   // Overview (Tom, 2026-11-25): This Week and This Month became one tab with a Week / Month / Year toggle.
@@ -9,6 +9,8 @@ const TABS: SectionTab[] = [
   { label: "Series", href: "/showrunner/series", also: ["/showrunner/new-series", "/showrunner/studio"] },
   { label: "Reports", href: "/showrunner/reports" },
   // Videos (Tom, 2026-11-25; named Editor at first): pick an episode to change; the editing tools come later.
+  // Journeys (Tom, 2026-12-06): the storylines, each a hero's journey of videos; New video starts here.
+  { label: "Journeys", href: "/showrunner/journeys", also: ["/showrunner/storylines", "/showrunner/start"] },
   { label: "Videos", href: "/showrunner/editor", also: ["/showrunner/video"] },
 ];
 

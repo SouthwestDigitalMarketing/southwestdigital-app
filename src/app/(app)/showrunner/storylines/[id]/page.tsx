@@ -39,7 +39,7 @@ export default async function EditStoryPage({ params, searchParams }: {
   );
   if (!story) notFound();
   const query = await searchParams;
-  const backTo = safeBack(query.back) ?? "/showrunner/storylines";
+  const backTo = safeBack(query.back) ?? "/showrunner/journeys";
   const tab = query.tab === "journey" ? "journey" : "details";
   const journey = parseJourney(story.journey);
   // The videos in slots, for the wheel's Open video links.
