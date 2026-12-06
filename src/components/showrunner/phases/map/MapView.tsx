@@ -138,7 +138,6 @@ export function MapView({ initial, planId }: { initial: MapData; planId: string 
       ) : (
         <section className="text-center">
           <p className="text-base font-semibold text-slate-900">No search data yet</p>
-          <p className="mt-1 text-sm text-slate-600">Refresh searches to find the topics people want that we have not covered.</p>
           <div className="mt-3">{refreshBlock}</div>
         </section>
       )}
