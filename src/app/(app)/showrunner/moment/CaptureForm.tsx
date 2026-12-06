@@ -128,7 +128,6 @@ export function CaptureForm({ forPlan, collapsed = false }: { forPlan: string | 
       >
         Tell Johnny
       </PendingButton>
-      <p className="text-center text-xs text-slate-500">Johnny says if it’s a story, which thread it fits, and how to tell it. Nothing is made until you say so.</p>
     </form>
   );
 }
