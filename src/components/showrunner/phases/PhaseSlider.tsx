@@ -58,7 +58,7 @@ export function PhaseSlider({ planId, active, done }: { planId: string; active: 
   }, [active]);
 
   return (
-    <nav aria-label="Phases" className="flex items-center">
+    <nav aria-label="Phases" className="flex items-center px-1 sm:px-4 lg:px-10">
       <div
         ref={row}
         className="relative flex min-w-0 flex-1 items-center justify-between gap-1 overflow-x-auto lg:gap-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
