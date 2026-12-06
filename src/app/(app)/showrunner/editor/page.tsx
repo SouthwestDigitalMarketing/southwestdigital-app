@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ChevronRight, Mic } from "lucide-react";
+import { Mic } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
@@ -12,6 +11,8 @@ import { isInProgressSend, listedVideos, videoListStatus, videoListTitle } from 
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import { startVideoFromMoment } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
+import { VideoCard, cardDate } from "./VideoCard";
+import { OUTCOME_INFO } from "@/lib/showrunner/editorial";
 import { Editorial } from "./Editorial";
 import { listOpenMoments, listStories } from "@/lib/showrunner/moment-load";
 
@@ -39,6 +40,36 @@ export default async function EditorPage() {
   const episodes = listedVideos(all);
   const planIds = await existingPlanIds(context, episodes.flatMap((episode) => planIdFromInstructions(episode.instructions) ?? []));
   const planning = plansInPlanning(plans);
+  // A plan holding a What just happened? still waiting on Tom is shown once, as that moment.
+  const inMoments = new Set(moments.waiting.flatMap((moment) => moment.planId ?? []));
+  const drafts = [
+    ...moments.waiting.map((moment) => ({
+      key: `m-${moment.id}`,
+      at: moment.createdAt,
+      href: `/showrunner/moment/${encodeURIComponent(moment.id)}`,
+      title: moment.assessment?.title || moment.text.slice(0, 90),
+      line: `${cardDate(moment.createdAt)} · ${moment.assessment ? `Johnny: ${OUTCOME_INFO[moment.assessment.outcome].name}` : "Waiting on Johnny"}`,
+      score: null,
+      discard: <DiscardVideo momentId={moment.id} />,
+    })),
+    ...planning
+      .filter((plan) => !inMoments.has(plan.id))
+      .map((plan) => {
+        const latest = plan.versions.at(-1)?.plan;
+        const picked = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title;
+        const working = /^Working title: (.+)$/m.exec(plan.concept)?.[1];
+        const total = plan.phases.estimate.total;
+        return {
+          key: `p-${plan.id}`,
+          at: plan.createdAt.toISOString(),
+          href: `/showrunner/video/${encodeURIComponent(plan.id)}`,
+          title: picked ?? working ?? (plan.concept.slice(0, 80) || "New video"),
+          line: `${cardDate(plan.createdAt)} · ${latest ? "Planned, not filmed yet" : plan.concept.trim() ? "Idea, not planned yet" : "Just started"}`,
+          score: typeof total === "number" ? Math.round(total) : null,
+          discard: <DiscardVideo planId={plan.id} />,
+        };
+      }),
+  ].sort((x, y) => y.at.localeCompare(x.at));
   return (
     <div className="px-4 py-5 sm:p-8">
       <h1 className="sr-only">Videos</h1>
@@ -48,79 +79,43 @@ export default async function EditorPage() {
           <Mic size={18} aria-hidden="true" /> What just happened?
         </PendingButton>
       </form>
-      <Editorial waiting={moments.waiting} later={moments.later} stories={stories} />
-      {planning.length ? (
-        <section className="mt-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Planning</h2>
-          <ul className="mt-2 flex flex-col gap-2">
-            {planning.map((plan) => {
-              const latest = plan.versions.at(-1)?.plan;
-              const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title;
-              return (
-                <li key={plan.id} className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white pr-1">
-                  <Link
-                    href={`/showrunner/video/${encodeURIComponent(plan.id)}`}
-                    className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl p-3 hover:bg-slate-50"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{title ?? (plan.concept.slice(0, 80) || "New video")}</span>
-                      <span className="mt-0.5 block text-xs text-slate-500">{latest ? "Planned, not filmed yet" : "Not planned yet"}</span>
-                    </span>
-                    <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
-                  </Link>
-                  <DiscardVideo planId={plan.id} />
-                </li>
-              );
-            })}
-          </ul>
-          <h2 className="mt-5 text-sm font-semibold uppercase tracking-wide text-slate-500">Made</h2>
-        </section>
-      ) : null}
-      {episodes.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-500">No episodes from ripley yet.</p>
-      ) : (
-        <ul className="mt-3 flex flex-col gap-2">
-          {episodes.map((episode) => {
-            const sending = isInProgressSend(episode);
-            const waiting = !episode.url && isWaitingForYou(
-              Array.isArray(episode.steps) ? (episode.steps as { state: string; label: string }[]) : null,
-              episode.stage,
-            );
-            // Filmed from a plan: the video phases page (Tom, 2026-12-05); older videos keep the episode page.
-            const found = planIdFromInstructions(episode.instructions);
-            const planId = found && planIds.has(found) ? found : null;
-            return (
-              <li key={episode.batch}>
-                <Link
-                  href={planId ? `/showrunner/video/${encodeURIComponent(planId)}` : `/showrunner/editor/${encodeURIComponent(episode.batch)}`}
-                  className={`flex items-center gap-3 rounded-xl border bg-white p-2 hover:bg-slate-50 ${waiting || sending ? "border-amber-300" : "border-slate-200"}`}
-                >
-                  {episode.thumbnail ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- inline data: JPEG from ripley
-                    <img src={episode.thumbnail} alt="" className="aspect-video w-28 shrink-0 rounded-lg object-cover" />
-                  ) : (
-                    <span className="aspect-video w-28 shrink-0 rounded-lg bg-slate-100" aria-hidden="true" />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{videoListTitle(episode)}</span>
-                    <span className={`mt-0.5 block text-xs ${waiting || sending ? "font-semibold text-amber-800" : "text-slate-500"}`}>
-                      {videoListStatus(episode, waiting)}
-                    </span>
-                    {episode.review ? (
-                      <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        episode.review.score >= 80 ? "bg-emerald-50 text-emerald-800" : episode.review.score >= 50 ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-800"
-                      }`}>
-                        Score {episode.review.score}
-                      </span>
-                    ) : null}
-                  </span>
-                  <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {/* One list (Tom, 2026-12-06): videos in the works first, newest first, laid out like the made ones; then made. */}
+      <ul className="mt-3 flex flex-col gap-2">
+        {drafts.map((draft) => (
+          <VideoCard
+            key={draft.key}
+            href={draft.href}
+            title={draft.title}
+            line={draft.line}
+            score={draft.score}
+            estimate
+            after={draft.discard}
+          />
+        ))}
+        {episodes.map((episode) => {
+          const sending = isInProgressSend(episode);
+          const waiting = !episode.url && isWaitingForYou(
+            Array.isArray(episode.steps) ? (episode.steps as { state: string; label: string }[]) : null,
+            episode.stage,
+          );
+          // Filmed from a plan: the video phases page (Tom, 2026-12-05); older videos keep the episode page.
+          const found = planIdFromInstructions(episode.instructions);
+          const planId = found && planIds.has(found) ? found : null;
+          return (
+            <VideoCard
+              key={episode.batch}
+              href={planId ? `/showrunner/video/${encodeURIComponent(planId)}` : `/showrunner/editor/${encodeURIComponent(episode.batch)}`}
+              thumbnail={episode.thumbnail}
+              title={videoListTitle(episode)}
+              line={videoListStatus(episode, waiting)}
+              score={episode.review ? episode.review.score : undefined}
+              highlight={waiting || sending}
+            />
+          );
+        })}
+      </ul>
+      {drafts.length === 0 && episodes.length === 0 ? <p className="mt-4 text-sm text-slate-500">No videos yet.</p> : null}
+      <Editorial later={moments.later} stories={stories} />
     </div>
   );
 }
