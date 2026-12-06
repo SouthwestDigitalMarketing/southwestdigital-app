@@ -29,7 +29,7 @@ export default async function StorylinesPage() {
         </Link>
       </div>
       {stories.length === 0 ? <p className="mt-4 text-sm text-slate-500">No storylines yet.</p> : null}
-      <ul className="mt-4 flex max-w-3xl flex-col gap-2">
+      <ul className="mt-4 flex flex-col gap-2">
         {stories.map((story) => (
           <li key={story.id} className="rounded-xl border border-slate-200 bg-white p-3">
             <p className="text-base font-semibold text-slate-900">{story.title}</p>

@@ -23,9 +23,7 @@ export default async function NewStoryPage({ searchParams }: { searchParams: Pro
       </Link>
       <h1 className="mt-1 text-xl font-semibold text-slate-900">New storyline</h1>
       <p className="mt-1 text-sm text-slate-600">A question that runs across several videos, moved forward by real events.</p>
-      <div className="max-w-2xl">
-        <StoryForm momentId={momentId} back={backTo} />
-      </div>
+      <StoryForm momentId={momentId} back={backTo} />
     </div>
   );
 }
