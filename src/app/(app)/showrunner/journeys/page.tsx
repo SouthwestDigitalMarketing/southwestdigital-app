@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
-import { ThreadPills } from "@/components/showrunner/editorial/ThreadPills";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
-import { THREADS, type Thread } from "@/lib/showrunner/editorial";
 import { listStories } from "@/lib/showrunner/moment-load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import { startVideoOnStory } from "../video/actions";
@@ -32,11 +30,10 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
       {stories.length ? (
         // A table of storylines (Tom, 2026-12-06), the create button under it. Scrolls sideways on a narrow phone.
         <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <table className="w-full min-w-[520px] text-left text-sm">
+          <table className="w-full min-w-[420px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th scope="col" className="px-3 py-2">Storyline</th>
-                <th scope="col" className="px-3 py-2">Threads</th>
                 <th scope="col" className="px-3 py-2 text-right">Videos</th>
                 <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>
               </tr>
@@ -52,9 +49,6 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
                   <td className="px-3 py-3">
                     <p className="font-semibold text-slate-900">{story.title}</p>
                     {story.question ? <p className="mt-0.5 text-slate-600">{story.question}</p> : null}
-                  </td>
-                  <td className="px-3 py-3">
-                    <ThreadPills threads={story.threads.filter((thread): thread is Thread => (THREADS as readonly string[]).includes(thread))} />
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums text-slate-700">{story.moments}</td>
                   <td className="px-3 py-3">
