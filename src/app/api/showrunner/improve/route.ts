@@ -95,6 +95,9 @@ export async function POST(request: Request) {
           const row = await tx.showrunnerPlan.findFirst({ where: { id: planId, brandId: context.brandId }, select: { phases: true } });
           if (!row) return;
           const phases = parsePhaseState(row.phases);
+          // The words scored are the idea now (Tom, 2026-12-06: taken fixes looked unapplied): save them as the brain
+          // dump unless the video is already filmed.
+          const keep = typed.length >= 5 && !plan.startedAt ? { concept } : {};
           phases.estimate = {
             ...phases.estimate,
             idea: read.score,
@@ -102,7 +105,7 @@ export async function POST(request: Request) {
             ideaFor: ideaKey(concept),
             notes: { ...phases.estimate.notes, idea: (read.reasons[0] ?? "").slice(0, 300) || undefined },
           };
-          await tx.showrunnerPlan.update({ where: { id: planId }, data: { phases } });
+          await tx.showrunnerPlan.update({ where: { id: planId }, data: { phases, ...keep } });
         });
         revalidatePath(`/showrunner/video/${planId}`);
       } catch (error) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { planVideo, type PlanVideoState } from "@/app/(app)/showrunner/video/actions";
 import { applyIdeaCards, FIT_LOW, IDEA_PART_LABEL, IDEA_PARTS, ideaKey, type IdeaParts, type ImproveResult } from "@/lib/showrunner/improve";
 import { SCORE_TEXT_CLASS, scoreTone } from "@/lib/showrunner/scores";
@@ -43,6 +44,7 @@ export function IdeaForm({
   const [read, setRead] = useState<Read | null>(
     saved?.score !== undefined && saved.key ? { score: saved.score, parts: saved.parts, reason: saved.reason ?? "", key: saved.key } : null,
   );
+  const router = useRouter();
   const [scoring, setScoring] = useState(false);
   const [scoreError, setScoreError] = useState<string | null>(null);
   const current = ideaKey(text);
@@ -62,6 +64,8 @@ export function IdeaForm({
         const body = (await response.json().catch(() => null)) as (ImproveResult & { error?: string }) | null;
         if (!response.ok || !body || typeof body.score !== "number") throw new Error(body?.error ?? "Johnny could not score it.");
         setRead({ score: body.score, parts: body.parts, reason: body.reasons[0]?.text ?? "", key: ideaKey(words) });
+        // The route saved the words and the score: refresh so the score row at the top shows it too.
+        router.refresh();
       })
       .catch((error: unknown) => setScoreError(error instanceof Error ? error.message : "Johnny could not score it."))
       .finally(() => setScoring(false));
@@ -79,8 +83,12 @@ export function IdeaForm({
       ? "Apply changes the words in your idea. Your plan stays as it is until you tap Plan it again."
       : "Apply changes the words in your idea. Then tap Plan it.",
   ];
+  // Taking fixes rewrites the box, then Johnny scores the new words at once (saving them, and the top row follows).
   const apply: ImproveApply = async (result, taken) => {
-    if (taken.size > 0) setText((current) => applyIdeaCards(current, result.cards, taken));
+    if (taken.size === 0) return null;
+    const next = applyIdeaCards(text, result.cards, taken);
+    setText(next);
+    score(next);
     return null;
   };
   return (
