@@ -69,7 +69,16 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
       <div className="grid items-start gap-6 lg:grid-cols-2">
       <div className="relative mx-auto aspect-square w-full max-w-md" onMouseLeave={() => setHovered(null)}>
         <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 h-full w-full">
-          <circle cx="50" cy="50" r="38" fill="none" stroke="#cbd5e1" strokeWidth="0.6" strokeDasharray="1.5 1.5" />
+          {/* On the Overview the ring becomes a solid navy circle joining every episode (Tom, 2026-12-06). */}
+          <circle
+            cx="50"
+            cy="50"
+            r="38"
+            fill="none"
+            stroke={selected === OVERVIEW ? "#0f172a" : "#cbd5e1"}
+            strokeWidth={selected === OVERVIEW ? 1.2 : 0.6}
+            strokeDasharray={selected === OVERVIEW ? undefined : "1.5 1.5"}
+          />
         </svg>
         {/* The hero opens the Overview. */}
         <button
@@ -87,6 +96,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
           const top = 50 + 38 * Math.sin(angle);
           const filled = Boolean(journey.slots[at].planId);
           const isOpen = at === selected;
+          const all = selected === OVERVIEW;
           return (
             <button
               key={one.id}
@@ -106,7 +116,9 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
                 className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition duration-150 group-hover:scale-110 group-hover:shadow-md group-focus-visible:scale-110 sm:h-12 sm:w-12 ${
                   isOpen
                     ? "border-slate-900 bg-slate-900 text-white"
-                    : filled
+                    : all
+                      ? "!border-[#0f172a] bg-white !text-[#0f172a]"
+                      : filled
                       ? "border-emerald-500 bg-emerald-50 text-emerald-800 group-hover:!border-[#0f172a] group-hover:!bg-[#0f172a] group-hover:!text-white"
                       : "border-slate-300 bg-white text-slate-500 group-hover:!border-[#0f172a] group-hover:!bg-[#0f172a] group-hover:!text-white"
                 }`}
@@ -369,11 +381,11 @@ function Overview({ arc, journey, videos, onPick }: {
                   <td className="px-3 py-2 font-semibold tabular-nums text-slate-500">{at + 1}</td>
                   <td className="px-3 py-2">
                     <button type="button" onClick={() => onPick(at)} className="block text-left">
-                      <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">{STAGES[at].name}</span>
-                      <span className="line-clamp-2 text-slate-900">{video?.title ?? (slot.idea || "Empty")}</span>
+                      <span className="block font-semibold text-slate-900">{STAGES[at].name}</span>
+                      {video ? <span className="line-clamp-1 text-slate-900">{video.title}</span> : null}
                       <span className="mt-1 flex flex-wrap items-center gap-1">
                         <ThreadPills threads={slot.threads} />
-                        <span className="text-xs text-slate-500">{video ? video.line : slot.idea ? "Not started" : ""}</span>
+                        <span className="text-xs text-slate-500">{video ? video.line : slot.idea ? "Not started" : "Empty"}</span>
                       </span>
                     </button>
                   </td>
