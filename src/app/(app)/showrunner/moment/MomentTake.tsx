@@ -5,6 +5,7 @@ import { GATE_INFO, type Assessment, type Decision } from "@/lib/showrunner/edit
 import type { Moment, Story } from "@/lib/showrunner/moment-load";
 import { decideMoment } from "./actions";
 import { AskAgainForm } from "./AskAgainForm";
+import { StoryPicker } from "./StoryPicker";
 
 /** "5 of 6 checks pass · Truth: not sure" */
 function checksLine(take: Assessment): string {
@@ -113,19 +114,16 @@ function Decide({ moment, take, stories }: { moment: Moment; take: Assessment | 
   return (
     <form className="space-y-2 pt-2">
       <label className="block text-sm font-semibold text-slate-700" htmlFor={`story-${moment.id}`}>Storyline</label>
-      <select
-        key={take?.at ?? "none"}
+      <StoryPicker
+        key={`${take?.at ?? "none"}-${moment.storyId ?? ""}`}
         id={`story-${moment.id}`}
-        name="story"
         defaultValue={suggested}
-        className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
-      >
-        <option value="">None</option>
-        {take?.newStory.title ? <option value="new">New: {take.newStory.title}</option> : null}
-        {stories.map((story) => (
-          <option key={story.id} value={story.id}>{story.title}</option>
-        ))}
-      </select>
+        suggestion={take?.newStory.title || null}
+        stories={stories.map((story) => ({ id: story.id, title: story.title }))}
+        newHref={`/showrunner/storylines/new?moment=${encodeURIComponent(moment.id)}&back=${encodeURIComponent(
+          moment.planId ? `/showrunner/video/${moment.planId}?phase=ideas` : `/showrunner/moment/${moment.id}`,
+        )}`}
+      />
       {button("make", take?.outcome === "reframe" ? "Make it with this angle" : "Make it")}
     </form>
   );

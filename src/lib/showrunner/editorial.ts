@@ -322,3 +322,54 @@ export function cleanMomentText(value: unknown): string {
 export function isRowId(id: unknown): id is string {
   return typeof id === "string" && /^[a-z0-9]{20,40}$/.test(id);
 }
+
+/** A storyline Johnny drafts for the storyline screen (Tom, 2026-12-06: AI fills it in, Tom edits and saves). */
+export type StoryDraft = { title: string; question: string; threads: Thread[] };
+
+const storyDraftJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "question", "threads"],
+  properties: { title: str, question: str, threads: { type: "array", items: { type: "string", enum: [...THREADS] } } },
+} as const;
+
+const STORY_GUIDANCE = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The goal is 100 speaking engagements to real estate investors. The story has three threads: "mission" (the road to 100 talks), "craft" (mastering real estate bookkeeping), "evolution" (building an exceptional firm).
+
+A storyline is a developing narrative that runs across several videos: a question with stakes that real events move toward an answer. It is not a task and not one video.
+
+From what Tom gives you (what happened, and any note), draft one storyline:
+- "title": 2 to 6 words, plain, specific to THIS moment (the style of "Winning Over the Houston Investor Club"). Not one of "existing".
+- "question": the one question the storyline answers over time, under 120 characters (the style of "Will a local bookkeeper get invited back to speak?").
+- "threads": the thread ids it serves (1 or 2).
+Never invent facts or numbers. Plain words. Return only the requested JSON.`;
+
+export async function suggestStory(input: { happened: string; note: string; existing: string[] }, fetcher: typeof fetch = fetch): Promise<StoryDraft> {
+  const answer = await askJson(
+    {
+      instructions: STORY_GUIDANCE,
+      input: JSON.stringify({ happened: input.happened.slice(0, MOMENT_TEXT_MAX), note: input.note.slice(0, MOMENT_NOTE_MAX), existing: input.existing.slice(0, 60) }),
+      schema: storyDraftJsonSchema,
+      name: "storyline_draft",
+      maxTokens: 400,
+    },
+    fetcher,
+  );
+  let json: unknown;
+  try {
+    json = JSON.parse(answer.raw);
+  } catch {
+    throw new Error("Johnny's answer was not readable. Try again.");
+  }
+  const parsed = z.object({ title: z.string(), question: z.string().default(""), threads: z.array(z.string()).default([]) }).safeParse(json);
+  if (!parsed.success || !parsed.data.title.trim()) throw new Error("Johnny did not suggest a storyline. Try again.");
+  return {
+    title: cut(parsed.data.title, 120),
+    question: cut(parsed.data.question, 240),
+    threads: [...new Set(parsed.data.threads.filter((thread): thread is Thread => (THREADS as readonly string[]).includes(thread)))],
+  };
+}
+
+/** Where a "back" link may go: a Showrunner page on this site, nothing else. */
+export function safeBack(value: unknown): string | null {
+  return typeof value === "string" && /^\/showrunner\/[A-Za-z0-9/_?=&%.-]*$/.test(value) && !value.includes("//") ? value : null;
+}

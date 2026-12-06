@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ThreadPills } from "@/components/showrunner/editorial/ThreadPills";
 import { THREADS, type Thread } from "@/lib/showrunner/editorial";
 import type { Moment, Story } from "@/lib/showrunner/moment-load";
@@ -37,6 +38,9 @@ export function Editorial({ later, stories }: { later: Moment[]; stories: Story[
       {stories.length ? (
         <details className="mt-5">
           <summary className="cursor-pointer text-sm font-semibold uppercase tracking-wide text-slate-500">Storylines ({stories.length})</summary>
+          <Link href="/showrunner/storylines" className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-slate-600 underline underline-offset-2">
+            Manage storylines
+          </Link>
           <ul className="mt-2 flex flex-col gap-2">
             {stories.map((story) => (
               <li key={story.id} className="rounded-xl border border-slate-200 bg-white p-3">
