@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import type { MapData, MapRefreshResult } from "@/lib/showrunner/map-data";
@@ -142,12 +141,6 @@ export function MapView({ initial, planId }: { initial: MapData; planId: string 
         </section>
       )}
 
-      <Link
-        href={`/showrunner/video/${encodeURIComponent(planId)}?phase=ideas`}
-        className="flex min-h-11 items-center justify-center gap-1 text-sm font-semibold text-slate-600 underline underline-offset-4"
-      >
-        Skip: Spark ideas on any topic <ChevronRight size={16} aria-hidden="true" />
-      </Link>
     </div>
   );
 }
