@@ -34,7 +34,6 @@ export function IdeaCards({
   hasConcept,
   planned = false,
   filmed = false,
-  hasDemand = false,
   topics = [],
 }: {
   planId: string;
@@ -43,8 +42,6 @@ export function IdeaCards({
   planned?: boolean;
   /** Filming started: the idea is locked (pickIdea refuses), so Use this is hidden. */
   filmed?: boolean;
-  /** Map has saved search data: ideas come with "People search" evidence. */
-  hasDemand?: boolean;
   /** The channel map's topic names (?focus= must be one of them). */
   topics?: string[];
 }) {
@@ -151,10 +148,6 @@ export function IdeaCards({
       </button>
       {loading ? (
         <Waiting label="Johnny is looking at the show and thinking." hint="Usually under a minute." />
-      ) : ideas.length === 0 ? (
-        <p className="text-center text-xs text-slate-500">
-          Johnny reads the show&apos;s goal and every video so far{hasDemand ? ", plus what people search for." : "."}
-        </p>
       ) : null}
       {error && !loading ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
       <Link
