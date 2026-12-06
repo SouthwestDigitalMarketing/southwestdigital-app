@@ -63,7 +63,7 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
                 {/* Problem -> beats -> resolution as a small diagram (Tom, 2026-12-06): a column on phones, a row on desktop. */}
                 <div className="flex flex-col items-stretch lg:flex-row">
                   <div className="flex-1 basis-0 rounded-xl border border-rose-200 bg-rose-50 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Problem · Part 1</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Problem</p>
                     <p className="mt-1 text-sm font-semibold text-slate-900">{take.plan.problem}</p>
                   </div>
                   {take.plan.steps.map((step, at) => (
@@ -77,7 +77,7 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
                   ))}
                   <span aria-hidden="true" className="h-3 w-px self-center bg-slate-300 lg:h-px lg:w-4" />
                   <div className="flex-1 basis-0 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Resolution · Part 2</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Resolution</p>
                     <p className="mt-1 text-sm font-semibold text-slate-900">{take.plan.title}</p>
                     {take.plan.success ? <p className="mt-1 text-xs text-slate-600">Worked if {take.plan.success.replace(/^we'?ll know it worked if:?\s*/i, "")}</p> : null}
                   </div>
