@@ -5,7 +5,7 @@ import { PHASE_GROUPS, groupDone, groupOf, groupTarget, type PhaseId } from "@/l
 /**
  * The three group tabs over the step slider (Tom, 2026-12-05): 1 Plan, 2 Make, 3 Ship. Folder tabs (Tom, 2026-12-06:
  * a gray track read as buttons, an underline read as underlines): the group on screen is a white tab joined to the
- * white panel below it (PhaseShell), the others sit behind in gray; a group with every step done has a check. Tapping a group goes to the video's current step if it is in that
+ * white panel below it (PhaseShell), the others sit behind in gray with a border so they show on the gray page; a group with every step done has a check. Tapping a group goes to the video's current step if it is in that
  * group, else the group's first step not done, else its first step.
  */
 export function PhaseGroups({ planId, active, current, done }: { planId: string; active: PhaseId; current: PhaseId; done: PhaseId[] }) {
@@ -24,7 +24,7 @@ export function PhaseGroups({ planId, active, current, done }: { planId: string;
             className={`-mb-px flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-t-xl border px-2 text-sm font-semibold transition ${
               isActive
                 ? "border-slate-200 border-b-white bg-white text-slate-900"
-                : "border-transparent bg-slate-100 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
+                : "border-slate-200 bg-slate-100 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
             }`}
           >
             {isDone ? <Check size={16} aria-label="done" className="text-emerald-600" /> : null}
