@@ -48,7 +48,8 @@ const FADE = "linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16
  * PhaseGroups), as icons (the step on screen also shows its name), in one row that scrolls sideways if it must, opened centered on the step
  * on screen, faded edges. ‹ › go to the previous and next step, crossing into the next or previous group at its
  * ends. Steps are circles spread across the row; the one on screen
- * is a dark pill with its name. Done = green, the rest = gray outline.
+ * is a dark pill with its name. Done = green, the rest = gray outline. On a desktop-wide screen (lg) every step shows
+ * its name too (Tom, 2026-12-06: there is room).
  */
 export function PhaseSlider({ planId, active, done }: { planId: string; active: PhaseId; done: PhaseId[] }) {
   const row = useRef<HTMLDivElement>(null);
@@ -100,12 +101,12 @@ export function PhaseSlider({ planId, active, done }: { planId: string; active: 
                 isActive
                   ? "shrink-0 bg-slate-900 px-3 text-white"
                   : isDone
-                    ? "w-10 shrink-0 border border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "w-10 shrink-0 border border-slate-200 text-slate-400"
+                    ? "w-10 shrink-0 border border-emerald-200 bg-emerald-50 text-emerald-700 lg:w-auto lg:px-3"
+                    : "w-10 shrink-0 border border-slate-200 text-slate-400 lg:w-auto lg:px-3 lg:text-slate-500"
               }`}
             >
               <Icon size={18} aria-hidden="true" />
-              {isActive ? name : null}
+              {isActive ? name : <span className="hidden lg:inline">{name}</span>}
             </Link>
           );
         })}
