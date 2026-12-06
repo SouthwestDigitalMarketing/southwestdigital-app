@@ -61,8 +61,8 @@ export function JourneyWheel({ storyId, journey, videos }: {
                   isOpen
                     ? "border-slate-900 bg-slate-900 text-white"
                     : filled
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-800 group-hover:bg-emerald-100"
-                      : "border-slate-300 bg-white text-slate-500 group-hover:border-slate-900 group-hover:text-slate-900"
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-800 group-hover:bg-emerald-500 group-hover:text-white"
+                      : "border-slate-300 bg-white text-slate-500 group-hover:border-[#d70407] group-hover:bg-[#d70407] group-hover:text-white"
                 }`}
               >
                 {at + 1}
