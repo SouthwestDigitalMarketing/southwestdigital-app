@@ -335,19 +335,36 @@ const storyDraftJsonSchema = {
 
 const STORY_GUIDANCE = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The goal is 100 speaking engagements to real estate investors. The story has three threads: "mission" (the road to 100 talks), "craft" (mastering real estate bookkeeping), "evolution" (building an exceptional firm).
 
-A storyline is a developing narrative that runs across several videos: a question with stakes that real events move toward an answer. It is not a task and not one video.
+A storyline is the bigger arc that several videos move along over weeks or months: a question with stakes that real events push toward an answer. It is NOT this one event retold. This video is one step in it.
+Example of the difference (a different topic, do not reuse its words): event "an investor club turned down my talk pitch" -> NOT "The Rejected Pitch" (that is the video), but an arc like "Earning a Spot on Investor Club Stages" with the question "What will it take for investor clubs to want us on stage?".
 
-From what Tom gives you (what happened, and any note), draft one storyline:
+WHAT YOU GET (JSON): "happened" is Tom's words. "take" is YOUR take on this video (title, angle, reason, threads): the storyline must fit it and must never contradict its facts (if the take says the books were already current, do not say they needed cleaning). "note" is anything Tom typed for the storyline: follow it. "existing" are storylines already made (do not repeat one). "videos" are titles of videos made or planned, for a sense of where the show is going.
+
+Draft one storyline:
 - "title": 2 to 6 words, plain, specific to THIS moment (the style of "Winning Over the Houston Investor Club"). Not one of "existing".
 - "question": the one question the storyline answers over time, under 120 characters (the style of "Will a local bookkeeper get invited back to speak?").
-- "threads": the thread ids it serves (1 or 2).
+- "threads": the thread ids it serves (1 or 2); start from the take's threads.
 Never invent facts or numbers. Plain words. Return only the requested JSON.`;
 
-export async function suggestStory(input: { happened: string; note: string; existing: string[] }, fetcher: typeof fetch = fetch): Promise<StoryDraft> {
+export type StoryAsk = {
+  happened: string;
+  take: Pick<Assessment, "title" | "angle" | "reason" | "threads" | "audienceValue"> | null;
+  note: string;
+  existing: string[];
+  videos: string[];
+};
+
+export async function suggestStory(input: StoryAsk, fetcher: typeof fetch = fetch): Promise<StoryDraft> {
   const answer = await askJson(
     {
       instructions: STORY_GUIDANCE,
-      input: JSON.stringify({ happened: input.happened.slice(0, MOMENT_TEXT_MAX), note: input.note.slice(0, MOMENT_NOTE_MAX), existing: input.existing.slice(0, 60) }),
+      input: JSON.stringify({
+        happened: input.happened.slice(0, MOMENT_TEXT_MAX),
+        take: input.take,
+        note: input.note.slice(0, MOMENT_NOTE_MAX),
+        existing: input.existing.slice(0, 60),
+        videos: input.videos.slice(0, 40),
+      }),
       schema: storyDraftJsonSchema,
       name: "storyline_draft",
       maxTokens: 400,

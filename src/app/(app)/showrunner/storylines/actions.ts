@@ -5,7 +5,7 @@ import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
-import { isRowId, STORY_STATES, suggestStory, THREADS, type StoryDraft } from "@/lib/showrunner/editorial";
+import { isRowId, parseAssessment, STORY_STATES, suggestStory, THREADS, type StoryDraft } from "@/lib/showrunner/editorial";
 
 /** Storylines live with the channel's videos, like moments (moment/actions.ts). */
 async function storyContext() {
@@ -28,17 +28,26 @@ export async function draftStory(momentId: string | null, about: string): Promis
     if (!checkRateLimit(`showrunner-story:${context.actorUserId}`, 40, 60 * 60_000).allowed) {
       return { ok: false, error: "Too many this hour. Try again later." };
     }
-    const [moment, existing] = await withBrandDataTransaction(context, (tx) =>
+    const [moment, existing, videos] = await withBrandDataTransaction(context, (tx) =>
       Promise.all([
         momentId && isRowId(momentId)
-          ? tx.showrunnerMoment.findFirst({ where: { id: momentId, brandId: context.brandId }, select: { text: true } })
+          ? tx.showrunnerMoment.findFirst({ where: { id: momentId, brandId: context.brandId }, select: { text: true, assessment: true } })
           : null,
         tx.showrunnerStory.findMany({ where: { brandId: context.brandId }, select: { title: true }, take: 60 }),
+        tx.showrunnerVideoStatus.findMany({ where: { brandId: context.brandId }, select: { title: true }, orderBy: { updatedAt: "desc" }, take: 40 }),
       ]),
     );
+    // Johnny's own take on this video, so the storyline fits it (Tom, 2026-12-06: the first drafts ignored it).
+    const take = parseAssessment(moment?.assessment);
     const happened = moment?.text ?? "";
     if (!happened && about.trim().length < 5) return { ok: false, error: "Say a few words about the storyline first." };
-    const draft = await suggestStory({ happened, note: about.trim(), existing: existing.map((story) => story.title) });
+    const draft = await suggestStory({
+      happened,
+      take: take ? { title: take.title, angle: take.angle, reason: take.reason, threads: take.threads, audienceValue: take.audienceValue } : null,
+      note: about.trim(),
+      existing: existing.map((story) => story.title),
+      videos: videos.flatMap((video) => video.title ?? []),
+    });
     return { ok: true, draft };
   } catch (error) {
     return { ok: false, error: message(error) };
