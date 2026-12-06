@@ -1,18 +1,17 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Dices, MessageSquareText, Sparkles } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STAGES, type Journey } from "@/lib/showrunner/journey";
 import type { Thread } from "@/lib/showrunner/editorial";
 import { ThreadPills } from "@/components/showrunner/editorial/ThreadPills";
-import { acceptSlotIdea, draftStoryJourney, rerollStorySlot, saveSlotIdea, settleSuggestions, startSlotVideo, type JourneyState } from "./actions";
+import { acceptSlotIdea, draftStoryJourney, rerollStorySlot, settleSuggestions, startSlotVideo } from "./actions";
 import type { SlotRead } from "@/lib/showrunner/journey";
 import { PixelHero } from "./PixelHero";
 import { DirectionSheet } from "./DirectionSheet";
 
-const START: JourneyState = { error: null };
 
 /**
  * The hero's journey as a wheel (Tom, 2026-12-06): eight video slots clockwise from the top around a pixel hero. Green
@@ -208,7 +207,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
                 </div>
               </div>
             ) : null}
-            <SlotIdea key={`${open}-${slot.idea}-${slot.input}`} storyId={storyId} index={open} idea={slot.idea} input={slot.input} locked={Boolean(slot.planId)} />
+            <SlotIdea key={`${open}-${slot.idea}-${slot.input}`} storyId={storyId} index={open} input={slot.input} locked={Boolean(slot.planId)} />
             {video ? (
               <Link
                 href={`/showrunner/video/${encodeURIComponent(slot.planId as string)}`}
@@ -254,10 +253,9 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
   );
 }
 
-/** Edit the slot's idea directly, or Re-roll it; either one then asks Johnny for cohesion updates to the others. */
-function SlotIdea({ storyId, index, idea, input, locked }: { storyId: string; index: number; idea: string; input: string; locked: boolean }) {
-  const [state, action, saving] = useActionState(saveSlotIdea.bind(null, storyId, index), START);
-  const [text, setText] = useState(idea);
+/** Tom's input, Re-roll and Change this episode; accepting a rewrite asks Johnny for cohesion updates to the others. */
+function SlotIdea({ storyId, index, input, locked }: { storyId: string; index: number; input: string; locked: boolean }) {
+  const saving = false;
   const [rolling, startRoll] = useTransition();
   const [rollError, setRollError] = useState<string | null>(null);
   // A re-roll is a preview until Tom accepts it (Tom, 2026-12-06: accept, re-roll again, or cancel).
@@ -275,7 +273,7 @@ function SlotIdea({ storyId, index, idea, input, locked }: { storyId: string; in
       else setCandidate(result.read);
     });
   return (
-    <form action={action} className="mt-2 space-y-2">
+    <div className="mt-2 space-y-2">
       {/* Tom's own words for the episode, in full (Tom, 2026-12-06: "I need a way to see/update my actual input"). */}
       {input ? (
         <div className="rounded-xl border border-slate-300 bg-white p-3">
@@ -295,23 +293,8 @@ function SlotIdea({ storyId, index, idea, input, locked }: { storyId: string; in
           <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{input}</p>
         </div>
       ) : null}
-      <label htmlFor={`slot-${index}`} className="sr-only">The video idea for this slot</label>
-      <textarea
-        id={`slot-${index}`}
-        name="idea"
-        rows={3}
-        maxLength={400}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        placeholder="What happens in this video?"
-        className="block w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400"
-      />
+      {/* No idea box: the card above already shows it (Tom, 2026-12-06); Change this episode rewrites it. */}
       <div className="flex flex-col gap-2">
-        {text.trim() !== idea.trim() ? (
-          <PendingButton pendingText="Saving, checking the other slots…" className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700">
-            Save idea
-          </PendingButton>
-        ) : null}
         {locked || candidate ? null : (
           <button
             type="button"
@@ -381,8 +364,8 @@ function SlotIdea({ storyId, index, idea, input, locked }: { storyId: string; in
           </div>
         ) : null}
       </div>
-      {state.error || rollError ? <p role="alert" className="text-sm text-rose-700">{state.error ?? rollError}</p> : null}
-    </form>
+      {rollError ? <p role="alert" className="text-sm text-rose-700">{rollError}</p> : null}
+    </div>
   );
 }
 
