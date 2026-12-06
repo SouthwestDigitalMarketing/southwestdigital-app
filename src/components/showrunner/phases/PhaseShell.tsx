@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 import { scoresFor } from "@/lib/showrunner/scores";
 import { JohnnyButton } from "./JohnnyButton";
 import { PhaseGroups } from "./PhaseGroups";
@@ -14,7 +13,7 @@ function hasNews(ctx: VideoPhaseContext): boolean {
 }
 
 /**
- * The frame of every phase screen (Tom, 2026-12-05): back to Videos and the title, the score bar, the three group
+ * The frame of every phase screen (Tom, 2026-12-05): the title, the score bar, the three group
  * tabs (Plan, Make, Ship), the slider with that group's steps, the phase itself, and Johnny's button. Phase components fill `children` only.
  */
 export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children: React.ReactNode }) {
@@ -23,12 +22,8 @@ export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children
     // data-no-swipe: Showrunner's SwipeBetweenTabs must not turn a sideways swipe here (the slider invites one) into
     // a jump to another tab.
     <div data-no-swipe className="w-full px-4 pb-28 pt-4 sm:px-8">
-      <div className="flex min-h-10 items-center gap-2">
-        <Link href="/showrunner/editor" className="-ml-1 inline-flex h-10 shrink-0 items-center gap-0.5 pr-1 text-sm font-semibold text-slate-600 hover:text-slate-900">
-          <ChevronLeft size={18} aria-hidden="true" /> Videos
-        </Link>
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-slate-900">{ctx.title}</h1>
-      </div>
+      {/* No back link (Tom, 2026-12-06): the Videos tab above already goes back. */}
+      <h1 className="truncate text-base font-semibold text-slate-900">{ctx.title}</h1>
       <div className="mt-2">
         <ScoreBar scores={scoresFor(ctx)} href={scoreHref} />
       </div>
