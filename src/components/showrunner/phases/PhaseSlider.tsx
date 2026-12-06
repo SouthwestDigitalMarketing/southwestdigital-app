@@ -37,12 +37,10 @@ const ICONS: Record<PhaseId, LucideIcon> = {
   results: ChartColumn,
 };
 
-const FADE = "linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent)";
-
 /**
  * The step bar as a slider (Tom, 2026-12-05): only the steps of the group on screen (Plan, Make or Ship, see
  * PhaseGroups), as icons (the step on screen also shows its name), in one row that scrolls sideways if it must, opened centered on the step
- * on screen, faded edges. No ‹ › arrows (Tom, 2026-12-06): tap a step, or a group tab. Steps are circles spread across the row; the one on screen
+ * on screen. No faded edges and no ‹ › arrows (Tom, 2026-12-06): tap a step, or a group tab. Steps are circles spread across the row; the one on screen
  * is a dark pill with its name. Done = green, the rest = gray outline. On a desktop-wide screen (lg) every step shows
  * its name too and the pills share the row's full width (Tom, 2026-12-06: there is room).
  */
