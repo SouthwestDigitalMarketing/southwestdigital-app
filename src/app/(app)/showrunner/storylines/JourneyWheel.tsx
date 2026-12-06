@@ -7,12 +7,13 @@ import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STAGES, type Journey } from "@/lib/showrunner/journey";
 import { draftStoryJourney, saveSlotIdea, startSlotVideo, type JourneyState } from "./actions";
 import { PixelHero } from "./PixelHero";
+import { Sheet } from "@/components/showrunner/phases/improve/Sheet";
 
 const START: JourneyState = { error: null };
 
 /**
  * The hero's journey as a wheel (Tom, 2026-12-06): eight video slots clockwise from the top around a pixel hero. Green
- * = a video is in the slot, gray = empty, dark = the one open below. Under the wheel: the open slot's video idea
+ * = a video is in the slot, gray = empty, dark = the one open. Tapping a slot opens a pop-up (Sheet): its video idea
  * (editable) and Make this video / Open video. Draft with Johnny fills the ideas.
  */
 export function JourneyWheel({ storyId, journey, videos }: {
@@ -21,14 +22,14 @@ export function JourneyWheel({ storyId, journey, videos }: {
   /** Titles and status lines of the videos linked in slots, by plan id. */
   videos: Record<string, { title: string; line: string }>;
 }) {
-  const firstEmpty = journey.slots.findIndex((slot) => !slot.planId);
-  const [open, setOpen] = useState(firstEmpty >= 0 ? firstEmpty : 0);
+  // The slot whose pop-up is open, or null (Tom, 2026-12-06: tapping a slot opens a modal).
+  const [open, setOpen] = useState<number | null>(null);
   const [drafting, startDraft] = useTransition();
   const [draftError, setDraftError] = useState<string | null>(null);
   const empty = journey.slots.every((slot) => !slot.idea && !slot.planId);
-  const slot = journey.slots[open];
-  const stage = STAGES[open];
-  const video = slot.planId ? videos[slot.planId] : undefined;
+  const slot = open === null ? null : journey.slots[open];
+  const stage = open === null ? null : STAGES[open];
+  const video = slot?.planId ? videos[slot.planId] : undefined;
 
   return (
     <div className="space-y-4">
@@ -72,33 +73,31 @@ export function JourneyWheel({ storyId, journey, videos }: {
         })}
       </div>
 
-      {empty ? null : (
-        <div className="border-t border-slate-200 pt-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Slot {open + 1} · {stage.plain}
-          </p>
-          <p className="mt-1 text-lg font-semibold text-slate-900">{stage.name}</p>
-          <SlotIdea key={`${open}-${slot.idea}`} storyId={storyId} index={open} idea={slot.idea} />
-          {video ? (
-            <Link
-              href={`/showrunner/video/${encodeURIComponent(slot.planId as string)}`}
-              className="mt-3 flex min-h-12 items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm"
-            >
-              <span>
-                <span className="block font-semibold text-slate-900">{video.title}</span>
-                <span className="block text-xs text-slate-600">{video.line}</span>
-              </span>
-              <span className="font-semibold text-emerald-800">Open video</span>
-            </Link>
-          ) : (
-            <form action={startSlotVideo.bind(null, storyId, open)} className="mt-3">
-              <PendingButton pendingText="Opening…" className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700">
-                Make this video
-              </PendingButton>
-            </form>
-          )}
-        </div>
-      )}
+      {open !== null && slot && stage ? (
+        <Sheet id={`slot-sheet-${open}`} kicker={`Slot ${open + 1} · ${stage.plain}`} heading={stage.name} onClose={() => setOpen(null)}>
+          <div className="space-y-3 pb-2">
+            <SlotIdea key={`${open}-${slot.idea}`} storyId={storyId} index={open} idea={slot.idea} />
+            {video ? (
+              <Link
+                href={`/showrunner/video/${encodeURIComponent(slot.planId as string)}`}
+                className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm"
+              >
+                <span>
+                  <span className="block font-semibold text-slate-900">{video.title}</span>
+                  <span className="block text-xs text-slate-600">{video.line}</span>
+                </span>
+                <span className="font-semibold text-emerald-800">Open video</span>
+              </Link>
+            ) : (
+              <form action={startSlotVideo.bind(null, storyId, open)}>
+                <PendingButton pendingText="Opening…" className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700">
+                  Make this video
+                </PendingButton>
+              </form>
+            )}
+          </div>
+        </Sheet>
+      ) : null}
 
       <button
         type="button"
