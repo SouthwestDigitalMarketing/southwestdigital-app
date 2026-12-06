@@ -13,7 +13,7 @@ function hasNews(ctx: VideoPhaseContext): boolean {
 }
 
 /**
- * The frame of every phase screen (Tom, 2026-12-05): the title, the score bar, the three group
+ * The frame of every phase screen (Tom, 2026-12-05): the title (screen readers only), the score bar, the three group
  * tabs (Plan, Make, Ship), the slider with that group's steps, the phase itself, and Johnny's button. Phase components fill `children` only.
  */
 export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children: React.ReactNode }) {
@@ -22,9 +22,9 @@ export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children
     // data-no-swipe: Showrunner's SwipeBetweenTabs must not turn a sideways swipe here (the slider invites one) into
     // a jump to another tab.
     <div data-no-swipe className="w-full px-4 pb-28 pt-4 sm:px-8">
-      {/* No back link (Tom, 2026-12-06): the Videos tab above already goes back. */}
-      <h1 className="truncate text-base font-semibold text-slate-900">{ctx.title}</h1>
-      <div className="mt-2">
+      {/* No back link and no visible title (Tom, 2026-12-06): the Videos tab above goes back; the scores lead. */}
+      <h1 className="sr-only">{ctx.title}</h1>
+      <div>
         <ScoreBar scores={scoresFor(ctx)} href={scoreHref} />
       </div>
       <div className="mt-4">
