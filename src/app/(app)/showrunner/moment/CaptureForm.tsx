@@ -94,8 +94,7 @@ export function CaptureForm({ forPlan, collapsed = false }: { forPlan: string | 
     <form action={action} onSubmit={stop} className={`${collapsed ? "" : "mt-4 "}space-y-3`}>
       {forPlan ? <input type="hidden" name="forPlan" value={forPlan} /> : null}
       <label htmlFor="moment-text" className="sr-only">What happened</label>
-      <div className="relative">
-        <textarea
+      <textarea
           ref={box}
           id="moment-text"
           name="text"
@@ -105,21 +104,20 @@ export function CaptureForm({ forPlan, collapsed = false }: { forPlan: string | 
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder={listening ? "Listening… say what happened." : "An investor client called. Their lender wants statements by Friday for a closing…"}
-          className="block w-full rounded-2xl border border-slate-300 bg-white p-4 pb-16 text-base leading-relaxed text-slate-900 placeholder:text-slate-400"
+          className="block w-full rounded-2xl border border-slate-300 bg-white p-4 text-base leading-relaxed text-slate-900 placeholder:text-slate-400"
         />
         <button
           type="button"
           onClick={listening ? stop : start}
           aria-pressed={listening}
           aria-label={listening ? "Listening. Tap to stop" : "Tap to talk"}
-          className={`absolute bottom-3 right-3 flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-white ${
+          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold text-white ${
             listening ? "animate-pulse bg-slate-900" : "bg-slate-700 hover:bg-slate-900"
           }`}
         >
           {listening ? <Square size={14} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
-          {listening ? "Listening" : "Talk"}
+          {listening ? "Listening… tap to stop" : "Talk"}
         </button>
-      </div>
       {micNote ? <p className="text-sm text-amber-800">{micNote}</p> : null}
       {state.error ? <p role="alert" className="text-sm font-semibold text-rose-700">{state.error}</p> : null}
       <PendingButton
