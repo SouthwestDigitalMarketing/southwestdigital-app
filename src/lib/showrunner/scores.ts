@@ -7,10 +7,11 @@ import type { PhaseState } from "./phases";
  * Green 80+, yellow 60-79, red under 60. Estimates show "~", real scores do not, "–" means not scored.
  */
 export type Score = { value: number | null; real: boolean };
-export type Scores = { hook: Score; open: Score; body: Score; total: Score };
+/** idea: the idea score (Tom, 2026-12-06), always Johnny's estimate; the others follow the scorecard. */
+export type Scores = { idea: Score; hook: Score; open: Score; body: Score; total: Score };
 export const SCORE_PARTS = ["hook", "open", "body"] as const;
 export type ScorePart = (typeof SCORE_PARTS)[number];
-export const SCORE_LABELS: Record<ScorePart | "total", string> = { hook: "Hook", open: "Open", body: "Body", total: "Total" };
+export const SCORE_LABELS: Record<ScorePart | "idea" | "total", string> = { idea: "Idea", hook: "Hook", open: "Open", body: "Body", total: "Total" };
 
 /** Scorecard section for each part: Title and thumbnail = Hook, Opening = Open, Middle and end = Body. */
 const SECTION_FOR: Record<ScorePart, string> = {
@@ -49,10 +50,10 @@ export function scoresFor(input: ScoresInput): Scores {
       return value === null ? NONE : { value, real: true };
     };
     const total = percent(review.items);
-    return { hook: part("hook"), open: part("open"), body: part("body"), total: total === null ? NONE : { value: total, real: true } };
+    return { idea: estimate(input.phases.estimate.idea), hook: part("hook"), open: part("open"), body: part("body"), total: total === null ? NONE : { value: total, real: true } };
   }
   const e = input.phases.estimate;
-  return { hook: estimate(e.hook), open: estimate(e.open), body: estimate(e.body), total: estimate(e.total) };
+  return { idea: estimate(e.idea), hook: estimate(e.hook), open: estimate(e.open), body: estimate(e.body), total: estimate(e.total) };
 }
 
 export type ScoreTone = "green" | "yellow" | "red" | "none";

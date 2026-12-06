@@ -13,7 +13,19 @@ export function IdeaPhase({ ctx }: PhaseProps) {
   const base = `/showrunner/video/${encodeURIComponent(ctx.planId)}`;
   return (
     <div className="space-y-3">
-      <IdeaForm planId={ctx.planId} concept={ctx.concept} planned={ctx.plan !== null} title={ctx.title} canImprove={ctx.status === null} />
+      <IdeaForm
+        planId={ctx.planId}
+        concept={ctx.concept}
+        planned={ctx.plan !== null}
+        title={ctx.title}
+        canImprove={ctx.status === null}
+        saved={{
+          score: ctx.phases.estimate.idea,
+          parts: ctx.phases.estimate.ideaParts,
+          key: ctx.phases.estimate.ideaFor,
+          reason: ctx.phases.estimate.notes?.idea,
+        }}
+      />
       {ctx.plan ? (
         <Link
           href={`${base}?phase=hook`}

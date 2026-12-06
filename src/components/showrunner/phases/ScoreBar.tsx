@@ -14,7 +14,7 @@ function Part({ label, score, href, aria }: { label: string; score: Score; href:
 
 /**
  * The score row on every phase (Tom, 2026-12-05; restyled 2026-12-06: prominent, tall bold numbers, and no card so it
- * does not compete with the panel below): Hook · Open · Body, then Total set apart by a line; centered (Tom, 2026-12-06). Each number is a
+ * does not compete with the panel below): Idea · Hook · Open · Body, then Total set apart by a line; centered (Tom, 2026-12-06). Each number is a
  * link: Hook opens Improve hook on the Hook screen, Open and Body open Improve script on the Script screen, Total
  * opens the Score breakdown. Green 80+, yellow 60-79, red under 60; "~" = estimate, none = real, "–" = not scored.
  */
@@ -25,6 +25,12 @@ export function ScoreBar({ scores, href }: { scores: Scores; href: string }) {
   const kind = (score: Score) => (score.value === null ? "not scored" : score.real ? "real score" : "estimate");
   return (
     <div className="flex items-center justify-center gap-3 sm:gap-8">
+      <Part
+        label={SCORE_LABELS.idea}
+        score={scores.idea}
+        href={`${base}?phase=idea&improve=1`}
+        aria={`Idea ${scoreText(scores.idea)}, ${kind(scores.idea)}. Improve idea`}
+      />
       <Part
         label={SCORE_LABELS.hook}
         score={scores.hook}

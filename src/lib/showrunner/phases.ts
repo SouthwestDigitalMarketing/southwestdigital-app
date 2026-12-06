@@ -124,7 +124,13 @@ const publishSchema = z.object({
 /** Johnny tokens already used (their ids, newest last, capped), so one "Do it" acts once. Server-only. */
 const johnnyUsedSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{8,40}$/)).max(50);
 export const JOHNNY_USED_MAX = 50;
+const part20 = z.number().min(0).max(20);
 const estimateSchema = z.object({
+  /** The idea's strength (Tom, 2026-12-06): five parts of 20 (improve.ts IDEA_PARTS), saved with the text they scored. */
+  idea: score.optional(),
+  ideaParts: z.object({ fit: part20, angle: part20, question: part20, story: part20, payoff: part20 }).partial().optional(),
+  /** ideaKey() of the brain dump the idea score is for; a changed brain dump needs scoring again. */
+  ideaFor: z.string().max(40).optional(),
   hook: score.optional(),
   open: score.optional(),
   body: score.optional(),
@@ -132,7 +138,7 @@ const estimateSchema = z.object({
   at: z.string().max(40).optional(),
   /** One line per part for the Score page ("Beat 1 starts slow."). */
   notes: z
-    .object({ hook: z.string().max(300).optional(), open: z.string().max(300).optional(), body: z.string().max(300).optional() })
+    .object({ idea: z.string().max(300).optional(), hook: z.string().max(300).optional(), open: z.string().max(300).optional(), body: z.string().max(300).optional() })
     .optional(),
 });
 
@@ -153,6 +159,15 @@ export const phaseStateSchema = z.object({
 export type PhaseState = z.infer<typeof phaseStateSchema>;
 export type PhaseEstimate = PhaseState["estimate"];
 export type PhasePublish = PhaseState["publish"];
+
+/** An idea score saved before it carried ideaFor (2026-12-05's "idea strength") is not tied to any words: drop it. */
+function currentIdea(estimate: PhaseEstimate): PhaseEstimate {
+  if (estimate.ideaFor) return estimate;
+  const rest = { ...estimate };
+  delete rest.idea;
+  delete rest.ideaParts;
+  return rest;
+}
 
 export function emptyPhaseState(): PhaseState {
   return {
@@ -201,7 +216,7 @@ export function parsePhaseState(json: unknown): PhaseState {
     beats: goodEntries(raw.beats, indexKey, uploadTagSchema),
     broll: goodEntries(raw.broll, indexKey, uploadTagSchema),
     publish: section(publishSchema, raw.publish, {}),
-    estimate: section(estimateSchema, raw.estimate, {}),
+    estimate: currentIdea(section(estimateSchema, raw.estimate, {})),
     johnnyUsed: section(johnnyUsedSchema, raw.johnnyUsed, []),
   };
 }

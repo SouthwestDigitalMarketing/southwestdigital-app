@@ -23,9 +23,28 @@ export const HOOK_FIELDS = ["title", "thumbnail", "firstLine"] as const;
 export type HookField = (typeof HOOK_FIELDS)[number];
 export const HOOK_FIELD_LABEL: Record<HookField, string> = { title: "TITLE", thumbnail: "THUMBNAIL WORDS", firstLine: "FIRST LINE" };
 
-export const IDEA_KINDS = ["angle", "question", "story", "payoff"] as const;
+export const IDEA_KINDS = ["fit", "angle", "question", "story", "payoff"] as const;
 export type IdeaKind = (typeof IDEA_KINDS)[number];
-export const IDEA_KIND_LABEL: Record<IdeaKind, string> = { angle: "ANGLE", question: "THE QUESTION", story: "STORY MOMENT", payoff: "PAYOFF" };
+export const IDEA_KIND_LABEL: Record<IdeaKind, string> = { fit: "FIT TO THE GOAL", angle: "ANGLE", question: "THE QUESTION", story: "STORY MOMENT", payoff: "PAYOFF" };
+
+/**
+ * The idea score's five parts, 20 points each (Tom, 2026-12-06: "at every step ... ensure that we're building a video
+ * that will progress us towards our overarching business goal"). Fit comes first: polish cannot fix an idea that does
+ * not serve the goal.
+ */
+export const IDEA_PARTS = IDEA_KINDS;
+export type IdeaParts = Partial<Record<IdeaKind, number>>;
+export const IDEA_PART_LABEL: Record<IdeaKind, string> = { fit: "Fit", angle: "Angle", question: "Question", story: "Story", payoff: "Payoff" };
+/** Fit under this (of 20) means the idea does not serve the goal yet. */
+export const FIT_LOW = 12;
+
+/** A short fingerprint of a brain dump, so a saved idea score is shown only for the words it scored. */
+export function ideaKey(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  let hash = 5381;
+  for (let i = 0; i < clean.length; i++) hash = ((hash << 5) + hash + clean.charCodeAt(i)) | 0;
+  return `${clean.length}-${(hash >>> 0).toString(36)}`;
+}
 
 export const improveCardSchema = z.object({
   id: z.string().min(1).max(20),
@@ -57,6 +76,8 @@ export type ImproveResult = {
   cards: ImproveCard[];
   /** The model's own estimate for this part (0-100). */
   estimate: number;
+  /** Idea only: the five parts of 20 (IDEA_PARTS). */
+  parts?: IdeaParts;
   model: string;
   at: string;
 };
@@ -172,8 +193,8 @@ const SCORECARD = `THE SCORECARD (100 points): Title and thumbnail 30, Opening 3
 
 /** Improve hook's picture of the channel (playlists as the Spark phase uses them, show-guidance.ts). */
 const CHANNEL = `Tom's YouTube channel is The Real Estate Bookkeeper. Tom runs a small bookkeeping firm in Conroe, Texas and is growing it into a national real estate bookkeeping brand. He films alone on his phone, talking to camera, plus his own b-roll.
-WHAT THE VIDEOS ARE FOR: win clients. The main viewer is a landlord or real estate investor who needs a bookkeeper (prospects first: show what working with us is like and how easy it is). The second viewer is a bookkeeper growing a firm (an inside look at how we do it). Speak to the viewer's problem or goal, never to Tom's week.
-THE SHOW: character-driven. Tom is the character; the season follows the business climbing to $10,000 a month of free cash flow. Playlists: ${IDEA_PLAYLISTS.map((p) => `"${p}"`).join(", ")}. Each video answers one clear question, with stakes, an obstacle, the answer and a payoff.
+WHAT THE VIDEOS ARE FOR: get Tom onto stages in front of real estate investors (the goal: 100 talks) and win clients. The main viewer is a landlord or real estate investor who needs a bookkeeper (prospects first: show what working with us is like and how easy it is). The second viewer is a bookkeeper growing a firm (an inside look at how we do it). Speak to the viewer's problem or goal, never to Tom's week.
+THE SHOW: character-driven. Tom is the character; the goal is 100 speaking engagements to real estate investors, told through three threads: The Mission (the road to 100 talks), The Craft (mastering real estate bookkeeping), The Evolution (building an exceptional firm). Playlists: ${IDEA_PLAYLISTS.map((p) => `"${p}"`).join(", ")}. Each video answers one clear question, with stakes, an obstacle, the answer and a payoff.
 ${SCORECARD}
 RULES: never invent facts, client results, prices or numbers (use "[our number]" for a number Tom must pull). No client names. Never imply Tom answers the phone himself. Plain words, short sentences, 5th-grade reading level, in Tom's voice (clear, candid, practical, a little self-deprecating).`;
 
@@ -182,9 +203,16 @@ export const IDEA_GUIDANCE = `You are Johnny, the showrunner. Tom typed a brain 
 ${SHOW_GUIDANCE}
 ${SCORECARD}
 
-Rate the idea's strength 0-100 ("score"): how well it could become a video that scores well and wins a landlord client. Be honest and strict; most rough ideas land 40-70.
-"reasons": 2 to 4 short lines saying what holds the idea back most (plain words, under 20 words each).
-"cards": 2 or 3 fixes, best first. Each card is one of:
+Rate the idea in five parts, each 0-20 ("parts"), honest and strict (most rough ideas land 8-14 per part):
+- "fit": does it move the business goal? Would it make a real estate investor more likely to hire us, or an event organizer more likely to book Tom to speak? Is it for landlords and investors (not other bookkeepers)? Does it clearly serve The Mission, The Craft or The Evolution? Never reward the firm's own money trouble or generic business advice.
+- "angle": a sharp, specific position from the investor's side.
+- "question": one clear question the video answers, the way an investor would ask it.
+- "story": a real story or character moment that carries the point.
+- "payoff": a payoff saved for the end, ideally one you can SEE.
+"score" is the sum of the five parts (0-100).
+"reasons": 2 to 4 short lines on what holds it back most (plain words, under 20 words each). If fit is under ${FIT_LOW}, the first reason says plainly why it does not serve the goal.
+"cards": 2 or 3 fixes for the LOWEST parts, best first. If fit is under ${FIT_LOW}, the first card is a "fit" card: the same real event retold from the investor's side, if there is an honest way; if there is none, its "after" says so plainly and suggests telling Johnny about another event. Each card is one of:
+- "fit": an angle that ties the idea to the goal (investor-facing, serves a thread).
 - "angle": a sharper angle aimed at the landlord or investor viewer (their money, time, taxes, peace of mind).
 - "question": the one clear question the video answers, said the way a landlord would ask it.
 - "story": a story or character moment from Tom's real work week that carries the point (only from what Tom wrote; if he gave none, ask for one in his words, e.g. "Tell the time a client's books ... [what happened]").
@@ -209,9 +237,15 @@ const int = { type: "integer" } as const;
 export const ideaJsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["score", "reasons", "cards"],
+  required: ["score", "parts", "reasons", "cards"],
   properties: {
     score: int,
+    parts: {
+      type: "object",
+      additionalProperties: false,
+      required: [...IDEA_KINDS],
+      properties: Object.fromEntries(IDEA_KINDS.map((kind) => [kind, int])),
+    },
     reasons: { type: "array", items: str },
     cards: {
       type: "array",
@@ -246,6 +280,7 @@ export const hookJsonSchema = {
 
 const rawIdea = z.object({
   score: z.number(),
+  parts: z.record(z.string(), z.number()).optional(),
   reasons: z.array(z.string()),
   cards: z.array(z.object({ kind: z.enum(IDEA_KINDS), title: z.string(), before: z.string(), after: z.string(), points: z.number(), who: z.string() })),
 });
@@ -265,7 +300,7 @@ function parseRaw<T>(schema: z.ZodType<T>, raw: string): T {
   }
 }
 
-export type ModelRead = { score: number; reasons: string[]; cards: ImproveCard[] };
+export type ModelRead = { score: number; reasons: string[]; cards: ImproveCard[]; parts?: IdeaParts };
 
 function cleanReasons(reasons: string[]): string[] {
   return reasons.map((r) => r.trim().slice(0, 300)).filter(Boolean).slice(0, 4);
@@ -299,7 +334,15 @@ export function ideaRead(raw: string, concept: string): ModelRead {
     if (done) cards.push(done);
     if (cards.length >= 3) break;
   }
-  return { score: clampInt(data.score, 0, 100), reasons: cleanReasons(data.reasons), cards };
+  // The five parts decide the score when the model gave them (its own sum can be off by a few).
+  const parts: IdeaParts = {};
+  for (const kind of IDEA_KINDS) {
+    const value = data.parts?.[kind];
+    if (typeof value === "number" && Number.isFinite(value)) parts[kind] = clampInt(value, 0, 20);
+  }
+  const complete = IDEA_KINDS.every((kind) => parts[kind] !== undefined);
+  const score = complete ? IDEA_KINDS.reduce((sum, kind) => sum + (parts[kind] as number), 0) : clampInt(data.score, 0, 100);
+  return { score, reasons: cleanReasons(data.reasons), cards, ...(complete ? { parts } : {}) };
 }
 
 const OPTION_MAX: Record<HookField, number> = { title: 90, thumbnail: 60, firstLine: 300 };

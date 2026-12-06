@@ -172,6 +172,11 @@ describe("phases estimate", () => {
   it("drops an old idea strength and keeps the hook", () => {
     expect(parsePhaseState({ estimate: { idea: 64, hook: 70 } }).estimate).toEqual({ hook: 70 });
   });
+
+  it("keeps an idea score tied to the words it scored", () => {
+    const estimate = { idea: 64, ideaParts: { fit: 8, angle: 14, question: 12, story: 15, payoff: 15 }, ideaFor: "12-abc" };
+    expect(parsePhaseState({ estimate }).estimate).toEqual(estimate);
+  });
 });
 
 describe("readHook", () => {
