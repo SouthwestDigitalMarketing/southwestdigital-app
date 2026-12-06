@@ -61,8 +61,7 @@ export function PhaseSlider({ planId, active, done }: { planId: string; active: 
     <nav aria-label="Phases" className="flex items-center">
       <div
         ref={row}
-        className="relative flex min-w-0 flex-1 justify-between gap-1 overflow-x-auto lg:gap-2 px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        style={{ WebkitMaskImage: FADE, maskImage: FADE }}
+        className="relative flex min-w-0 flex-1 justify-between gap-1 overflow-x-auto lg:gap-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {steps.map((id) => {
           const isActive = id === active;
