@@ -119,8 +119,8 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
                     : all
                       ? "!border-[#0f172a] bg-white !text-[#0f172a]"
                       : filled
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-800 group-hover:!border-[#0f172a] group-hover:!bg-[#0f172a] group-hover:!text-white"
-                      : "border-slate-300 bg-white text-slate-500 group-hover:!border-[#0f172a] group-hover:!bg-[#0f172a] group-hover:!text-white"
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-800 group-hover:!border-[#0f172a]"
+                      : "border-slate-300 bg-white text-slate-500 group-hover:!border-[#0f172a]"
                 }`}
               >
                 {at + 1}
