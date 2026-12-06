@@ -13,8 +13,7 @@ import { createBrandDataContext } from "@/lib/tenancy/context";
 import { startVideoFromMoment } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
 import { Editorial } from "./Editorial";
-import { listOpenMoments, listStories, loadTalkCounts } from "@/lib/showrunner/moment-load";
-import { TALK_GOAL } from "@/lib/showrunner/talks";
+import { listOpenMoments, listStories } from "@/lib/showrunner/moment-load";
 
 export const dynamic = "force-dynamic";
 
@@ -23,18 +22,17 @@ export const dynamic = "force-dynamic";
  * the width and a New video button sits over them, as on Overview (Tom, 2026-12-05). A video still in Planning (not
  * sent to filming) has a trash icon to discard it (DiscardVideo).
  *
- * Editorial layer (Tom, 2026-12-06): the 100-talk counter on top, then What just happened? as the one red button (a
- * real event first, then the video). New video from scratch was removed (Tom, 2026-12-06). Johnny's takes waiting on
+ * Editorial layer (Tom, 2026-12-06): What just happened? is the one red button (a real event first, then the video).
+ * The heading, the 100-talk counter and New video from scratch were removed the same day. Johnny's takes waiting on
  * Tom, moments kept for later and the storylines sit above the videos.
  */
 export default async function EditorPage() {
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
   const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });
-  const [all, plans, talks, moments, stories] = await Promise.all([
+  const [all, plans, moments, stories] = await Promise.all([
     loadEpisodes(context),
     listPlans(context),
-    loadTalkCounts(active, dataContext.actorUserId),
     listOpenMoments(context),
     listStories(context),
   ]);
@@ -43,19 +41,9 @@ export default async function EditorPage() {
   const planning = plansInPlanning(plans);
   return (
     <div className="px-4 py-5 sm:p-8">
-      <h1 className="text-lg font-semibold text-slate-900">Videos</h1>
-      {talks ? (
-        <Link href="/speaking" className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:bg-slate-50">
-          <span className="text-3xl font-bold tabular-nums text-blue-800">{talks.delivered}<span className="text-base font-semibold text-slate-500"> / {TALK_GOAL}</span></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-slate-900">Talks given</span>
-            <span className="block text-xs text-slate-500">{talks.booked} booked · {talks.talking} in talks</span>
-          </span>
-          <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
-        </Link>
-      ) : null}
+      <h1 className="sr-only">Videos</h1>
       {/* What just happened? starts a new video and opens its Spark step with the mic on (Tom, 2026-12-06). */}
-      <form action={startVideoFromMoment} className="mt-3">
+      <form action={startVideoFromMoment}>
         <PendingButton className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700">
           <Mic size={18} aria-hidden="true" /> What just happened?
         </PendingButton>
