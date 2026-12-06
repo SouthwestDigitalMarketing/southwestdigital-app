@@ -243,3 +243,24 @@ export async function startSlotVideo(storyId: string, index: number) {
   const seed = result.fresh && result.idea ? `&capture=1&seed=${encodeURIComponent(`${STAGES[index].name}: ${result.idea}`.slice(0, 300))}` : "";
   redirect(`/showrunner/video/${encodeURIComponent(result.planId)}?phase=ideas${seed}`);
 }
+
+/**
+ * Delete a storyline (a journey) from the Journeys table (Tom, 2026-12-06). Its hero's journey goes with it; videos and
+ * moments on it stay and simply lose the storyline (storyId is SetNull).
+ */
+export async function deleteStory(storyId: string): Promise<{ ok: boolean; error?: string }> {
+  if (!isRowId(storyId)) return { ok: false, error: "That storyline was not found." };
+  try {
+    const context = await storyContext();
+    const { count } = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerStory.deleteMany({ where: { id: storyId, brandId: context.brandId } }),
+    );
+    if (!count) return { ok: false, error: "That storyline is already gone." };
+  } catch (error) {
+    return { ok: false, error: message(error) };
+  }
+  revalidatePath("/showrunner/journeys");
+  revalidatePath("/showrunner/storylines");
+  revalidatePath("/showrunner/editor");
+  return { ok: true };
+}

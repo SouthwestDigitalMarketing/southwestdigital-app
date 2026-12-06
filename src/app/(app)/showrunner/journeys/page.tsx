@@ -8,6 +8,7 @@ import { THREADS, type Thread } from "@/lib/showrunner/editorial";
 import { listStories } from "@/lib/showrunner/moment-load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import { startVideoOnStory } from "../video/actions";
+import { DiscardVideo } from "../editor/DiscardVideo";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,7 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
                       >
                         Edit
                       </Link>
+                      <DiscardVideo storyId={story.id} />
                     </div>
                   </td>
                 </tr>
