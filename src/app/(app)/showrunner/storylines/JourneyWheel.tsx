@@ -7,14 +7,14 @@ import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STAGES, type Journey } from "@/lib/showrunner/journey";
 import { draftStoryJourney, rerollStorySlot, saveSlotIdea, settleSuggestions, startSlotVideo, type JourneyState } from "./actions";
 import { PixelHero } from "./PixelHero";
-import { Sheet } from "@/components/showrunner/phases/improve/Sheet";
 
 const START: JourneyState = { error: null };
 
 /**
  * The hero's journey as a wheel (Tom, 2026-12-06): eight video slots clockwise from the top around a pixel hero. Green
- * = a video is in the slot, gray = empty, dark = the one open. Tapping a slot opens a pop-up (Sheet): its video idea
- * (editable) and Make this video / Open video. Draft with Johnny fills the ideas.
+ * = a video is in the slot, gray = empty, dark = the one selected. Two columns (Tom, 2026-12-06; stacked on phones): the
+ * wheel, and the selected slot's detail: a Videos-list card, its idea (edit or Re-roll), any suggested update, and
+ * Make this video / Open video. Hovering a slot previews it there. Draft the journey fills the ideas.
  */
 export function JourneyWheel({ storyId, journey, videos }: {
   storyId: string;
@@ -22,8 +22,11 @@ export function JourneyWheel({ storyId, journey, videos }: {
   /** Titles and status lines of the videos linked in slots, by plan id. */
   videos: Record<string, { title: string; line: string; score: number | null }>;
 }) {
-  // The slot whose pop-up is open, or null (Tom, 2026-12-06: tapping a slot opens a modal).
-  const [open, setOpen] = useState<number | null>(null);
+  // Two columns (Tom, 2026-12-06): the wheel, and the slot's detail. Clicking selects a slot; hovering previews one.
+  const firstEmpty = journey.slots.findIndex((one) => !one.planId);
+  const [selected, setSelected] = useState(firstEmpty >= 0 ? firstEmpty : 0);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const open = hovered ?? selected;
   const [drafting, startDraft] = useTransition();
   const [draftError, setDraftError] = useState<string | null>(null);
   const empty = journey.slots.every((slot) => !slot.idea && !slot.planId);
@@ -33,13 +36,28 @@ export function JourneyWheel({ storyId, journey, videos }: {
     startSettle(async () => {
       await settleSuggestions(storyId, index, apply);
     });
-  const slot = open === null ? null : journey.slots[open];
-  const stage = open === null ? null : STAGES[open];
-  const video = slot?.planId ? videos[slot.planId] : undefined;
+  const slot = journey.slots[open];
+  const stage = STAGES[open];
+  const video = slot.planId ? videos[slot.planId] : undefined;
 
   return (
     <div className="space-y-4">
-      <div className="relative mx-auto aspect-square w-full max-w-md">
+      {suggested ? (
+        // Optional cohesion updates after a slot changed (Tom, 2026-12-06).
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <span className="flex-1 font-semibold">
+            Johnny suggests updates to {suggested} {suggested === 1 ? "slot" : "slots"} so the story stays connected. Tap a slot with a dot to see it.
+          </span>
+          <button type="button" disabled={settling} onClick={() => settle(null, true)} className="min-h-10 rounded-lg bg-slate-900 px-3 font-semibold text-white disabled:opacity-60">
+            Apply all
+          </button>
+          <button type="button" disabled={settling} onClick={() => settle(null, false)} className="min-h-10 rounded-lg border border-amber-300 bg-white px-3 font-semibold text-amber-950 disabled:opacity-60">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="relative mx-auto aspect-square w-full max-w-md" onMouseLeave={() => setHovered(null)}>
         <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 h-full w-full">
           <circle cx="50" cy="50" r="38" fill="none" stroke="#cbd5e1" strokeWidth="0.6" strokeDasharray="1.5 1.5" />
         </svg>
@@ -51,12 +69,15 @@ export function JourneyWheel({ storyId, journey, videos }: {
           const left = 50 + 38 * Math.cos(angle);
           const top = 50 + 38 * Math.sin(angle);
           const filled = Boolean(journey.slots[at].planId);
-          const isOpen = at === open;
+          const isOpen = at === selected;
           return (
             <button
               key={one.id}
               type="button"
-              onClick={() => setOpen(at)}
+              onClick={() => setSelected(at)}
+              onMouseEnter={() => setHovered(at)}
+              onFocus={() => setHovered(at)}
+              onBlur={() => setHovered(null)}
               aria-pressed={isOpen}
               aria-label={`${at + 1}. ${one.name}${filled ? ", has a video" : ", empty"}`}
               style={{ left: `${left}%`, top: `${top}%` }}
@@ -79,31 +100,22 @@ export function JourneyWheel({ storyId, journey, videos }: {
                 <span aria-label="Update suggested" className="absolute right-6 top-0 h-3 w-3 rounded-full border-2 border-white bg-amber-500 sm:right-7" />
               ) : null}
               <span className="text-center text-[11px] font-semibold leading-tight text-slate-700 transition group-hover:text-slate-900 group-hover:underline sm:text-xs">{one.name}</span>
-              {/* On hover, the slot as a Videos-list card (Tom, 2026-12-06): thumbnail, title, date · state, score. */}
-              <SlotCard number={at + 1} stage={one.name} idea={journey.slots[at].idea} video={journey.slots[at].planId ? videos[journey.slots[at].planId as string] : undefined} suggested={Boolean(journey.slots[at].suggestion)} />
             </button>
           );
         })}
       </div>
 
-      {suggested ? (
-        // Optional cohesion updates after a slot changed (Tom, 2026-12-06).
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-          <span className="flex-1 font-semibold">
-            Johnny suggests updates to {suggested} {suggested === 1 ? "slot" : "slots"} so the story stays connected. Tap a slot with a dot to see it.
-          </span>
-          <button type="button" disabled={settling} onClick={() => settle(null, true)} className="min-h-10 rounded-lg bg-slate-900 px-3 font-semibold text-white disabled:opacity-60">
-            Apply all
-          </button>
-          <button type="button" disabled={settling} onClick={() => settle(null, false)} className="min-h-10 rounded-lg border border-amber-300 bg-white px-3 font-semibold text-amber-950 disabled:opacity-60">
-            Dismiss
-          </button>
-        </div>
-      ) : null}
 
-      {open !== null && slot && stage ? (
-        <Sheet id={`slot-sheet-${open}`} kicker={`Slot ${open + 1} · ${stage.plain}`} heading={stage.name} onClose={() => setOpen(null)}>
-          <div className="space-y-3 pb-2">
+      {/* The slot's detail: the video card, its idea, and what to do next. */}
+      <section aria-label={`Slot ${open + 1}: ${stage.name}`} className="space-y-3 lg:border-l lg:border-slate-200 lg:pl-6">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Slot {open + 1} · {stage.name} · {stage.plain}
+        </p>
+        <SlotCard number={open + 1} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} />
+        {hovered !== null && hovered !== selected ? (
+          <p className="text-sm text-slate-500">Click the slot to work on it.</p>
+        ) : (
+          <>
             {slot.suggestion ? (
               <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Suggested update, so the story stays connected</p>
@@ -122,13 +134,9 @@ export function JourneyWheel({ storyId, journey, videos }: {
             {video ? (
               <Link
                 href={`/showrunner/video/${encodeURIComponent(slot.planId as string)}`}
-                className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm"
+                className="flex min-h-12 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-base font-semibold text-slate-900 hover:bg-slate-50"
               >
-                <span>
-                  <span className="block font-semibold text-slate-900">{video.title}</span>
-                  <span className="block text-xs text-slate-600">{video.line}</span>
-                </span>
-                <span className="font-semibold text-emerald-800">Open video</span>
+                Open video
               </Link>
             ) : (
               <form action={startSlotVideo.bind(null, storyId, open)}>
@@ -137,9 +145,10 @@ export function JourneyWheel({ storyId, journey, videos }: {
                 </PendingButton>
               </form>
             )}
-          </div>
-        </Sheet>
-      ) : null}
+          </>
+        )}
+      </section>
+      </div>
 
       <button
         type="button"
@@ -214,7 +223,7 @@ function scorePill(score: number | null): string {
   return score >= 80 ? "bg-emerald-50 text-emerald-800" : score >= 50 ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-800";
 }
 
-/** The hover card: what the slot's video is (or would be), laid out like a card on the Videos list. */
+/** The slot as a card on the Videos list: what its video is, or would be. */
 function SlotCard({ number, stage, idea, video, suggested }: {
   number: number;
   stage: string;
@@ -224,10 +233,7 @@ function SlotCard({ number, stage, idea, video, suggested }: {
 }) {
   const score = video?.score ?? null;
   return (
-    <span
-      role="tooltip"
-      className="pointer-events-none absolute left-1/2 top-full z-20 mt-1 hidden w-80 -translate-x-1/2 items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-left shadow-lg group-hover:flex group-focus-visible:flex"
-    >
+    <span className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-left">
       <span className="aspect-video w-24 shrink-0 rounded-lg bg-slate-100" aria-hidden="true" />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{video?.title ?? (idea || "Empty slot")}</span>
