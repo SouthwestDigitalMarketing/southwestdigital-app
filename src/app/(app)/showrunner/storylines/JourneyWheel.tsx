@@ -20,7 +20,7 @@ export function JourneyWheel({ storyId, journey, videos }: {
   storyId: string;
   journey: Journey;
   /** Titles and status lines of the videos linked in slots, by plan id. */
-  videos: Record<string, { title: string; line: string }>;
+  videos: Record<string, { title: string; line: string; score: number | null }>;
 }) {
   // The slot whose pop-up is open, or null (Tom, 2026-12-06: tapping a slot opens a modal).
   const [open, setOpen] = useState<number | null>(null);
@@ -79,15 +79,8 @@ export function JourneyWheel({ storyId, journey, videos }: {
                 <span aria-label="Update suggested" className="absolute right-6 top-0 h-3 w-3 rounded-full border-2 border-white bg-amber-500 sm:right-7" />
               ) : null}
               <span className="text-center text-[11px] font-semibold leading-tight text-slate-700 transition group-hover:text-slate-900 group-hover:underline sm:text-xs">{one.name}</span>
-              {/* The slot's description on hover (Tom, 2026-12-06). */}
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute left-1/2 top-full z-20 mt-1 hidden w-60 -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs font-normal leading-snug text-slate-700 shadow-lg group-hover:block group-focus-visible:block"
-              >
-                <span className="block font-semibold text-slate-500">{one.plain}</span>
-                <span className="mt-1 block">{journey.slots[at].idea || "Empty. Draft the journey, or tap to write this one."}</span>
-                {journey.slots[at].suggestion ? <span className="mt-1 block font-semibold text-amber-700">Update suggested</span> : null}
-              </span>
+              {/* On hover, the slot as a Videos-list card (Tom, 2026-12-06): thumbnail, title, date · state, score. */}
+              <SlotCard number={at + 1} stage={one.name} idea={journey.slots[at].idea} video={journey.slots[at].planId ? videos[journey.slots[at].planId as string] : undefined} suggested={Boolean(journey.slots[at].suggestion)} />
             </button>
           );
         })}
@@ -213,5 +206,37 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
       </div>
       {state.error || rollError ? <p role="alert" className="text-sm text-rose-700">{state.error ?? rollError}</p> : null}
     </form>
+  );
+}
+
+function scorePill(score: number | null): string {
+  if (score === null) return "bg-slate-100 text-slate-500";
+  return score >= 80 ? "bg-emerald-50 text-emerald-800" : score >= 50 ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-800";
+}
+
+/** The hover card: what the slot's video is (or would be), laid out like a card on the Videos list. */
+function SlotCard({ number, stage, idea, video, suggested }: {
+  number: number;
+  stage: string;
+  idea: string;
+  video?: { title: string; line: string; score: number | null };
+  suggested: boolean;
+}) {
+  const score = video?.score ?? null;
+  return (
+    <span
+      role="tooltip"
+      className="pointer-events-none absolute left-1/2 top-full z-20 mt-1 hidden w-80 -translate-x-1/2 items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-left shadow-lg group-hover:flex group-focus-visible:flex"
+    >
+      <span className="aspect-video w-24 shrink-0 rounded-lg bg-slate-100" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{video?.title ?? (idea || "Empty slot")}</span>
+        <span className="mt-0.5 block text-xs text-slate-500">
+          {video ? video.line : `Slot ${number} · ${stage} · ${idea ? "Not started" : "Empty"}`}
+        </span>
+        <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(score)}`}>Score {score ?? "–"}</span>
+        {suggested ? <span className="ml-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Update suggested</span> : null}
+      </span>
+    </span>
   );
 }

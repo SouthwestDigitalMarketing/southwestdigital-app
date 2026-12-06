@@ -8,6 +8,7 @@ import { StoryForm } from "../StoryForm";
 import { JourneyWheel } from "../JourneyWheel";
 import { parseJourney } from "@/lib/showrunner/journey";
 import { parseVersions } from "@/lib/showrunner/plan";
+import { parsePhaseState } from "@/lib/showrunner/phases";
 import { cardDate } from "../../editor/VideoCard";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export default async function EditStoryPage({ params, searchParams }: {
         threads: true,
         state: true,
         journey: true,
-        plans: { select: { id: true, concept: true, versions: true, picked: true, createdAt: true, startedAt: true } },
+        plans: { select: { id: true, concept: true, versions: true, picked: true, createdAt: true, startedAt: true, phases: true } },
       },
     }),
   );
@@ -43,11 +44,16 @@ export default async function EditStoryPage({ params, searchParams }: {
   const tab = query.tab === "journey" ? "journey" : "details";
   const journey = parseJourney(story.journey);
   // The videos in slots, for the wheel's Open video links.
-  const videos: Record<string, { title: string; line: string }> = {};
+  const videos: Record<string, { title: string; line: string; score: number | null }> = {};
   for (const plan of story.plans) {
     const latest = parseVersions(plan.versions).at(-1)?.plan;
     const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title ?? /^Working title: (.+)$/m.exec(plan.concept)?.[1] ?? (plan.concept.slice(0, 80) || "New video");
-    videos[plan.id] = { title, line: `${cardDate(plan.createdAt)} · ${plan.startedAt ? "Filming" : latest ? "Planned" : "Draft"}` };
+    const total = parsePhaseState(plan.phases).estimate.total;
+    videos[plan.id] = {
+      title,
+      line: `${cardDate(plan.createdAt)} · ${plan.startedAt ? "Filming" : latest ? "Planned" : "Draft"}`,
+      score: typeof total === "number" ? Math.round(total) : null,
+    };
   }
   const tabHref = (one: string) => `/showrunner/storylines/${encodeURIComponent(id)}?tab=${one}${query.back ? `&back=${encodeURIComponent(backTo)}` : ""}`;
   return (
