@@ -34,7 +34,14 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
 }) {
   // Two columns (Tom, 2026-12-06): the wheel, and the slot's detail. Clicking selects a slot; hovering previews one.
   const firstEmpty = journey.slots.findIndex((one) => !one.planId);
-  const [selected, setSelected] = useState(firstEmpty >= 0 ? firstEmpty : 0);
+  const [selected, setShown] = useState(firstEmpty >= 0 ? firstEmpty : 0);
+  // The dark circle marks the slot Tom clicked (or reached with the arrows); hovering only outlines a slot, while the
+  // panel follows the hover (Tom, 2026-12-06).
+  const [pinned, setPinned] = useState(firstEmpty >= 0 ? firstEmpty : 0);
+  const setSelected = (index: number) => {
+    setShown(index);
+    setPinned(index);
+  };
   // Hovering a slot selects it, so the whole detail panel follows the mouse and stays put while Tom uses it
   // (Tom, 2026-12-06: "when I hover over a stage, we should see the complete detail panel update").
   const open = selected;
@@ -97,15 +104,15 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
           const left = 50 + 38 * Math.cos(angle);
           const top = 50 + 38 * Math.sin(angle);
           const filled = Boolean(journey.slots[at].planId);
-          const isOpen = at === selected;
-          const all = selected === OVERVIEW;
+          const isOpen = at === pinned;
+          const all = pinned === OVERVIEW;
           return (
             <button
               key={one.id}
               type="button"
               onClick={() => setSelected(at)}
-              onMouseEnter={() => setSelected(at)}
-              onFocus={() => setSelected(at)}
+              onMouseEnter={() => setShown(at)}
+              onFocus={() => setShown(at)}
               aria-pressed={isOpen}
               aria-label={`${at + 1}. ${one.name}${filled ? ", has a video" : ", empty"}${journey.slots[at].suggestion ? ", may need updating" : ""}`}
               style={{ left: `${left}%`, top: `${top}%` }}
