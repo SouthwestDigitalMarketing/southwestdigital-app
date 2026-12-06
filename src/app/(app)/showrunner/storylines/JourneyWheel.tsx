@@ -18,7 +18,7 @@ const START: JourneyState = { error: null };
  * The hero's journey as a wheel (Tom, 2026-12-06): eight video slots clockwise from the top around a pixel hero. Green
  * = a video is in the slot, gray = empty, dark = the one selected. Two columns (Tom, 2026-12-06; stacked on phones): the
  * wheel, and the selected slot's detail: a Videos-list card, its idea (edit or Re-roll), any suggested update, and
- * Make this video / Open video. Hovering a slot previews it there. Draft the journey fills the ideas.
+ * Make this video / Open video. Hovering a slot selects it (the whole panel follows). Draft the journey fills the ideas.
  */
 /** The Overview: a stop in the cycle between the last slot and the first (Tom, 2026-12-06). */
 const OVERVIEW = STAGES.length;
@@ -35,8 +35,9 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
   // Two columns (Tom, 2026-12-06): the wheel, and the slot's detail. Clicking selects a slot; hovering previews one.
   const firstEmpty = journey.slots.findIndex((one) => !one.planId);
   const [selected, setSelected] = useState(firstEmpty >= 0 ? firstEmpty : 0);
-  const [hovered, setHovered] = useState<number | null>(null);
-  const open = hovered ?? selected;
+  // Hovering a slot selects it, so the whole detail panel follows the mouse and stays put while Tom uses it
+  // (Tom, 2026-12-06: "when I hover over a stage, we should see the complete detail panel update").
+  const open = selected;
   const [drafting, startDraft] = useTransition();
   const [draftError, setDraftError] = useState<string | null>(null);
   const empty = journey.slots.every((slot) => !slot.idea && !slot.planId);
@@ -68,7 +69,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
         </div>
       ) : null}
       <div className="grid items-start gap-6 lg:grid-cols-2">
-      <div className="relative mx-auto aspect-square w-full max-w-md" onMouseLeave={() => setHovered(null)}>
+      <div className="relative mx-auto aspect-square w-full max-w-md">
         <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 h-full w-full">
           {/* On the Overview the ring turns solid, same color and weight, joining every episode (Tom, 2026-12-06). */}
           <circle
@@ -103,9 +104,8 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
               key={one.id}
               type="button"
               onClick={() => setSelected(at)}
-              onMouseEnter={() => setHovered(at)}
-              onFocus={() => setHovered(at)}
-              onBlur={() => setHovered(null)}
+              onMouseEnter={() => setSelected(at)}
+              onFocus={() => setSelected(at)}
               aria-pressed={isOpen}
               aria-label={`${at + 1}. ${one.name}${filled ? ", has a video" : ", empty"}${journey.slots[at].suggestion ? ", may need updating" : ""}`}
               style={{ left: `${left}%`, top: `${top}%` }}
@@ -142,10 +142,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              setHovered(null);
-              setSelected((selected + STOPS - 1) % STOPS);
-            }}
+            onClick={() => setSelected((selected + STOPS - 1) % STOPS)}
             aria-label="Previous episode"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
           >
@@ -156,10 +153,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
           </p>
           <button
             type="button"
-            onClick={() => {
-              setHovered(null);
-              setSelected((selected + 1) % STOPS);
-            }}
+            onClick={() => setSelected((selected + 1) % STOPS)}
             aria-label="Next episode"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
           >
@@ -171,9 +165,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
         ) : (
         <>
         <SlotCard title={slot.title} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} score={slot.score} />
-        {hovered !== null && hovered !== selected ? (
-          <p className="text-sm text-slate-500">Click the slot to work on it.</p>
-        ) : (
+        {(
           <>
             {slot.suggestion ? (
               <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
