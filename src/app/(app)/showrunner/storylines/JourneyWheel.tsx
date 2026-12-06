@@ -379,18 +379,16 @@ function Overview({ arc, journey, videos, onPick }: {
               const video = slot.planId ? videos[slot.planId] : undefined;
               const score = video?.score ?? slot.score;
               return (
-                <tr key={STAGES[at].id} onClick={() => onPick(at)} className="group cursor-pointer align-middle transition-colors duration-150 hover:bg-slate-50">
+                <tr key={STAGES[at].id} onClick={() => onPick(at)} className="cursor-pointer align-middle transition-colors duration-150 hover:bg-slate-100">
                   <td className="px-3 py-2 font-semibold tabular-nums text-slate-500">{at + 1}</td>
                   <td className="px-3 py-2">
-                    {/* Hover: the name slides a little and an arrow appears (Tom, 2026-12-06). */}
-                    <button type="button" onClick={() => onPick(at)} className="inline-flex items-center gap-1 text-left font-semibold text-slate-900 transition-transform duration-150 group-hover:translate-x-1">
+                    <button type="button" onClick={() => onPick(at)} className="text-left font-semibold text-slate-900">
                       {STAGES[at].name}
-                      <ChevronRight size={14} aria-hidden="true" className="text-slate-400 opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
                     </button>
                   </td>
                   <td className="px-3 py-2 text-xs text-slate-500">{video ? video.line : slot.idea ? "Not started" : "Empty"}</td>
                   <td className="px-3 py-2 text-center">
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold transition-transform duration-150 group-hover:scale-110 ${scorePill(score)}`}>{score ?? "–"}</span>
+                    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(score)}`}>{score ?? "–"}</span>
                   </td>
                 </tr>
               );
