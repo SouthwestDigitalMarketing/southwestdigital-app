@@ -59,13 +59,14 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
         <label htmlFor="story-about" className="block text-sm font-semibold text-slate-700">
           {momentId ? "Anything to add? (optional)" : "What is the storyline about?"}
         </label>
+        {/* Bigger, and drag the corner to resize (Tom, 2026-12-06: whole paragraphs go here). */}
         <textarea
           id="story-about"
-          rows={2}
+          rows={8}
           value={about}
           onChange={(event) => setAbout(event.target.value)}
           placeholder="Getting books ready the day an investor's deal needs them."
-          className="block w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400"
+          className="block min-h-40 w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400"
         />
         <button
           type="button"
