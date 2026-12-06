@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { isRowId, safeBack, THREADS, type Thread } from "@/lib/showrunner/editorial";
@@ -52,10 +51,7 @@ export default async function EditStoryPage({ params, searchParams }: {
   const tabHref = (one: string) => `/showrunner/storylines/${encodeURIComponent(id)}?tab=${one}${query.back ? `&back=${encodeURIComponent(backTo)}` : ""}`;
   return (
     <div className="px-4 py-5 sm:p-8">
-      <Link href={backTo} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-slate-600">
-        <ChevronLeft size={16} aria-hidden="true" /> Back
-      </Link>
-      <h1 className="mt-1 text-xl font-semibold text-slate-900">{story.title}</h1>
+      <h1 className="text-xl font-semibold text-slate-900">{story.title}</h1>
       {/* Two tabs (Tom, 2026-12-06): the storyline's details, and its hero's journey of video slots. */}
       <nav aria-label="Storyline" className="mt-3 grid grid-cols-2 gap-1 border-b border-slate-300 px-1">
         {(["details", "journey"] as const).map((one) => (
