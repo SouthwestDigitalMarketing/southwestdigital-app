@@ -97,11 +97,14 @@ export function MapView({ initial, planId }: { initial: MapData; planId: string 
       {partial && !running && !error ? (
         <p className="text-sm text-amber-700">The search check stopped early. Some phrases may be missing.</p>
       ) : null}
-      <p className="text-xs text-slate-500">
-        {searched ? `Searches last refreshed ${searched}.` : "Searches never refreshed yet."}
-        {mapped ? ` Map last refreshed ${mapped}.` : " The map shows our hand-made starter map until the first refresh."}
-        {data.stale && (searched || mapped) ? " Older than a week: time to refresh." : ""}
-      </p>
+      {/* Only once something has been refreshed (Tom, 2026-12-06: no "never refreshed" note). */}
+      {searched || mapped ? (
+        <p className="text-xs text-slate-500">
+          {searched ? `Searches last refreshed ${searched}.` : ""}
+          {mapped ? ` Map last refreshed ${mapped}.` : ""}
+          {data.stale ? " Older than a week: time to refresh." : ""}
+        </p>
+      ) : null}
     </div>
   );
 
