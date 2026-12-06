@@ -1,24 +1,10 @@
 import Link from "next/link";
 import { Check, CircleHelp, X } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
-import { ThreadPills } from "@/components/showrunner/editorial/ThreadPills";
-import { GATE_INFO, OUTCOME_INFO, type Assessment, type Decision } from "@/lib/showrunner/editorial";
+import { GATE_INFO, type Assessment, type Decision } from "@/lib/showrunner/editorial";
 import type { Moment, Story } from "@/lib/showrunner/moment-load";
 import { decideMoment } from "./actions";
 import { AskAgainForm } from "./AskAgainForm";
-
-const OUTCOME_STYLE = {
-  make: "bg-emerald-50 text-emerald-800",
-  reframe: "bg-blue-50 text-blue-800",
-  later: "bg-amber-50 text-amber-900",
-  drop: "bg-slate-100 text-slate-700",
-} as const;
-
-/** Which of Tom's buttons is the red one: Johnny's recommendation (reframe means make it with the new angle). */
-function primary(assessment: Assessment | null): Decision | null {
-  if (!assessment) return null;
-  return assessment.outcome === "reframe" ? "make" : assessment.outcome;
-}
 
 /** "5 of 6 checks pass · Truth: not sure" */
 function checksLine(take: Assessment): string {
@@ -30,8 +16,9 @@ function checksLine(take: Assessment): string {
 }
 
 /**
- * Johnny's take on one moment (Tom, 2026-12-06): his call, the threads, his reason, an answer box under his question,
- * the working title and angle, the six checks folded into one line, and Tom's three buttons (one red: Johnny's pick).
+ * Johnny's take on one moment (Tom, 2026-12-06): what happened, his reason, an answer box under his question, the
+ * working title and angle, the six checks, and Make it. No call or thread tags, no Keep for later or Drop buttons (Tom
+ * the same day; a draft is trashed from the Videos list).
  * Shown inside a video's Spark step and on the moment page; the same parts in both.
  */
 export function MomentTake({ moment, stories }: { moment: Moment; stories: Story[] }) {
@@ -39,17 +26,13 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
   const made = moment.decision === "make" && moment.planId;
   return (
     <div className="space-y-3">
-      <details className="rounded-xl border border-slate-200 bg-white px-3 py-2">
-        <summary className="cursor-pointer text-sm font-semibold text-slate-700">What you told him (private)</summary>
-        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{moment.text}</p>
-      </details>
+      <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">What happened</p>
+        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{moment.text}</p>
+      </div>
 
       {take ? (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-3 py-1 text-sm font-semibold ${OUTCOME_STYLE[take.outcome]}`}>{OUTCOME_INFO[take.outcome].name}</span>
-            <ThreadPills threads={take.threads} />
-          </div>
           <p className="text-base leading-relaxed text-slate-900">{take.reason}</p>
           {take.overridden ? <p className="text-sm font-semibold text-amber-900">{take.overridden}</p> : null}
           {take.question && !made ? (
@@ -68,8 +51,8 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
               {take.audienceValue ? <p className="mt-2 text-xs text-slate-500">For an investor: {take.audienceValue}</p> : null}
             </div>
           ) : null}
-          <details className="rounded-xl border border-slate-200 bg-white px-3 py-2">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-700">{checksLine(take)}</summary>
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+            <p className="text-sm font-semibold text-slate-700">{checksLine(take)}</p>
             <ul className="mt-1 divide-y divide-slate-100">
               {take.gates.map((row) => (
                 <li key={row.gate} className="flex gap-2 py-2 text-sm">
@@ -87,7 +70,7 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
                 </li>
               ))}
             </ul>
-          </details>
+          </div>
         </>
       ) : (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Johnny couldn’t answer just now. Your words are saved. Ask him again below.</p>
@@ -118,21 +101,17 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
 }
 
 function Decide({ moment, take, stories }: { moment: Moment; take: Assessment | null; stories: Story[] }) {
-  const red = primary(take);
   const suggested = moment.storyId ?? take?.storyId ?? (take?.newStory.title ? "new" : "");
   const button = (decision: Decision, label: string) => (
     <PendingButton
       formAction={decideMoment.bind(null, moment.id, decision)}
-      className={`flex min-h-12 w-full items-center justify-center rounded-xl px-4 text-base font-semibold ${
-        red === decision ? "bg-[#ff0000] text-white hover:bg-red-700" : "border border-slate-300 bg-white text-slate-900"
-      }`}
+      className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700"
     >
       {label}
     </PendingButton>
   );
   return (
     <form className="space-y-2 pt-2">
-      {moment.decision === "later" ? <p className="text-sm font-semibold text-amber-900">Kept for later. Tell Johnny what’s new when something changes.</p> : null}
       <label className="block text-sm font-semibold text-slate-700" htmlFor={`story-${moment.id}`}>Storyline</label>
       <select
         id={`story-${moment.id}`}
@@ -147,10 +126,6 @@ function Decide({ moment, take, stories }: { moment: Moment; take: Assessment | 
         ))}
       </select>
       {button("make", take?.outcome === "reframe" ? "Make it with this angle" : "Make it")}
-      <div className="grid grid-cols-2 gap-2">
-        {button("later", "Keep for later")}
-        {button("drop", "Drop it")}
-      </div>
     </form>
   );
 }
