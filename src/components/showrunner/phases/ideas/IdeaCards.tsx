@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { Mic } from "lucide-react";
 import { pickIdea } from "@/app/(app)/showrunner/video/ideas-actions";
 import type { GeneratedIdea } from "@/lib/showrunner/idea-generator";
 import { Waiting } from "../script/Waiting";
@@ -135,21 +136,25 @@ export function IdeaCards({
       ) : hasConcept && ideas.length === 0 ? (
         <p className="text-xs text-slate-500">This video already has an idea. Using a new one replaces it.</p>
       ) : null}
-      {/* Side by side (Tom, 2026-12-06): Johnny's ideas, or skip to typing your own. */}
+      {/* Side by side (Tom, 2026-12-06): tell Johnny what happened (the red one), Johnny's ideas, or your own. */}
       <div className="flex gap-2">
+        <Link
+          href={`/showrunner/moment/new?plan=${encodeURIComponent(planId)}`}
+          className="flex min-h-12 flex-1 basis-0 items-center justify-center gap-1.5 rounded-xl bg-[#ff0000] px-3 py-3 text-center text-sm font-semibold text-white hover:bg-red-700 sm:text-base"
+        >
+          <Mic size={18} aria-hidden="true" className="hidden shrink-0 sm:block" /> What just happened?
+        </Link>
         <button
           type="button"
           onClick={ask}
           disabled={busy}
-          className={`flex min-h-12 flex-1 basis-0 items-center justify-center rounded-xl px-4 py-3 text-base font-semibold disabled:opacity-50 ${
-            ideas.length ? "border border-slate-300 bg-white text-slate-800" : "bg-[#ff0000] text-white"
-          }`}
+          className="flex min-h-12 flex-1 basis-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 sm:text-base"
         >
           {loading ? "Thinking…" : ideas.length ? "5 more" : "Give me ideas"}
         </button>
         <Link
           href={`${base}?phase=idea`}
-          className="flex min-h-12 flex-1 basis-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-base font-semibold text-slate-800 hover:bg-slate-50"
+          className="flex min-h-12 flex-1 basis-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold text-slate-800 hover:bg-slate-50 sm:text-base"
         >
           I have my own idea
         </Link>

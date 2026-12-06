@@ -80,7 +80,8 @@ export async function captureMoment(_state: MomentFormState, data: FormData): Pr
     // Saved without a take: the moment page offers Ask Johnny again.
   }
   revalidatePath("/showrunner/editor");
-  redirect(`/showrunner/moment/${encodeURIComponent(id)}`);
+  const forPlan = String(data.get("forPlan") ?? "");
+  redirect(`/showrunner/moment/${encodeURIComponent(id)}${isRowId(forPlan) ? `?plan=${encodeURIComponent(forPlan)}` : ""}`);
 }
 
 /**
@@ -118,9 +119,10 @@ export async function askAgain(_state: MomentFormState, data: FormData): Promise
 /**
  * Tom's call. Make it starts a new video with Johnny's angle and Tom's words in the brain dump and opens its Idea
  * phase. Keep for later and Make it put the moment on a storyline: an existing one ("story" = its id), Johnny's new
- * one ("story" = "new"), or none (""). Drop just closes it.
+ * one ("story" = "new"), or none (""). Drop just closes it. forPlan: started from Spark inside a video; Make it fills that
+ * video (if it is still empty and not filmed) instead of starting another.
  */
-export async function decideMoment(id: string, decision: Decision, data: FormData) {
+export async function decideMoment(id: string, decision: Decision, forPlan: string | null, data: FormData) {
   if (!isRowId(id) || !(DECISIONS as readonly string[]).includes(decision)) throw new Error("That did not make sense. Reload and try again.");
   const choice = String(data.get("story") ?? "");
   const context = await momentContext();
@@ -158,7 +160,14 @@ export async function decideMoment(id: string, decision: Decision, data: FormDat
       }
     }
     let planId: string | null = null;
-    if (decision === "make") {
+    if (decision === "make" && forPlan && isRowId(forPlan)) {
+      const { count } = await tx.showrunnerPlan.updateMany({
+        where: { id: forPlan, brandId: context.brandId, startedAt: null, concept: "" },
+        data: { concept: momentConcept(row.text, assessment) },
+      });
+      if (count) planId = forPlan;
+    }
+    if (decision === "make" && !planId) {
       const plan = await tx.showrunnerPlan.create({
         data: { brandId: context.brandId, concept: momentConcept(row.text, assessment), versions: [], createdById: context.actorUserId },
         select: { id: true },

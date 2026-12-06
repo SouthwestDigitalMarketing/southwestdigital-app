@@ -8,10 +8,11 @@ import { captureMoment, type MomentFormState } from "./actions";
 const START: MomentFormState = { error: null };
 
 /** The capture box. Johnny's take takes 10-30 seconds; the button says so while it runs. */
-export function CaptureForm() {
+export function CaptureForm({ forPlan }: { forPlan: string | null }) {
   const [state, action] = useActionState(captureMoment, START);
   return (
     <form action={action} className="mt-4 space-y-3">
+      {forPlan ? <input type="hidden" name="forPlan" value={forPlan} /> : null}
       <label htmlFor="moment-text" className="sr-only">What happened</label>
       <textarea
         id="moment-text"

@@ -30,8 +30,10 @@ function primary(assessment: Assessment | null): Decision | null {
  * Johnny's take on one moment (Tom, 2026-12-06): threads, angle, the six gates, his recommendation, and Tom's three
  * buttons. One red button: the one Johnny recommends.
  */
-export default async function MomentPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MomentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ plan?: string | string[] }> }) {
   const { id } = await params;
+  const { plan } = await searchParams;
+  const forPlan = typeof plan === "string" && isRowId(plan) ? plan : null;
   if (!isRowId(id)) notFound();
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
@@ -104,7 +106,7 @@ export default async function MomentPage({ params }: { params: Promise<{ id: str
           Open the video
         </Link>
       ) : (
-        <Decide id={moment.id} red={red} take={take} stories={stories} storyId={moment.storyId} decided={decided} />
+        <Decide id={moment.id} forPlan={forPlan} red={red} take={take} stories={stories} storyId={moment.storyId} decided={decided} />
       )}
 
       {moment.planId ? null : <AskAgainForm id={moment.id} />}
@@ -112,8 +114,9 @@ export default async function MomentPage({ params }: { params: Promise<{ id: str
   );
 }
 
-function Decide({ id, red, take, stories, storyId, decided }: {
+function Decide({ id, forPlan, red, take, stories, storyId, decided }: {
   id: string;
+  forPlan: string | null;
   red: Decision | null;
   take: Assessment | null;
   stories: Story[];
@@ -123,7 +126,7 @@ function Decide({ id, red, take, stories, storyId, decided }: {
   const suggested = storyId ?? take?.storyId ?? (take?.newStory.title ? "new" : "");
   const button = (decision: Decision, label: string) => (
     <PendingButton
-      formAction={decideMoment.bind(null, id, decision)}
+      formAction={decideMoment.bind(null, id, decision, forPlan)}
       className={`flex min-h-12 w-full items-center justify-center rounded-xl px-4 text-base font-semibold ${
         red === decision ? "bg-[#ff0000] text-white hover:bg-red-700" : "border border-slate-300 bg-white text-slate-900"
       }`}
