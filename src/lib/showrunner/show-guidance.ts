@@ -7,7 +7,7 @@
  * The channel rules for planning one video stay in plan-guidance.ts; this file reuses its constants.
  * No secrets, no client names or figures belong here.
  */
-import { DEFAULT_CTA, INTRO_LINE, PLAYLISTS } from "./plan-guidance";
+import { AUDIENCE_VOICE, DEFAULT_CTA, INTRO_LINE, PLAYLISTS } from "./plan-guidance";
 
 /** The playlists new ideas go in. Day in the Life is left out: no daily publishing (Tom, 2026-12-03). */
 export const IDEA_PLAYLISTS = ["Lessons", "The $10K Month"] as const satisfies readonly (typeof PLAYLISTS)[number][];
@@ -37,6 +37,8 @@ HOW IT ALL TIES TOGETHER
 - The one call to action is "${DEFAULT_CTA}" (realestatebookkeeper.com). The next video is the end screen, not the CTA.
 - Title and thumbnail are about the same subject. Prospects first; an inside look for bookkeepers.
 - Fewer, better videos beat many average ones.
+
+${AUDIENCE_VOICE}
 
 RULES
 - Never invent facts, client results, prices or numbers. If an idea needs a number, say "[our number]".
