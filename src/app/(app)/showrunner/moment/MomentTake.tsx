@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Check, CircleHelp, X } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
-import { GATE_INFO, type Assessment, type Decision } from "@/lib/showrunner/editorial";
+import { GATE_INFO, improveGateNote, sparkScore, type Assessment, type Decision } from "@/lib/showrunner/editorial";
+import { SCORE_TEXT_CLASS, scoreTone } from "@/lib/showrunner/scores";
+import { GateImprove } from "./GateImprove";
 import type { Moment, Story } from "@/lib/showrunner/moment-load";
 import { decideMoment } from "./actions";
 import { AskAgainForm } from "./AskAgainForm";
@@ -81,10 +83,13 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
             )
           ) : null}
           <div className="border-t border-slate-200 pt-3">
-            <p className="text-sm font-semibold text-slate-700">{checksLine(take)}</p>
+            <p className="flex flex-wrap items-baseline gap-x-3">
+              <span className={`text-2xl font-extrabold tabular-nums ${SCORE_TEXT_CLASS[scoreTone(sparkScore(take))]}`}>Spark {sparkScore(take)}</span>
+              <span className="text-sm font-semibold text-slate-700">{checksLine(take)}</span>
+            </p>
             <ul className="mt-1 divide-y divide-slate-100">
               {take.gates.map((row) => (
-                <li key={row.gate} className="flex gap-2 py-2 text-sm">
+                <li key={row.gate} className="flex items-start gap-2 py-2 text-sm">
                   {row.result === "pass" ? (
                     <Check size={18} aria-label="Pass" className="shrink-0 text-emerald-700" />
                   ) : row.result === "fail" ? (
@@ -92,10 +97,11 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
                   ) : (
                     <CircleHelp size={18} aria-label="Not sure" className="shrink-0 text-amber-700" />
                   )}
-                  <span>
+                  <span className="flex-1">
                     <span className="font-semibold text-slate-900">{GATE_INFO[row.gate].name}</span>
                     <span className="text-slate-600"> · {row.reason || GATE_INFO[row.gate].question}</span>
                   </span>
+                  {row.result !== "pass" && !made ? <GateImprove id={moment.id} note={improveGateNote(row)} /> : null}
                 </li>
               ))}
             </ul>

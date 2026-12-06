@@ -14,11 +14,13 @@ import {
   momentConcept,
   MOMENT_NOTE_MAX,
   parseAssessment,
+  sparkScore,
   type Assessment,
   type Decision,
 } from "@/lib/showrunner/editorial";
 import { listStories } from "@/lib/showrunner/moment-load";
 import { solutionFrom } from "@/lib/showrunner/episode";
+import { parsePhaseState } from "@/lib/showrunner/phases";
 import { listPlans } from "@/lib/showrunner/plan-load";
 import { loadEpisodes } from "@/lib/showrunner/load";
 import { listedVideos, videoListTitle } from "@/lib/showrunner/video-list";
@@ -50,6 +52,19 @@ async function madeTitles(context: BrandDataContext): Promise<string[]> {
 async function takeFor(context: BrandDataContext, text: string, note: string | null, previous: Assessment | null): Promise<Assessment> {
   const [stories, made] = await Promise.all([listStories(context), madeTitles(context)]);
   return assessMoment({ text, note, previous, stories, made });
+}
+
+/** The Spark score goes on the video the moment belongs to, so the score row shows it (Tom, 2026-12-06). */
+async function saveSpark(context: BrandDataContext, planId: string | null, assessment: Assessment) {
+  if (!planId) return;
+  await withBrandDataTransaction(context, async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "ShowrunnerPlan" WHERE "id" = ${planId} FOR UPDATE`;
+    const row = await tx.showrunnerPlan.findFirst({ where: { id: planId, brandId: context.brandId }, select: { phases: true } });
+    if (!row) return;
+    const phases = parsePhaseState(row.phases);
+    phases.estimate = { ...phases.estimate, spark: sparkScore(assessment) };
+    await tx.showrunnerPlan.update({ where: { id: planId }, data: { phases } });
+  });
 }
 
 export type MomentFormState = { error: string | null };
@@ -91,6 +106,7 @@ export async function captureMoment(_state: MomentFormState, data: FormData): Pr
   try {
     const assessment = await takeFor(context, text, null, null);
     await withBrandDataTransaction(context, (tx) => tx.showrunnerMoment.update({ where: { id }, data: { assessment } }));
+    await saveSpark(context, planId, assessment);
   } catch {
     // Saved without a take: the take screen offers Ask Johnny again.
   }
@@ -122,12 +138,14 @@ export async function askAgain(_state: MomentFormState, data: FormData): Promise
     if (!row) return { error: "That moment is gone." };
     if (row.decision === "make") return { error: "This one is already a video." };
     planId = row.planId;
-    // Tom's note joins the record so the next take, and the video if he makes one, see it.
-    const text = note ? `${row.text}\n\nLater (${new Date().toISOString().slice(0, 10)}): ${note}`.slice(0, 8000) : row.text;
+    // Tom's note joins the record so the next take, and the video if he makes one, see it. An Improve on one check
+    // (kind=improve) is an instruction to Johnny, not part of what happened: it stays out of the record.
+    const text = note && data.get("kind") !== "improve" ? `${row.text}\n\nLater (${new Date().toISOString().slice(0, 10)}): ${note}`.slice(0, 8000) : row.text;
     const assessment = await takeFor(context, text, note, parseAssessment(row.assessment));
     await withBrandDataTransaction(context, (tx) =>
       tx.showrunnerMoment.update({ where: { id }, data: { text, assessment, decision: null, decidedAt: null } }),
     );
+    await saveSpark(context, planId, assessment);
   } catch (error) {
     return { error: message(error) };
   }
@@ -231,7 +249,14 @@ export async function decideMoment(id: string, decision: Decision, data: FormDat
   });
   revalidatePath("/showrunner/editor");
   revalidatePath(`/showrunner/moment/${id}`);
-  if (planId) redirect(`/showrunner/video/${encodeURIComponent(planId)}?phase=idea`);
+  if (planId) {
+    const take = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerMoment.findFirst({ where: { id, brandId: context.brandId }, select: { assessment: true } }),
+    );
+    const assessment = parseAssessment(take?.assessment);
+    if (assessment) await saveSpark(context, planId, assessment);
+    redirect(`/showrunner/video/${encodeURIComponent(planId)}?phase=idea`);
+  }
   redirect("/showrunner/editor");
 }
 

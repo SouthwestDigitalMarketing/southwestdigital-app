@@ -117,6 +117,25 @@ export function enforceGates(assessment: Assessment): Assessment {
   return { ...assessment, gates, outcome, ...(overridden ? { overridden } : {}) };
 }
 
+/**
+ * The Spark score (Tom, 2026-12-06: "even at this stage, I want a score"): the six checks as 0-100. A pass counts in
+ * full, "not sure" half, a fail nothing.
+ */
+export function sparkScore(assessment: Pick<Assessment, "gates">): number {
+  if (!assessment.gates.length) return 0;
+  const points = assessment.gates.reduce((sum, row) => sum + (row.result === "pass" ? 1 : row.result === "unsure" ? 0.5 : 0), 0);
+  return Math.round((100 * points) / GATES.length);
+}
+
+/** What Improve on one check asks Johnny (Tom, 2026-12-06: an Improve for each check that is not passing). */
+export function improveGateNote(row: GateResult): string {
+  const bridge =
+    row.gate === "audience" || row.gate === "trust" || row.gate === "organizer" || row.gate === "narrative"
+      ? ' Look for what a real estate investor shares with this event: something breaks, it costs money, repair or replace, and how a business books it (an expense or an asset, the same math as a roof or a furnace); how a well-run firm keeps serving clients when things go wrong. Aim the title, angle and Part 2 plan at that.'
+      : "";
+  return `Improve the "${GATE_INFO[row.gate].name}" check (${GATE_INFO[row.gate].question}). It is "${row.result}" because: ${row.reason}. Keep every fact Tom gave; change the angle, the title, the plan or the storyline so this check passes honestly, without breaking the others.${bridge} Only if there is truly no honest way, say so in "reason".`;
+}
+
 /** Gates still unsure: Tom should look at these before he says Make it. */
 export function unsureGates(assessment: Assessment): Gate[] {
   return assessment.gates.filter((row) => row.result === "unsure").map((row) => row.gate);

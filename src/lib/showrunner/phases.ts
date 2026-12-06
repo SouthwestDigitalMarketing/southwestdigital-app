@@ -127,6 +127,8 @@ export const JOHNNY_USED_MAX = 50;
 const part20 = z.number().min(0).max(20);
 const estimateSchema = z.object({
   /** The idea's strength (Tom, 2026-12-06): five parts of 20 (improve.ts IDEA_PARTS), saved with the text they scored. */
+  /** The Spark score: the six checks of Johnny's take on the moment this video came from (editorial.ts sparkScore). */
+  spark: score.optional(),
   idea: score.optional(),
   ideaParts: z.object({ fit: part20, angle: part20, question: part20, story: part20, payoff: part20 }).partial().optional(),
   /** ideaKey() of the brain dump the idea score is for; a changed brain dump needs scoring again. */
