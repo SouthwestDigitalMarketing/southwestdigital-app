@@ -74,11 +74,11 @@ export async function getMoment(context: BrandDataContext, id: string): Promise<
   return row ? toMoment(row) : null;
 }
 
-/** The newest moment captured inside a video and not made or put away yet: its Spark step shows the take. */
+/** The newest moment in a video that is not made or dropped (waiting, or kept for later): its Spark step shows it. */
 export async function waitingMomentFor(context: BrandDataContext, planId: string): Promise<Moment | null> {
   const row = await withBrandDataTransaction(context, (tx) =>
     tx.showrunnerMoment.findFirst({
-      where: { brandId: context.brandId, planId, decision: null },
+      where: { brandId: context.brandId, planId, OR: [{ decision: null }, { decision: "later" }] },
       orderBy: { createdAt: "desc" },
       select: MOMENT_SELECT,
     }),

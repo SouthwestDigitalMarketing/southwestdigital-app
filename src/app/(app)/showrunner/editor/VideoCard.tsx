@@ -17,7 +17,7 @@ function scoreClass(score: number | null): string {
  * ripley makes one), title, "date · state", and the score pill: "Score –" until there is one, "~74" for an estimate.
  * `after` sits outside the link (the discard trash).
  */
-export function VideoCard({ href, thumbnail, title, line, note, score, estimate = false, highlight = false, after }: {
+export function VideoCard({ href, thumbnail, title, line, note, score, estimate = false, highlight = false, prefetch, after }: {
   href: string;
   thumbnail?: string | null;
   title: string;
@@ -28,11 +28,13 @@ export function VideoCard({ href, thumbnail, title, line, note, score, estimate 
   score?: number | null;
   estimate?: boolean;
   highlight?: boolean;
+  /** false for a link whose page writes on open (a moment getting its video). */
+  prefetch?: boolean;
   after?: ReactNode;
 }) {
   return (
     <li className={`flex items-center gap-1 rounded-xl border bg-white ${after ? "pr-1" : ""} ${highlight ? "border-amber-300" : "border-slate-200"}`}>
-      <Link href={href} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 hover:bg-slate-50">
+      <Link href={href} prefetch={prefetch} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 hover:bg-slate-50">
         {thumbnail ? (
           // eslint-disable-next-line @next/next/no-img-element -- inline data: JPEG from ripley
           <img src={thumbnail} alt="" className="aspect-video w-28 shrink-0 rounded-lg object-cover" />

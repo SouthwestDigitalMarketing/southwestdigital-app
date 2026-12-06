@@ -50,8 +50,8 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
   const views = await loadVideoViews(brand, episodes.flatMap((episode) => youtubeId(episode.url) ?? []));
   const planIds = await existingPlanIds(context, episodes.flatMap((episode) => planIdFromInstructions(episode.instructions) ?? []));
   const planning = plansInPlanning(plans);
-  // A plan holding a What just happened? still waiting on Tom is shown once, as that moment.
-  const inMoments = new Set(moments.waiting.flatMap((moment) => moment.planId ?? []));
+  // A plan holding a What just happened? (waiting or kept for later) is shown once, as that moment.
+  const inMoments = new Set([...moments.waiting, ...moments.later].flatMap((moment) => moment.planId ?? []));
   // A draft's date is the day it was first started: the earlier of the moment and the video it was captured in.
   const planStarted = new Map(planning.map((plan) => [plan.id, plan.createdAt.toISOString()]));
   const firstDay = (moment: (typeof moments.waiting)[number]) => {
@@ -158,6 +158,7 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
             line={draft.line}
             score={draft.score}
             estimate
+            prefetch={draft.key.startsWith("m-") ? false : undefined}
             after={draft.discard}
           />
         ))}

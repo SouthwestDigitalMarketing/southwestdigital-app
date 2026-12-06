@@ -15,6 +15,7 @@ function MomentRow({ moment }: { moment: Moment }) {
       title={take?.title || moment.text.slice(0, 90)}
       line={`${cardDate(moment.createdAt)} · Kept for later`}
       score={null}
+      prefetch={false}
       after={<DiscardVideo momentId={moment.id} />}
     />
   );
