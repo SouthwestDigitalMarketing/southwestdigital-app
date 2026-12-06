@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * The Journeys tab (Tom, 2026-12-06; was /showrunner/start): the storylines, and New video starts here: pick the
- * storyline it moves forward, or make a new one. Videos are driven by
- * storylines; "No storyline" is still allowed.
+ * storyline it moves forward, or make a new one. Every new video starts on a storyline (Tom, 2026-12-06: the
+ * no-storyline link was removed).
  */
 export default async function JourneysPage({ searchParams }: { searchParams: Promise<{ added?: string | string[] }> }) {
   const { added } = await searchParams;
@@ -81,11 +81,6 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
       >
         <Plus size={18} aria-hidden="true" /> Create new storyline
       </Link>
-      <form action={startVideoOnStory.bind(null, "")} className="mt-3 text-center">
-        <PendingButton pendingText="Opening…" className="min-h-11 text-sm font-semibold text-slate-600 underline underline-offset-2">
-          New video with no storyline
-        </PendingButton>
-      </form>
     </div>
   );
 }
