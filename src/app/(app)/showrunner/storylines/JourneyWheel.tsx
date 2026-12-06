@@ -157,9 +157,14 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
           >
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
-          <p className="min-w-0 flex-1 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {overview ? "Overview · the whole journey" : `Slot ${open + 1} · ${stage.name} · ${stage.plain}`}
-          </p>
+          {/* The episode's card sits between the arrows, no slot line above it (Tom, 2026-12-06: saves height). */}
+          <div className="min-w-0 flex-1">
+            {overview ? (
+              <p className="text-center text-xs font-semibold uppercase tracking-wide text-slate-500">Overview · the whole journey</p>
+            ) : (
+              <SlotCard title={slot.title} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} />
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setSelected((selected + 1) % STOPS)}
@@ -173,7 +178,6 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
           <Overview arc={journey.arc || question} journey={journey} videos={videos} onPick={setSelected} />
         ) : (
         <>
-        <SlotCard title={slot.title} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} />
         {/* The tie-in to the business goal, with a provisional and an actual score (Tom, 2026-12-06). */}
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Business goal · 100 talks to real estate investors</p>
