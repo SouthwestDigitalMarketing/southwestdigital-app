@@ -81,7 +81,7 @@ export function MapView({ initial, planId }: { initial: MapData; planId: string 
         type="button"
         onClick={refresh}
         disabled={running}
-        className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-semibold disabled:opacity-50 sm:w-auto ${
+        className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-semibold disabled:opacity-50 ${
           hasDemand ? "border border-slate-300 bg-white text-slate-800" : "bg-[#ff0000] text-white hover:bg-red-700"
         }`}
       >
@@ -139,7 +139,7 @@ export function MapView({ initial, planId }: { initial: MapData; planId: string 
         <section className="text-center">
           <p className="text-base font-semibold text-slate-900">No search data yet</p>
           <p className="mt-1 text-sm text-slate-600">Refresh searches to find the topics people want that we have not covered.</p>
-          <div className="mx-auto mt-3 max-w-md">{refreshBlock}</div>
+          <div className="mt-3">{refreshBlock}</div>
         </section>
       )}
 
