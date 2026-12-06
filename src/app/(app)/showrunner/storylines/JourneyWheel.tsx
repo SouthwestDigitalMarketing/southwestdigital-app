@@ -79,6 +79,15 @@ export function JourneyWheel({ storyId, journey, videos }: {
                 <span aria-label="Update suggested" className="absolute right-6 top-0 h-3 w-3 rounded-full border-2 border-white bg-amber-500 sm:right-7" />
               ) : null}
               <span className="text-center text-[11px] font-semibold leading-tight text-slate-700 transition group-hover:text-slate-900 group-hover:underline sm:text-xs">{one.name}</span>
+              {/* The slot's description on hover (Tom, 2026-12-06). */}
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute left-1/2 top-full z-20 mt-1 hidden w-60 -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs font-normal leading-snug text-slate-700 shadow-lg group-hover:block group-focus-visible:block"
+              >
+                <span className="block font-semibold text-slate-500">{one.plain}</span>
+                <span className="mt-1 block">{journey.slots[at].idea || "Empty. Draft the journey, or tap to write this one."}</span>
+                {journey.slots[at].suggestion ? <span className="mt-1 block font-semibold text-amber-700">Update suggested</span> : null}
+              </span>
             </button>
           );
         })}
