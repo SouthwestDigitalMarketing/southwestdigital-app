@@ -56,22 +56,43 @@ export async function draftStory(momentId: string | null, about: string): Promis
 
 export type SaveStoryState = { error: string | null; savedId: string | null };
 
+/** Put a moment on a storyline (or none) as soon as Tom picks it, so Johnny's next take works inside it. */
+export async function setMomentStory(momentId: string, storyId: string | null) {
+  if (!isRowId(momentId) || (storyId !== null && !isRowId(storyId))) return;
+  const context = await storyContext();
+  await withBrandDataTransaction(context, async (tx) => {
+    if (storyId && !(await tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { id: true } }))) return;
+    await tx.showrunnerMoment.updateMany({ where: { id: momentId, brandId: context.brandId }, data: { storyId } });
+  });
+}
+
 /**
- * Save a new storyline. With a moment (form field momentId), the storyline is put on that moment too, so the Storyline
- * picker shows it chosen when Tom goes back. Form fields: title, question, threads (repeated), state, momentId.
+ * Save a storyline: a new one, or an edit when storyId is given (Tom, 2026-12-06: "I need a way to edit the
+ * storyline"). With a moment (momentId), a new storyline is put on that moment too, so the Storyline picker shows it
+ * chosen when Tom goes back. Form fields: storyId, title, question, destination, threads (repeated), state, momentId.
  */
 export async function saveStory(_state: SaveStoryState, data: FormData): Promise<SaveStoryState> {
   const title = String(data.get("title") ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   const question = String(data.get("question") ?? "").replace(/\s+/g, " ").trim().slice(0, 240) || null;
   const threads = [...new Set(data.getAll("threads").map(String).filter((thread) => (THREADS as readonly string[]).includes(thread)))];
   const state = String(data.get("state") ?? "open");
+  const destination = String(data.get("destination") ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || null;
+  const storyId = String(data.get("storyId") ?? "");
   const momentId = String(data.get("momentId") ?? "");
   if (title.length < 2) return { error: "Give the storyline a title.", savedId: null };
   if (!(STORY_STATES as readonly string[]).includes(state)) return { error: "Pick a state.", savedId: null };
   try {
     const context = await storyContext();
     const id = await withBrandDataTransaction(context, async (tx) => {
-      const story = await tx.showrunnerStory.create({ data: { brandId: context.brandId, title, question, threads, state }, select: { id: true } });
+      if (isRowId(storyId)) {
+        const { count } = await tx.showrunnerStory.updateMany({
+          where: { id: storyId, brandId: context.brandId },
+          data: { title, question, destination, threads, state },
+        });
+        if (!count) throw new Error("That storyline is gone.");
+        return storyId;
+      }
+      const story = await tx.showrunnerStory.create({ data: { brandId: context.brandId, title, question, destination, threads, state }, select: { id: true } });
       if (isRowId(momentId)) {
         await tx.showrunnerMoment.updateMany({ where: { id: momentId, brandId: context.brandId }, data: { storyId: story.id } });
       }

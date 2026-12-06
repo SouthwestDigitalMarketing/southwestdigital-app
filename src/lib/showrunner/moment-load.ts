@@ -47,7 +47,7 @@ export async function listStories(context: BrandDataContext): Promise<Story[]> {
       where: { brandId: context.brandId, state: { not: "archived" } },
       orderBy: { updatedAt: "desc" },
       take: 60,
-      select: { id: true, title: true, question: true, threads: true, state: true, _count: { select: { moments: true } } },
+      select: { id: true, title: true, question: true, threads: true, state: true, destination: true, _count: { select: { moments: true } } },
     }),
   );
   return rows.map(({ _count, ...story }) => ({ ...story, moments: _count.moments }));

@@ -135,12 +135,11 @@ function Decide({ moment, take, stories }: { moment: Moment; take: Assessment | 
       <StoryPicker
         key={`${take?.at ?? "none"}-${moment.storyId ?? ""}`}
         id={`story-${moment.id}`}
+        momentId={moment.id}
         defaultValue={suggested}
-        suggestion={take?.newStory.title || null}
+        suggestion={take?.newStory.title ? { title: take.newStory.title, question: take.newStory.question } : null}
         stories={stories.map((story) => ({ id: story.id, title: story.title }))}
-        newHref={`/showrunner/storylines/new?moment=${encodeURIComponent(moment.id)}&back=${encodeURIComponent(
-          moment.planId ? `/showrunner/video/${moment.planId}?phase=ideas` : `/showrunner/moment/${moment.id}`,
-        )}`}
+        back={moment.planId ? `/showrunner/video/${moment.planId}?phase=ideas` : `/showrunner/moment/${moment.id}`}
       />
       {take?.plan ? (
         // Two parts or one is Tom's call; Johnny's onePart only sets the default (Tom, 2026-12-06).

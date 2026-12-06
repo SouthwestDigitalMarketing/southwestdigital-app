@@ -150,7 +150,7 @@ export function unsureGates(assessment: Assessment): Gate[] {
 }
 
 /** A storyline as Johnny sees it. */
-export type StoryBrief = { id: string; title: string; question: string | null; threads: string[]; state: string };
+export type StoryBrief = { id: string; title: string; question: string | null; threads: string[]; state: string; destination?: string | null };
 
 export type AssessInput = {
   text: string;
@@ -161,6 +161,8 @@ export type AssessInput = {
   stories: StoryBrief[];
   /** Titles of videos already made or planned, so Johnny does not repeat one. */
   made: string[];
+  /** The storyline Tom put this moment on: Johnny frames the take inside it (Tom, 2026-12-06). */
+  storyId?: string | null;
 };
 
 export const EDITORIAL_GUIDANCE = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. Tom runs Bookkeeping Conroe, a small firm in Conroe, Texas, and is building The Real Estate Bookkeeper into a national brand.
@@ -207,6 +209,7 @@ RULES:
 EXAMPLE: "More than half the clients have not paid this month and cash is tight." Do NOT make it ("I'm a bookkeeper, so why am I broke?" hurts trust; "how to stop chasing payments" is generic and not for investors; a rent-collection analogy is contrived). Outcome "later", thread "evolution", storyline about dependable billing. Revisit only if a real, proven improvement comes of it.
 EXAMPLE: "An investor needed current statements fast for a property closing and we delivered." Threads craft + evolution. Angle: what current books make possible when a deal shows up. "make" only if it really happened and the client agreed or it is fully anonymized; otherwise "unsure" on privacy and ask.
 
+THE STORYLINE GUIDES THE EPISODE (Tom, 2026-12-06): when "onStoryline" names a storyline, Tom put this moment on it. Use that storyline ("storyId" = it), and frame the bigger problem, the metaphor, the beats and the resolution so this episode moves the storyline's question toward where it is going ("goingTo"). When no storyline is chosen, still prefer one whose question this moment answers.
 WHAT YOU GET (JSON): "happened" is Tom's own words. "note" is his reply when he asks you again, and "previous" your last take; keep its storyline ("storyId" or "newStory") unless the note changes what story this is. "storylines" are the open storylines (id, title, question, threads, state). "made" are titles of videos already made or planned.
 
 WHAT YOU RETURN:
@@ -379,7 +382,8 @@ export async function assessMoment(input: AssessInput, fetcher: typeof fetch = f
     happened: input.text.slice(0, MOMENT_TEXT_MAX),
     note: input.note?.slice(0, MOMENT_NOTE_MAX) || "",
     previous: input.previous ?? null,
-    storylines: stories.map((story) => ({ id: story.id, title: story.title, question: story.question ?? "", threads: story.threads, state: story.state })),
+    storylines: stories.map((story) => ({ id: story.id, title: story.title, question: story.question ?? "", threads: story.threads, state: story.state, goingTo: story.destination ?? "" })),
+    onStoryline: input.storyId && stories.some((story) => story.id === input.storyId) ? input.storyId : "",
     made: input.made.slice(0, 60),
   };
   const answer = await askJson(
@@ -433,13 +437,13 @@ export function isRowId(id: unknown): id is string {
 }
 
 /** A storyline Johnny drafts for the storyline screen (Tom, 2026-12-06: AI fills it in, Tom edits and saves). */
-export type StoryDraft = { title: string; question: string; threads: Thread[] };
+export type StoryDraft = { title: string; question: string; destination: string; threads: Thread[] };
 
 const storyDraftJsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "question", "threads"],
-  properties: { title: str, question: str, threads: { type: "array", items: { type: "string", enum: [...THREADS] } } },
+  required: ["title", "question", "destination", "threads"],
+  properties: { title: str, question: str, destination: str, threads: { type: "array", items: { type: "string", enum: [...THREADS] } } },
 } as const;
 
 const STORY_GUIDANCE = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The goal is 100 speaking engagements to real estate investors. The story has three threads: "mission" (the road to 100 talks), "craft" (mastering real estate bookkeeping), "evolution" (building an exceptional firm).
@@ -452,6 +456,7 @@ WHAT YOU GET (JSON): "happened" is Tom's words. "take" is YOUR take on this vide
 Draft one storyline:
 - "title": 2 to 6 words, plain, specific to THIS moment (the style of "Winning Over the Houston Investor Club"). Not one of "existing".
 - "question": the one question the storyline answers over time, under 120 characters (the style of "Will a local bookkeeper get invited back to speak?").
+- "destination": where it is going, under 140 characters: the lesson for real estate investors, or the talk segment, this storyline builds toward (it should serve the 100-talks goal).
 - "threads": the thread ids it serves (1 or 2); start from the take's threads.
 Never invent facts or numbers. Plain words. Return only the requested JSON.`;
 
@@ -486,11 +491,12 @@ export async function suggestStory(input: StoryAsk, fetcher: typeof fetch = fetc
   } catch {
     throw new Error("Johnny's answer was not readable. Try again.");
   }
-  const parsed = z.object({ title: z.string(), question: z.string().default(""), threads: z.array(z.string()).default([]) }).safeParse(json);
+  const parsed = z.object({ title: z.string(), question: z.string().default(""), destination: z.string().default(""), threads: z.array(z.string()).default([]) }).safeParse(json);
   if (!parsed.success || !parsed.data.title.trim()) throw new Error("Johnny did not suggest a storyline. Try again.");
   return {
     title: cut(parsed.data.title, 120),
     question: cut(parsed.data.question, 240),
+    destination: cut(parsed.data.destination, 300),
     threads: [...new Set(parsed.data.threads.filter((thread): thread is Thread => (THREADS as readonly string[]).includes(thread)))],
   };
 }

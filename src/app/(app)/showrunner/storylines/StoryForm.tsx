@@ -14,11 +14,14 @@ const STATE_NAME: Record<string, string> = { open: "Open", developing: "Developi
  * A new storyline (Tom, 2026-12-06): Fill in with Johnny drafts the title, question and threads (from the moment Tom
  * came from, plus anything he types); Tom edits and saves; then one button goes back to where he was.
  */
-export function StoryForm({ momentId, back }: { momentId: string | null; back: string }) {
+export type StoryValues = { title: string; question: string; destination: string; threads: Thread[]; state: string };
+
+export function StoryForm({ momentId, back, storyId = null, initial }: { momentId: string | null; back: string; storyId?: string | null; initial?: StoryValues }) {
   const [state, action] = useActionState(saveStory, START);
-  const [title, setTitle] = useState("");
-  const [question, setQuestion] = useState("");
-  const [threads, setThreads] = useState<Thread[]>([]);
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [question, setQuestion] = useState(initial?.question ?? "");
+  const [destination, setDestination] = useState(initial?.destination ?? "");
+  const [threads, setThreads] = useState<Thread[]>(initial?.threads ?? []);
   const [about, setAbout] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [drafting, startDraft] = useTransition();
@@ -27,7 +30,7 @@ export function StoryForm({ momentId, back }: { momentId: string | null; back: s
     return (
       <div className="mt-4 space-y-3">
         <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">
-          Storyline added: {title}{momentId ? ". It’s picked on your draft." : "."}
+          {storyId ? `Storyline saved: ${title}.` : `Storyline added: ${title}${momentId ? ". It’s picked on your draft." : "."}`}
         </p>
         <Link href={back} className="flex min-h-12 w-full items-center justify-center gap-1 rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700">
           <ChevronLeft size={18} aria-hidden="true" /> Back to where you were
@@ -46,6 +49,7 @@ export function StoryForm({ momentId, back }: { momentId: string | null; back: s
       }
       setTitle(result.draft.title);
       setQuestion(result.draft.question);
+      setDestination(result.draft.destination);
       setThreads(result.draft.threads);
     });
   }
@@ -53,6 +57,7 @@ export function StoryForm({ momentId, back }: { momentId: string | null; back: s
   return (
     <form action={action} className="mt-4 space-y-4">
       {momentId ? <input type="hidden" name="momentId" value={momentId} /> : null}
+      {storyId ? <input type="hidden" name="storyId" value={storyId} /> : null}
       <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
         <label htmlFor="story-about" className="block text-sm font-semibold text-slate-700">
           {momentId ? "Anything to add? (optional)" : "What is the storyline about?"}
@@ -97,6 +102,17 @@ export function StoryForm({ momentId, back }: { momentId: string | null; back: s
           className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
         />
       </label>
+      <label className="block space-y-1">
+        <span className="text-sm font-semibold text-slate-700">Where it’s going</span>
+        <input
+          name="destination"
+          maxLength={300}
+          value={destination}
+          onChange={(event) => setDestination(event.target.value)}
+          placeholder="The lesson or talk this builds toward"
+          className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400"
+        />
+      </label>
       <fieldset className="space-y-1">
         <legend className="text-sm font-semibold text-slate-700">Threads</legend>
         <div className="flex flex-wrap gap-2">
@@ -116,7 +132,7 @@ export function StoryForm({ momentId, back }: { momentId: string | null; back: s
       </fieldset>
       <label className="block space-y-1">
         <span className="text-sm font-semibold text-slate-700">State</span>
-        <select name="state" defaultValue="developing" className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900">
+        <select name="state" defaultValue={initial?.state ?? "developing"} className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900">
           {STORY_STATES.filter((one) => one !== "archived").map((one) => (
             <option key={one} value={one}>{STATE_NAME[one]}</option>
           ))}
@@ -127,7 +143,7 @@ export function StoryForm({ momentId, back }: { momentId: string | null; back: s
         pendingText="Saving…"
         className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700"
       >
-        Add storyline
+        {storyId ? "Save storyline" : "Add storyline"}
       </PendingButton>
       <Link href={back} className="flex min-h-11 items-center justify-center text-sm font-semibold text-slate-600 underline underline-offset-2">
         Cancel

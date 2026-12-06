@@ -34,11 +34,15 @@ export default async function StorylinesPage() {
           <li key={story.id} className="rounded-xl border border-slate-200 bg-white p-3">
             <p className="text-base font-semibold text-slate-900">{story.title}</p>
             {story.question ? <p className="mt-0.5 text-sm text-slate-600">{story.question}</p> : null}
+            {story.destination ? <p className="mt-0.5 text-sm text-slate-600"><b>Going to:</b> {story.destination}</p> : null}
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <ThreadPills threads={story.threads.filter((thread): thread is Thread => (THREADS as readonly string[]).includes(thread))} />
               <span>{STATE_NAME[story.state] ?? story.state} · {story.moments} {story.moments === 1 ? "video idea" : "video ideas"}</span>
             </div>
             <form className="mt-2 flex gap-2">
+              <Link href={`/showrunner/storylines/${encodeURIComponent(story.id)}`} className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700">
+                Edit
+              </Link>
               <button
                 formAction={setStoryState.bind(null, story.id, story.state === "resolved" ? "developing" : "resolved")}
                 className="min-h-9 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700"

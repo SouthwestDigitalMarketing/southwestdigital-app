@@ -50,13 +50,13 @@ async function madeTitles(context: BrandDataContext): Promise<string[]> {
   return [...new Set([...listedVideos(episodes).map(videoListTitle), ...planned])].slice(0, 60);
 }
 
-async function takeFor(context: BrandDataContext, text: string, note: string | null, previous: Assessment | null): Promise<Assessment> {
+async function takeFor(context: BrandDataContext, text: string, note: string | null, previous: Assessment | null, storyId: string | null = null): Promise<Assessment> {
   const [stories, made] = await Promise.all([listStories(context), madeTitles(context)]);
-  const first = await assessMoment({ text, note, previous, stories, made });
+  const first = await assessMoment({ text, note, previous, stories, made, storyId });
   // A drop gets one more look through a metaphor or the investor bridge (Tom, 2026-12-06: frame what does not fit as
   // a metaphor, and keep the forest in view). Johnny may still drop it if there is no honest frame.
   if (first.outcome !== "drop") return first;
-  return assessMoment({ text, note: metaphorNote(first.plan?.metaphor ?? ""), previous: first, stories, made }).catch(() => first);
+  return assessMoment({ text, note: metaphorNote(first.plan?.metaphor ?? ""), previous: first, stories, made, storyId }).catch(() => first);
 }
 
 /** The Spark score goes on the video the moment belongs to, so the score row shows it (Tom, 2026-12-06). */
@@ -138,7 +138,7 @@ export async function askAgain(_state: MomentFormState, data: FormData): Promise
   let planId: string | null = null;
   try {
     const row = await withBrandDataTransaction(context, (tx) =>
-      tx.showrunnerMoment.findFirst({ where: { id, brandId: context.brandId }, select: { text: true, assessment: true, planId: true, decision: true } }),
+      tx.showrunnerMoment.findFirst({ where: { id, brandId: context.brandId }, select: { text: true, assessment: true, planId: true, decision: true, storyId: true } }),
     );
     if (!row) return { error: "That moment is gone." };
     if (row.decision === "make") return { error: "This one is already a video." };
@@ -146,7 +146,7 @@ export async function askAgain(_state: MomentFormState, data: FormData): Promise
     // Tom's note joins the record so the next take, and the video if he makes one, see it. An Improve on one check
     // (kind=improve) is an instruction to Johnny, not part of what happened: it stays out of the record.
     const text = note && data.get("kind") !== "improve" ? `${row.text}\n\nLater (${new Date().toISOString().slice(0, 10)}): ${note}`.slice(0, 8000) : row.text;
-    const assessment = await takeFor(context, text, note, parseAssessment(row.assessment));
+    const assessment = await takeFor(context, text, note, parseAssessment(row.assessment), row.storyId);
     await withBrandDataTransaction(context, (tx) =>
       tx.showrunnerMoment.update({ where: { id }, data: { text, assessment, decision: null, decidedAt: null } }),
     );

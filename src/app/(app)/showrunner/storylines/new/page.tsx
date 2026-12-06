@@ -11,9 +11,14 @@ export const dynamic = "force-dynamic";
  * ?moment= is the draft it came from (Johnny drafts from it, and the new storyline is put on it); ?back= is where the
  * Back button goes (a Showrunner page only).
  */
-export default async function NewStoryPage({ searchParams }: { searchParams: Promise<{ moment?: string | string[]; back?: string | string[] }> }) {
+export default async function NewStoryPage({ searchParams }: {
+  searchParams: Promise<{ moment?: string | string[]; back?: string | string[]; title?: string | string[]; question?: string | string[] }>;
+}) {
   await requireAppBrand();
-  const { moment, back } = await searchParams;
+  const { moment, back, title, question } = await searchParams;
+  // Johnny's suggested storyline, to edit before adding (Edit next to "New: ..." in the Storyline list).
+  const one = (value: string | string[] | undefined, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
+  const initial = one(title, 120) ? { title: one(title, 120), question: one(question, 240), destination: "", threads: [], state: "developing" } : undefined;
   const momentId = typeof moment === "string" && isRowId(moment) ? moment : null;
   const backTo = safeBack(back) ?? "/showrunner/storylines";
   return (
@@ -23,7 +28,7 @@ export default async function NewStoryPage({ searchParams }: { searchParams: Pro
       </Link>
       <h1 className="mt-1 text-xl font-semibold text-slate-900">New storyline</h1>
       <p className="mt-1 text-sm text-slate-600">A question that runs across several videos, moved forward by real events.</p>
-      <StoryForm momentId={momentId} back={backTo} />
+      <StoryForm momentId={momentId} back={backTo} initial={initial} />
     </div>
   );
 }

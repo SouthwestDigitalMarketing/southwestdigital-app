@@ -2554,18 +2554,20 @@ model ShowrunnerMoment {
 /// A storyline (Tom, 2026-12-06): a developing narrative under the three threads (mission, craft, evolution) with a
 /// question and a state. Not a task and not a calendar slot.
 model ShowrunnerStory {
-  id        String             @id @default(cuid())
-  brandId   String
-  title     String
-  question  String?
+  id          String             @id @default(cuid())
+  brandId     String
+  title       String
+  question    String?
   /// Any of mission | craft | evolution.
-  threads   String[]           @default([])
+  threads     String[]           @default([])
   /// open | developing | resolved | archived.
-  state     String             @default("open")
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
-  brand     Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  moments   ShowrunnerMoment[]
+  state       String             @default("open")
+  /// Where it's going (Tom, 2026-12-06): the lesson or talk the storyline builds toward; Johnny frames episodes toward it.
+  destination String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  brand       Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  moments     ShowrunnerMoment[]
 
   @@index([brandId, state])
 }
