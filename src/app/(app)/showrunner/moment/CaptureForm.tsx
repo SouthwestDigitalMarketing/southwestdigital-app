@@ -126,7 +126,7 @@ export function CaptureForm({ forPlan, collapsed = false }: { forPlan: string | 
         pendingText="Johnny is reading it…"
         className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700"
       >
-        Tell Johnny
+        Submit
       </PendingButton>
     </form>
   );
