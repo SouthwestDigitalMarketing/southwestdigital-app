@@ -55,7 +55,7 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
     <form action={action} className="mt-4 space-y-4">
       {momentId ? <input type="hidden" name="momentId" value={momentId} /> : null}
       {storyId ? <input type="hidden" name="storyId" value={storyId} /> : null}
-      <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+      <div className="space-y-2">
         <label htmlFor="story-about" className="block text-sm font-semibold text-slate-700">
           {momentId ? "Anything to add? (optional)" : "What is the storyline about?"}
         </label>
