@@ -24,7 +24,7 @@ const ART = [
   "...OOO.OOO......",
 ];
 
-// The Real Estate Bookkeeper's brand colors (SWapp brand theme, Tom 2026-12-06): navy #01042B, red #D70407,
+// The Real Estate Bookkeeper's colors (Tom, 2026-12-06): the SWapp button navy #0F172A, brand red #D70407,
 // near-black #17202A, light gray #EDEDED.
 const COLOR: Record<string, string> = {
   W: "#ededed", // blade
@@ -33,11 +33,11 @@ const COLOR: Record<string, string> = {
   P: "#d70407", // plume
   H: "#17202a", // helmet
   S: "#f2c29b", // skin
-  K: "#01042b", // eyes
+  K: "#0f172a", // eyes
   R: "#d70407", // cape
-  B: "#01042b", // tunic
+  B: "#0f172a", // tunic
   L: "#17202a", // legs
-  O: "#01042b", // boots
+  O: "#0f172a", // boots
 };
 
 export function PixelHero({ className }: { className?: string }) {
