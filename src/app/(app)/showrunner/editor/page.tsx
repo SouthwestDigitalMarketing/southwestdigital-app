@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Mic, Plus } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
@@ -12,6 +12,9 @@ import { isInProgressSend, listedVideos, videoListStatus, videoListTitle } from 
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import { startVideo } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
+import { Editorial } from "./Editorial";
+import { listOpenMoments, listStories, loadTalkCounts } from "@/lib/showrunner/moment-load";
+import { TALK_GOAL } from "@/lib/showrunner/talks";
 
 export const dynamic = "force-dynamic";
 
@@ -19,23 +22,50 @@ export const dynamic = "force-dynamic";
  * Editor tab (Tom, 2026-11-25): choose the episode to change, newest first. Live phone sends sit at the top. Cards fill
  * the width and a New video button sits over them, as on Overview (Tom, 2026-12-05). A video still in Planning (not
  * sent to filming) has a trash icon to discard it (DiscardVideo).
+ *
+ * Editorial layer (Tom, 2026-12-06): the 100-talk counter on top, then What just happened? as the one red button (a
+ * real event first, then the video); New video stays for a video started from a blank page. Johnny's takes waiting on
+ * Tom, moments kept for later and the storylines sit above the videos.
  */
 export default async function EditorPage() {
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
   const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });
-  const [all, plans] = await Promise.all([loadEpisodes(context), listPlans(context)]);
+  const [all, plans, talks, moments, stories] = await Promise.all([
+    loadEpisodes(context),
+    listPlans(context),
+    loadTalkCounts(active, dataContext.actorUserId),
+    listOpenMoments(context),
+    listStories(context),
+  ]);
   const episodes = listedVideos(all);
   const planIds = await existingPlanIds(context, episodes.flatMap((episode) => planIdFromInstructions(episode.instructions) ?? []));
   const planning = plansInPlanning(plans);
   return (
     <div className="px-4 py-5 sm:p-8">
       <h1 className="text-lg font-semibold text-slate-900">Videos</h1>
-      <form action={startVideo} className="mt-3">
-        <PendingButton className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700">
-          <Plus size={18} aria-hidden="true" /> New video
+      {talks ? (
+        <Link href="/speaking" className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:bg-slate-50">
+          <span className="text-3xl font-bold tabular-nums text-blue-800">{talks.delivered}<span className="text-base font-semibold text-slate-500"> / {TALK_GOAL}</span></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-slate-900">Talks given</span>
+            <span className="block text-xs text-slate-500">{talks.booked} booked · {talks.talking} in talks</span>
+          </span>
+          <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
+        </Link>
+      ) : null}
+      <Link
+        href="/showrunner/moment/new"
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700"
+      >
+        <Mic size={18} aria-hidden="true" /> What just happened?
+      </Link>
+      <form action={startVideo} className="mt-2">
+        <PendingButton className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50">
+          <Plus size={16} aria-hidden="true" /> New video from scratch
         </PendingButton>
       </form>
+      <Editorial waiting={moments.waiting} later={moments.later} stories={stories} />
       {planning.length ? (
         <section className="mt-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Planning</h2>

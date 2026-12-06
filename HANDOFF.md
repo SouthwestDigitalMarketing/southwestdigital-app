@@ -1,5 +1,18 @@
 # SWapp handoff
 
+## 2026-12-06 — Showrunner editorial layer: What just happened? (Johnny)
+
+Branch `johnny/editorial-layer`, stacked on #442 (`johnny/discard-plans`). Source: the ChatGPT brief "Showrunner Editorial Framework" (Gmail, 2026-12-06) and the review deck Tom approved; Tom said "implement the updates".
+
+- Goal is now 100 speaking engagements to real estate investors. Three threads: Mission, Craft, Evolution. Event-driven, no calendar or quotas.
+- New tables `ShowrunnerMoment` (Tom's words, Johnny's take as JSON, Tom's decision make/later/drop, storyline, plan) and `ShowrunnerStory` (title, question, threads, state). Migration `20261206120000_showrunner_editorial`, RLS like ShowrunnerIdea. The prod deploy applies it.
+- `src/lib/showrunner/editorial.ts`: the guidance, six gates, four outcomes. `enforceGates` is the hard rule: a failed gate is never Make it; a failed trust/truth/confidentiality gate becomes Keep for later.
+- Pages: `/showrunner/moment/new` (capture), `/showrunner/moment/[id]` (Johnny's take, storyline pick, Make it / Keep for later / Drop, Ask again). Make it creates a plan with `momentConcept` in the brain dump and opens the Idea phase. That is the only path from a private moment into a script.
+- Videos page: 100-talk counter (Speaking "spoke" activities on the home brand, via `showLinksBrand`), What just happened? is the red button, New video from scratch is outline; Waiting on you, Kept for later, Storylines lists.
+- show-guidance.ts: the goal text now says 100 talks and the threads. The $10K Month playlist keeps its name until Tom decides.
+- Checks: tsc clean; eslint clean on changed files; 271 Showrunner tests pass. Live model run (Gemini Flash-Lite; no OpenAI key on dev): the late-payments case went to Keep for later, the closing case asked for client permission, a declined pitch went to Make it (Mission), a routine reconciliation was dropped.
+- Dev db swapp_phases: 20261205120000 was marked applied by hand (phases column existed) and the two ShowrunnerStudio Map columns added to match.
+- Not done: signed-in check of the new pages (agent cannot sign in); season timeline; automatic intake; what counts as a talk (open for Tom); Map screen retirement (open for Tom).
 ## 2026-12-05 — Speaking: three tabs, Calendar · Funnel · Presentations (Ummon)
 
 Tom: "tabs, starting with three tabs: the calendar/upcoming speaking engagements tab, then the speaking

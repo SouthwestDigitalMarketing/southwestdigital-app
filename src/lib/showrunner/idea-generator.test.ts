@@ -85,7 +85,7 @@ describe("generateIdeas", () => {
     expect(ideas).toHaveLength(1);
     const body = JSON.parse(String((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body));
     expect(body.instructions).toBe(IDEAS_GUIDANCE);
-    expect(body.instructions).toContain("$10,000 a month of free cash flow");
+    expect(body.instructions).toContain("100 speaking engagements to real estate investors");
     expect(body.instructions).toContain("realestatebookkeeper.com");
     const sent = JSON.parse(body.input);
     expect(sent.made[0].title).toBe("How We Close the Books Each Month");
