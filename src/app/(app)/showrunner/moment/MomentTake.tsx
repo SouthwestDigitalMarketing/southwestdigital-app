@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { Check, CircleHelp, X } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
@@ -60,24 +61,22 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
             ) : (
               <div className="space-y-3 border-t border-slate-200 pt-3">
                 {/* Problem -> steps -> solution as a small diagram (Tom, 2026-12-06): a column on phones, a row on desktop. */}
-                <div className="flex flex-col items-stretch gap-2 lg:flex-row lg:items-center">
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 lg:w-64 lg:shrink-0">
+                <div className="flex flex-col items-stretch lg:flex-row">
+                  <div className="flex-1 basis-0 rounded-xl border border-rose-200 bg-rose-50 p-3">
                     <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Problem · Part 1</p>
                     <p className="mt-1 text-sm font-semibold text-slate-900">{take.plan.problem}</p>
                   </div>
-                  <ol className="flex flex-col items-center gap-1 lg:flex-1 lg:flex-row lg:gap-0">
-                    {take.plan.steps.map((step, at) => (
-                      <li key={step} className="flex flex-col items-center lg:flex-1 lg:flex-row">
-                        <span aria-hidden="true" className="h-3 w-px bg-slate-300 lg:h-px lg:w-4 lg:flex-1" />
-                        <span className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-700">
-                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">{at + 1}</span>
-                          {step}
-                        </span>
-                        {at === take.plan!.steps.length - 1 ? <span aria-hidden="true" className="h-3 w-px bg-slate-300 lg:h-px lg:w-4 lg:flex-1" /> : null}
-                      </li>
-                    ))}
-                  </ol>
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 lg:w-64 lg:shrink-0">
+                  {take.plan.steps.map((step, at) => (
+                    <Fragment key={step}>
+                      <span aria-hidden="true" className="h-3 w-px self-center bg-slate-300 lg:h-px lg:w-4" />
+                      <div className="flex-1 basis-0 rounded-xl border border-slate-200 bg-white p-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Step {at + 1}</p>
+                        <p className="mt-1 text-sm text-slate-800">{step}</p>
+                      </div>
+                    </Fragment>
+                  ))}
+                  <span aria-hidden="true" className="h-3 w-px self-center bg-slate-300 lg:h-px lg:w-4" />
+                  <div className="flex-1 basis-0 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
                     <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Solution · Part 2</p>
                     <p className="mt-1 text-sm font-semibold text-slate-900">{take.plan.title}</p>
                     {take.plan.success ? <p className="mt-1 text-xs text-slate-600">Worked if {take.plan.success.replace(/^we'?ll know it worked if:?\s*/i, "")}</p> : null}
