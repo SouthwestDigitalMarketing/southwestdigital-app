@@ -17,11 +17,13 @@ function scoreClass(score: number | null): string {
  * ripley makes one), title, "date · state", and the score pill: "Score –" until there is one, "~74" for an estimate.
  * `after` sits outside the link (the discard trash).
  */
-export function VideoCard({ href, thumbnail, title, line, score, estimate = false, highlight = false, after }: {
+export function VideoCard({ href, thumbnail, title, line, note, score, estimate = false, highlight = false, after }: {
   href: string;
   thumbnail?: string | null;
   title: string;
   line: string;
+  /** A second line, e.g. "Performance 82 · top in clicks" under Best performing. */
+  note?: string;
   /** null = not scored yet; undefined = no pill (older rows without a scorecard). */
   score?: number | null;
   estimate?: boolean;
@@ -40,6 +42,7 @@ export function VideoCard({ href, thumbnail, title, line, score, estimate = fals
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{title}</span>
           <span className={`mt-0.5 block text-xs ${highlight ? "font-semibold text-amber-800" : "text-slate-500"}`}>{line}</span>
+          {note ? <span className="mt-0.5 block text-xs font-semibold text-slate-700">{note}</span> : null}
           {score !== undefined ? (
             <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${scoreClass(score)}`}>
               Score {score === null ? "–" : estimate ? `~${score}` : score}

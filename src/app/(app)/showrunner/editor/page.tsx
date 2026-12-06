@@ -1,7 +1,7 @@
 import { Mic } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { requireAppBrand } from "@/lib/brands/staff";
-import { showChannelBrand } from "@/lib/showrunner/channel-brand";
+import { showChannelBrand, showLinksBrand } from "@/lib/showrunner/channel-brand";
 import { loadEpisodes } from "@/lib/showrunner/load";
 import { planIdFromInstructions } from "@/lib/showrunner/plan";
 import { listPlans } from "@/lib/showrunner/plan-load";
@@ -15,7 +15,8 @@ import { VideoCard, cardDate } from "./VideoCard";
 import { SortButton } from "./SortButton";
 import { parseSort, sortRows } from "./sorts";
 import { youtubeId } from "@/lib/showrunner/channel-map";
-import { loadVideoViews } from "@/lib/showrunner/video-views";
+import { loadPerformanceSignals, loadVideoViews, type PerformanceSignals } from "@/lib/showrunner/video-views";
+import { performanceScores, type Performance } from "@/lib/showrunner/performance";
 import { Editorial } from "./Editorial";
 import { listOpenMoments, listStories } from "@/lib/showrunner/moment-load";
 
@@ -101,6 +102,7 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
     return {
       key: episode.batch,
       published: Boolean(episode.url),
+      url: episode.url,
       href: planId ? `/showrunner/video/${encodeURIComponent(planId)}` : `/showrunner/editor/${encodeURIComponent(episode.batch)}`,
       thumbnail: episode.thumbnail,
       title,
@@ -115,10 +117,28 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
   });
   // Still being made (filmed, not public) sit with the drafts; the published ones get a heading and a sort.
   const working = rows.filter((row) => !row.published).map(cardOf);
+  // Best performing (Tom, 2026-12-06): watch time and link clicks load only for that sort (performance.ts).
+  const signals = sort === "best" ? await loadPerformanceSignals(brand, await showLinksBrand(active)) : new Map<string, PerformanceSignals>();
+  const live = rows.filter((row) => row.published);
+  const performance = sort === "best"
+    ? performanceScores(live.map((row) => {
+        const id = youtubeId(row.url) ?? row.key;
+        const signal = signals.get(id);
+        return { id: row.key, views: row.views, publishedAt: row.at, attention: signal?.attention ?? null, clicks: signal?.clicks ?? null };
+      }))
+    : new Map<string, Performance>();
   const published = sortRows(
-    rows.filter((row) => row.published).map((row) => ({ ...row, score: row.score ?? null })),
+    live.map((row) => {
+      const found = performance.get(row.key);
+      return {
+        ...row,
+        score: row.score ?? null,
+        performance: found?.score ?? null,
+        note: found ? `Performance ${found.score}${found.reason ? ` · ${found.reason}` : ""}` : undefined,
+      };
+    }),
     sort,
-  ).map(cardOf);
+  ).map((row) => ({ ...cardOf(row), note: row.note }));
   return (
     <div className="px-4 py-5 sm:p-8">
       <h1 className="sr-only">Videos</h1>
