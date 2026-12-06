@@ -1,6 +1,9 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { draftJourney, parseJourney, STAGES } from "@/lib/showrunner/journey";
+import { parseVersions } from "@/lib/showrunner/plan";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
@@ -108,4 +111,94 @@ export async function saveStory(_state: SaveStoryState, data: FormData): Promise
   } catch (error) {
     return { error: message(error), savedId: null };
   }
+}
+
+export type JourneyState = { error: string | null };
+
+/** Draft the hero's journey with Johnny: an idea per slot, existing videos on the storyline placed into slots. */
+export async function draftStoryJourney(storyId: string): Promise<JourneyState> {
+  if (!isRowId(storyId)) return { error: "That storyline was not found." };
+  try {
+    const context = await storyContext();
+    if (!checkRateLimit(`showrunner-story:${context.actorUserId}`, 40, 60 * 60_000).allowed) {
+      return { error: "Too many this hour. Try again later." };
+    }
+    const row = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerStory.findFirst({
+        where: { id: storyId, brandId: context.brandId },
+        select: { title: true, question: true, destination: true, journey: true, plans: { select: { id: true, concept: true, versions: true, picked: true } } },
+      }),
+    );
+    if (!row) return { error: "That storyline is gone." };
+    const videos = row.plans.map((plan) => {
+      const latest = parseVersions(plan.versions).at(-1)?.plan;
+      const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title ?? /^Working title: (.+)$/m.exec(plan.concept)?.[1] ?? plan.concept.slice(0, 80);
+      return { id: plan.id, title: title || "New video" };
+    });
+    const journey = await draftJourney({
+      title: row.title,
+      question: row.question ?? "",
+      destination: row.destination ?? "",
+      videos,
+      current: parseJourney(row.journey),
+    });
+    await withBrandDataTransaction(context, (tx) => tx.showrunnerStory.updateMany({ where: { id: storyId, brandId: context.brandId }, data: { journey } }));
+  } catch (error) {
+    return { error: message(error) };
+  }
+  revalidatePath(`/showrunner/storylines/${storyId}`);
+  return { error: null };
+}
+
+/** Tom's own words for one slot's video idea. Form fields: idea. */
+export async function saveSlotIdea(storyId: string, index: number, _state: JourneyState, data: FormData): Promise<JourneyState> {
+  if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found." };
+  const idea = String(data.get("idea") ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+  try {
+    const context = await storyContext();
+    await withBrandDataTransaction(context, async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ShowrunnerStory" WHERE "id" = ${storyId} FOR UPDATE`;
+      const row = await tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { journey: true } });
+      if (!row) throw new Error("That storyline is gone.");
+      const journey = parseJourney(row.journey);
+      journey.slots[index] = { ...journey.slots[index], idea };
+      await tx.showrunnerStory.update({ where: { id: storyId }, data: { journey } });
+    });
+  } catch (error) {
+    return { error: message(error) };
+  }
+  revalidatePath(`/showrunner/storylines/${storyId}`);
+  return { error: null };
+}
+
+/**
+ * Make this video: a new video on the storyline for one slot. The slot links to it, and its Spark step opens with the
+ * slot's idea in the capture box.
+ */
+export async function startSlotVideo(storyId: string, index: number) {
+  if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return;
+  const context = await storyContext();
+  const result = await withBrandDataTransaction(context, async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "ShowrunnerStory" WHERE "id" = ${storyId} FOR UPDATE`;
+    const row = await tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { journey: true } });
+    if (!row) return null;
+    const journey = parseJourney(row.journey);
+    const slot = journey.slots[index];
+    if (slot.planId) {
+      const still = await tx.showrunnerPlan.findFirst({ where: { id: slot.planId, brandId: context.brandId }, select: { id: true } });
+      if (still) return { planId: still.id, idea: slot.idea, fresh: false };
+    }
+    const plan = await tx.showrunnerPlan.create({
+      data: { brandId: context.brandId, concept: "", versions: [], storyId, createdById: context.actorUserId },
+      select: { id: true },
+    });
+    journey.slots[index] = { ...slot, planId: plan.id };
+    await tx.showrunnerStory.update({ where: { id: storyId }, data: { journey } });
+    return { planId: plan.id, idea: slot.idea, fresh: true };
+  });
+  if (!result) return;
+  revalidatePath(`/showrunner/storylines/${storyId}`);
+  revalidatePath("/showrunner/editor");
+  const seed = result.fresh && result.idea ? `&capture=1&seed=${encodeURIComponent(`${STAGES[index].name}: ${result.idea}`.slice(0, 300))}` : "";
+  redirect(`/showrunner/video/${encodeURIComponent(result.planId)}?phase=ideas${seed}`);
 }

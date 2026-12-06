@@ -6,28 +6,75 @@ import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { isRowId, safeBack, THREADS, type Thread } from "@/lib/showrunner/editorial";
 import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
 import { StoryForm } from "../StoryForm";
+import { JourneyWheel } from "../JourneyWheel";
+import { parseJourney } from "@/lib/showrunner/journey";
+import { parseVersions } from "@/lib/showrunner/plan";
+import { cardDate } from "../../editor/VideoCard";
 
 export const dynamic = "force-dynamic";
 
 /** Edit a storyline (Tom, 2026-12-06): title, question, where it's going, threads, state. ?back= returns to the take. */
-export default async function EditStoryPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ back?: string | string[] }> }) {
+export default async function EditStoryPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ back?: string | string[]; tab?: string | string[] }>;
+}) {
   const { id } = await params;
   if (!isRowId(id)) notFound();
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
   const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });
   const story = await withBrandDataTransaction(context, (tx) =>
-    tx.showrunnerStory.findFirst({ where: { id, brandId: context.brandId }, select: { title: true, question: true, destination: true, threads: true, state: true } }),
+    tx.showrunnerStory.findFirst({
+      where: { id, brandId: context.brandId },
+      select: {
+        title: true,
+        question: true,
+        destination: true,
+        threads: true,
+        state: true,
+        journey: true,
+        plans: { select: { id: true, concept: true, versions: true, picked: true, createdAt: true, startedAt: true } },
+      },
+    }),
   );
   if (!story) notFound();
-  const backTo = safeBack((await searchParams).back) ?? "/showrunner/storylines";
+  const query = await searchParams;
+  const backTo = safeBack(query.back) ?? "/showrunner/storylines";
+  const tab = query.tab === "journey" ? "journey" : "details";
+  const journey = parseJourney(story.journey);
+  // The videos in slots, for the wheel's Open video links.
+  const videos: Record<string, { title: string; line: string }> = {};
+  for (const plan of story.plans) {
+    const latest = parseVersions(plan.versions).at(-1)?.plan;
+    const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title ?? /^Working title: (.+)$/m.exec(plan.concept)?.[1] ?? (plan.concept.slice(0, 80) || "New video");
+    videos[plan.id] = { title, line: `${cardDate(plan.createdAt)} · ${plan.startedAt ? "Filming" : latest ? "Planned" : "Draft"}` };
+  }
+  const tabHref = (one: string) => `/showrunner/storylines/${encodeURIComponent(id)}?tab=${one}${query.back ? `&back=${encodeURIComponent(backTo)}` : ""}`;
   return (
     <div className="px-4 py-5 sm:p-8">
       <Link href={backTo} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-slate-600">
         <ChevronLeft size={16} aria-hidden="true" /> Back
       </Link>
-      <h1 className="mt-1 text-xl font-semibold text-slate-900">Edit storyline</h1>
-      <p className="mt-1 text-sm text-slate-600">The storyline guides Johnny: every episode on it is framed to move its question toward where it’s going.</p>
+      <h1 className="mt-1 text-xl font-semibold text-slate-900">{story.title}</h1>
+      {/* Two tabs (Tom, 2026-12-06): the storyline's details, and its hero's journey of video slots. */}
+      <nav aria-label="Storyline" className="mt-3 grid grid-cols-2 gap-1 border-b border-slate-300 px-1">
+        {(["details", "journey"] as const).map((one) => (
+          <Link
+            key={one}
+            href={tabHref(one)}
+            aria-current={tab === one ? "page" : undefined}
+            className={`-mb-px flex h-11 items-center justify-center rounded-t-xl border text-sm font-semibold ${
+              tab === one ? "border-slate-300 border-b-white bg-white text-slate-900" : "border-slate-200 bg-slate-100 text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            {one === "details" ? "Details" : "Hero’s journey"}
+          </Link>
+        ))}
+      </nav>
+      <div className="rounded-b-2xl border border-t-0 border-slate-300 bg-white p-3 sm:p-4">
+      {tab === "journey" ? (
+        <JourneyWheel storyId={id} journey={journey} videos={videos} />
+      ) : (
       <StoryForm
         momentId={null}
         back={backTo}
@@ -40,6 +87,8 @@ export default async function EditStoryPage({ params, searchParams }: { params: 
           state: story.state,
         }}
       />
+      )}
+      </div>
     </div>
   );
 }

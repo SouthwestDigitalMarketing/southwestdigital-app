@@ -1,0 +1,148 @@
+"use client";
+
+import { useActionState, useState, useTransition } from "react";
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
+import { PendingButton } from "@/components/showrunner/phases/PendingButton";
+import { STAGES, type Journey } from "@/lib/showrunner/journey";
+import { draftStoryJourney, saveSlotIdea, startSlotVideo, type JourneyState } from "./actions";
+import { PixelHero } from "./PixelHero";
+
+const START: JourneyState = { error: null };
+
+/**
+ * The hero's journey as a wheel (Tom, 2026-12-06): eight video slots clockwise from the top around a pixel hero. Green
+ * = a video is in the slot, gray = empty, dark = the one open below. Under the wheel: the open slot's video idea
+ * (editable) and Make this video / Open video. Draft with Johnny fills the ideas.
+ */
+export function JourneyWheel({ storyId, journey, videos }: {
+  storyId: string;
+  journey: Journey;
+  /** Titles and status lines of the videos linked in slots, by plan id. */
+  videos: Record<string, { title: string; line: string }>;
+}) {
+  const firstEmpty = journey.slots.findIndex((slot) => !slot.planId);
+  const [open, setOpen] = useState(firstEmpty >= 0 ? firstEmpty : 0);
+  const [drafting, startDraft] = useTransition();
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const empty = journey.slots.every((slot) => !slot.idea && !slot.planId);
+  const slot = journey.slots[open];
+  const stage = STAGES[open];
+  const video = slot.planId ? videos[slot.planId] : undefined;
+
+  return (
+    <div className="space-y-4">
+      <div className="relative mx-auto aspect-square w-full max-w-md">
+        <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 h-full w-full">
+          <circle cx="50" cy="50" r="38" fill="none" stroke="#cbd5e1" strokeWidth="0.6" strokeDasharray="1.5 1.5" />
+        </svg>
+        <div className="absolute left-1/2 top-1/2 w-[22%] -translate-x-1/2 -translate-y-1/2">
+          <PixelHero className="h-auto w-full" />
+        </div>
+        {STAGES.map((one, at) => {
+          const angle = ((-90 + at * 45) * Math.PI) / 180;
+          const left = 50 + 38 * Math.cos(angle);
+          const top = 50 + 38 * Math.sin(angle);
+          const filled = Boolean(journey.slots[at].planId);
+          const isOpen = at === open;
+          return (
+            <button
+              key={one.id}
+              type="button"
+              onClick={() => setOpen(at)}
+              aria-pressed={isOpen}
+              aria-label={`${at + 1}. ${one.name}${filled ? ", has a video" : ", empty"}`}
+              style={{ left: `${left}%`, top: `${top}%` }}
+              className="absolute flex w-24 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 sm:w-28"
+            >
+              <span
+                className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold sm:h-12 sm:w-12 ${
+                  isOpen
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : filled
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                      : "border-slate-300 bg-white text-slate-500"
+                }`}
+              >
+                {at + 1}
+              </span>
+              <span className="text-center text-[11px] font-semibold leading-tight text-slate-700 sm:text-xs">{one.name}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {empty ? null : (
+        <div className="border-t border-slate-200 pt-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Slot {open + 1} · {stage.plain}
+          </p>
+          <p className="mt-1 text-lg font-semibold text-slate-900">{stage.name}</p>
+          <SlotIdea key={`${open}-${slot.idea}`} storyId={storyId} index={open} idea={slot.idea} />
+          {video ? (
+            <Link
+              href={`/showrunner/video/${encodeURIComponent(slot.planId as string)}`}
+              className="mt-3 flex min-h-12 items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm"
+            >
+              <span>
+                <span className="block font-semibold text-slate-900">{video.title}</span>
+                <span className="block text-xs text-slate-600">{video.line}</span>
+              </span>
+              <span className="font-semibold text-emerald-800">Open video</span>
+            </Link>
+          ) : (
+            <form action={startSlotVideo.bind(null, storyId, open)} className="mt-3">
+              <PendingButton pendingText="Opening…" className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700">
+                Make this video
+              </PendingButton>
+            </form>
+          )}
+        </div>
+      )}
+
+      <button
+        type="button"
+        disabled={drafting}
+        onClick={() =>
+          startDraft(async () => {
+            setDraftError(null);
+            const result = await draftStoryJourney(storyId);
+            if (result.error) setDraftError(result.error);
+          })
+        }
+        className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-60 ${
+          empty ? "bg-[#ff0000] text-white hover:bg-red-700" : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+        }`}
+      >
+        <Sparkles size={16} aria-hidden="true" /> {drafting ? "Johnny is drafting the journey…" : empty ? "Draft the journey with Johnny" : "Draft the empty slots again"}
+      </button>
+      {draftError ? <p role="alert" className="text-sm text-rose-700">{draftError}</p> : null}
+    </div>
+  );
+}
+
+function SlotIdea({ storyId, index, idea }: { storyId: string; index: number; idea: string }) {
+  const [state, action] = useActionState(saveSlotIdea.bind(null, storyId, index), START);
+  const [text, setText] = useState(idea);
+  return (
+    <form action={action} className="mt-2 space-y-2">
+      <label htmlFor={`slot-${index}`} className="sr-only">The video idea for this slot</label>
+      <textarea
+        id={`slot-${index}`}
+        name="idea"
+        rows={3}
+        maxLength={400}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="What happens in this video?"
+        className="block w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400"
+      />
+      {text.trim() !== idea.trim() ? (
+        <PendingButton pendingText="Saving…" className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700">
+          Save idea
+        </PendingButton>
+      ) : null}
+      {state.error ? <p role="alert" className="text-sm text-rose-700">{state.error}</p> : null}
+    </form>
+  );
+}

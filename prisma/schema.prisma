@@ -2568,6 +2568,8 @@ model ShowrunnerStory {
   state       String             @default("open")
   /// Where it's going (Tom, 2026-12-06): the lesson or talk the storyline builds toward; Johnny frames episodes toward it.
   destination String?
+  /// The hero's journey (Tom, 2026-12-06): eight video slots around the storyline (journey.ts).
+  journey     Json?
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
   brand       Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
