@@ -49,7 +49,7 @@ const FADE = "linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16
  * on screen, faded edges. ‹ › go to the previous and next step, crossing into the next or previous group at its
  * ends. Steps are circles spread across the row; the one on screen
  * is a dark pill with its name. Done = green, the rest = gray outline. On a desktop-wide screen (lg) every step shows
- * its name too (Tom, 2026-12-06: there is room).
+ * its name too and the pills share the row's full width (Tom, 2026-12-06: there is room).
  */
 export function PhaseSlider({ planId, active, done }: { planId: string; active: PhaseId; done: PhaseId[] }) {
   const row = useRef<HTMLDivElement>(null);
@@ -81,7 +81,7 @@ export function PhaseSlider({ planId, active, done }: { planId: string; active: 
       )}
       <div
         ref={row}
-        className="relative flex min-w-0 flex-1 justify-between gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative flex min-w-0 flex-1 justify-between gap-1 overflow-x-auto lg:gap-2 px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{ WebkitMaskImage: FADE, maskImage: FADE }}
       >
         {steps.map((id) => {
@@ -99,10 +99,10 @@ export function PhaseSlider({ planId, active, done }: { planId: string; active: 
               title={name}
               className={`flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-xs font-semibold ${
                 isActive
-                  ? "shrink-0 bg-slate-900 px-3 text-white"
+                  ? "shrink-0 bg-slate-900 px-3 text-white lg:flex-1"
                   : isDone
-                    ? "w-10 shrink-0 border border-emerald-200 bg-emerald-50 text-emerald-700 lg:w-auto lg:px-3"
-                    : "w-10 shrink-0 border border-slate-200 text-slate-400 lg:w-auto lg:px-3 lg:text-slate-500"
+                    ? "w-10 shrink-0 border border-emerald-200 bg-emerald-50 text-emerald-700 lg:w-auto lg:flex-1 lg:px-3"
+                    : "w-10 shrink-0 border border-slate-200 text-slate-400 lg:w-auto lg:flex-1 lg:px-3 lg:text-slate-500"
               }`}
             >
               <Icon size={18} aria-hidden="true" />
