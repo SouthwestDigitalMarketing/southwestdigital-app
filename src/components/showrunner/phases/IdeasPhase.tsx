@@ -1,38 +1,20 @@
-import { Suspense } from "react";
-import { loadMapData, mapContext } from "@/lib/showrunner/map-data";
+import Link from "next/link";
+import { Mic } from "lucide-react";
 import type { PhaseProps } from "./types";
-import { IdeaCards } from "./ideas/IdeaCards";
-
-/** The map's topics (for ?focus=). Spark works without them. */
-async function mapFacts(): Promise<{ topics: string[] }> {
-  try {
-    const { context } = await mapContext();
-    const data = await loadMapData(context);
-    return { topics: data.map.topics.map((topic) => topic.name) };
-  } catch {
-    return { topics: [] };
-  }
-}
 
 /**
- * Spark, the idea generator (Tom, 2026-12-05). Give me ideas (the goal card was removed, Tom 2026-12-06): Johnny's 5 ideas
- * from the show's goal, what already exists and, once Map has run, what people search for (each card shows its
- * evidence). ?focus=<topic> (Map's "Spark ideas for this") steers them. Use this saves one as the brain dump and
- * opens Idea. Nothing else is saved (no idea lists).
+ * Spark (Tom, 2026-12-06): one button, What just happened?. Tom tells Johnny about a real event; Make it on Johnny's
+ * take fills this video's brain dump (?plan=). Give me ideas and I have my own idea were removed the same day; the
+ * idea generator (lib/showrunner/idea-generator.ts, /api/showrunner/ideas) is kept for now with no screen. Typing an
+ * idea directly is the Idea step.
  */
-export async function IdeasPhase({ ctx }: PhaseProps) {
-  const { topics } = await mapFacts();
+export function IdeasPhase({ ctx }: PhaseProps) {
   return (
-    <div className="space-y-3">
-      <Suspense>
-        <IdeaCards
-          planId={ctx.planId}
-          hasConcept={ctx.concept.trim() !== ""}
-          planned={ctx.plan !== null}
-          filmed={ctx.startedAt !== null || ctx.status !== null}
-          topics={topics}
-        />
-      </Suspense>
-    </div>
+    <Link
+      href={`/showrunner/moment/new?plan=${encodeURIComponent(ctx.planId)}`}
+      className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 py-3 text-base font-semibold text-white hover:bg-red-700"
+    >
+      <Mic size={18} aria-hidden="true" /> What just happened?
+    </Link>
   );
 }
