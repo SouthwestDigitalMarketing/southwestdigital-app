@@ -224,7 +224,8 @@ WHAT YOU RETURN:
   Think about the forest, not the tree. "problem" is NOT the event retold (that is already in "happened"): it is the bigger problem this event is an example of, said in the audience's terms and tied to the goal (what it costs a real estate investor, or what it means for a firm that serves them). "title" (the resolution) fixes THAT bigger problem; the "steps" are the beats: the specific things Tom does this week, from the event.
   The beats are always Tom's real actions with the real event, even when the problem and resolution are said in the investor's terms.
   If the event does not fit the audience directly, frame it as a METAPHOR and say so in "metaphor": one line that carries the event to the investor's world, honestly labeled as a comparison (e.g. a car with no dipstick: you cannot see the fluid until it fails, like a rental portfolio with no monthly books: you cannot see the trouble until the lender asks). Keep every fact true; never claim the event itself was about bookkeeping. If it fits directly, "metaphor" is "".
-  {"onePart": true only when the problem is so small one video is enough, "problem": the bigger problem in one line, "metaphor": as above or "", "title": the resolution in one line, "steps": 2 to 4 short steps, "success": "we'll know it worked if ...", "shots": 3 or 4 things to film while doing it, "dueDays": days until done (1 to 14), "endLine": the sentence Part 1 ends on, in Tom's voice, that states the plan and asks "will it work?"}.
+  With a metaphor, give every card its real estate bookkeeping parallel in "books": "problem" (the same problem in an investor's books), "beats" (one per step, same order: the QuickBooks screen to show right after that real-world moment, e.g. step "the Rodeo goes on the tow truck" -> "QuickBooks: an uncategorized [our number] expense nobody planned for"; use the QuickBooks sample company or our own books, never a client's; numbers as "[our number]" unless Tom gave them), "resolution" (the fix in the books). Without a metaphor, every "books" field is "" and "beats" is [].
+  {"onePart": true only when the problem is so small one video is enough, "problem": the bigger problem in one line, "metaphor": as above or "", "books": as above, "title": the resolution in one line, "steps": 2 to 4 short steps, "success": "we'll know it worked if ...", "shots": 3 or 4 things to film while doing it, "dueDays": days until done (1 to 14), "endLine": the sentence Part 1 ends on, in Tom's voice, that states the plan and asks "will it work?"}.
   You write the plan, NEVER the result. Do not say it will work.
   Always fill "plan", even for "later" or "reframe" (for "drop", give the best honest plan anyway).
 Plain words, short sentences, 5th-grade reading level. Return only the requested JSON.`;
@@ -257,11 +258,17 @@ export const assessmentJsonSchema = {
     plan: {
       type: "object",
       additionalProperties: false,
-      required: ["onePart", "problem", "metaphor", "title", "steps", "success", "shots", "dueDays", "endLine"],
+      required: ["onePart", "problem", "metaphor", "books", "title", "steps", "success", "shots", "dueDays", "endLine"],
       properties: {
         onePart: { type: "boolean" },
         problem: str,
         metaphor: str,
+        books: {
+          type: "object",
+          additionalProperties: false,
+          required: ["problem", "beats", "resolution"],
+          properties: { problem: str, beats: { type: "array", items: str }, resolution: str },
+        },
         title: str,
         steps: { type: "array", items: str },
         success: str,
@@ -290,6 +297,9 @@ const rawSchema = z.object({
       onePart: z.boolean().default(false),
       problem: z.string().default(""),
       metaphor: z.string().default(""),
+      books: z
+        .object({ problem: z.string().default(""), beats: z.array(z.string()).default([]), resolution: z.string().default("") })
+        .default({ problem: "", beats: [], resolution: "" }),
       title: z.string().default(""),
       steps: z.array(z.string()).default([]),
       success: z.string().default(""),
@@ -347,6 +357,11 @@ function planFrom(raw: z.infer<typeof rawSchema>["plan"]): PlanDraft | null {
     onePart: raw.onePart,
     problem: cut(raw.problem, 240),
     metaphor: cut(raw.metaphor, 300),
+    books: {
+      problem: cut(raw.books.problem, 300),
+      beats: raw.books.beats.map((beat) => cut(beat, 300)).slice(0, 6),
+      resolution: cut(raw.books.resolution, 300),
+    },
     title: cut(raw.title, 160),
     steps: raw.steps.map((step) => cut(step, 240)).filter(Boolean).slice(0, 6),
     success: cut(raw.success, 240),
@@ -398,6 +413,10 @@ export function momentConcept(text: string, assessment: Assessment | null, twoPa
     assessment.hook ? `First line: ${assessment.hook}` : "",
     assessment.plan && twoPart ? `The problem (Part 1): ${assessment.plan.problem}` : "",
     assessment.plan && twoPart && assessment.plan.metaphor ? `The metaphor: ${assessment.plan.metaphor}` : "",
+    assessment.plan && twoPart && assessment.plan.books.problem ? `In the books: ${assessment.plan.books.problem}` : "",
+    ...(assessment.plan && twoPart && assessment.plan.books.beats.length
+      ? assessment.plan.steps.map((step, at) => `Beat ${at + 1}: ${step}${assessment.plan?.books.beats[at] ? ` -> on screen: ${assessment.plan.books.beats[at]}` : ""}`)
+      : []),
     assessment.plan && twoPart ? `The plan (Part 2): ${assessment.plan.title}` : "",
     assessment.plan && twoPart ? `Part 1 ends on: ${assessment.plan.endLine}` : "",
     `What happened (Tom's words):\n${text}`,

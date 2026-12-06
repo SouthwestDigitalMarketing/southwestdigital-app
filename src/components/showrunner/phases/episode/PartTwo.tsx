@@ -3,6 +3,7 @@ import { OUTCOME_LABEL, type Solution } from "@/lib/showrunner/episode";
 import { setDue, startNextEpisode, toggleShot } from "@/app/(app)/showrunner/video/episode-actions";
 import { PendingButton } from "../PendingButton";
 import { NoteForm, ResultForm } from "./PartTwoForms";
+import { PlanDiagram } from "../../editorial/PlanDiagram";
 
 const label = "text-xs font-semibold uppercase tracking-wide";
 
@@ -16,20 +17,9 @@ export function PartTwo({ planId, solution }: { planId: string; solution: Soluti
   const result = solution.result;
   return (
     <div className="space-y-4">
-      <div>
-        <p className={`${label} text-rose-700`}>The problem (Part 1)</p>
-        <p className="mt-1 text-sm text-slate-700">{solution.problem}</p>
-        {solution.metaphor ? <p className="mt-1 text-sm text-slate-600"><b>The metaphor:</b> {solution.metaphor}</p> : null}
-      </div>
+      <PlanDiagram problem={solution.problem} steps={solution.steps} resolution={solution.title} success={solution.success} books={solution.books} />
+      {solution.metaphor ? <p className="text-sm text-slate-600"><b>The metaphor:</b> {solution.metaphor}</p> : null}
       <div className="border-t border-slate-200 pt-3">
-        <p className={`${label} text-blue-800`}>The plan</p>
-        <p className="mt-1 text-base font-semibold text-slate-900">{solution.title}</p>
-        <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-slate-700">
-          {solution.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-        {solution.success ? <p className="mt-2 text-sm text-slate-700"><b>We’ll know it worked if:</b> {solution.success}</p> : null}
         <form action={setDue.bind(null, planId)} className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700">
           <label htmlFor={`due-${planId}`} className="font-semibold">Due</label>
           <input id={`due-${planId}`} type="date" name="due" defaultValue={solution.due ?? ""} className="min-h-10 rounded-lg border border-slate-300 bg-white px-2" />

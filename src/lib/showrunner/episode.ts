@@ -16,6 +16,9 @@ export const OUTCOME_LABEL: Record<Outcome, string> = { yes: "Yes", partly: "Par
 
 const text = (max: number) => z.string().trim().max(max);
 
+const booksSchema = z.object({ problem: text(300), beats: z.array(text(300)).max(6), resolution: text(300) });
+export type Books = z.infer<typeof booksSchema>;
+
 /** What Johnny's take proposes for Part 2 (editorial.ts asks for it). */
 export const planDraftSchema = z.object({
   /** True when the problem is small enough for one video: no Part 2. */
@@ -24,6 +27,11 @@ export const planDraftSchema = z.object({
   problem: text(240),
   /** When the event only fits as a metaphor: the one line that carries it to the audience ("No dipstick: like ..."). */
   metaphor: text(300).default(""),
+  /**
+   * The real estate bookkeeping parallel of each card (Tom, 2026-12-06): the problem and resolution in the books, and
+   * for each beat the QuickBooks screen to show right after the real-world moment. Empty when there is no metaphor.
+   */
+  books: booksSchema.default({ problem: "", beats: [], resolution: "" }),
   /** The plan's one-line title (Part 2, the future). */
   title: text(160),
   steps: z.array(text(240)).max(6),
@@ -41,6 +49,7 @@ export type PlanDraft = z.infer<typeof planDraftSchema>;
 export const solutionSchema = z.object({
   problem: text(240),
   metaphor: text(300).default(""),
+  books: booksSchema.default({ problem: "", beats: [], resolution: "" }),
   title: text(160),
   steps: z.array(text(240)).max(6),
   success: text(240),
@@ -80,6 +89,7 @@ export function solutionFrom(draft: PlanDraft, now = new Date()): Solution {
   return {
     problem: draft.problem,
     metaphor: draft.metaphor,
+    books: draft.books,
     title: draft.title,
     steps: draft.steps,
     success: draft.success,

@@ -6,6 +6,7 @@ const draft = {
   onePart: false,
   problem: "The firm's only work vehicle is stranded.",
   metaphor: "",
+  books: { problem: "", beats: [], resolution: "" },
   title: "Add fluid, then drive it home",
   steps: ["Chock the wheels", "Pump fluid in", "Drive it home"],
   success: "It reaches the garage under its own power.",

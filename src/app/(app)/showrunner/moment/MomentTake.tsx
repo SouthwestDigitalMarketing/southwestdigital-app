@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import Link from "next/link";
 import { Check, CircleHelp, X } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
@@ -8,6 +7,7 @@ import { GateImprove } from "./GateImprove";
 import type { Moment, Story } from "@/lib/showrunner/moment-load";
 import { decideMoment } from "./actions";
 import { AskAgainForm } from "./AskAgainForm";
+import { PlanDiagram } from "@/components/showrunner/editorial/PlanDiagram";
 import { StoryPicker } from "./StoryPicker";
 
 /** "5 of 6 checks pass · Truth: not sure" */
@@ -61,27 +61,7 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
             ) : (
               <div className="space-y-3 border-t border-slate-200 pt-3">
                 {/* Problem -> beats -> resolution as a small diagram (Tom, 2026-12-06): a column on phones, a row on desktop. */}
-                <div className="flex flex-col items-stretch lg:flex-row">
-                  <div className="flex-1 basis-0 rounded-xl border border-rose-200 bg-rose-50 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Problem</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">{take.plan.problem}</p>
-                  </div>
-                  {take.plan.steps.map((step, at) => (
-                    <Fragment key={step}>
-                      <span aria-hidden="true" className="h-3 w-px self-center bg-slate-300 lg:h-px lg:w-4" />
-                      <div className="flex-1 basis-0 rounded-xl border border-slate-200 bg-white p-3">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Beat {at + 1}</p>
-                        <p className="mt-1 text-sm text-slate-800">{step}</p>
-                      </div>
-                    </Fragment>
-                  ))}
-                  <span aria-hidden="true" className="h-3 w-px self-center bg-slate-300 lg:h-px lg:w-4" />
-                  <div className="flex-1 basis-0 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Resolution</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">{take.plan.title}</p>
-                    {take.plan.success ? <p className="mt-1 text-xs text-slate-600">Worked if {take.plan.success.replace(/^we'?ll know it worked if:?\s*/i, "")}</p> : null}
-                  </div>
-                </div>
+                <PlanDiagram problem={take.plan.problem} steps={take.plan.steps} resolution={take.plan.title} success={take.plan.success} books={take.plan.books} />
                 {take.plan.metaphor ? <p className="text-sm text-slate-700"><b>The metaphor:</b> {take.plan.metaphor}</p> : null}
                 {take.plan.shots.length ? <p className="text-sm text-slate-700"><b>Film while you do it:</b> {take.plan.shots.join(" · ")}</p> : null}
                 <p className="text-sm text-slate-700"><b>Part 1 ends on:</b> <i>“{take.plan.endLine}”</i></p>
