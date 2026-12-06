@@ -314,3 +314,22 @@ export async function deleteStory(storyId: string): Promise<{ ok: boolean; error
   revalidatePath("/showrunner/editor");
   return { ok: true };
 }
+
+/** Rename a storyline from its page's title (Tom, 2026-12-06). */
+export async function renameStory(storyId: string, title: string): Promise<{ error: string | null }> {
+  const clean = String(title ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!isRowId(storyId)) return { error: "That storyline was not found." };
+  if (clean.length < 2) return { error: "Give it a title." };
+  try {
+    const context = await storyContext();
+    const { count } = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerStory.updateMany({ where: { id: storyId, brandId: context.brandId }, data: { title: clean } }),
+    );
+    if (!count) return { error: "That storyline is gone." };
+  } catch (error) {
+    return { error: message(error) };
+  }
+  revalidatePath(`/showrunner/storylines/${storyId}`);
+  revalidatePath("/showrunner/journeys");
+  return { error: null };
+}

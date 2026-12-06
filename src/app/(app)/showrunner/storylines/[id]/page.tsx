@@ -5,6 +5,7 @@ import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { isRowId, safeBack, THREADS, type Thread } from "@/lib/showrunner/editorial";
 import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
 import { StoryForm } from "../StoryForm";
+import { StoryTitle } from "../StoryTitle";
 import { JourneyWheel } from "../JourneyWheel";
 import { parseJourney } from "@/lib/showrunner/journey";
 import { parseVersions } from "@/lib/showrunner/plan";
@@ -58,7 +59,7 @@ export default async function EditStoryPage({ params, searchParams }: {
   const tabHref = (one: string) => `/showrunner/storylines/${encodeURIComponent(id)}?tab=${one}${query.back ? `&back=${encodeURIComponent(backTo)}` : ""}`;
   return (
     <div className="px-4 py-5 sm:p-8">
-      <h1 className="text-xl font-semibold text-slate-900">{story.title}</h1>
+      <StoryTitle storyId={id} title={story.title} />
       {/* Two tabs (Tom, 2026-12-06): the storyline's details, and its hero's journey of video slots. */}
       <nav aria-label="Storyline" className="mt-3 grid grid-cols-2 gap-1 border-b border-slate-300 px-1">
         {(["details", "journey"] as const).map((one) => (
@@ -79,6 +80,8 @@ export default async function EditStoryPage({ params, searchParams }: {
         <JourneyWheel storyId={id} journey={journey} videos={videos} question={story.question ?? ""} />
       ) : (
       <StoryForm
+        // Remount on a rename so the form's hidden title is the new one (a later save must not restore the old title).
+        key={story.title}
         momentId={null}
         back={backTo}
         storyId={id}
