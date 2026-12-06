@@ -59,26 +59,33 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
               <p className="border-t border-slate-200 pt-3 text-sm text-slate-600">Johnny thinks one video is enough for this one.</p>
             ) : (
               <div className="space-y-3 border-t border-slate-200 pt-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">The problem (Part 1, the past)</p>
-                  <p className="mt-1 text-base font-semibold text-slate-900">{take.plan.problem}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">The plan (Part 2, the future) · by Johnny</p>
-                  <p className="mt-1 text-base font-semibold text-slate-900">{take.plan.title}</p>
-                  <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-slate-700">
-                    {take.plan.steps.map((step) => (
-                      <li key={step}>{step}</li>
+                {/* Problem -> steps -> solution as a small diagram (Tom, 2026-12-06): a column on phones, a row on desktop. */}
+                <div className="flex flex-col items-stretch gap-2 lg:flex-row lg:items-center">
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 lg:w-64 lg:shrink-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Problem · Part 1</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">{take.plan.problem}</p>
+                  </div>
+                  <ol className="flex flex-col items-center gap-1 lg:flex-1 lg:flex-row lg:gap-0">
+                    {take.plan.steps.map((step, at) => (
+                      <li key={step} className="flex flex-col items-center lg:flex-1 lg:flex-row">
+                        <span aria-hidden="true" className="h-3 w-px bg-slate-300 lg:h-px lg:w-4 lg:flex-1" />
+                        <span className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-700">
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">{at + 1}</span>
+                          {step}
+                        </span>
+                        {at === take.plan!.steps.length - 1 ? <span aria-hidden="true" className="h-3 w-px bg-slate-300 lg:h-px lg:w-4 lg:flex-1" /> : null}
+                      </li>
                     ))}
                   </ol>
-                  {take.plan.success ? <p className="mt-2 text-sm text-slate-700"><b>We’ll know it worked if:</b> {take.plan.success}</p> : null}
-                  {take.plan.shots.length ? <p className="mt-1 text-sm text-slate-700"><b>Film while you do it:</b> {take.plan.shots.join(" · ")}</p> : null}
-                  <p className="mt-1 text-xs text-slate-500">Johnny writes the plan, never the result. If it fails, that’s Part 2.</p>
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 lg:w-64 lg:shrink-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Solution · Part 2</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">{take.plan.title}</p>
+                    {take.plan.success ? <p className="mt-1 text-xs text-slate-600">Worked if {take.plan.success.replace(/^we'?ll know it worked if:?\s*/i, "")}</p> : null}
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Part 1 ends on</p>
-                  <p className="mt-1 text-sm italic text-slate-700">“{take.plan.endLine}”</p>
-                </div>
+                {take.plan.shots.length ? <p className="text-sm text-slate-700"><b>Film while you do it:</b> {take.plan.shots.join(" · ")}</p> : null}
+                <p className="text-sm text-slate-700"><b>Part 1 ends on:</b> <i>“{take.plan.endLine}”</i></p>
+                <p className="text-xs text-slate-500">Johnny writes the plan, never the result. If it fails, that’s Part 2.</p>
               </div>
             )
           ) : null}
