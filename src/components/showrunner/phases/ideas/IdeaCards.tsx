@@ -141,7 +141,7 @@ export function IdeaCards({
           type="button"
           onClick={ask}
           disabled={busy}
-          className={`flex min-h-12 flex-[3] items-center justify-center rounded-xl px-4 py-3 text-base font-semibold disabled:opacity-50 ${
+          className={`flex min-h-12 flex-1 basis-0 items-center justify-center rounded-xl px-4 py-3 text-base font-semibold disabled:opacity-50 ${
             ideas.length ? "border border-slate-300 bg-white text-slate-800" : "bg-[#ff0000] text-white"
           }`}
         >
@@ -149,7 +149,7 @@ export function IdeaCards({
         </button>
         <Link
           href={`${base}?phase=idea`}
-          className="flex min-h-12 flex-[2] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-base font-semibold text-slate-800 hover:bg-slate-50"
+          className="flex min-h-12 flex-1 basis-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-base font-semibold text-slate-800 hover:bg-slate-50"
         >
           I have my own idea
         </Link>
