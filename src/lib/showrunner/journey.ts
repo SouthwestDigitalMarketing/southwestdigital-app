@@ -31,7 +31,9 @@ const slotSchema = z.object({
   suggestion: z.string().trim().max(400).nullable().default(null),
   /** The threads this video serves (Tom, 2026-12-06: show the buckets each video aligns to). */
   threads: z.array(z.enum(THREADS)).default([]),
-  /** How much this video would move the goal, 0-100 (Johnny's estimate; the real video's score replaces it). */
+  /** One sentence: how this episode serves the business goal and audience (Tom, 2026-12-06: the organizing element). */
+  fit: z.string().trim().max(300).default(""),
+  /** How much this video would move the goal, 0-100: the provisional goal score (the real video's score is the actual). */
   score: z.number().int().min(0).max(100).nullable().default(null),
 });
 export type Slot = z.infer<typeof slotSchema>;
@@ -44,13 +46,15 @@ export const journeySchema = z.object({
 export type Journey = z.infer<typeof journeySchema>;
 
 export function emptyJourney(): Journey {
-  return { slots: STAGES.map(() => ({ title: "", idea: "", planId: null, suggestion: null, threads: [], score: null })), arc: "" };
+  return { slots: STAGES.map(() => ({ title: "", idea: "", fit: "", planId: null, suggestion: null, threads: [], score: null })), arc: "" };
 }
 
 export function parseJourney(value: unknown): Journey {
   const parsed = journeySchema.safeParse(value);
   return parsed.success ? parsed.data : emptyJourney();
 }
+
+const FIT_RULE = `"fit": ONE sentence on how this episode serves the business goal (100 speaking engagements to real estate investors): what Mr. Property Owner gets from it, or why an event organizer would want Tom on stage after seeing it. Honest; if it is weak, say so plainly.`;
 
 const SCORE_RULE = `an honest 0-100 for how much this video would move the goal: would a real estate investor care, would an event organizer be more likely to book Tom, is there a real story with stakes, a clear question and a payoff to show. Most land 50-80.`;
 
@@ -64,6 +68,10 @@ function cleanTitle(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 100) : "";
 }
 
+function cleanFit(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+}
+
 function cleanScore(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : null;
 }
@@ -75,7 +83,7 @@ Each slot has a "title": a working YouTube title for that video, under 50 charac
 These are slots for videos not made yet: describe actions and questions ("Tom tries X: will it bring in investor calls?"), NEVER outcomes. Never say how many clients, how much money, or that something worked or failed; never dramatize hardship that did not happen (no "runs out of money"); never make the firm's own money trouble the story. A stage with a video in it describes only what that video is about.
 "videos" are videos already on this storyline (id, title): put each one in the stage it fits best by giving its id in that stage's "videoId" ("" for none; use each id at most once; never make up an id). A stage with a video gets an idea that describes that video.
 Also give "arc": ONE sentence summing up the whole journey, from the ordinary world to where it is going, in plain words.
-For each slot also give "threads" (the thread ids it serves: "mission" = the road to 100 talks, "craft" = mastering real estate bookkeeping, "evolution" = building an exceptional firm) and "score": ${SCORE_RULE}
+For each slot also give ${FIT_RULE} And "threads" (the thread ids it serves: "mission" = the road to 100 talks, "craft" = mastering real estate bookkeeping, "evolution" = building an exceptional firm) and "score": ${SCORE_RULE}
 Plain words, 5th-grade reading level.\nFACTS: "facts" is Tom's own account of the situation. Every idea must stay true to it (places, what broke, what he has, the money range he gave); never contradict it or add details it does not have. Return only the requested JSON.`;
 
 const jsonSchema = {
@@ -89,8 +97,8 @@ const jsonSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["title", "idea", "videoId", "threads", "score"],
-        properties: { title: { type: "string" }, idea: { type: "string" }, videoId: { type: "string" }, threads: THREADS_SCHEMA, score: { type: "integer" } },
+        required: ["title", "idea", "fit", "videoId", "threads", "score"],
+        properties: { title: { type: "string" }, idea: { type: "string" }, fit: { type: "string" }, videoId: { type: "string" }, threads: THREADS_SCHEMA, score: { type: "integer" } },
       },
     },
   },
@@ -120,7 +128,7 @@ export async function draftJourney(
   const parsed = z
     .object({
       arc: z.string().default(""),
-      slots: z.array(z.object({ title: z.string().default(""), idea: z.string(), videoId: z.string().default(""), threads: z.array(z.string()).default([]), score: z.number().nullable().default(null) })),
+      slots: z.array(z.object({ title: z.string().default(""), idea: z.string(), fit: z.string().default(""), videoId: z.string().default(""), threads: z.array(z.string()).default([]), score: z.number().nullable().default(null) })),
     })
     .safeParse(json);
   if (!parsed.success) throw new Error("Johnny's answer was missing parts. Try again.");
@@ -136,6 +144,7 @@ export async function draftJourney(
       if (videoId) used.add(videoId);
       return {
         title: cleanTitle(draft?.title),
+        fit: cleanFit(draft?.fit),
         idea: (draft?.idea ?? "").replace(/\s+/g, " ").trim().slice(0, 400),
         planId: videoId,
         suggestion: null,
@@ -155,7 +164,7 @@ function cleanIdea(value: unknown): string {
 }
 
 /** Re-roll one slot (Tom, 2026-12-06): a fresh idea for that stage that fits the others. */
-export type SlotRead = { title: string; idea: string; threads: Thread[]; score: number | null };
+export type SlotRead = { title: string; idea: string; fit: string; threads: Thread[]; score: number | null };
 
 /**
  * Re-roll one slot, or rewrite it from Tom's direction (note; Tom, 2026-12-06: "start at the beginning, when I bought
@@ -165,7 +174,7 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
   const stage = STAGES[input.index];
   const answer = await askJson(
     {
-      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Write a NEW, different video idea for stage ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the slots around it and moves toward "goingTo". If "tomsDirection" is given, the episode MUST follow it: it is Tom's own account and choice, treat what it states as fact, and build the episode from it (it may move the story's starting point; the other slots will be updated after). ${RULES} Also give "title" (a working YouTube title under 50 characters), "threads" (ids: "mission", "craft", "evolution") and "score": ${SCORE_RULE} The idea is ONE sentence. Return only the requested JSON.`,
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Write a NEW, different video idea for stage ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the slots around it and moves toward "goingTo". If "tomsDirection" is given, the episode MUST follow it: it is Tom's own account and choice, treat what it states as fact, and build the episode from it (it may move the story's starting point; the other slots will be updated after). ${RULES} Also give "title" (a working YouTube title under 50 characters), ${FIT_RULE} "threads" (ids: "mission", "craft", "evolution") and "score": ${SCORE_RULE} The idea is ONE sentence. Return only the requested JSON.`,
       input: JSON.stringify({
         storyline: input.title,
         question: input.question,
@@ -178,18 +187,18 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
       schema: {
         type: "object",
         additionalProperties: false,
-        required: ["title", "idea", "threads", "score"],
-        properties: { title: { type: "string" }, idea: { type: "string" }, threads: THREADS_SCHEMA, score: { type: "integer" } },
+        required: ["title", "idea", "fit", "threads", "score"],
+        properties: { title: { type: "string" }, idea: { type: "string" }, fit: { type: "string" }, threads: THREADS_SCHEMA, score: { type: "integer" } },
       },
       name: "journey_reroll",
       maxTokens: 400,
     },
     fetcher,
   );
-  let read: SlotRead = { title: "", idea: "", threads: [], score: null };
+  let read: SlotRead = { title: "", idea: "", fit: "", threads: [], score: null };
   try {
-    const json = JSON.parse(answer.raw) as { title?: unknown; idea?: unknown; threads?: unknown; score?: unknown };
-    read = { title: cleanTitle(json.title), idea: cleanIdea(json.idea), threads: cleanThreads(json.threads), score: cleanScore(json.score) };
+    const json = JSON.parse(answer.raw) as { title?: unknown; idea?: unknown; fit?: unknown; threads?: unknown; score?: unknown };
+    read = { title: cleanTitle(json.title), idea: cleanIdea(json.idea), fit: cleanFit(json.fit), threads: cleanThreads(json.threads), score: cleanScore(json.score) };
   } catch {
     // handled below
   }
@@ -203,7 +212,7 @@ export async function rateSlots(input: StoryInput & { journey: Journey; indices:
   if (!input.indices.length) return out;
   const answer = await askJson(
     {
-      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). For each listed slot of this storyline's hero's journey, give "title" (a working YouTube title for that video, under 50 characters, specific and honest), "threads" (ids: "mission" = the road to 100 talks, "craft" = mastering real estate bookkeeping, "evolution" = building an exceptional firm) and "score": ${SCORE_RULE} Return one entry per listed slot, in the same order. Return only the requested JSON.`,
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). For each listed slot of this storyline's hero's journey, give "title" (a working YouTube title for that video, under 50 characters, specific and honest), ${FIT_RULE} "threads" (ids: "mission" = the road to 100 talks, "craft" = mastering real estate bookkeeping, "evolution" = building an exceptional firm) and "score": ${SCORE_RULE} Return one entry per listed slot, in the same order. Return only the requested JSON.`,
       input: JSON.stringify({
         storyline: input.title,
         goingTo: input.destination,
@@ -216,7 +225,12 @@ export async function rateSlots(input: StoryInput & { journey: Journey; indices:
         properties: {
           slots: {
             type: "array",
-            items: { type: "object", additionalProperties: false, required: ["title", "threads", "score"], properties: { title: { type: "string" }, threads: THREADS_SCHEMA, score: { type: "integer" } } },
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["title", "fit", "threads", "score"],
+              properties: { title: { type: "string" }, fit: { type: "string" }, threads: THREADS_SCHEMA, score: { type: "integer" } },
+            },
           },
         },
       },
@@ -226,10 +240,10 @@ export async function rateSlots(input: StoryInput & { journey: Journey; indices:
     fetcher,
   );
   try {
-    const json = JSON.parse(answer.raw) as { slots?: { title?: unknown; threads?: unknown; score?: unknown }[] };
+    const json = JSON.parse(answer.raw) as { slots?: { title?: unknown; fit?: unknown; threads?: unknown; score?: unknown }[] };
     input.indices.forEach((at, position) => {
       const row = json.slots?.[position];
-      if (row) out.set(at, { title: cleanTitle(row.title), threads: cleanThreads(row.threads), score: cleanScore(row.score) });
+      if (row) out.set(at, { title: cleanTitle(row.title), fit: cleanFit(row.fit), threads: cleanThreads(row.threads), score: cleanScore(row.score) });
     });
   } catch {
     // no ratings: the slots keep their old ones

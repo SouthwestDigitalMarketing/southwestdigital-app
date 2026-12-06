@@ -20,6 +20,9 @@ const START: JourneyState = { error: null };
  * wheel, and the selected slot's detail: a Videos-list card, its idea (edit or Re-roll), any suggested update, and
  * Make this video / Open video. Hovering a slot selects it (the whole panel follows). Draft the journey fills the ideas.
  */
+/** A slot's video: its real title (null until planned), status, provisional score, and actual (scorecard) score. */
+type VideoInfo = { title: string | null; line: string; score: number | null; actual: number | null };
+
 /** The Overview: a stop in the cycle between the last slot and the first (Tom, 2026-12-06). */
 const OVERVIEW = STAGES.length;
 const STOPS = STAGES.length + 1;
@@ -30,7 +33,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
   question: string;
   journey: Journey;
   /** Titles and status lines of the videos linked in slots, by plan id. */
-  videos: Record<string, { title: string; line: string; score: number | null }>;
+  videos: Record<string, VideoInfo>;
 }) {
   // Two columns (Tom, 2026-12-06): the wheel, and the slot's detail. Clicking selects a slot; hovering previews one.
   const firstEmpty = journey.slots.findIndex((one) => !one.planId);
@@ -171,7 +174,24 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
           <Overview arc={journey.arc || question} journey={journey} videos={videos} onPick={setSelected} />
         ) : (
         <>
-        <SlotCard title={slot.title} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} score={slot.score} />
+        <SlotCard title={slot.title} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} />
+        {/* The tie-in to the business goal, with a provisional and an actual score (Tom, 2026-12-06). */}
+        <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Business goal · 100 talks to real estate investors</p>
+          <p className="mt-1 text-sm text-slate-800">{slot.fit || "Johnny has not said how this episode serves the goal yet. Re-roll or edit it to get one."}</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="rounded-lg bg-white p-2 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Provisional</p>
+              <p className={`text-2xl font-extrabold tabular-nums ${scoreText(video?.score ?? slot.score)}`}>{video?.score ?? slot.score ?? "–"}</p>
+              <p className="text-[11px] text-slate-500">Johnny’s estimate now</p>
+            </div>
+            <div className="rounded-lg bg-white p-2 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Actual</p>
+              <p className={`text-2xl font-extrabold tabular-nums ${scoreText(video?.actual ?? null)}`}>{video?.actual ?? "–"}</p>
+              <p className="text-[11px] text-slate-500">{video?.actual != null ? "From the finished video" : "After the video is finished"}</p>
+            </div>
+          </div>
+        </div>
         {(
           <>
             {slot.suggestion ? (
@@ -346,6 +366,12 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
   );
 }
 
+/** A big score's color: green 80+, amber 50-79, red under 50, gray when not scored. */
+function scoreText(score: number | null): string {
+  if (score === null) return "text-slate-400";
+  return score >= 80 ? "text-emerald-700" : score >= 50 ? "text-amber-700" : "text-rose-700";
+}
+
 function scorePill(score: number | null): string {
   if (score === null) return "bg-slate-100 text-slate-500";
   return score >= 80 ? "bg-emerald-50 text-emerald-800" : score >= 50 ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-800";
@@ -358,28 +384,24 @@ function firstSentence(text: string): string {
 }
 
 /**
- * The slot as a card (Tom, 2026-12-06): the video's title in bold, one sentence under it, then the score, threads and
- * status. The real video's title and score win once there is one.
+ * The slot as a card (Tom, 2026-12-06): the video's title in bold, one sentence under it, then the threads and status.
+ * The real video's title wins once it is planned. Scores live in the Business goal box under it.
  */
-function SlotCard({ title, stage, idea, video, suggested, threads, score: slotScore }: {
+function SlotCard({ title, stage, idea, video, suggested, threads }: {
   title: string;
   stage: string;
   idea: string;
-  video?: { title: string; line: string; score: number | null };
+  video?: VideoInfo;
   suggested: boolean;
   threads: Thread[];
-  /** Johnny's estimate for the slot; the video's own score wins once there is one. */
-  score: number | null;
 }) {
-  const score = video?.score ?? slotScore;
   return (
     <span className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-left">
       <span className="aspect-video w-24 shrink-0 rounded-lg bg-slate-100" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{video?.title ?? (title || stage)}</span>
+        <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{video?.title || title || stage}</span>
         {idea ? <span className="mt-0.5 line-clamp-2 text-xs text-slate-600">{firstSentence(idea)}</span> : null}
         <span className="mt-1 flex flex-wrap items-center gap-1">
-          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(score)}`}>Score {score ?? "–"}</span>
           <ThreadPills threads={threads} />
           <span className="text-xs text-slate-500">{video ? video.line : idea ? "Not started" : "Empty"}</span>
           {suggested ? <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Update suggested</span> : null}
@@ -393,7 +415,7 @@ function SlotCard({ title, stage, idea, video, suggested, threads, score: slotSc
 function Overview({ arc, journey, videos, onPick }: {
   arc: string;
   journey: Journey;
-  videos: Record<string, { title: string; line: string; score: number | null }>;
+  videos: Record<string, VideoInfo>;
   onPick: (index: number) => void;
 }) {
   return (

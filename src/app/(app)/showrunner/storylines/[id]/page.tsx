@@ -10,6 +10,8 @@ import { JourneyWheel } from "../JourneyWheel";
 import { parseJourney } from "@/lib/showrunner/journey";
 import { parseVersions } from "@/lib/showrunner/plan";
 import { parsePhaseState } from "@/lib/showrunner/phases";
+import { loadPlanStatus } from "@/lib/showrunner/phase-load";
+import { scoresFor } from "@/lib/showrunner/scores";
 import { cardDate } from "../../editor/VideoCard";
 
 export const dynamic = "force-dynamic";
@@ -45,15 +47,20 @@ export default async function EditStoryPage({ params, searchParams }: {
   const tab = query.tab === "journey" ? "journey" : "details";
   const journey = parseJourney(story.journey);
   // The videos in slots, for the wheel's Open video links.
-  const videos: Record<string, { title: string; line: string; score: number | null }> = {};
+  // The videos in slots: their real title (none until planned: the slot's title shows), status, provisional score (the
+  // plan's estimate), and actual score (the scorecard's real total once the finished video is reviewed).
+  const videos: Record<string, { title: string | null; line: string; score: number | null; actual: number | null }> = {};
   for (const plan of story.plans) {
     const latest = parseVersions(plan.versions).at(-1)?.plan;
-    const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title ?? /^Working title: (.+)$/m.exec(plan.concept)?.[1] ?? (plan.concept.slice(0, 80) || "New video");
-    const total = parsePhaseState(plan.phases).estimate.total;
+    const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title ?? null;
+    const phases = parsePhaseState(plan.phases);
+    const status = plan.startedAt ? await loadPlanStatus(context, plan.id).catch(() => null) : null;
+    const total = scoresFor({ status, phases }).total;
     videos[plan.id] = {
       title,
-      line: `${cardDate(plan.createdAt)} · ${plan.startedAt ? "Filming" : latest ? "Planned" : "Draft"}`,
-      score: typeof total === "number" ? Math.round(total) : null,
+      line: `${cardDate(plan.createdAt)} · ${status?.url ? "Published" : plan.startedAt ? "Filming" : latest ? "Planned" : "Draft"}`,
+      score: typeof phases.estimate.total === "number" ? Math.round(phases.estimate.total) : null,
+      actual: total.real ? total.value : null,
     };
   }
   const tabHref = (one: string) => `/showrunner/storylines/${encodeURIComponent(id)}?tab=${one}${query.back ? `&back=${encodeURIComponent(backTo)}` : ""}`;
