@@ -169,7 +169,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
           <Overview arc={journey.arc || question} journey={journey} videos={videos} onPick={setSelected} />
         ) : (
         <>
-        <SlotCard number={open + 1} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} score={slot.score} />
+        <SlotCard title={slot.title} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} score={slot.score} />
         {hovered !== null && hovered !== selected ? (
           <p className="text-sm text-slate-500">Click the slot to work on it.</p>
         ) : (
@@ -282,6 +282,7 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
         {candidate ? (
           <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Re-rolled idea</p>
+            {candidate.title ? <p className="text-sm font-semibold text-slate-900">{candidate.title}</p> : null}
             <p className="text-sm text-slate-800">{candidate.idea}</p>
             <span className="flex flex-wrap items-center gap-1">
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(candidate.score)}`}>Score {candidate.score ?? "–"}</span>
@@ -323,9 +324,18 @@ function scorePill(score: number | null): string {
   return score >= 80 ? "bg-emerald-50 text-emerald-800" : score >= 50 ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-800";
 }
 
-/** The slot as a card on the Videos list: what its video is, or would be. */
-function SlotCard({ number, stage, idea, video, suggested, threads, score: slotScore }: {
-  number: number;
+/** The first sentence of an idea (the card shows one sentence under the title). */
+function firstSentence(text: string): string {
+  const match = /^.*?[.!?](?=\s|$)/.exec(text.trim());
+  return (match ? match[0] : text).trim();
+}
+
+/**
+ * The slot as a card (Tom, 2026-12-06): the video's title in bold, one sentence under it, then the score, threads and
+ * status. The real video's title and score win once there is one.
+ */
+function SlotCard({ title, stage, idea, video, suggested, threads, score: slotScore }: {
+  title: string;
   stage: string;
   idea: string;
   video?: { title: string; line: string; score: number | null };
@@ -339,13 +349,12 @@ function SlotCard({ number, stage, idea, video, suggested, threads, score: slotS
     <span className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-left">
       <span className="aspect-video w-24 shrink-0 rounded-lg bg-slate-100" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{video?.title ?? (idea || "Empty slot")}</span>
-        <span className="mt-0.5 block text-xs text-slate-500">
-          {video ? video.line : `Slot ${number} · ${stage} · ${idea ? "Not started" : "Empty"}`}
-        </span>
+        <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{video?.title ?? (title || stage)}</span>
+        {idea ? <span className="mt-0.5 line-clamp-2 text-xs text-slate-600">{firstSentence(idea)}</span> : null}
         <span className="mt-1 flex flex-wrap items-center gap-1">
           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(score)}`}>Score {score ?? "–"}</span>
           <ThreadPills threads={threads} />
+          <span className="text-xs text-slate-500">{video ? video.line : idea ? "Not started" : "Empty"}</span>
           {suggested ? <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Update suggested</span> : null}
         </span>
       </span>

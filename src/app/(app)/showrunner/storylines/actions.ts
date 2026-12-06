@@ -171,11 +171,11 @@ async function changeSlot(
     // A re-roll brings its own threads and score; Tom's own words get rated (a failed rating leaves "–").
     const read: SlotRead =
       typeof got === "string"
-        ? { idea: got, ...((await rateSlots({ ...story, journey: { ...story.journey, slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: got } : slot)) }, indices: [index] }).catch(() => new Map())).get(index) ?? { threads: [], score: null }) }
+        ? { idea: got, ...((await rateSlots({ ...story, journey: { ...story.journey, slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: got } : slot)) }, indices: [index] }).catch(() => new Map())).get(index) ?? { title: story.journey.slots[index]?.title ?? "", threads: [], score: null }) }
         : got;
     const journey: Journey = {
       ...story.journey,
-      slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: read.idea, threads: read.threads, score: read.score, suggestion: null } : slot)),
+      slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, title: read.title || slot.title, idea: read.idea, threads: read.threads, score: read.score, suggestion: null } : slot)),
     };
     // The cohesion pass is optional: if Johnny cannot answer, the change still stands.
     const suggestions = await suggestCohesion({ ...story, journey, changed: index }).catch(() => null);
@@ -220,6 +220,7 @@ export async function rerollStorySlot(storyId: string, index: number): Promise<{
 /** Accept a re-rolled idea: it replaces the slot, then the cohesion pass. */
 export async function acceptSlotIdea(storyId: string, index: number, read: SlotRead): Promise<JourneyState> {
   const clean: SlotRead = {
+    title: String(read?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
     idea: String(read?.idea ?? "").replace(/\s+/g, " ").trim().slice(0, 400),
     threads: Array.isArray(read?.threads) ? read.threads.filter((one): one is Thread => (THREADS as readonly string[]).includes(one)) : [],
     score: typeof read?.score === "number" ? Math.max(0, Math.min(100, Math.round(read.score))) : null,
@@ -249,8 +250,11 @@ export async function settleSuggestions(storyId: string, index: number | null, a
     });
     // Applied updates get new threads and scores (optional: "–" if Johnny cannot answer).
     const story = { title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "" };
-    const rated = await rateSlots({ ...story, journey, indices: applied }).catch(() => new Map<number, { threads: Thread[]; score: number | null }>());
-    journey.slots = journey.slots.map((slot, at) => (rated.has(at) ? { ...slot, ...rated.get(at) } : slot));
+    const rated = await rateSlots({ ...story, journey, indices: applied }).catch(() => new Map<number, { title: string; threads: Thread[]; score: number | null }>());
+    journey.slots = journey.slots.map((slot, at) => {
+      const got = rated.get(at);
+      return got ? { ...slot, ...got, title: got.title || slot.title } : slot;
+    });
     await withBrandDataTransaction(context, async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "ShowrunnerStory" WHERE "id" = ${storyId} FOR UPDATE`;
       await tx.showrunnerStory.updateMany({ where: { id: storyId, brandId: context.brandId }, data: { journey } });
