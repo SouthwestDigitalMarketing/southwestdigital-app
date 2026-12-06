@@ -9,6 +9,9 @@ import { captureMoment, type MomentFormState } from "./actions";
 
 const START: MomentFormState = { error: null };
 
+/** The example in the empty box. Tab in an empty box puts it in (Tom, 2026-12-06), handy for a quick try. */
+const EXAMPLE = "An investor client called. Their lender wants statements by Friday for a closing…";
+
 /**
  * The capture box. The mic starts by itself when the screen opens (Tom, 2026-12-06: "it should automatically start
  * the microphone so I can begin dictating"); what is heard lands in the box, where Tom can fix it before Tell Johnny.
@@ -103,7 +106,13 @@ export function CaptureForm({ forPlan, collapsed = false }: { forPlan: string | 
           maxLength={MOMENT_TEXT_MAX}
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={listening ? "Listening… say what happened." : "An investor client called. Their lender wants statements by Friday for a closing…"}
+          onKeyDown={(event) => {
+            if (event.key === "Tab" && !event.shiftKey && !text.trim()) {
+              event.preventDefault();
+              setText(EXAMPLE);
+            }
+          }}
+          placeholder={listening ? "Listening… say what happened." : EXAMPLE}
           className="block w-full rounded-2xl border border-slate-300 bg-white p-4 text-base leading-relaxed text-slate-900 placeholder:text-slate-400"
         />
         <button
