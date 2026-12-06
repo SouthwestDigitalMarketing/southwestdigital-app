@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
  * New video starts here (Tom, 2026-12-06): pick the storyline it moves forward, or make a new one. Videos are driven by
  * storylines; "No storyline" is still allowed.
  */
-export default async function StartPage() {
+export default async function StartPage({ searchParams }: { searchParams: Promise<{ added?: string | string[] }> }) {
+  const { added } = await searchParams;
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
   const stories = (await listStories(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId }))).filter(
@@ -23,6 +24,7 @@ export default async function StartPage() {
   );
   return (
     <div className="px-4 py-5 sm:p-8">
+      <style>{"@keyframes story-added { 0%, 30% { background-color: #d1fae5; } 100% { background-color: transparent; } }"}</style>
       <h1 className="text-xl font-semibold text-slate-900">New video</h1>
       <p className="mt-1 text-sm text-slate-600">Which storyline does it move forward?</p>
       {stories.length ? (
@@ -40,7 +42,12 @@ export default async function StartPage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {stories.map((story) => (
-                <tr key={story.id} className="align-top">
+                <tr
+                  key={story.id}
+                  className="align-top"
+                  // Just added or edited: the row flashes green and fades (Tom, 2026-12-06).
+                  style={story.id === added ? { animation: "story-added 3.5s ease-out" } : undefined}
+                >
                   <td className="px-3 py-3">
                     <p className="font-semibold text-slate-900">{story.title}</p>
                     {story.question ? <p className="mt-0.5 text-slate-600">{story.question}</p> : null}

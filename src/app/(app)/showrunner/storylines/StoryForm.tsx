@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STORY_STATES, THREAD_INFO, THREADS, type Thread } from "@/lib/showrunner/editorial";
 import { draftStory, saveStory, type SaveStoryState } from "./actions";
@@ -18,6 +19,7 @@ export type StoryValues = { title: string; question: string; destination: string
 
 export function StoryForm({ momentId, back, storyId = null, initial }: { momentId: string | null; back: string; storyId?: string | null; initial?: StoryValues }) {
   const [state, action] = useActionState(saveStory, START);
+  const router = useRouter();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [question, setQuestion] = useState(initial?.question ?? "");
   const [destination, setDestination] = useState(initial?.destination ?? "");
@@ -26,18 +28,13 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
   const [note, setNote] = useState<string | null>(null);
   const [drafting, startDraft] = useTransition();
 
-  if (state.savedId) {
-    return (
-      <div className="mt-4 space-y-3">
-        <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">
-          {storyId ? `Storyline saved: ${title}.` : `Storyline added: ${title}${momentId ? ". It’s picked on your draft." : "."}`}
-        </p>
-        <Link href={back} className="flex min-h-12 w-full items-center justify-center gap-1 rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700">
-          <ChevronLeft size={18} aria-hidden="true" /> Back to where you were
-        </Link>
-      </div>
-    );
-  }
+  // Saved: straight back to where Tom came from, with ?added= so that screen can flash the storyline (Tom, 2026-12-06:
+  // no separate "added" screen).
+  useEffect(() => {
+    if (!state.savedId) return;
+    router.replace(`${back}${back.includes("?") ? "&" : "?"}added=${encodeURIComponent(state.savedId)}`);
+  }, [state.savedId, back, router]);
+  if (state.savedId) return <p className="mt-4 text-sm text-slate-500">Saved. Going back…</p>;
 
   function fill() {
     setNote(null);

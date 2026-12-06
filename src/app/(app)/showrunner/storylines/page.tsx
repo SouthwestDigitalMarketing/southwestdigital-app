@@ -13,12 +13,14 @@ export const dynamic = "force-dynamic";
 const STATE_NAME: Record<string, string> = { open: "Open", developing: "Developing", resolved: "Resolved" };
 
 /** Storylines (Tom, 2026-12-06): every storyline with its question, threads, state and moment count; add one here too. */
-export default async function StorylinesPage() {
+export default async function StorylinesPage({ searchParams }: { searchParams: Promise<{ added?: string | string[] }> }) {
+  const { added } = await searchParams;
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
   const stories = await listStories(createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId }));
   return (
     <div className="px-4 py-5 sm:p-8">
+      <style>{"@keyframes story-added { 0%, 30% { background-color: #d1fae5; } 100% { background-color: #ffffff; } }"}</style>
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-slate-900">Storylines</h1>
         <Link
@@ -31,7 +33,11 @@ export default async function StorylinesPage() {
       {stories.length === 0 ? <p className="mt-4 text-sm text-slate-500">No storylines yet.</p> : null}
       <ul className="mt-4 flex flex-col gap-2">
         {stories.map((story) => (
-          <li key={story.id} className="rounded-xl border border-slate-200 bg-white p-3">
+          <li
+            key={story.id}
+            className="rounded-xl border border-slate-200 bg-white p-3"
+            style={story.id === added ? { animation: "story-added 3.5s ease-out" } : undefined}
+          >
             <p className="text-base font-semibold text-slate-900">{story.title}</p>
             {story.question ? <p className="mt-0.5 text-sm text-slate-600">{story.question}</p> : null}
             {story.destination ? <p className="mt-0.5 text-sm text-slate-600"><b>Going to:</b> {story.destination}</p> : null}
