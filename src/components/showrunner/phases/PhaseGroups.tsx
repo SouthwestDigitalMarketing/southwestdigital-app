@@ -11,7 +11,7 @@ import { PHASE_GROUPS, groupDone, groupOf, groupTarget, type PhaseId } from "@/l
 export function PhaseGroups({ planId, active, current, done }: { planId: string; active: PhaseId; current: PhaseId; done: PhaseId[] }) {
   const onScreen = groupOf(active).id;
   return (
-    <nav aria-label="Parts" className="grid grid-cols-3 gap-1 border-b border-slate-200 px-1">
+    <nav aria-label="Parts" className="grid grid-cols-3 gap-1 border-b border-slate-300 px-1">
       {PHASE_GROUPS.map((group, at) => {
         const isActive = group.id === onScreen;
         const isDone = groupDone(group, done);
@@ -23,7 +23,7 @@ export function PhaseGroups({ planId, active, current, done }: { planId: string;
             aria-current={isActive ? "page" : undefined}
             className={`-mb-px flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-t-xl border px-2 text-sm font-semibold transition ${
               isActive
-                ? "border-slate-200 border-b-white bg-white text-slate-900"
+                ? "border-slate-300 border-b-white bg-white text-slate-900"
                 : "border-slate-200 bg-slate-100 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
             }`}
           >

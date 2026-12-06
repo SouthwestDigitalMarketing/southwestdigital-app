@@ -31,7 +31,7 @@ export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children
         <PhaseGroups planId={ctx.planId} active={ctx.phase} current={ctx.current} done={ctx.done} />
       </div>
       {/* The panel the group tab opens onto: the steps and the phase sit inside it. */}
-      <div className="rounded-b-2xl border border-t-0 border-slate-200 bg-white p-3 sm:p-4">
+      <div className="rounded-b-2xl border border-t-0 border-slate-300 bg-white p-3 sm:p-4">
         <PhaseSlider planId={ctx.planId} active={ctx.phase} done={ctx.done} />
         <div className="mt-4">{children}</div>
       </div>
