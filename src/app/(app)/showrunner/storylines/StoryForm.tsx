@@ -74,7 +74,7 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
           disabled={drafting}
           className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
         >
-          <Sparkles size={16} aria-hidden="true" /> {drafting ? "Johnny is drafting…" : "Fill in with Johnny"}
+          <Sparkles size={16} aria-hidden="true" /> {drafting ? "Generating…" : "Generate storyline"}
         </button>
         {note ? <p role="alert" className="text-sm text-amber-800">{note}</p> : null}
       </div>
