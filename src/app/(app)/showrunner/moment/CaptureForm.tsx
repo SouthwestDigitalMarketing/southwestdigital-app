@@ -13,13 +13,16 @@ const START: MomentFormState = { error: null };
  * The capture box. The mic starts by itself when the screen opens (Tom, 2026-12-06: "it should automatically start
  * the microphone so I can begin dictating"); what is heard lands in the box, where Tom can fix it before Tell Johnny.
  * The mic button stops and restarts it. Browsers without speech recognition, or a blocked mic, just get the box.
+ * collapsed (Spark, Tom 2026-12-06: "no need for this to be its own screen"): only the red What just happened? button
+ * shows; tapping it opens the box in place and starts the mic (the tap is the gesture the browser wants).
  * Johnny's take takes 10-30 seconds; the button says so while it runs.
  */
-export function CaptureForm({ forPlan }: { forPlan: string | null }) {
+export function CaptureForm({ forPlan, collapsed = false }: { forPlan: string | null; collapsed?: boolean }) {
   const [state, action] = useActionState(captureMoment, START);
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
+  const [open, setOpen] = useState(!collapsed);
   const recognition = useRef<Recognition | null>(null);
   const before = useRef("");
   const box = useRef<HTMLTextAreaElement>(null);
@@ -67,13 +70,28 @@ export function CaptureForm({ forPlan }: { forPlan: string | null }) {
   }
 
   useEffect(() => {
-    start();
+    if (!collapsed) start();
     return () => recognition.current?.abort();
-    // Start once, when the screen opens.
-  }, []);
+    // Start once, when the screen opens (the collapsed form waits for its button).
+  }, [collapsed]);
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+          start();
+        }}
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 py-3 text-base font-semibold text-white hover:bg-red-700"
+      >
+        <Mic size={18} aria-hidden="true" /> What just happened?
+      </button>
+    );
+  }
 
   return (
-    <form action={action} onSubmit={stop} className="mt-4 space-y-3">
+    <form action={action} onSubmit={stop} className={`${collapsed ? "" : "mt-4 "}space-y-3`}>
       {forPlan ? <input type="hidden" name="forPlan" value={forPlan} /> : null}
       <label htmlFor="moment-text" className="sr-only">What happened</label>
       <div className="relative">
