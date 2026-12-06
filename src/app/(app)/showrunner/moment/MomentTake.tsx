@@ -116,12 +116,9 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
         <>
           <Decide moment={moment} take={take} stories={stories} />
           {take?.question ? null : (
-            <details className="pt-1">
-              <summary className="cursor-pointer text-sm font-semibold text-slate-600">Tell Johnny more</summary>
-              <div className="mt-2">
-                <AskAgainForm id={moment.id} />
-              </div>
-            </details>
+            <div className="border-t border-slate-200 pt-3">
+              <AskAgainForm id={moment.id} />
+            </div>
           )}
         </>
       )}
