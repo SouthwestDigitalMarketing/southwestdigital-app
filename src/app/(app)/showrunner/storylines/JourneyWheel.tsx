@@ -365,12 +365,11 @@ function Overview({ arc, journey, videos, onPick }: {
       <p className="text-base font-semibold leading-snug text-slate-900">{arc || "Draft the journey to see the arc."}</p>
       <div className="overflow-x-auto rounded-xl border border-slate-200">
         {/* One line per episode (Tom, 2026-12-06). */}
-        <table className="w-full min-w-[520px] whitespace-nowrap text-left text-sm">
+        <table className="w-full min-w-[360px] whitespace-nowrap text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
               <th scope="col" className="px-3 py-2">#</th>
               <th scope="col" className="px-3 py-2">Episode</th>
-              <th scope="col" className="px-3 py-2">Threads</th>
               <th scope="col" className="px-3 py-2">Status</th>
               <th scope="col" className="px-3 py-2 text-center">Score</th>
             </tr>
@@ -386,9 +385,6 @@ function Overview({ arc, journey, videos, onPick }: {
                     <button type="button" onClick={() => onPick(at)} className="text-left font-semibold text-slate-900">
                       {STAGES[at].name}
                     </button>
-                  </td>
-                  <td className="px-3 py-2">
-                    <ThreadPills threads={slot.threads} nowrap />
                   </td>
                   <td className="px-3 py-2 text-xs text-slate-500">{video ? video.line : slot.idea ? "Not started" : "Empty"}</td>
                   <td className="px-3 py-2 text-center">
