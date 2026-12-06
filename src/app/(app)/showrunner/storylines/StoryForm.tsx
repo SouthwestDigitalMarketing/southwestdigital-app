@@ -6,15 +6,15 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { STORY_STATES, THREAD_INFO, THREADS, type Thread } from "@/lib/showrunner/editorial";
-import { draftStory, saveStory, type SaveStoryState } from "./actions";
+import { draftStory, draftStoryJourney, saveStory, type SaveStoryState } from "./actions";
 
 const START: SaveStoryState = { error: null, savedId: null };
 const STATE_NAME: Record<string, string> = { open: "Open", developing: "Developing", resolved: "Resolved", archived: "Archived" };
 
 /**
  * A storyline's details (Tom, 2026-12-06). Generate storyline (the red button at the bottom) writes the title, question,
- * where it's going and threads from the box (and the moment Tom came from) and saves them; with the box empty it saves
- * the fields as typed. No Save button: on an existing storyline each field saves itself when Tom leaves it. A new
+ * where it's going and threads from the box (and the moment Tom came from), saves them, drafts the hero's journey and
+ * opens that tab; with the box empty it saves the fields as typed first. No Save button: on an existing storyline each field saves itself when Tom leaves it. A new
  * storyline goes straight back to where Tom came from, with ?added= so that screen flashes it.
  */
 /** The saved fields as one string, to tell whether leaving a field changed anything. */
@@ -40,11 +40,24 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
 
   // Saved: straight back to where Tom came from, with ?added= so that screen can flash the storyline (Tom, 2026-12-06:
   // no separate "added" screen).
+  // Generate storyline saves, then drafts the hero's journey and opens it (Tom, 2026-12-06). A plain save of a new
+  // storyline goes back to where Tom came from, with ?added= so that screen flashes it.
+  const generated = useRef(false);
+  const [journeyNote, setJourneyNote] = useState<string | null>(null);
   useEffect(() => {
-    if (!state.savedId || storyId) return;
-    router.replace(`${back}${back.includes("?") ? "&" : "?"}added=${encodeURIComponent(state.savedId)}`);
+    const id = state.savedId;
+    if (!id) return;
+    if (generated.current) {
+      generated.current = false;
+      void draftStoryJourney(id).then((result) => {
+        if (result.error) setJourneyNote(`Saved. The journey could not be drafted: ${result.error}`);
+        router.push(`/showrunner/storylines/${encodeURIComponent(id)}?tab=journey&back=${encodeURIComponent(back)}`);
+      });
+      return;
+    }
+    if (!storyId) router.replace(`${back}${back.includes("?") ? "&" : "?"}added=${encodeURIComponent(id)}`);
   }, [state.savedId, storyId, back, router]);
-  if (state.savedId && !storyId) return <p className="mt-4 text-sm text-slate-500">Saved. Going back…</p>;
+  if (state.savedId && !storyId && !journeyNote) return <p className="mt-4 text-sm text-slate-500">Saved. Drafting the hero’s journey…</p>;
 
   function save() {
     setSavedAs(snapshot(title, question, destination, threads));
@@ -59,8 +72,10 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
   function generate() {
     setNote(null);
     if (!about.trim() && !momentId) {
-      if (title.trim()) save();
-      else setNote("Say what the storyline is about first.");
+      if (title.trim()) {
+        generated.current = true;
+        save();
+      } else setNote("Say what the storyline is about first.");
       return;
     }
     startDraft(async () => {
@@ -76,6 +91,7 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
         setThreads(result.draft.threads);
       });
       setSavedAs(snapshot(result.draft.title, result.draft.question, result.draft.destination, result.draft.threads));
+      generated.current = true;
       form.current?.requestSubmit();
     });
   }
@@ -176,6 +192,7 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
       >
         <Sparkles size={18} aria-hidden="true" /> {drafting ? "Generating…" : saving ? "Saving…" : "Generate storyline"}
       </button>
+      {journeyNote ? <p role="alert" className="text-sm text-amber-800">{journeyNote}</p> : null}
       <Link href={back} className="flex min-h-11 items-center justify-center text-sm font-semibold text-slate-600 underline underline-offset-2">
         Cancel
       </Link>

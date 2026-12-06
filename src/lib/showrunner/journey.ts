@@ -24,6 +24,8 @@ const slotSchema = z.object({
   idea: z.string().trim().max(400),
   /** The video made for this slot (ShowrunnerPlan id), or null. */
   planId: z.string().max(40).nullable(),
+  /** Johnny's optional update so the journey stays cohesive after another slot changed; Tom applies or dismisses it. */
+  suggestion: z.string().trim().max(400).nullable().default(null),
 });
 export type Slot = z.infer<typeof slotSchema>;
 
@@ -31,7 +33,7 @@ export const journeySchema = z.object({ slots: z.array(slotSchema).length(STAGES
 export type Journey = z.infer<typeof journeySchema>;
 
 export function emptyJourney(): Journey {
-  return { slots: STAGES.map(() => ({ idea: "", planId: null })) };
+  return { slots: STAGES.map(() => ({ idea: "", planId: null, suggestion: null })) };
 }
 
 export function parseJourney(value: unknown): Journey {
@@ -91,7 +93,80 @@ export async function draftJourney(
       const draft = parsed.data.slots[at];
       const videoId = draft && known.has(draft.videoId) && !used.has(draft.videoId) ? draft.videoId : null;
       if (videoId) used.add(videoId);
-      return { idea: (draft?.idea ?? "").replace(/\s+/g, " ").trim().slice(0, 400), planId: videoId };
+      return { idea: (draft?.idea ?? "").replace(/\s+/g, " ").trim().slice(0, 400), planId: videoId, suggestion: null };
     }),
   };
+}
+
+type StoryInput = { title: string; question: string; destination: string };
+
+const RULES = `Describe actions and the open question at stake, NEVER outcomes: no counts of clients, no money amounts, nothing that worked or failed, no hardship that did not happen, never the firm's own money trouble as the story. One or two plain sentences, 5th-grade reading level, what it means for a real estate investor.`;
+
+function cleanIdea(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 400) : "";
+}
+
+/** Re-roll one slot (Tom, 2026-12-06): a fresh idea for that stage that fits the others. */
+export async function rerollSlot(input: StoryInput & { journey: Journey; index: number }, fetcher: typeof fetch = fetch): Promise<string> {
+  const stage = STAGES[input.index];
+  const answer = await askJson(
+    {
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Write a NEW, different video idea for stage ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the slots around it and moves toward "goingTo". ${RULES} Return only the requested JSON.`,
+      input: JSON.stringify({
+        storyline: input.title,
+        question: input.question,
+        goingTo: input.destination,
+        slots: input.journey.slots.map((slot, at) => ({ stage: STAGES[at].name, idea: slot.idea })),
+        replacing: input.journey.slots[input.index]?.idea ?? "",
+      }),
+      schema: { type: "object", additionalProperties: false, required: ["idea"], properties: { idea: { type: "string" } } },
+      name: "journey_reroll",
+      maxTokens: 400,
+    },
+    fetcher,
+  );
+  let idea = "";
+  try {
+    idea = cleanIdea((JSON.parse(answer.raw) as { idea?: unknown }).idea);
+  } catch {
+    // handled below
+  }
+  if (!idea) throw new Error("Johnny did not write a new idea. Try again.");
+  return idea;
+}
+
+/**
+ * After one slot changed: Johnny suggests updates to the other slots so the journey stays cohesive (Tom, 2026-12-06).
+ * Optional: Tom applies or dismisses them. Slots with a video, and the changed slot, never get a suggestion; a slot
+ * that still fits gets none.
+ */
+export async function suggestCohesion(input: StoryInput & { journey: Journey; changed: number }, fetcher: typeof fetch = fetch): Promise<(string | null)[]> {
+  const answer = await askJson(
+    {
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Tom just changed slot ${input.changed + 1} ("${STAGES[input.changed].name}"). Read the whole journey and, so it reads as one connected story, suggest a rewrite ONLY for slots that no longer fit (they contradict the changed slot, repeat it, or lose the thread). For every other slot give "". Never touch slot ${input.changed + 1} or any slot marked "hasVideo". ${RULES} Return exactly eight entries in "suggestions", in order. Return only the requested JSON.`,
+      input: JSON.stringify({
+        storyline: input.title,
+        question: input.question,
+        goingTo: input.destination,
+        slots: input.journey.slots.map((slot, at) => ({ slot: at + 1, stage: STAGES[at].name, idea: slot.idea, hasVideo: Boolean(slot.planId) })),
+      }),
+      schema: { type: "object", additionalProperties: false, required: ["suggestions"], properties: { suggestions: { type: "array", items: { type: "string" } } } },
+      name: "journey_cohesion",
+      maxTokens: 1500,
+    },
+    fetcher,
+  );
+  let raw: unknown[] = [];
+  try {
+    const parsed = JSON.parse(answer.raw) as { suggestions?: unknown };
+    raw = Array.isArray(parsed.suggestions) ? parsed.suggestions : [];
+  } catch {
+    raw = [];
+  }
+  return STAGES.map((_, at) => {
+    const slot = input.journey.slots[at];
+    const idea = cleanIdea(raw[at]);
+    if (at === input.changed || slot.planId || !idea || idea === slot.idea) return null;
+    return idea;
+  });
 }

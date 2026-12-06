@@ -2,10 +2,10 @@
 
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { Dices, Sparkles } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STAGES, type Journey } from "@/lib/showrunner/journey";
-import { draftStoryJourney, saveSlotIdea, startSlotVideo, type JourneyState } from "./actions";
+import { draftStoryJourney, rerollStorySlot, saveSlotIdea, settleSuggestions, startSlotVideo, type JourneyState } from "./actions";
 import { PixelHero } from "./PixelHero";
 import { Sheet } from "@/components/showrunner/phases/improve/Sheet";
 
@@ -27,6 +27,12 @@ export function JourneyWheel({ storyId, journey, videos }: {
   const [drafting, startDraft] = useTransition();
   const [draftError, setDraftError] = useState<string | null>(null);
   const empty = journey.slots.every((slot) => !slot.idea && !slot.planId);
+  const suggested = journey.slots.filter((one) => one.suggestion).length;
+  const [settling, startSettle] = useTransition();
+  const settle = (index: number | null, apply: boolean) =>
+    startSettle(async () => {
+      await settleSuggestions(storyId, index, apply);
+    });
   const slot = open === null ? null : journey.slots[open];
   const stage = open === null ? null : STAGES[open];
   const video = slot?.planId ? videos[slot.planId] : undefined;
@@ -69,16 +75,48 @@ export function JourneyWheel({ storyId, journey, videos }: {
               >
                 {at + 1}
               </span>
+              {journey.slots[at].suggestion ? (
+                <span aria-label="Update suggested" className="absolute right-6 top-0 h-3 w-3 rounded-full border-2 border-white bg-amber-500 sm:right-7" />
+              ) : null}
               <span className="text-center text-[11px] font-semibold leading-tight text-slate-700 transition group-hover:text-slate-900 group-hover:underline sm:text-xs">{one.name}</span>
             </button>
           );
         })}
       </div>
 
+      {suggested ? (
+        // Optional cohesion updates after a slot changed (Tom, 2026-12-06).
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <span className="flex-1 font-semibold">
+            Johnny suggests updates to {suggested} {suggested === 1 ? "slot" : "slots"} so the story stays connected. Tap a slot with a dot to see it.
+          </span>
+          <button type="button" disabled={settling} onClick={() => settle(null, true)} className="min-h-10 rounded-lg bg-slate-900 px-3 font-semibold text-white disabled:opacity-60">
+            Apply all
+          </button>
+          <button type="button" disabled={settling} onClick={() => settle(null, false)} className="min-h-10 rounded-lg border border-amber-300 bg-white px-3 font-semibold text-amber-950 disabled:opacity-60">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
       {open !== null && slot && stage ? (
         <Sheet id={`slot-sheet-${open}`} kicker={`Slot ${open + 1} · ${stage.plain}`} heading={stage.name} onClose={() => setOpen(null)}>
           <div className="space-y-3 pb-2">
-            <SlotIdea key={`${open}-${slot.idea}`} storyId={storyId} index={open} idea={slot.idea} />
+            {slot.suggestion ? (
+              <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Suggested update, so the story stays connected</p>
+                <p className="text-sm text-slate-800">{slot.suggestion}</p>
+                <div className="flex gap-2">
+                  <button type="button" disabled={settling} onClick={() => settle(open, true)} className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-60">
+                    Use this
+                  </button>
+                  <button type="button" disabled={settling} onClick={() => settle(open, false)} className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-60">
+                    Keep mine
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            <SlotIdea key={`${open}-${slot.idea}`} storyId={storyId} index={open} idea={slot.idea} locked={Boolean(slot.planId)} />
             {video ? (
               <Link
                 href={`/showrunner/video/${encodeURIComponent(slot.planId as string)}`}
@@ -115,16 +153,19 @@ export function JourneyWheel({ storyId, journey, videos }: {
           empty ? "bg-[#ff0000] text-white hover:bg-red-700" : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
         }`}
       >
-        <Sparkles size={16} aria-hidden="true" /> {drafting ? "Johnny is drafting the journey…" : empty ? "Draft the journey with Johnny" : "Draft the empty slots again"}
+        <Sparkles size={16} aria-hidden="true" /> {drafting ? "Drafting the journey…" : empty ? "Draft the journey" : "Re-draft every slot without a video"}
       </button>
       {draftError ? <p role="alert" className="text-sm text-rose-700">{draftError}</p> : null}
     </div>
   );
 }
 
-function SlotIdea({ storyId, index, idea }: { storyId: string; index: number; idea: string }) {
-  const [state, action] = useActionState(saveSlotIdea.bind(null, storyId, index), START);
+/** Edit the slot's idea directly, or Re-roll it; either one then asks Johnny for cohesion updates to the others. */
+function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: number; idea: string; locked: boolean }) {
+  const [state, action, saving] = useActionState(saveSlotIdea.bind(null, storyId, index), START);
   const [text, setText] = useState(idea);
+  const [rolling, startRoll] = useTransition();
+  const [rollError, setRollError] = useState<string | null>(null);
   return (
     <form action={action} className="mt-2 space-y-2">
       <label htmlFor={`slot-${index}`} className="sr-only">The video idea for this slot</label>
@@ -138,12 +179,30 @@ function SlotIdea({ storyId, index, idea }: { storyId: string; index: number; id
         placeholder="What happens in this video?"
         className="block w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400"
       />
-      {text.trim() !== idea.trim() ? (
-        <PendingButton pendingText="Saving…" className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700">
-          Save idea
-        </PendingButton>
-      ) : null}
-      {state.error ? <p role="alert" className="text-sm text-rose-700">{state.error}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        {text.trim() !== idea.trim() ? (
+          <PendingButton pendingText="Saving, checking the other slots…" className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700">
+            Save idea
+          </PendingButton>
+        ) : null}
+        {locked ? null : (
+          <button
+            type="button"
+            disabled={rolling || saving}
+            onClick={() =>
+              startRoll(async () => {
+                setRollError(null);
+                const result = await rerollStorySlot(storyId, index);
+                if (result.error) setRollError(result.error);
+              })
+            }
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-60"
+          >
+            <Dices size={16} aria-hidden="true" /> {rolling ? "Re-rolling, checking the other slots…" : "Re-roll"}
+          </button>
+        )}
+      </div>
+      {state.error || rollError ? <p role="alert" className="text-sm text-rose-700">{state.error ?? rollError}</p> : null}
     </form>
   );
 }

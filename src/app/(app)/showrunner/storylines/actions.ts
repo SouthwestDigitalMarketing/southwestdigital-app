@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { draftJourney, parseJourney, STAGES } from "@/lib/showrunner/journey";
+import { draftJourney, parseJourney, rerollSlot, STAGES, suggestCohesion, type Journey } from "@/lib/showrunner/journey";
 import { parseVersions } from "@/lib/showrunner/plan";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
@@ -150,10 +150,47 @@ export async function draftStoryJourney(storyId: string): Promise<JourneyState> 
   return { error: null };
 }
 
-/** Tom's own words for one slot's video idea. Form fields: idea. */
-export async function saveSlotIdea(storyId: string, index: number, _state: JourneyState, data: FormData): Promise<JourneyState> {
+/** One slot's change, then Johnny's optional updates to the rest so the journey stays cohesive (Tom, 2026-12-06). */
+async function changeSlot(storyId: string, index: number, idea: (story: { title: string; question: string; destination: string; journey: Journey }) => Promise<string>): Promise<JourneyState> {
   if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found." };
-  const idea = String(data.get("idea") ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+  try {
+    const context = await storyContext();
+    if (!checkRateLimit(`showrunner-story:${context.actorUserId}`, 60, 60 * 60_000).allowed) return { error: "Too many this hour. Try again later." };
+    const row = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { title: true, question: true, destination: true, journey: true } }),
+    );
+    if (!row) return { error: "That storyline is gone." };
+    const story = { title: row.title, question: row.question ?? "", destination: row.destination ?? "", journey: parseJourney(row.journey) };
+    const next = await idea(story);
+    const journey: Journey = { slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: next, suggestion: null } : slot)) };
+    // The cohesion pass is optional: if Johnny cannot answer, the change still stands.
+    const suggestions = await suggestCohesion({ ...story, journey, changed: index }).catch(() => null);
+    if (suggestions) journey.slots = journey.slots.map((slot, at) => ({ ...slot, suggestion: suggestions[at] ?? slot.suggestion }));
+    await withBrandDataTransaction(context, async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ShowrunnerStory" WHERE "id" = ${storyId} FOR UPDATE`;
+      await tx.showrunnerStory.updateMany({ where: { id: storyId, brandId: context.brandId }, data: { journey } });
+    });
+  } catch (error) {
+    return { error: message(error) };
+  }
+  revalidatePath(`/showrunner/storylines/${storyId}`);
+  return { error: null };
+}
+
+/** Tom's own words for one slot's video idea, then the cohesion pass. Form fields: idea. */
+export async function saveSlotIdea(storyId: string, index: number, _state: JourneyState, data: FormData): Promise<JourneyState> {
+  const typed = String(data.get("idea") ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+  return changeSlot(storyId, index, async () => typed);
+}
+
+/** Re-roll one slot: Johnny writes a fresh idea for it, then the cohesion pass. */
+export async function rerollStorySlot(storyId: string, index: number): Promise<JourneyState> {
+  return changeSlot(storyId, index, (story) => rerollSlot({ ...story, index }));
+}
+
+/** Apply Johnny's suggested update to one slot (index) or to every slot that has one (null), or dismiss them all. */
+export async function settleSuggestions(storyId: string, index: number | null, apply: boolean): Promise<JourneyState> {
+  if (!isRowId(storyId)) return { error: "That storyline was not found." };
   try {
     const context = await storyContext();
     await withBrandDataTransaction(context, async (tx) => {
@@ -161,7 +198,9 @@ export async function saveSlotIdea(storyId: string, index: number, _state: Journ
       const row = await tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { journey: true } });
       if (!row) throw new Error("That storyline is gone.");
       const journey = parseJourney(row.journey);
-      journey.slots[index] = { ...journey.slots[index], idea };
+      journey.slots = journey.slots.map((slot, at) =>
+        index !== null && at !== index ? slot : { ...slot, idea: apply && slot.suggestion ? slot.suggestion : slot.idea, suggestion: null },
+      );
       await tx.showrunnerStory.update({ where: { id: storyId }, data: { journey } });
     });
   } catch (error) {
@@ -192,7 +231,7 @@ export async function startSlotVideo(storyId: string, index: number) {
       data: { brandId: context.brandId, concept: "", versions: [], storyId, createdById: context.actorUserId },
       select: { id: true },
     });
-    journey.slots[index] = { ...slot, planId: plan.id };
+    journey.slots[index] = { ...slot, planId: plan.id, suggestion: null };
     await tx.showrunnerStory.update({ where: { id: storyId }, data: { journey } });
     return { planId: plan.id, idea: slot.idea, fresh: true };
   });
