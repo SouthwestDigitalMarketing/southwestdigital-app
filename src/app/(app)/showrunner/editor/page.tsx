@@ -12,6 +12,8 @@ import { createBrandDataContext } from "@/lib/tenancy/context";
 import { startVideoFromMoment } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
 import { VideoCard, cardDate } from "./VideoCard";
+import { youtubeId } from "@/lib/showrunner/channel-map";
+import { loadVideoViews } from "@/lib/showrunner/video-views";
 import { Editorial } from "./Editorial";
 import { listOpenMoments, listStories } from "@/lib/showrunner/moment-load";
 
@@ -37,17 +39,25 @@ export default async function EditorPage() {
     listStories(context),
   ]);
   const episodes = listedVideos(all);
+  // Views and publish dates from YouTube on every load, kept 5 minutes (Tom, 2026-12-06).
+  const views = await loadVideoViews(brand, episodes.flatMap((episode) => youtubeId(episode.url) ?? []));
   const planIds = await existingPlanIds(context, episodes.flatMap((episode) => planIdFromInstructions(episode.instructions) ?? []));
   const planning = plansInPlanning(plans);
   // A plan holding a What just happened? still waiting on Tom is shown once, as that moment.
   const inMoments = new Set(moments.waiting.flatMap((moment) => moment.planId ?? []));
+  // A draft's date is the day it was first started: the earlier of the moment and the video it was captured in.
+  const planStarted = new Map(planning.map((plan) => [plan.id, plan.createdAt.toISOString()]));
+  const firstDay = (moment: (typeof moments.waiting)[number]) => {
+    const plan = moment.planId ? planStarted.get(moment.planId) : undefined;
+    return plan && plan < moment.createdAt ? plan : moment.createdAt;
+  };
   const drafts = [
     ...moments.waiting.map((moment) => ({
       key: `m-${moment.id}`,
-      at: moment.createdAt,
+      at: firstDay(moment),
       href: `/showrunner/moment/${encodeURIComponent(moment.id)}`,
       title: moment.assessment?.title || moment.text.slice(0, 90),
-      line: `${cardDate(moment.createdAt)} · Draft`,
+      line: `${cardDate(firstDay(moment))} · Draft`,
       score: null,
       discard: <DiscardVideo momentId={moment.id} />,
     })),
@@ -100,13 +110,19 @@ export default async function EditorPage() {
           // Filmed from a plan: the video phases page (Tom, 2026-12-05); older videos keep the episode page.
           const found = planIdFromInstructions(episode.instructions);
           const planId = found && planIds.has(found) ? found : null;
+          const stats = views.get(youtubeId(episode.url) ?? "");
+          // Published: the YouTube publish date and views (Tom, 2026-12-06); else ripley's filmed date and state.
+          const line =
+            episode.url && stats?.publishedAt
+              ? `${cardDate(stats.publishedAt)} · Published`
+              : videoListStatus(episode, waiting);
           return (
             <VideoCard
               key={episode.batch}
               href={planId ? `/showrunner/video/${encodeURIComponent(planId)}` : `/showrunner/editor/${encodeURIComponent(episode.batch)}`}
               thumbnail={episode.thumbnail}
               title={videoListTitle(episode)}
-              line={videoListStatus(episode, waiting)}
+              line={stats?.views != null ? `${line} · ${stats.views.toLocaleString("en-US")} ${stats.views === 1 ? "view" : "views"}` : line}
               score={episode.review ? episode.review.score : undefined}
               highlight={waiting || sending}
             />
