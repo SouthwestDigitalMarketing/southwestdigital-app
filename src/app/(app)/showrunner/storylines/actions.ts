@@ -196,9 +196,35 @@ export async function saveSlotIdea(storyId: string, index: number, _state: Journ
   return changeSlot(storyId, index, async () => typed);
 }
 
-/** Re-roll one slot: Johnny writes a fresh idea for it, then the cohesion pass. */
-export async function rerollStorySlot(storyId: string, index: number): Promise<JourneyState> {
-  return changeSlot(storyId, index, (story) => rerollSlot({ ...story, index }));
+/**
+ * Re-roll one slot (Tom, 2026-12-06): Johnny writes a fresh idea, NOT saved. Tom then accepts it (acceptSlotIdea),
+ * re-rolls again, or cancels.
+ */
+export async function rerollStorySlot(storyId: string, index: number): Promise<{ error: string | null; read: SlotRead | null }> {
+  if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found.", read: null };
+  try {
+    const context = await storyContext();
+    if (!checkRateLimit(`showrunner-story:${context.actorUserId}`, 60, 60 * 60_000).allowed) return { error: "Too many this hour. Try again later.", read: null };
+    const row = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { title: true, question: true, destination: true, background: true, journey: true } }),
+    );
+    if (!row) return { error: "That storyline is gone.", read: null };
+    const read = await rerollSlot({ title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey), index });
+    return { error: null, read };
+  } catch (error) {
+    return { error: message(error), read: null };
+  }
+}
+
+/** Accept a re-rolled idea: it replaces the slot, then the cohesion pass. */
+export async function acceptSlotIdea(storyId: string, index: number, read: SlotRead): Promise<JourneyState> {
+  const clean: SlotRead = {
+    idea: String(read?.idea ?? "").replace(/\s+/g, " ").trim().slice(0, 400),
+    threads: Array.isArray(read?.threads) ? read.threads.filter((one): one is Thread => (THREADS as readonly string[]).includes(one)) : [],
+    score: typeof read?.score === "number" ? Math.max(0, Math.min(100, Math.round(read.score))) : null,
+  };
+  if (!clean.idea) return { error: "Nothing to accept." };
+  return changeSlot(storyId, index, async () => clean);
 }
 
 /** Apply Johnny's suggested update to one slot (index) or to every slot that has one (null), or dismiss them all. */

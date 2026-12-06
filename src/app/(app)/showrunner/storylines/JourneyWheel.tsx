@@ -7,7 +7,8 @@ import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STAGES, type Journey } from "@/lib/showrunner/journey";
 import type { Thread } from "@/lib/showrunner/editorial";
 import { ThreadPills } from "@/components/showrunner/editorial/ThreadPills";
-import { draftStoryJourney, rerollStorySlot, saveSlotIdea, settleSuggestions, startSlotVideo, type JourneyState } from "./actions";
+import { acceptSlotIdea, draftStoryJourney, rerollStorySlot, saveSlotIdea, settleSuggestions, startSlotVideo, type JourneyState } from "./actions";
+import type { SlotRead } from "@/lib/showrunner/journey";
 import { PixelHero } from "./PixelHero";
 
 const START: JourneyState = { error: null };
@@ -182,6 +183,16 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
   const [text, setText] = useState(idea);
   const [rolling, startRoll] = useTransition();
   const [rollError, setRollError] = useState<string | null>(null);
+  // A re-roll is a preview until Tom accepts it (Tom, 2026-12-06: accept, re-roll again, or cancel).
+  const [candidate, setCandidate] = useState<SlotRead | null>(null);
+  const [accepting, startAccept] = useTransition();
+  const roll = () =>
+    startRoll(async () => {
+      setRollError(null);
+      const result = await rerollStorySlot(storyId, index);
+      if (result.error || !result.read) setRollError(result.error ?? "Johnny did not write a new idea.");
+      else setCandidate(result.read);
+    });
   return (
     <form action={action} className="mt-2 space-y-2">
       <label htmlFor={`slot-${index}`} className="sr-only">The video idea for this slot</label>
@@ -201,22 +212,49 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
             Save idea
           </PendingButton>
         ) : null}
-        {locked ? null : (
+        {locked || candidate ? null : (
           <button
             type="button"
             disabled={rolling || saving}
-            onClick={() =>
-              startRoll(async () => {
-                setRollError(null);
-                const result = await rerollStorySlot(storyId, index);
-                if (result.error) setRollError(result.error);
-              })
-            }
+            onClick={roll}
             className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
-            <Dices size={16} aria-hidden="true" /> {rolling ? "Re-rolling, checking the other slots…" : "Re-roll"}
+            <Dices size={16} aria-hidden="true" /> {rolling ? "Re-rolling…" : "Re-roll"}
           </button>
         )}
+        {candidate ? (
+          <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Re-rolled idea</p>
+            <p className="text-sm text-slate-800">{candidate.idea}</p>
+            <span className="flex flex-wrap items-center gap-1">
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(candidate.score)}`}>Score {candidate.score ?? "–"}</span>
+              <ThreadPills threads={candidate.threads} />
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={accepting || rolling}
+                onClick={() =>
+                  startAccept(async () => {
+                    const result = await acceptSlotIdea(storyId, index, candidate);
+                    if (result.error) setRollError(result.error);
+                    else setCandidate(null);
+                  })
+                }
+                className="min-h-11 rounded-lg bg-slate-900 px-2 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {accepting ? "Saving…" : "Accept"}
+              </button>
+              <button type="button" disabled={accepting || rolling} onClick={roll} className="min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-700 disabled:opacity-60">
+                {rolling ? "Re-rolling…" : "Re-roll again"}
+              </button>
+              <button type="button" disabled={accepting} onClick={() => setCandidate(null)} className="min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-700 disabled:opacity-60">
+                Cancel
+              </button>
+            </div>
+            {accepting ? <p className="text-xs text-slate-500">Saving, and checking whether the other slots still fit…</p> : null}
+          </div>
+        ) : null}
       </div>
       {state.error || rollError ? <p role="alert" className="text-sm text-rose-700">{state.error ?? rollError}</p> : null}
     </form>
