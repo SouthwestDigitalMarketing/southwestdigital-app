@@ -215,6 +215,32 @@ export async function decideMoment(id: string, decision: Decision, data: FormDat
   redirect("/showrunner/editor");
 }
 
+/**
+ * Discard a What just happened? from the Videos page (Tom, 2026-12-06): one still waiting or kept for later. Its words
+ * go, and the video it was captured in goes too while that video is still unplanned and unfilmed. A moment already
+ * made into a video stays (discard the video instead).
+ */
+export async function discardMoment(id: string): Promise<{ ok: boolean; error?: string }> {
+  if (!isRowId(id)) return { ok: false, error: "That was not found." };
+  try {
+    const context = await momentContext();
+    const gone = await withBrandDataTransaction(context, async (tx) => {
+      const row = await tx.showrunnerMoment.findFirst({ where: { id, brandId: context.brandId }, select: { planId: true, decision: true } });
+      if (!row || row.decision === "make") return false;
+      await tx.showrunnerMoment.delete({ where: { id } });
+      if (row.planId) {
+        await tx.showrunnerPlan.deleteMany({ where: { id: row.planId, brandId: context.brandId, startedAt: null, versions: { equals: [] } } });
+      }
+      return true;
+    });
+    if (!gone) return { ok: false, error: "This one is already a video, so it stays." };
+  } catch (error) {
+    return { ok: false, error: message(error) };
+  }
+  revalidatePath("/showrunner/editor");
+  return { ok: true };
+}
+
 /** A storyline's state (open, developing, resolved, archived), from the storyline list. */
 export async function setStoryState(storyId: string, state: string) {
   if (!isRowId(storyId) || !["open", "developing", "resolved", "archived"].includes(state)) return;

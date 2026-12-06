@@ -4,16 +4,17 @@ import { ThreadPills } from "@/components/showrunner/editorial/ThreadPills";
 import { OUTCOME_INFO, THREADS, type Thread } from "@/lib/showrunner/editorial";
 import type { Moment, Story } from "@/lib/showrunner/moment-load";
 import { setStoryState } from "../moment/actions";
+import { DiscardVideo } from "./DiscardVideo";
 
 const STATE_NAME: Record<string, string> = { open: "Open", developing: "Developing", resolved: "Resolved" };
 
 function MomentRow({ moment }: { moment: Moment }) {
   const take = moment.assessment;
   return (
-    <li>
+    <li className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white pr-1">
       <Link
         href={`/showrunner/moment/${encodeURIComponent(moment.id)}`}
-        className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:bg-slate-50"
+        className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl p-3 hover:bg-slate-50"
       >
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{take?.title || moment.text.slice(0, 90)}</span>
@@ -24,6 +25,7 @@ function MomentRow({ moment }: { moment: Moment }) {
         </span>
         <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
       </Link>
+      <DiscardVideo momentId={moment.id} />
     </li>
   );
 }

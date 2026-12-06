@@ -2,10 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { Trash2 } from "lucide-react";
+import { discardMoment } from "../moment/actions";
 import { discardVideo } from "../video/actions";
 
-/** Discard a video still in Planning (Tom, 2026-12-05). Two taps: the trash icon, then Discard. No browser dialog. */
-export function DiscardVideo({ planId }: { planId: string }) {
+/**
+ * Discard a video still in Planning (Tom, 2026-12-05), or a What just happened? still waiting or kept for later
+ * (momentId, Tom 2026-12-06). Two taps: the trash icon, then Discard. No browser dialog.
+ */
+export function DiscardVideo({ planId, momentId }: { planId?: string; momentId?: string }) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -42,7 +46,7 @@ export function DiscardVideo({ planId }: { planId: string }) {
         disabled={pending}
         onClick={() =>
           start(async () => {
-            const result = await discardVideo(planId);
+            const result = momentId ? await discardMoment(momentId) : planId ? await discardVideo(planId) : { ok: false, error: "Nothing to discard." };
             if (!result.ok) setError(result.error ?? "Could not discard it.");
           })
         }

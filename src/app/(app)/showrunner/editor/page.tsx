@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, Mic, Plus } from "lucide-react";
+import { ChevronRight, Mic } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
@@ -10,7 +10,7 @@ import { existingPlanIds, plansInPlanning } from "@/lib/showrunner/phase-load";
 import { isWaitingForYou } from "@/lib/showrunner/production";
 import { isInProgressSend, listedVideos, videoListStatus, videoListTitle } from "@/lib/showrunner/video-list";
 import { createBrandDataContext } from "@/lib/tenancy/context";
-import { startVideo, startVideoFromMoment } from "../video/actions";
+import { startVideoFromMoment } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
 import { Editorial } from "./Editorial";
 import { listOpenMoments, listStories, loadTalkCounts } from "@/lib/showrunner/moment-load";
@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
  * sent to filming) has a trash icon to discard it (DiscardVideo).
  *
  * Editorial layer (Tom, 2026-12-06): the 100-talk counter on top, then What just happened? as the one red button (a
- * real event first, then the video); New video stays for a video started from a blank page. Johnny's takes waiting on
+ * real event first, then the video). New video from scratch was removed (Tom, 2026-12-06). Johnny's takes waiting on
  * Tom, moments kept for later and the storylines sit above the videos.
  */
 export default async function EditorPage() {
@@ -58,11 +58,6 @@ export default async function EditorPage() {
       <form action={startVideoFromMoment} className="mt-3">
         <PendingButton className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700">
           <Mic size={18} aria-hidden="true" /> What just happened?
-        </PendingButton>
-      </form>
-      <form action={startVideo} className="mt-2">
-        <PendingButton className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50">
-          <Plus size={16} aria-hidden="true" /> New video from scratch
         </PendingButton>
       </form>
       <Editorial waiting={moments.waiting} later={moments.later} stories={stories} />
