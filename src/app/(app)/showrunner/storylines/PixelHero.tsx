@@ -3,12 +3,12 @@
  * grid of squares so it stays crisp at any size.
  */
 const ART = [
-  "............W...",
-  "............W...",
-  "............W...",
-  "............W...",
-  "............W...",
-  "...........GGG..",
+  "............WE..",
+  "............WE..",
+  "............WE..",
+  "............WE..",
+  "............WE..",
+  ".....PP....GGG..",
   "....HHHH....S...",
   "...HHHHHH...S...",
   "...HSSSSH..SS...",
@@ -24,16 +24,20 @@ const ART = [
   "...OOO.OOO......",
 ];
 
+// The Real Estate Bookkeeper's brand colors (SWapp brand theme, Tom 2026-12-06): navy #01042B, red #D70407,
+// near-black #17202A, light gray #EDEDED.
 const COLOR: Record<string, string> = {
-  W: "#e2e8f0", // blade
-  G: "#f59e0b", // hilt
-  H: "#94a3b8", // helmet
+  W: "#ededed", // blade
+  E: "#17202a", // blade edge, so the blade shows on white
+  G: "#d70407", // hilt and belt
+  P: "#d70407", // plume
+  H: "#17202a", // helmet
   S: "#f2c29b", // skin
-  K: "#0f172a", // eyes
-  R: "#dc2626", // cape
-  B: "#2563eb", // tunic
-  L: "#78350f", // legs
-  O: "#3f2a14", // boots
+  K: "#01042b", // eyes
+  R: "#d70407", // cape
+  B: "#01042b", // tunic
+  L: "#17202a", // legs
+  O: "#01042b", // boots
 };
 
 export function PixelHero({ className }: { className?: string }) {
