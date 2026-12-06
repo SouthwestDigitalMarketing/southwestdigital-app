@@ -32,13 +32,14 @@ export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children
       <div className="mt-2">
         <ScoreBar scores={scoresFor(ctx)} href={scoreHref} />
       </div>
-      <div className="mt-3">
+      <div className="mt-4">
         <PhaseGroups planId={ctx.planId} active={ctx.phase} current={ctx.current} done={ctx.done} />
       </div>
-      <div className="mt-2">
+      {/* The panel the group tab opens onto: the steps and the phase sit inside it. */}
+      <div className="rounded-b-2xl border border-t-0 border-slate-200 bg-white p-3 sm:p-4">
         <PhaseSlider planId={ctx.planId} active={ctx.phase} done={ctx.done} />
+        <div className="mt-4">{children}</div>
       </div>
-      <div className="mt-4">{children}</div>
       {ctx.batch ? (
         <p className="mt-6 text-center text-xs">
           <Link href={`/showrunner/editor/${encodeURIComponent(ctx.batch)}?tab=status`} className="inline-flex h-10 items-center font-semibold text-slate-500 underline">
