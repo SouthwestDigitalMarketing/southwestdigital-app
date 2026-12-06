@@ -100,7 +100,7 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
 
       {made ? (
         <Link
-          href={`/showrunner/video/${encodeURIComponent(moment.planId as string)}?phase=idea`}
+          href={`/showrunner/video/${encodeURIComponent(moment.planId as string)}?phase=ideas`}
           className="flex min-h-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-base font-semibold text-slate-900"
         >
           Open the video
@@ -124,6 +124,7 @@ function Decide({ moment, take, stories }: { moment: Moment; take: Assessment | 
   const button = (decision: Decision, label: string) => (
     <PendingButton
       formAction={decideMoment.bind(null, moment.id, decision)}
+      pendingText={decision === "make" ? "Making it and planning… about 20 seconds" : undefined}
       className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700"
     >
       {label}

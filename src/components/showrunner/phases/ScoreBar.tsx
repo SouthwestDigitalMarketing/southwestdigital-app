@@ -34,7 +34,7 @@ export function ScoreBar({ scores, href }: { scores: Scores; href: string }) {
       <Part
         label={SCORE_LABELS.idea}
         score={scores.idea}
-        href={`${base}?phase=idea&improve=1`}
+        href={`${base}?phase=ideas&improve=1`}
         aria={`Idea ${scoreText(scores.idea)}, ${kind(scores.idea)}. Improve idea`}
       />
       <Part

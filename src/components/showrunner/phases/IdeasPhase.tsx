@@ -7,6 +7,7 @@ import { createBrandDataContext } from "@/lib/tenancy/context";
 import Link from "next/link";
 import type { PhaseProps } from "./types";
 import { PartTwo } from "./episode/PartTwo";
+import { IdeaPhase } from "./IdeaPhase";
 
 /**
  * Spark (Tom, 2026-12-06): What just happened?, right here. The button opens the capture box in place and starts the
@@ -37,12 +38,26 @@ export async function IdeasPhase({ ctx }: PhaseProps) {
 }
 
 async function SparkBody({ ctx }: PhaseProps) {
-  // Part 2 of an episode: its Spark is the plan, the shots and "did it work?" (episode/PartTwo.tsx).
-  if (ctx.episode?.part === 2 && ctx.episode.solution) return <PartTwo planId={ctx.planId} solution={ctx.episode.solution} />;
+  // Part 2 of an episode: its Concept is the plan, the shots and "did it work?" (episode/PartTwo.tsx); once answered,
+  // the brain dump written from it is planned right here (the Idea step folded into Concept, Tom 2026-12-06).
+  if (ctx.episode?.part === 2 && ctx.episode.solution) {
+    return (
+      <div className="space-y-6">
+        <PartTwo planId={ctx.planId} solution={ctx.episode.solution} />
+        {ctx.episode.solution.result && ctx.concept.trim() ? (
+          <div className="border-t border-slate-200 pt-4">
+            <IdeaPhase ctx={ctx} />
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
   const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });
   const moment = ctx.startedAt ? null : await waitingMomentFor(context, ctx.planId);
   if (moment) return <MomentTake moment={moment} stories={await listStories(context)} />;
+  // A concept made (or typed): the brain dump, its score, Improve idea and Plan it, here on Concept.
+  if (ctx.concept.trim() || ctx.plan) return <IdeaPhase ctx={ctx} />;
   return <CaptureForm forPlan={ctx.planId} collapsed />;
 }

@@ -9,7 +9,6 @@ import {
   FileText,
   Hammer,
   Image as ImageIcon,
-  Lightbulb,
   ListOrdered,
   Magnet,
   MonitorPlay,
@@ -23,7 +22,6 @@ import { groupOf, phaseLabel, type PhaseId } from "@/lib/showrunner/phases";
 // One icon per step (Tom, 2026-12-05: icons instead of "1 Map" to save space).
 const ICONS: Record<PhaseId, LucideIcon> = {
   ideas: Sparkles,
-  idea: Lightbulb,
   hook: Magnet,
   script: FileText,
   beats: ListOrdered,

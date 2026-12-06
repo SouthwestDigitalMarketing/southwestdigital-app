@@ -7,8 +7,7 @@ import { z } from "zod";
  * read them later; ripley's own progress stays in ShowrunnerVideoStatus.
  */
 export const PHASES = [
-  { id: "ideas", label: "Spark" }, // the idea generator; named Spark so it is not confused with Idea (Tom, 2026-12-05)
-  { id: "idea", label: "Idea" },
+  { id: "ideas", label: "Concept" }, // the What just happened? capture, the take and the brain dump; was Spark, and the Idea step folded in (Tom, 2026-12-06)
   { id: "hook", label: "Hook" },
   { id: "script", label: "Script" },
   { id: "beats", label: "Beats" },
@@ -43,7 +42,7 @@ export function phaseNumber(id: PhaseId): number {
 // ---------------------------------------------------------------------------------------------------------------
 
 export const PHASE_GROUPS = [
-  { id: "plan", label: "Plan", steps: ["ideas", "idea", "hook", "script"] },
+  { id: "plan", label: "Plan", steps: ["ideas", "hook", "script"] },
   { id: "make", label: "Make", steps: ["beats", "broll", "screens", "graphics", "animations"] },
   { id: "ship", label: "Ship", steps: ["build", "review", "publish", "results"] },
 ] as const satisfies readonly { id: string; label: string; steps: readonly PhaseId[] }[];
@@ -336,9 +335,8 @@ export function phaseDone(id: PhaseId, plan: PhasePlanInput, status: PhaseStatus
   const online = Boolean(status?.url);
   const out = online && (status?.visibility === "public" || status?.visibility === "scheduled");
   switch (id) {
+    // Concept (id "ideas"; Tom, 2026-12-06: Spark renamed Concept, the Idea step folded into it): done once planned.
     case "ideas":
-      return Boolean(plan?.concept?.trim()) || planned || filmed;
-    case "idea":
       return planned || filmed;
     case "hook":
       return (planned && (plan?.phases.hook.picked !== undefined || scripted || started)) || filmed;

@@ -21,7 +21,7 @@ export async function ScriptPhase({ ctx }: PhaseProps) {
         <h2 className="text-base font-semibold text-slate-900">No script yet</h2>
         <p className="mt-1">Plan the video first, then Johnny writes the script from the title you pick.</p>
         <Link
-          href={`/showrunner/video/${encodeURIComponent(ctx.planId)}?phase=idea`}
+          href={`/showrunner/video/${encodeURIComponent(ctx.planId)}?phase=ideas`}
           className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white"
         >
           Go to Idea

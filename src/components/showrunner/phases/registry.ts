@@ -1,7 +1,6 @@
 import type { PhaseId } from "@/lib/showrunner/phases";
 import type { PhaseComponent } from "./types";
 import { IdeasPhase } from "./IdeasPhase";
-import { IdeaPhase } from "./IdeaPhase";
 import { HookPhase } from "./HookPhase";
 import { ScriptPhase } from "./ScriptPhase";
 import { BeatsPhase } from "./BeatsPhase";
@@ -17,7 +16,6 @@ import { ResultsPhase } from "./ResultsPhase";
 /** Which component draws each phase. Builders replace the component bodies, not this map. */
 export const PHASE_COMPONENTS: Record<PhaseId, PhaseComponent> = {
   ideas: IdeasPhase,
-  idea: IdeaPhase,
   hook: HookPhase,
   script: ScriptPhase,
   beats: BeatsPhase,

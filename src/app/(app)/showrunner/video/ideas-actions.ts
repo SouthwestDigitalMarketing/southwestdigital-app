@@ -40,5 +40,5 @@ export async function pickIdea(planId: string, idea: unknown): Promise<PickIdeaR
     return { ok: false, error: error instanceof Error ? error.message : "Something went wrong. Try again." };
   }
   revalidatePath(`/showrunner/video/${planId}`);
-  return { ok: true, href: `/showrunner/video/${encodeURIComponent(planId)}?phase=idea` };
+  return { ok: true, href: `/showrunner/video/${encodeURIComponent(planId)}?phase=ideas` };
 }

@@ -87,7 +87,7 @@ export function PartTwo({ planId, solution }: { planId: string; solution: Soluti
           <p className="text-sm text-slate-700">
             <b>Ending check:</b> answers Part 1 {result.checks.answers ? "✓" : "– not yet"} · leaves one open question {result.checks.leavesOpen ? "✓" : "– not yet"}
           </p>
-          <p className="text-sm text-slate-600">Part 2’s idea is written from this. Go to <b>Idea</b> to plan it.</p>
+          <p className="text-sm text-slate-600">Part 2’s concept is written from this. Plan it below.</p>
           <form action={startNextEpisode.bind(null, planId)}>
             <PendingButton className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800">
               Start the next episode from the new problem

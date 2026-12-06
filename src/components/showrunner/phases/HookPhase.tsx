@@ -36,7 +36,7 @@ export function HookPhase({ ctx }: PhaseProps) {
       <section className="text-sm text-slate-600">
         <h2 className="text-base font-semibold text-slate-900">No title options yet</h2>
         <p className="mt-1">Johnny writes them when you plan the video.</p>
-        <Link href={`${base}?phase=idea`} className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white">
+        <Link href={`${base}?phase=ideas`} className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white">
           Go to Idea
         </Link>
       </section>
