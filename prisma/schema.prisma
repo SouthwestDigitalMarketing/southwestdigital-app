@@ -620,6 +620,8 @@ model Brand {
   showrunnerStudio        ShowrunnerStudio?
   showrunnerPlans         ShowrunnerPlan[]
   showrunnerIdeas         ShowrunnerIdea[]
+  showrunnerMoments       ShowrunnerMoment[]
+  showrunnerStories       ShowrunnerStory[]
   trips                   Trip[]
   vanHunt                 VanHunt?
   speakingOpportunities   SpeakingOpportunity[]
@@ -2471,13 +2473,13 @@ model ShowrunnerStudio {
 
 /// Plan a video (Tom, 2026-12-03): Johnny's pre-production plan from Tom's concept, refined by chat.
 model ShowrunnerPlan {
-  id          String           @id @default(cuid())
+  id          String             @id @default(cuid())
   brandId     String
-  concept     String           @db.Text
+  concept     String             @db.Text
   /// Every version: [{ at, ask, plan, model, ms }]; the last is current. ask is null for the first.
-  versions    Json             @default("[]")
+  versions    Json               @default("[]")
   /// Which title option Tom picked (0-based).
-  picked      Int              @default(0)
+  picked      Int                @default(0)
   /// Start filming tapped: the plan went into the New video instructions.
   startedAt   DateTime?
   /// The word-for-word script, beat by beat (Tom, 2026-12-03): { parts: [{ kind, name, say, tip }], at, model, ask }.
@@ -2485,10 +2487,11 @@ model ShowrunnerPlan {
   /// The video phases page (Tom, 2026-12-05): Tom's per-phase choices — hook pick, approvals (graphics, animations, screens, storyboard), beat and shot upload tags, publish details, score estimate. Shape: src/lib/showrunner/phases.ts.
   phases      Json?
   createdById String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  brand       Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  brand       Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
   ideas       ShowrunnerIdea[]
+  moments     ShowrunnerMoment[]
 
   @@index([brandId, updatedAt])
 }
@@ -2512,6 +2515,52 @@ model ShowrunnerIdea {
 
   @@index([brandId, archivedAt])
   @@index([planId])
+}
+
+/// Editorial layer (Tom, 2026-12-06): something that really happened, told to Johnny in Tom's words. Private by default:
+/// `text` never goes into a script, thumbnail or upload unless Tom chooses Make it. Johnny's take is `assessment`
+/// (shape: src/lib/showrunner/editorial.ts); Tom's call is `decision`.
+model ShowrunnerMoment {
+  id          String           @id @default(cuid())
+  brandId     String
+  text        String           @db.Text
+  /// Johnny's take: threads, angle, the six gates, his recommended outcome. Null until he has answered.
+  assessment  Json?
+  /// Tom's call: make | later | drop. Null = waiting on Tom.
+  decision    String?
+  decidedAt   DateTime?
+  storyId     String?
+  /// Make it: the video made from this moment (cleared if the video is discarded).
+  planId      String?
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  brand       Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  story       ShowrunnerStory? @relation(fields: [storyId], references: [id], onDelete: SetNull)
+  plan        ShowrunnerPlan?  @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([brandId, createdAt])
+  @@index([storyId])
+  @@index([planId])
+}
+
+/// A storyline (Tom, 2026-12-06): a developing narrative under the three threads (mission, craft, evolution) with a
+/// question and a state. Not a task and not a calendar slot.
+model ShowrunnerStory {
+  id        String             @id @default(cuid())
+  brandId   String
+  title     String
+  question  String?
+  /// Any of mission | craft | evolution.
+  threads   String[]           @default([])
+  /// open | developing | resolved | archived.
+  state     String             @default("open")
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  brand     Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  moments   ShowrunnerMoment[]
+
+  @@index([brandId, state])
 }
 
 // ─── Team tools ───────────────────────────────────────────────────────────────
