@@ -82,6 +82,7 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
                     {take.plan.success ? <p className="mt-1 text-xs text-slate-600">Worked if {take.plan.success.replace(/^we'?ll know it worked if:?\s*/i, "")}</p> : null}
                   </div>
                 </div>
+                {take.plan.metaphor ? <p className="text-sm text-slate-700"><b>The metaphor:</b> {take.plan.metaphor}</p> : null}
                 {take.plan.shots.length ? <p className="text-sm text-slate-700"><b>Film while you do it:</b> {take.plan.shots.join(" · ")}</p> : null}
                 <p className="text-sm text-slate-700"><b>Part 1 ends on:</b> <i>“{take.plan.endLine}”</i></p>
                 <p className="text-xs text-slate-500">Johnny writes the plan, never the result. If it fails, that’s Part 2.</p>

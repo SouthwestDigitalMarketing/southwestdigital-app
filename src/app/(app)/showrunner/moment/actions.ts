@@ -14,6 +14,7 @@ import {
   momentConcept,
   MOMENT_NOTE_MAX,
   parseAssessment,
+  metaphorNote,
   sparkScore,
   type Assessment,
   type Decision,
@@ -51,7 +52,11 @@ async function madeTitles(context: BrandDataContext): Promise<string[]> {
 
 async function takeFor(context: BrandDataContext, text: string, note: string | null, previous: Assessment | null): Promise<Assessment> {
   const [stories, made] = await Promise.all([listStories(context), madeTitles(context)]);
-  return assessMoment({ text, note, previous, stories, made });
+  const first = await assessMoment({ text, note, previous, stories, made });
+  // A drop gets one more look through a metaphor or the investor bridge (Tom, 2026-12-06: frame what does not fit as
+  // a metaphor, and keep the forest in view). Johnny may still drop it if there is no honest frame.
+  if (first.outcome !== "drop") return first;
+  return assessMoment({ text, note: metaphorNote(first.plan?.metaphor ?? ""), previous: first, stories, made }).catch(() => first);
 }
 
 /** The Spark score goes on the video the moment belongs to, so the score row shows it (Tom, 2026-12-06). */

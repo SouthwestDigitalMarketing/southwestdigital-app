@@ -20,8 +20,10 @@ const text = (max: number) => z.string().trim().max(max);
 export const planDraftSchema = z.object({
   /** True when the problem is small enough for one video: no Part 2. */
   onePart: z.boolean(),
-  /** The problem in one line (Part 1, the past). */
+  /** The problem in one line (Part 1), in the audience's terms: the bigger problem this event is an example of. */
   problem: text(240),
+  /** When the event only fits as a metaphor: the one line that carries it to the audience ("No dipstick: like ..."). */
+  metaphor: text(300).default(""),
   /** The plan's one-line title (Part 2, the future). */
   title: text(160),
   steps: z.array(text(240)).max(6),
@@ -38,6 +40,7 @@ export type PlanDraft = z.infer<typeof planDraftSchema>;
 
 export const solutionSchema = z.object({
   problem: text(240),
+  metaphor: text(300).default(""),
   title: text(160),
   steps: z.array(text(240)).max(6),
   success: text(240),
@@ -76,6 +79,7 @@ export function dueDate(days: number, now = new Date()): string {
 export function solutionFrom(draft: PlanDraft, now = new Date()): Solution {
   return {
     problem: draft.problem,
+    metaphor: draft.metaphor,
     title: draft.title,
     steps: draft.steps,
     success: draft.success,

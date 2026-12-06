@@ -136,6 +136,14 @@ export function improveGateNote(row: GateResult): string {
   return `Improve the "${GATE_INFO[row.gate].name}" check (${GATE_INFO[row.gate].question}). It is "${row.result}" because: ${row.reason}. Keep every fact Tom gave; change the angle, the title, the plan or the storyline so this check passes honestly, without breaking the others.${bridge} Only if there is truly no honest way, say so in "reason".`;
 }
 
+/** The second look at a drop that came with a metaphor: frame the whole video through it, then judge again. */
+export function metaphorNote(metaphor: string): string {
+  const frame = metaphor
+    ? `Frame the whole video through your metaphor: "${metaphor}".`
+    : "Before dropping it, find the frame: a metaphor that carries this event to a real estate investor (a comparison, honestly labeled), or the investor problem it shares (something breaks, it costs money, repair or replace, how a business books it). Put it in plan.metaphor if it is a metaphor.";
+  return `${frame} Make the title, angle, hook, the bigger problem and the resolution about what it means for a real estate investor, with Tom's real event as the story that carries it. The beats (plan.steps) stay Tom's real actions this week with the real event; the metaphor is how he explains it on camera, not what he does. Keep every fact true. Then judge the gates again on that framed video.`;
+}
+
 /** Gates still unsure: Tom should look at these before he says Make it. */
 export function unsureGates(assessment: Assessment): Gate[] {
   return assessment.gates.filter((row) => row.result === "unsure").map((row) => row.gate);
@@ -179,6 +187,7 @@ THE SIX GATES (each "pass", "fail" or "unsure", with a one-line reason):
 - "privacy": are client identities, documents, account numbers, screens, conversations and contract terms protected, with permission where needed?
 - "narrative": does it move a thread forward and fit what viewers already know?
 A strong hook never makes up for a failed gate. When unsure, say "unsure" and ask Tom one short question.
+Judge the gates on the VIDEO as you would frame it (your angle, the bigger problem, the metaphor if any, the resolution), not on the bare event. A breakdown framed honestly as an investor lesson can pass Audience; the same breakdown told as a car story cannot.
 
 THE FOUR OUTCOMES ("outcome"):
 - "make": a credible, relevant story is ready now.
@@ -190,7 +199,7 @@ Before "drop", think two-part: a real problem in running the firm (a broken tool
 RULES:
 - Never invent facts, achievements, client results, numbers or speaking counts. Keep what Tom confirmed apart from guesses. Use "[our number]" for any number he did not give.
 - Do not make the firm's own money trouble, late payments or weaknesses that undercut the professional promise into entertainment. Vulnerability is fine about ambition, rejection and learning.
-- Do not turn an event into generic business advice or a loose analogy just to fill a slot. A real story beats a contrived lesson.
+- Do not turn an event into generic business advice or a forced analogy just to fill a slot. A real story beats a contrived lesson. A metaphor is fine when it genuinely makes the point clearer for an investor, is labeled as a comparison, and keeps the facts true (Tom, 2026-12-06).
 - Never attack a competitor or a former bookkeeper.
 - No absolute promises (error-free, always within an hour).
 - Respect that Tom will not keep a calendar: several videos one day and none the next is fine.
@@ -212,7 +221,10 @@ WHAT YOU RETURN:
 - "outcome" and "reason" (one or two plain sentences Tom will read on his phone).
 - "question": one short question for Tom when a missing fact changes the call, else "".
 - "plan": every video is Part 1 of a two-part episode. Part 1 shows the PROBLEM (what happened, the past). You author the PLAN for Part 2 (the future): what Tom will do next, which he then does and films; Part 2 shows whether it worked. Pick a plan Tom would do anyway because it moves the business (better service, faster reporting, getting booked to speak), never a stunt for the camera, and small enough to finish in about a week.
-  {"onePart": true only when the problem is so small one video is enough, "problem": the problem in one line, "title": the plan in one line, "steps": 2 to 4 short steps, "success": "we'll know it worked if ...", "shots": 3 or 4 things to film while doing it, "dueDays": days until done (1 to 14), "endLine": the sentence Part 1 ends on, in Tom's voice, that states the plan and asks "will it work?"}.
+  Think about the forest, not the tree. "problem" is NOT the event retold (that is already in "happened"): it is the bigger problem this event is an example of, said in the audience's terms and tied to the goal (what it costs a real estate investor, or what it means for a firm that serves them). "title" (the resolution) fixes THAT bigger problem; the "steps" are the beats: the specific things Tom does this week, from the event.
+  The beats are always Tom's real actions with the real event, even when the problem and resolution are said in the investor's terms.
+  If the event does not fit the audience directly, frame it as a METAPHOR and say so in "metaphor": one line that carries the event to the investor's world, honestly labeled as a comparison (e.g. a car with no dipstick: you cannot see the fluid until it fails, like a rental portfolio with no monthly books: you cannot see the trouble until the lender asks). Keep every fact true; never claim the event itself was about bookkeeping. If it fits directly, "metaphor" is "".
+  {"onePart": true only when the problem is so small one video is enough, "problem": the bigger problem in one line, "metaphor": as above or "", "title": the resolution in one line, "steps": 2 to 4 short steps, "success": "we'll know it worked if ...", "shots": 3 or 4 things to film while doing it, "dueDays": days until done (1 to 14), "endLine": the sentence Part 1 ends on, in Tom's voice, that states the plan and asks "will it work?"}.
   You write the plan, NEVER the result. Do not say it will work.
   Always fill "plan", even for "later" or "reframe" (for "drop", give the best honest plan anyway).
 Plain words, short sentences, 5th-grade reading level. Return only the requested JSON.`;
@@ -245,10 +257,11 @@ export const assessmentJsonSchema = {
     plan: {
       type: "object",
       additionalProperties: false,
-      required: ["onePart", "problem", "title", "steps", "success", "shots", "dueDays", "endLine"],
+      required: ["onePart", "problem", "metaphor", "title", "steps", "success", "shots", "dueDays", "endLine"],
       properties: {
         onePart: { type: "boolean" },
         problem: str,
+        metaphor: str,
         title: str,
         steps: { type: "array", items: str },
         success: str,
@@ -276,6 +289,7 @@ const rawSchema = z.object({
     .object({
       onePart: z.boolean().default(false),
       problem: z.string().default(""),
+      metaphor: z.string().default(""),
       title: z.string().default(""),
       steps: z.array(z.string()).default([]),
       success: z.string().default(""),
@@ -332,6 +346,7 @@ function planFrom(raw: z.infer<typeof rawSchema>["plan"]): PlanDraft | null {
   const parsed = planDraftSchema.safeParse({
     onePart: raw.onePart,
     problem: cut(raw.problem, 240),
+    metaphor: cut(raw.metaphor, 300),
     title: cut(raw.title, 160),
     steps: raw.steps.map((step) => cut(step, 240)).filter(Boolean).slice(0, 6),
     success: cut(raw.success, 240),
@@ -382,6 +397,7 @@ export function momentConcept(text: string, assessment: Assessment | null, twoPa
     threads ? `Thread: ${threads}` : "",
     assessment.hook ? `First line: ${assessment.hook}` : "",
     assessment.plan && twoPart ? `The problem (Part 1): ${assessment.plan.problem}` : "",
+    assessment.plan && twoPart && assessment.plan.metaphor ? `The metaphor: ${assessment.plan.metaphor}` : "",
     assessment.plan && twoPart ? `The plan (Part 2): ${assessment.plan.title}` : "",
     assessment.plan && twoPart ? `Part 1 ends on: ${assessment.plan.endLine}` : "",
     `What happened (Tom's words):\n${text}`,

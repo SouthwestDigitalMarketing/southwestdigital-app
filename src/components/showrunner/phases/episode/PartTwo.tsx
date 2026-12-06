@@ -19,6 +19,7 @@ export function PartTwo({ planId, solution }: { planId: string; solution: Soluti
       <div>
         <p className={`${label} text-rose-700`}>The problem (Part 1)</p>
         <p className="mt-1 text-sm text-slate-700">{solution.problem}</p>
+        {solution.metaphor ? <p className="mt-1 text-sm text-slate-600"><b>The metaphor:</b> {solution.metaphor}</p> : null}
       </div>
       <div className="border-t border-slate-200 pt-3">
         <p className={`${label} text-blue-800`}>The plan</p>
