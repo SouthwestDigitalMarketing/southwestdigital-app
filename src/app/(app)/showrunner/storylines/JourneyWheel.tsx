@@ -54,20 +54,20 @@ export function JourneyWheel({ storyId, journey, videos }: {
               aria-pressed={isOpen}
               aria-label={`${at + 1}. ${one.name}${filled ? ", has a video" : ", empty"}`}
               style={{ left: `${left}%`, top: `${top}%` }}
-              className="absolute flex w-24 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 sm:w-28"
+              className="group absolute flex w-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-1 sm:w-28"
             >
               <span
-                className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold sm:h-12 sm:w-12 ${
+                className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition duration-150 group-hover:scale-110 group-hover:shadow-md group-focus-visible:scale-110 sm:h-12 sm:w-12 ${
                   isOpen
                     ? "border-slate-900 bg-slate-900 text-white"
                     : filled
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-800"
-                      : "border-slate-300 bg-white text-slate-500"
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-800 group-hover:bg-emerald-100"
+                      : "border-slate-300 bg-white text-slate-500 group-hover:border-slate-900 group-hover:text-slate-900"
                 }`}
               >
                 {at + 1}
               </span>
-              <span className="text-center text-[11px] font-semibold leading-tight text-slate-700 sm:text-xs">{one.name}</span>
+              <span className="text-center text-[11px] font-semibold leading-tight text-slate-700 transition group-hover:text-slate-900 group-hover:underline sm:text-xs">{one.name}</span>
             </button>
           );
         })}
