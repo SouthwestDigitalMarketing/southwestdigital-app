@@ -1,14 +1,10 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
 import { SCORE_LABELS, SCORE_TEXT_CLASS, scoreText, scoreTone, type Score, type Scores } from "@/lib/showrunner/scores";
 
-function Part({ label, score, href, aria, arrow }: { label: string; score: Score; href: string; aria: string; arrow?: boolean }) {
+// Labels are not shown (Tom, 2026-12-06); each number's name is in its aria-label and its tooltip.
+function Part({ label, score, href, aria }: { label: string; score: Score; href: string; aria: string }) {
   return (
-    <Link href={href} aria-label={aria} className="group flex min-w-0 flex-col items-center rounded-lg px-1 py-1 hover:bg-slate-100/70">
-      <span className="flex items-center gap-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-        {label}
-        {arrow ? <ChevronRight size={12} aria-hidden="true" className="text-slate-400 group-hover:text-slate-600" /> : null}
-      </span>
+    <Link href={href} aria-label={aria} title={label} className="rounded-lg px-1 py-1 hover:bg-slate-100/70">
       <b className={`text-3xl font-extrabold leading-none tracking-tight tabular-nums sm:text-4xl ${SCORE_TEXT_CLASS[scoreTone(score.value)]}`}>
         {scoreText(score)}
       </b>
@@ -28,7 +24,7 @@ export function ScoreBar({ scores, href }: { scores: Scores; href: string }) {
   const real = scores.total.real;
   const kind = (score: Score) => (score.value === null ? "not scored" : score.real ? "real score" : "estimate");
   return (
-    <div className="flex items-end justify-center gap-3 sm:gap-8">
+    <div className="flex items-center justify-center gap-3 sm:gap-8">
       <Part
         label={SCORE_LABELS.hook}
         score={scores.hook}
@@ -52,7 +48,6 @@ export function ScoreBar({ scores, href }: { scores: Scores; href: string }) {
           label={SCORE_LABELS.total}
           score={scores.total}
           href={href}
-          arrow
           aria={`Score breakdown. ${real ? "Real score from the finished cut" : "Estimate"}: total ${scoreText(scores.total)}`}
         />
       </div>
