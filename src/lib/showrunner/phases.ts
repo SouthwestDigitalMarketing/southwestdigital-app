@@ -1,13 +1,12 @@
 import { z } from "zod";
 
 /**
- * The video page's 14 steps (Tom, 2026-12-05, approved prototype): one page walks a video from finding an idea to
+ * The video page's 13 steps (Tom, 2026-12-05, approved prototype): one page walks a video from finding an idea to
  * its YouTube results. Ideas (the idea generator) came first later the same day; Map (a look at the channel before
- * picking an idea) went in front of it after that, and the steps were grouped into Plan, Make and Ship (PHASE_GROUPS). Tom's choices on each phase live in ShowrunnerPlan.phases (this file's PhaseState) so ripley can
+ * picking an idea) went in front of it after that and was removed on 2026-12-06 (Tom: "it's not helping us"); the steps were grouped into Plan, Make and Ship (PHASE_GROUPS). Tom's choices on each phase live in ShowrunnerPlan.phases (this file's PhaseState) so ripley can
  * read them later; ripley's own progress stays in ShowrunnerVideoStatus.
  */
 export const PHASES = [
-  { id: "map", label: "Map" }, // a look at the channel map before Spark; done whenever Spark is (Tom, 2026-12-05)
   { id: "ideas", label: "Spark" }, // the idea generator; named Spark so it is not confused with Idea (Tom, 2026-12-05)
   { id: "idea", label: "Idea" },
   { id: "hook", label: "Hook" },
@@ -44,7 +43,7 @@ export function phaseNumber(id: PhaseId): number {
 // ---------------------------------------------------------------------------------------------------------------
 
 export const PHASE_GROUPS = [
-  { id: "plan", label: "Plan", steps: ["map", "ideas", "idea", "hook", "script"] },
+  { id: "plan", label: "Plan", steps: ["ideas", "idea", "hook", "script"] },
   { id: "make", label: "Make", steps: ["beats", "broll", "screens", "graphics", "animations"] },
   { id: "ship", label: "Ship", steps: ["build", "review", "publish", "results"] },
 ] as const satisfies readonly { id: string; label: string; steps: readonly PhaseId[] }[];
@@ -320,7 +319,6 @@ export function phaseDone(id: PhaseId, plan: PhasePlanInput, status: PhaseStatus
   const online = Boolean(status?.url);
   const out = online && (status?.visibility === "public" || status?.visibility === "scheduled");
   switch (id) {
-    case "map": // a look, not a task: done whenever Spark is
     case "ideas":
       return Boolean(plan?.concept?.trim()) || planned || filmed;
     case "idea":

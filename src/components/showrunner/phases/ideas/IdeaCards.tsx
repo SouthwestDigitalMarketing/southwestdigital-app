@@ -156,14 +156,6 @@ export function IdeaCards({
           Johnny reads the show&apos;s goal and every video so far{hasDemand ? ", plus what people search for." : "."}
         </p>
       ) : null}
-      {hasDemand ? null : (
-        <Link
-          href={`${base}?phase=map`}
-          className="flex min-h-11 items-center justify-center gap-1 text-sm font-semibold text-slate-600 underline underline-offset-2"
-        >
-          Run Map first for search data <ChevronRight size={16} aria-hidden="true" />
-        </Link>
-      )}
       {error && !loading ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
       <Link
         href={`${base}?phase=idea`}

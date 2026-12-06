@@ -14,7 +14,6 @@ import {
   Lightbulb,
   ListOrdered,
   Magnet,
-  Map as MapIcon,
   MonitorPlay,
   Sparkles,
   Upload,
@@ -25,7 +24,6 @@ import { PHASES, groupOf, phaseLabel, type PhaseId } from "@/lib/showrunner/phas
 
 // One icon per step (Tom, 2026-12-05: icons instead of "1 Map" to save space).
 const ICONS: Record<PhaseId, LucideIcon> = {
-  map: MapIcon,
   ideas: Sparkles,
   idea: Lightbulb,
   hook: Magnet,
