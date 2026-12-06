@@ -8,10 +8,11 @@ import { listPlans } from "@/lib/showrunner/plan-load";
 import { existingPlanIds, plansInPlanning } from "@/lib/showrunner/phase-load";
 import { isWaitingForYou } from "@/lib/showrunner/production";
 import { isInProgressSend, listedVideos, videoListStatus, videoListTitle } from "@/lib/showrunner/video-list";
-import { createBrandDataContext } from "@/lib/tenancy/context";
+import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
 import { startVideoFromMoment } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
 import { VideoCard, cardDate } from "./VideoCard";
+import { parseSolution, solutionLine } from "@/lib/showrunner/episode";
 import { SortButton } from "./SortButton";
 import { parseSort, sortRows } from "./sorts";
 import { youtubeId } from "@/lib/showrunner/channel-map";
@@ -50,6 +51,12 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
   const views = await loadVideoViews(brand, episodes.flatMap((episode) => youtubeId(episode.url) ?? []));
   const planIds = await existingPlanIds(context, episodes.flatMap((episode) => planIdFromInstructions(episode.instructions) ?? []));
   const planning = plansInPlanning(plans);
+  // Two-part episodes (Tom, 2026-12-06): Part 2 videos (with their plan) and the Part 1s they belong to.
+  const partTwos = await withBrandDataTransaction(context, (tx) =>
+    tx.showrunnerPlan.findMany({ where: { brandId: context.brandId, partOneId: { not: null } }, select: { id: true, partOneId: true, solution: true } }),
+  );
+  const partTwoOf = new Map(partTwos.map((row) => [row.id, parseSolution(row.solution)]));
+  const waitsForPartTwo = new Map(partTwos.flatMap((row) => (row.partOneId ? [[row.partOneId, partTwoOf.get(row.id)] as const] : [])));
   // A plan holding a What just happened? (waiting or kept for later) is shown once, as that moment.
   const inMoments = new Set([...moments.waiting, ...moments.later].flatMap((moment) => moment.planId ?? []));
   // A draft's date is the day it was first started: the earlier of the moment and the video it was captured in.
@@ -75,12 +82,17 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
         const picked = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title;
         const working = /^Working title: (.+)$/m.exec(plan.concept)?.[1];
         const total = plan.phases.estimate.total;
+        const solution = partTwoOf.get(plan.id);
+        const partOne = waitsForPartTwo.has(plan.id);
+        const state = latest ? "Planned, not filmed yet" : plan.concept.trim() ? "Idea, not planned yet" : "Just started";
         return {
           key: `p-${plan.id}`,
           at: plan.createdAt.toISOString(),
-          href: `/showrunner/video/${encodeURIComponent(plan.id)}`,
-          title: picked ?? working ?? (plan.concept.slice(0, 80) || "New video"),
-          line: `${cardDate(plan.createdAt)} · ${latest ? "Planned, not filmed yet" : plan.concept.trim() ? "Idea, not planned yet" : "Just started"}`,
+          href: `/showrunner/video/${encodeURIComponent(plan.id)}${solution ? "?phase=ideas" : ""}`,
+          title: solution && !picked ? `Part 2 · ${solution.title}` : picked ?? working ?? (plan.concept.slice(0, 80) || "New video"),
+          line: solution
+            ? `${cardDate(plan.createdAt)} · ${solutionLine(solution)}`
+            : `${cardDate(plan.createdAt)} · ${partOne ? "Part 1 · " : ""}${state}${partOne ? " · waits for Part 2" : ""}`,
           score: typeof total === "number" ? Math.round(total) : null,
           discard: <DiscardVideo planId={plan.id} />,
         };

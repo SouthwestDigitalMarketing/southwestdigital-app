@@ -23,11 +23,14 @@ const EXAMPLE = "An investor client called. Their lender wants statements by Fri
  */
 export function CaptureForm({ forPlan, collapsed = false }: { forPlan: string | null; collapsed?: boolean }) {
   const [state, action] = useActionState(captureMoment, START);
-  const [text, setText] = useState("");
+  // ?capture=1 (What just happened? on the Videos page made this video): open at once, mic on.
+  const search = useSearchParams();
+  const capture = search.get("capture") === "1";
+  // ?seed= (Start the next episode): the new problem from the last Part 2, ready to say more about.
+  const seed = search.get("seed")?.slice(0, 300) ?? "";
+  const [text, setText] = useState(seed ? `${seed} ` : "");
   const [listening, setListening] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
-  // ?capture=1 (What just happened? on the Videos page made this video): open at once, mic on.
-  const capture = useSearchParams().get("capture") === "1";
   const [open, setOpen] = useState(!collapsed || capture);
   const recognition = useRef<Recognition | null>(null);
   const before = useRef("");

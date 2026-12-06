@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { askJson } from "./llm";
+import { planDraftSchema, type PlanDraft } from "./episode";
 
 /**
  * The editorial layer (Tom, 2026-12-06, from the ChatGPT brief "Showrunner Editorial Framework"): Tom tells Johnny what
@@ -80,6 +81,8 @@ export const assessmentSchema = z.object({
   reason: line(500),
   /** One short question for Tom when a fact that matters is missing, else "". */
   question: line(300),
+  /** Two-part episodes (Tom, 2026-12-06): the problem, and Johnny's plan for Part 2 (episode.ts). Missing on old takes. */
+  plan: planDraftSchema.optional(),
   /** Set when the rules below overrode the model's outcome. */
   overridden: z.string().max(300).optional(),
   model: z.string().max(80),
@@ -163,6 +166,7 @@ THE FOUR OUTCOMES ("outcome"):
 - "reframe": there is a real story, but Tom's first angle is wrong. Give the better angle in "angle".
 - "later": an unresolved event may become a worthwhile story. Keep it private on a storyline until something real happens.
 - "drop": nothing worth telling, or no acceptable framing. Do not invent alternatives just to have something.
+Before "drop", think two-part: a real problem in running the firm (a broken tool, a lost day, a hard client week) is The Evolution, and the plan and Part 2 can reach a payoff an investor needs (repair or replace, what it costs, how a business books it: the same math as a roof or a furnace). If that path is honest, use "reframe" with that angle instead of "drop".
 
 RULES:
 - Never invent facts, achievements, client results, numbers or speaking counts. Keep what Tom confirmed apart from guesses. Use "[our number]" for any number he did not give.
@@ -188,13 +192,17 @@ WHAT YOU RETURN:
 - "gates": all six gates, in the order above.
 - "outcome" and "reason" (one or two plain sentences Tom will read on his phone).
 - "question": one short question for Tom when a missing fact changes the call, else "".
+- "plan": every video is Part 1 of a two-part episode. Part 1 shows the PROBLEM (what happened, the past). You author the PLAN for Part 2 (the future): what Tom will do next, which he then does and films; Part 2 shows whether it worked. Pick a plan Tom would do anyway because it moves the business (better service, faster reporting, getting booked to speak), never a stunt for the camera, and small enough to finish in about a week.
+  {"onePart": true only when the problem is so small one video is enough, "problem": the problem in one line, "title": the plan in one line, "steps": 2 to 4 short steps, "success": "we'll know it worked if ...", "shots": 3 or 4 things to film while doing it, "dueDays": days until done (1 to 14), "endLine": the sentence Part 1 ends on, in Tom's voice, that states the plan and asks "will it work?"}.
+  You write the plan, NEVER the result. Do not say it will work.
+  Always fill "plan", even for "later" or "reframe" (for "drop", give the best honest plan anyway).
 Plain words, short sentences, 5th-grade reading level. Return only the requested JSON.`;
 
 const str = { type: "string" } as const;
 export const assessmentJsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["threads", "storyId", "newStory", "audienceValue", "angle", "title", "hook", "gates", "outcome", "reason", "question"],
+  required: ["threads", "storyId", "newStory", "audienceValue", "angle", "title", "hook", "gates", "outcome", "reason", "question", "plan"],
   properties: {
     threads: { type: "array", items: { type: "string", enum: [...THREADS] } },
     storyId: str,
@@ -215,6 +223,21 @@ export const assessmentJsonSchema = {
     outcome: { type: "string", enum: [...OUTCOMES] },
     reason: str,
     question: str,
+    plan: {
+      type: "object",
+      additionalProperties: false,
+      required: ["onePart", "problem", "title", "steps", "success", "shots", "dueDays", "endLine"],
+      properties: {
+        onePart: { type: "boolean" },
+        problem: str,
+        title: str,
+        steps: { type: "array", items: str },
+        success: str,
+        shots: { type: "array", items: str },
+        dueDays: { type: "integer" },
+        endLine: str,
+      },
+    },
   },
 } as const;
 
@@ -230,6 +253,18 @@ const rawSchema = z.object({
   outcome: z.string(),
   reason: z.string().default(""),
   question: z.string().default(""),
+  plan: z
+    .object({
+      onePart: z.boolean().default(false),
+      problem: z.string().default(""),
+      title: z.string().default(""),
+      steps: z.array(z.string()).default([]),
+      success: z.string().default(""),
+      shots: z.array(z.string()).default([]),
+      dueDays: z.number().default(7),
+      endLine: z.string().default(""),
+    })
+    .optional(),
 });
 
 const cut = (value: string, max: number) => value.replace(/\s+/g, " ").trim().slice(0, max);
@@ -266,9 +301,26 @@ export function toAssessment(raw: string, model: string, stories: StoryBrief[], 
     outcome,
     reason: cut(data.reason, 500),
     question: cut(data.question, 300),
+    ...(planFrom(data.plan) ? { plan: planFrom(data.plan) as PlanDraft } : {}),
     model: model.slice(0, 80),
     at: at.toISOString(),
   });
+}
+
+/** The model's plan made safe: trimmed, capped, dropped when it has no title (an old-style answer). */
+function planFrom(raw: z.infer<typeof rawSchema>["plan"]): PlanDraft | null {
+  if (!raw || !raw.title.trim()) return null;
+  const parsed = planDraftSchema.safeParse({
+    onePart: raw.onePart,
+    problem: cut(raw.problem, 240),
+    title: cut(raw.title, 160),
+    steps: raw.steps.map((step) => cut(step, 240)).filter(Boolean).slice(0, 6),
+    success: cut(raw.success, 240),
+    shots: raw.shots.map((shot) => cut(shot, 160)).filter(Boolean).slice(0, 6),
+    dueDays: Math.max(0, Math.min(90, Math.round(raw.dueDays))),
+    endLine: cut(raw.endLine, 300),
+  });
+  return parsed.success ? parsed.data : null;
 }
 
 /** Johnny's take on one moment (about 10-30 seconds). Throws a plain message when no model can answer. */
@@ -301,7 +353,7 @@ export function keepStory(next: Assessment, previous: Pick<Assessment, "storyId"
  * Make it: what goes in the new video's brain dump. Johnny's angle first, then Tom's own words, so planVideo has both.
  * This is the only path from a private moment into a script, and it runs only on Tom's tap.
  */
-export function momentConcept(text: string, assessment: Assessment | null): string {
+export function momentConcept(text: string, assessment: Assessment | null, twoPart = Boolean(assessment?.plan && !assessment.plan.onePart)): string {
   if (!assessment) return text.slice(0, 50000);
   const threads = assessment.threads.map((thread) => THREAD_INFO[thread].name).join(" + ");
   const parts = [
@@ -310,6 +362,9 @@ export function momentConcept(text: string, assessment: Assessment | null): stri
     assessment.audienceValue ? `What an investor gets: ${assessment.audienceValue}` : "",
     threads ? `Thread: ${threads}` : "",
     assessment.hook ? `First line: ${assessment.hook}` : "",
+    assessment.plan && twoPart ? `The problem (Part 1): ${assessment.plan.problem}` : "",
+    assessment.plan && twoPart ? `The plan (Part 2): ${assessment.plan.title}` : "",
+    assessment.plan && twoPart ? `Part 1 ends on: ${assessment.plan.endLine}` : "",
     `What happened (Tom's words):\n${text}`,
   ];
   return parts.filter(Boolean).join("\n").slice(0, 50000);

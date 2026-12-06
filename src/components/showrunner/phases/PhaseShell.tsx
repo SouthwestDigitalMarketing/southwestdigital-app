@@ -24,6 +24,25 @@ export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children
     <div data-no-swipe className="w-full px-4 pb-28 pt-4 sm:px-8">
       {/* No back link and no visible title (Tom, 2026-12-06): the Videos tab above goes back; the scores lead. */}
       <h1 className="sr-only">{ctx.title}</h1>
+      {ctx.episode ? (
+        // Two-part episode (Tom, 2026-12-06): Part 1 is the problem, Part 2 the solution; each is its own video.
+        <nav aria-label="Episode" className="mb-2 flex justify-center gap-1.5">
+          {([1, 2] as const).map((part) => {
+            const id = part === 1 ? ctx.episode?.partOneId : ctx.episode?.partTwoId;
+            const on = ctx.episode?.part === part;
+            const name = part === 1 ? "Part 1 · Problem" : "Part 2 · Solution";
+            return on || !id ? (
+              <span key={part} aria-current={on ? "page" : undefined} className={`rounded-full px-3 py-1.5 text-xs font-bold ${on ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-400"}`}>
+                {name}
+              </span>
+            ) : (
+              <Link key={part} href={`/showrunner/video/${encodeURIComponent(id)}?phase=ideas`} className="rounded-full border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
+                {name}
+              </Link>
+            );
+          })}
+        </nav>
+      ) : null}
       <div>
         <ScoreBar scores={scoresFor(ctx)} href={scoreHref} />
       </div>

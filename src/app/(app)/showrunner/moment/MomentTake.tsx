@@ -52,6 +52,34 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
               {take.audienceValue ? <p className="mt-2 text-xs text-slate-500">For an investor: {take.audienceValue}</p> : null}
             </div>
           ) : null}
+          {take.plan ? (
+            take.plan.onePart && !take.plan.steps.length ? (
+              <p className="border-t border-slate-200 pt-3 text-sm text-slate-600">Johnny thinks one video is enough for this one.</p>
+            ) : (
+              <div className="space-y-3 border-t border-slate-200 pt-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">The problem (Part 1, the past)</p>
+                  <p className="mt-1 text-base font-semibold text-slate-900">{take.plan.problem}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">The plan (Part 2, the future) · by Johnny</p>
+                  <p className="mt-1 text-base font-semibold text-slate-900">{take.plan.title}</p>
+                  <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-slate-700">
+                    {take.plan.steps.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ol>
+                  {take.plan.success ? <p className="mt-2 text-sm text-slate-700"><b>We’ll know it worked if:</b> {take.plan.success}</p> : null}
+                  {take.plan.shots.length ? <p className="mt-1 text-sm text-slate-700"><b>Film while you do it:</b> {take.plan.shots.join(" · ")}</p> : null}
+                  <p className="mt-1 text-xs text-slate-500">Johnny writes the plan, never the result. If it fails, that’s Part 2.</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Part 1 ends on</p>
+                  <p className="mt-1 text-sm italic text-slate-700">“{take.plan.endLine}”</p>
+                </div>
+              </div>
+            )
+          ) : null}
           <div className="border-t border-slate-200 pt-3">
             <p className="text-sm font-semibold text-slate-700">{checksLine(take)}</p>
             <ul className="mt-1 divide-y divide-slate-100">
@@ -124,6 +152,13 @@ function Decide({ moment, take, stories }: { moment: Moment; take: Assessment | 
           moment.planId ? `/showrunner/video/${moment.planId}?phase=ideas` : `/showrunner/moment/${moment.id}`,
         )}`}
       />
+      {take?.plan ? (
+        // Two parts or one is Tom's call; Johnny's onePart only sets the default (Tom, 2026-12-06).
+        <label className="flex min-h-11 items-center gap-2 text-sm text-slate-800">
+          <input type="checkbox" name="twoPart" value="1" defaultChecked={!take.plan.onePart} className="h-4 w-4" />
+          Two-part episode: Part 2 is doing the plan
+        </label>
+      ) : null}
       {button("make", take?.outcome === "reframe" ? "Make it with this angle" : "Make it")}
     </form>
   );

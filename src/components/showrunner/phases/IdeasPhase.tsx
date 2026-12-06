@@ -5,6 +5,7 @@ import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { listStories, waitingMomentFor } from "@/lib/showrunner/moment-load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
 import type { PhaseProps } from "./types";
+import { PartTwo } from "./episode/PartTwo";
 
 /**
  * Spark (Tom, 2026-12-06): What just happened?, right here. The button opens the capture box in place and starts the
@@ -15,6 +16,8 @@ import type { PhaseProps } from "./types";
  * is the Idea step.
  */
 export async function IdeasPhase({ ctx }: PhaseProps) {
+  // Part 2 of an episode: its Spark is the plan, the shots and "did it work?" (episode/PartTwo.tsx).
+  if (ctx.episode?.part === 2 && ctx.episode.solution) return <PartTwo planId={ctx.planId} solution={ctx.episode.solution} />;
   const { brand: active, dataContext } = await requireAppBrand();
   const brand = await showChannelBrand(active);
   const context = createBrandDataContext({ brandId: brand.id, actorUserId: dataContext.actorUserId });

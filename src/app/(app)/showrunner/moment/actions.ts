@@ -18,6 +18,7 @@ import {
   type Decision,
 } from "@/lib/showrunner/editorial";
 import { listStories } from "@/lib/showrunner/moment-load";
+import { solutionFrom } from "@/lib/showrunner/episode";
 import { listPlans } from "@/lib/showrunner/plan-load";
 import { loadEpisodes } from "@/lib/showrunner/load";
 import { listedVideos, videoListTitle } from "@/lib/showrunner/video-list";
@@ -181,7 +182,7 @@ export async function decideMoment(id: string, decision: Decision, data: FormDat
     }
     let planId: string | null = null;
     if (decision === "make") {
-      const concept = momentConcept(row.text, assessment);
+      const concept = momentConcept(row.text, assessment, data.get("twoPart") === "1");
       if (row.planId) {
         // The video it was captured in, unless it has been planned or filmed since.
         const { count } = await tx.showrunnerPlan.updateMany({
@@ -196,6 +197,25 @@ export async function decideMoment(id: string, decision: Decision, data: FormDat
           select: { id: true },
         });
         planId = plan.id;
+      }
+      // Two-part episode (Tom, 2026-12-06), when Tom leaves Two-part ticked: Johnny's plan becomes the Part 2 video,
+      // linked to this Part 1. Empty brain dump until Tom reports whether it worked; its Spark step is the plan, the
+      // shots and "did it work?".
+      if (assessment?.plan && data.get("twoPart") === "1") {
+        const existing = await tx.showrunnerPlan.findFirst({ where: { brandId: context.brandId, partOneId: planId }, select: { id: true } });
+        if (!existing) {
+          await tx.showrunnerPlan.create({
+            data: {
+              brandId: context.brandId,
+              concept: "",
+              versions: [],
+              partOneId: planId,
+              solution: solutionFrom(assessment.plan),
+              createdById: context.actorUserId,
+            },
+            select: { id: true },
+          });
+        }
       }
     } else if (row.planId) {
       // Not making it now: the empty video it was captured in goes (the moment keeps its words; planId clears).
