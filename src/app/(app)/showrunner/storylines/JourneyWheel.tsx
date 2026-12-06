@@ -435,7 +435,7 @@ function Overview({ arc, journey, videos, onPick }: {
             <tr>
               <th scope="col" className="px-3 py-2">#</th>
               <th scope="col" className="px-3 py-2">Episode</th>
-              <th scope="col" className="px-3 py-2">Status</th>
+              <th scope="col" className="px-3 py-2">Video title</th>
               <th scope="col" className="px-3 py-2 text-center">Score</th>
             </tr>
           </thead>
@@ -447,11 +447,14 @@ function Overview({ arc, journey, videos, onPick }: {
                 <tr key={STAGES[at].id} onClick={() => onPick(at)} className="cursor-pointer align-middle transition-colors duration-150 hover:bg-slate-100">
                   <td className="px-3 py-2 font-semibold tabular-nums text-slate-500">{at + 1}</td>
                   <td className="px-3 py-2">
-                    <button type="button" onClick={() => onPick(at)} className="text-left font-semibold text-slate-900">
+                    <button type="button" onClick={() => onPick(at)} className="whitespace-nowrap text-left font-semibold text-slate-900">
                       {STAGES[at].name}
                     </button>
                   </td>
-                  <td className="px-3 py-2 text-xs text-slate-500">{video ? video.line : slot.idea ? "Not started" : "Empty"}</td>
+                  {/* The video's title, else the slot's working title; status left off (Tom, 2026-12-06). */}
+                  <td className="max-w-0 w-full truncate px-3 py-2 text-slate-700" title={video?.title || slot.title || undefined}>
+                    {video?.title || slot.title || "–"}
+                  </td>
                   <td className="px-3 py-2 text-center">
                     <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(score)}`}>{score ?? "–"}</span>
                   </td>
