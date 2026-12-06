@@ -146,9 +146,7 @@ export function LiveMapGraph({ map, hasDemand }: { map: ChannelMap; hasDemand: b
             {currentTopic.views !== null ? ` · ${views(currentTopic.views)}${map.at === null ? " (from the hand-made map)" : ""}` : ""}
             {hasDemand ? ` · ${currentTopic.demand} search hits` : ""}
           </p>
-        ) : (
-          <p className="text-sm text-slate-500">Tap a dot to see the topic or video.</p>
-        )}
+        ) : null}
       </div>
     </section>
   );
