@@ -135,16 +135,25 @@ export function IdeaCards({
       ) : hasConcept && ideas.length === 0 ? (
         <p className="text-xs text-slate-500">This video already has an idea. Using a new one replaces it.</p>
       ) : null}
-      <button
-        type="button"
-        onClick={ask}
-        disabled={busy}
-        className={`flex min-h-12 w-full items-center justify-center rounded-xl px-5 py-3 text-base font-semibold disabled:opacity-50 ${
-          ideas.length ? "border border-slate-300 bg-white text-slate-800" : "bg-[#ff0000] text-white"
-        }`}
-      >
-        {loading ? "Thinking…" : ideas.length ? "5 more" : "Give me ideas"}
-      </button>
+      {/* Side by side (Tom, 2026-12-06): Johnny's ideas, or skip to typing your own. */}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={ask}
+          disabled={busy}
+          className={`flex min-h-12 flex-[3] items-center justify-center rounded-xl px-4 py-3 text-base font-semibold disabled:opacity-50 ${
+            ideas.length ? "border border-slate-300 bg-white text-slate-800" : "bg-[#ff0000] text-white"
+          }`}
+        >
+          {loading ? "Thinking…" : ideas.length ? "5 more" : "Give me ideas"}
+        </button>
+        <Link
+          href={`${base}?phase=idea`}
+          className="flex min-h-12 flex-[2] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-base font-semibold text-slate-800 hover:bg-slate-50"
+        >
+          I have my own idea
+        </Link>
+      </div>
       {loading ? (
         <Waiting label="Johnny is looking at the show and thinking." hint="Usually under a minute." />
       ) : null}
