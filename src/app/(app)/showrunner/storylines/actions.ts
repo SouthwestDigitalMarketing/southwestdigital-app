@@ -201,7 +201,7 @@ export async function saveSlotIdea(storyId: string, index: number, _state: Journ
  * Re-roll one slot (Tom, 2026-12-06): Johnny writes a fresh idea, NOT saved. Tom then accepts it (acceptSlotIdea),
  * re-rolls again, or cancels.
  */
-export async function rerollStorySlot(storyId: string, index: number): Promise<{ error: string | null; read: SlotRead | null }> {
+export async function rerollStorySlot(storyId: string, index: number, note = ""): Promise<{ error: string | null; read: SlotRead | null }> {
   if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found.", read: null };
   try {
     const context = await storyContext();
@@ -210,7 +210,7 @@ export async function rerollStorySlot(storyId: string, index: number): Promise<{
       tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { title: true, question: true, destination: true, background: true, journey: true } }),
     );
     if (!row) return { error: "That storyline is gone.", read: null };
-    const read = await rerollSlot({ title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey), index });
+    const read = await rerollSlot({ title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey), index, note: String(note ?? "").trim().slice(0, 1000) });
     return { error: null, read };
   } catch (error) {
     return { error: message(error), read: null };

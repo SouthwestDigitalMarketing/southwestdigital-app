@@ -56,7 +56,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
         // Optional cohesion updates after a slot changed (Tom, 2026-12-06).
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
           <span className="flex-1 font-semibold">
-            Johnny suggests updates to {suggested} {suggested === 1 ? "slot" : "slots"} so the story stays connected. Tap a slot with a dot to see it.
+            Johnny suggests updates to {suggested} {suggested === 1 ? "slot" : "slots"} so the story stays connected. The amber numbers may need updating: open one to see the suggestion.
           </span>
           <button type="button" disabled={settling} onClick={() => settle(null, true)} className="min-h-10 rounded-lg bg-slate-900 px-3 font-semibold text-white disabled:opacity-60">
             Apply all
@@ -106,7 +106,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
               onFocus={() => setHovered(at)}
               onBlur={() => setHovered(null)}
               aria-pressed={isOpen}
-              aria-label={`${at + 1}. ${one.name}${filled ? ", has a video" : ", empty"}`}
+              aria-label={`${at + 1}. ${one.name}${filled ? ", has a video" : ", empty"}${journey.slots[at].suggestion ? ", may need updating" : ""}`}
               style={{ left: `${left}%`, top: `${top}%` }}
               className="group absolute flex w-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-1 sm:w-28"
             >
@@ -116,7 +116,10 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
                 className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition duration-150 group-hover:scale-110 group-hover:shadow-md group-focus-visible:scale-110 sm:h-12 sm:w-12 ${
                   isOpen
                     ? "border-slate-900 bg-slate-900 text-white"
-                    : all
+                    : journey.slots[at].suggestion
+                      ? // May need updating after another episode changed (Tom, 2026-12-06: shown by the number's color).
+                        "!border-amber-500 !bg-amber-50 !text-amber-800 group-hover:!border-[#0f172a]"
+                      : all
                       ? "!border-[#0f172a] bg-white !text-[#0f172a]"
                       : filled
                       ? "border-emerald-500 bg-emerald-50 text-emerald-800 group-hover:!border-[#0f172a]"
@@ -125,9 +128,6 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
               >
                 {at + 1}
               </span>
-              {journey.slots[at].suggestion ? (
-                <span aria-label="Update suggested" className="absolute right-6 top-0 h-3 w-3 rounded-full border-2 border-white bg-amber-500 sm:right-7" />
-              ) : null}
               <span className="text-center text-[11px] font-semibold leading-tight text-slate-700 transition group-hover:text-slate-900 group-hover:underline sm:text-xs">{one.name}</span>
             </button>
           );
@@ -243,10 +243,14 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
   // A re-roll is a preview until Tom accepts it (Tom, 2026-12-06: accept, re-roll again, or cancel).
   const [candidate, setCandidate] = useState<SlotRead | null>(null);
   const [accepting, startAccept] = useTransition();
-  const roll = () =>
+  // Change this episode (Tom, 2026-12-06): Tom tells Johnny what it should be instead; same preview as a re-roll.
+  const [direction, setDirection] = useState("");
+  const [usedDirection, setUsedDirection] = useState("");
+  const roll = (note = usedDirection) =>
     startRoll(async () => {
       setRollError(null);
-      const result = await rerollStorySlot(storyId, index);
+      setUsedDirection(note);
+      const result = await rerollStorySlot(storyId, index, note);
       if (result.error || !result.read) setRollError(result.error ?? "Johnny did not write a new idea.");
       else setCandidate(result.read);
     });
@@ -273,11 +277,33 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
           <button
             type="button"
             disabled={rolling || saving}
-            onClick={roll}
+            onClick={() => roll("")}
             className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
-            <Dices size={16} aria-hidden="true" /> {rolling ? "Re-rolling…" : "Re-roll"}
+            <Dices size={16} aria-hidden="true" /> {rolling && !usedDirection ? "Re-rolling…" : "Re-roll"}
           </button>
+        )}
+        {locked || candidate ? null : (
+          <div className="space-y-2 border-t border-slate-200 pt-3">
+            <label htmlFor={`direction-${index}`} className="block text-sm font-semibold text-slate-700">Change this episode</label>
+            <textarea
+              id={`direction-${index}`}
+              rows={3}
+              maxLength={1000}
+              value={direction}
+              onChange={(event) => setDirection(event.target.value)}
+              placeholder="What should this episode be instead? E.g. start at the beginning: when and how I bought the Rodeo."
+              className="block w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400"
+            />
+            <button
+              type="button"
+              disabled={rolling || saving || direction.trim().length < 5}
+              onClick={() => roll(direction.trim())}
+              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              {rolling && usedDirection ? "Rewriting…" : "Rewrite this episode"}
+            </button>
+          </div>
         )}
         {candidate ? (
           <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
@@ -296,15 +322,18 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
                   startAccept(async () => {
                     const result = await acceptSlotIdea(storyId, index, candidate);
                     if (result.error) setRollError(result.error);
-                    else setCandidate(null);
+                    else {
+                      setCandidate(null);
+                      setDirection("");
+                    }
                   })
                 }
                 className="min-h-11 rounded-lg bg-slate-900 px-2 text-sm font-semibold text-white disabled:opacity-60"
               >
                 {accepting ? "Saving…" : "Accept"}
               </button>
-              <button type="button" disabled={accepting || rolling} onClick={roll} className="min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-700 disabled:opacity-60">
-                {rolling ? "Re-rolling…" : "Re-roll again"}
+              <button type="button" disabled={accepting || rolling} onClick={() => roll()} className="min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-700 disabled:opacity-60">
+                {rolling ? "Working…" : usedDirection ? "Try again" : "Re-roll again"}
               </button>
               <button type="button" disabled={accepting} onClick={() => setCandidate(null)} className="min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-700 disabled:opacity-60">
                 Cancel

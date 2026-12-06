@@ -157,11 +157,15 @@ function cleanIdea(value: unknown): string {
 /** Re-roll one slot (Tom, 2026-12-06): a fresh idea for that stage that fits the others. */
 export type SlotRead = { title: string; idea: string; threads: Thread[]; score: number | null };
 
-export async function rerollSlot(input: StoryInput & { journey: Journey; index: number }, fetcher: typeof fetch = fetch): Promise<SlotRead> {
+/**
+ * Re-roll one slot, or rewrite it from Tom's direction (note; Tom, 2026-12-06: "start at the beginning, when I bought
+ * the vehicle"). Tom's direction is fact and wins over the old idea.
+ */
+export async function rerollSlot(input: StoryInput & { journey: Journey; index: number; note?: string }, fetcher: typeof fetch = fetch): Promise<SlotRead> {
   const stage = STAGES[input.index];
   const answer = await askJson(
     {
-      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Write a NEW, different video idea for stage ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the slots around it and moves toward "goingTo". ${RULES} Also give "title" (a working YouTube title under 50 characters), "threads" (ids: "mission", "craft", "evolution") and "score": ${SCORE_RULE} The idea is ONE sentence. Return only the requested JSON.`,
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Write a NEW, different video idea for stage ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the slots around it and moves toward "goingTo". If "tomsDirection" is given, the episode MUST follow it: it is Tom's own account and choice, treat what it states as fact, and build the episode from it (it may move the story's starting point; the other slots will be updated after). ${RULES} Also give "title" (a working YouTube title under 50 characters), "threads" (ids: "mission", "craft", "evolution") and "score": ${SCORE_RULE} The idea is ONE sentence. Return only the requested JSON.`,
       input: JSON.stringify({
         storyline: input.title,
         question: input.question,
@@ -169,6 +173,7 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
         facts: input.background ?? "",
         slots: input.journey.slots.map((slot, at) => ({ stage: STAGES[at].name, idea: slot.idea })),
         replacing: input.journey.slots[input.index]?.idea ?? "",
+        tomsDirection: (input.note ?? "").slice(0, 1000),
       }),
       schema: {
         type: "object",
@@ -240,7 +245,7 @@ export async function rateSlots(input: StoryInput & { journey: Journey; indices:
 export async function suggestCohesion(input: StoryInput & { journey: Journey; changed: number }, fetcher: typeof fetch = fetch): Promise<(string | null)[]> {
   const answer = await askJson(
     {
-      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Tom just changed slot ${input.changed + 1} ("${STAGES[input.changed].name}"). Read the whole journey and, so it reads as one connected story, suggest a rewrite ONLY for slots that no longer fit (they contradict the changed slot, repeat it, or lose the thread). For every other slot give "". Never touch slot ${input.changed + 1} or any slot marked "hasVideo". ${RULES} Return exactly eight entries in "suggestions", in order. Return only the requested JSON.`,
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Tom just changed slot ${input.changed + 1} ("${STAGES[input.changed].name}"). Read the whole journey and, so it reads as one connected story, suggest a rewrite ONLY for slots that no longer fit (they contradict the changed slot, repeat it, or lose the thread). If the change moves where the story starts (an earlier beginning) or where it is heading, the stages after it must flow from the new beginning: re-sequence them so each stage builds on the one before (e.g. a new "ordinary world" about buying the vehicle means "the call" is the breakdown, and later stages shift accordingly). For every other slot give "". Never touch slot ${input.changed + 1} or any slot marked "hasVideo". ${RULES} Return exactly eight entries in "suggestions", in order. Return only the requested JSON.`,
       input: JSON.stringify({
         storyline: input.title,
         question: input.question,
