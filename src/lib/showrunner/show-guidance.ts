@@ -13,10 +13,6 @@ import { DEFAULT_CTA, INTRO_LINE, PLAYLISTS } from "./plan-guidance";
 export const IDEA_PLAYLISTS = ["Lessons", "The $10K Month"] as const satisfies readonly (typeof PLAYLISTS)[number][];
 export type IdeaPlaylist = (typeof IDEA_PLAYLISTS)[number];
 
-/** The one line the Spark screen shows at the top (5th-grade words). */
-export const SEASON_GOAL_LINE =
-  "The goal is 100 talks to real estate investors. Every video moves the Mission, the Craft or the Evolution.";
-
 export const SHOW_GUIDANCE = `WHAT THE SHOW IS GOING AFTER
 - Channel: The Real Estate Bookkeeper on YouTube. Tom runs a small bookkeeping firm in Conroe, Texas (Bookkeeping Conroe) and is growing it into the national real estate bookkeeper. Tom's intro line in every video: "${INTRO_LINE}"
 - THE GOAL (Tom, 2026-12-06): deliver 100 speaking engagements to real estate investors. Credibility, clients and money are expected results, not substitute goals. Views alone are not the goal.
