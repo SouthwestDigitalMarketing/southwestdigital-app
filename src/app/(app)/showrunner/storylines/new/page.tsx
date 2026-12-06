@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { isRowId, safeBack } from "@/lib/showrunner/editorial";
 import { StoryForm } from "../StoryForm";
@@ -23,9 +21,6 @@ export default async function NewStoryPage({ searchParams }: {
   const backTo = safeBack(back) ?? "/showrunner/storylines";
   return (
     <div className="px-4 py-5 sm:p-8">
-      <Link href={backTo} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-slate-600">
-        <ChevronLeft size={16} aria-hidden="true" /> Back
-      </Link>
       <h1 className="sr-only">New storyline</h1>
       <StoryForm momentId={momentId} back={backTo} initial={initial} />
     </div>
