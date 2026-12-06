@@ -171,9 +171,10 @@ async function changeSlot(
     // A re-roll brings its own threads and score; Tom's own words get rated (a failed rating leaves "–").
     const read: SlotRead =
       typeof got === "string"
-        ? { idea: got, ...((await rateSlots({ ...story, journey: { slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: got } : slot)) }, indices: [index] }).catch(() => new Map())).get(index) ?? { threads: [], score: null }) }
+        ? { idea: got, ...((await rateSlots({ ...story, journey: { ...story.journey, slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: got } : slot)) }, indices: [index] }).catch(() => new Map())).get(index) ?? { threads: [], score: null }) }
         : got;
     const journey: Journey = {
+      ...story.journey,
       slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: read.idea, threads: read.threads, score: read.score, suggestion: null } : slot)),
     };
     // The cohesion pass is optional: if Johnny cannot answer, the change still stands.

@@ -19,8 +19,14 @@ const START: JourneyState = { error: null };
  * wheel, and the selected slot's detail: a Videos-list card, its idea (edit or Re-roll), any suggested update, and
  * Make this video / Open video. Hovering a slot previews it there. Draft the journey fills the ideas.
  */
-export function JourneyWheel({ storyId, journey, videos }: {
+/** The Overview: a stop in the cycle between the last slot and the first (Tom, 2026-12-06). */
+const OVERVIEW = STAGES.length;
+const STOPS = STAGES.length + 1;
+
+export function JourneyWheel({ storyId, journey, videos, question }: {
   storyId: string;
+  /** The storyline's question: the Overview's sentence until Johnny has written the arc. */
+  question: string;
   journey: Journey;
   /** Titles and status lines of the videos linked in slots, by plan id. */
   videos: Record<string, { title: string; line: string; score: number | null }>;
@@ -39,8 +45,9 @@ export function JourneyWheel({ storyId, journey, videos }: {
     startSettle(async () => {
       await settleSuggestions(storyId, index, apply);
     });
-  const slot = journey.slots[open];
-  const stage = STAGES[open];
+  const overview = open === OVERVIEW;
+  const slot = journey.slots[overview ? 0 : open];
+  const stage = STAGES[overview ? 0 : open];
   const video = slot.planId ? videos[slot.planId] : undefined;
 
   return (
@@ -64,9 +71,16 @@ export function JourneyWheel({ storyId, journey, videos }: {
         <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 h-full w-full">
           <circle cx="50" cy="50" r="38" fill="none" stroke="#cbd5e1" strokeWidth="0.6" strokeDasharray="1.5 1.5" />
         </svg>
-        <div className="absolute left-1/2 top-1/2 w-[22%] -translate-x-1/2 -translate-y-1/2">
+        {/* The hero opens the Overview. */}
+        <button
+          type="button"
+          onClick={() => setSelected(OVERVIEW)}
+          aria-label="Overview of the whole journey"
+          aria-pressed={selected === OVERVIEW}
+          className="absolute left-1/2 top-1/2 w-[22%] -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-xl transition hover:scale-105"
+        >
           <PixelHero className="h-auto w-full" />
-        </div>
+        </button>
         {STAGES.map((one, at) => {
           const angle = ((-90 + at * 45) * Math.PI) / 180;
           const left = 50 + 38 * Math.cos(angle);
@@ -117,7 +131,7 @@ export function JourneyWheel({ storyId, journey, videos }: {
             type="button"
             onClick={() => {
               setHovered(null);
-              setSelected((selected + STAGES.length - 1) % STAGES.length);
+              setSelected((selected + STOPS - 1) % STOPS);
             }}
             aria-label="Previous episode"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
@@ -125,13 +139,13 @@ export function JourneyWheel({ storyId, journey, videos }: {
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
           <p className="min-w-0 flex-1 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Slot {open + 1} · {stage.name} · {stage.plain}
+            {overview ? "Overview · the whole journey" : `Slot ${open + 1} · ${stage.name} · ${stage.plain}`}
           </p>
           <button
             type="button"
             onClick={() => {
               setHovered(null);
-              setSelected((selected + 1) % STAGES.length);
+              setSelected((selected + 1) % STOPS);
             }}
             aria-label="Next episode"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
@@ -139,6 +153,10 @@ export function JourneyWheel({ storyId, journey, videos }: {
             <ChevronRight size={18} aria-hidden="true" />
           </button>
         </div>
+        {overview ? (
+          <Overview arc={journey.arc || question} journey={journey} videos={videos} onPick={setSelected} />
+        ) : (
+        <>
         <SlotCard number={open + 1} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} score={slot.score} />
         {hovered !== null && hovered !== selected ? (
           <p className="text-sm text-slate-500">Click the slot to work on it.</p>
@@ -174,6 +192,8 @@ export function JourneyWheel({ storyId, journey, videos }: {
               </form>
             )}
           </>
+        )}
+        </>
         )}
       </section>
       </div>
@@ -318,5 +338,54 @@ function SlotCard({ number, stage, idea, video, suggested, threads, score: slotS
         </span>
       </span>
     </span>
+  );
+}
+
+/** The Overview: the arc in one sentence, then every episode in a table; a row opens that episode. */
+function Overview({ arc, journey, videos, onPick }: {
+  arc: string;
+  journey: Journey;
+  videos: Record<string, { title: string; line: string; score: number | null }>;
+  onPick: (index: number) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <p className="text-base font-semibold leading-snug text-slate-900">{arc || "Draft the journey to see the arc."}</p>
+      <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <table className="w-full min-w-[480px] text-left text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <tr>
+              <th scope="col" className="px-3 py-2">#</th>
+              <th scope="col" className="px-3 py-2">Episode</th>
+              <th scope="col" className="px-3 py-2 text-center">Score</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {journey.slots.map((slot, at) => {
+              const video = slot.planId ? videos[slot.planId] : undefined;
+              const score = video?.score ?? slot.score;
+              return (
+                <tr key={STAGES[at].id} onClick={() => onPick(at)} className="cursor-pointer align-middle hover:bg-slate-50">
+                  <td className="px-3 py-2 font-semibold tabular-nums text-slate-500">{at + 1}</td>
+                  <td className="px-3 py-2">
+                    <button type="button" onClick={() => onPick(at)} className="block text-left">
+                      <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">{STAGES[at].name}</span>
+                      <span className="line-clamp-2 text-slate-900">{video?.title ?? (slot.idea || "Empty")}</span>
+                      <span className="mt-1 flex flex-wrap items-center gap-1">
+                        <ThreadPills threads={slot.threads} />
+                        <span className="text-xs text-slate-500">{video ? video.line : slot.idea ? "Not started" : ""}</span>
+                      </span>
+                    </button>
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(score)}`}>{score ?? "–"}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

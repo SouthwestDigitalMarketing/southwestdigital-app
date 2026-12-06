@@ -34,11 +34,15 @@ const slotSchema = z.object({
 });
 export type Slot = z.infer<typeof slotSchema>;
 
-export const journeySchema = z.object({ slots: z.array(slotSchema).length(STAGES.length) });
+export const journeySchema = z.object({
+  slots: z.array(slotSchema).length(STAGES.length),
+  /** One sentence summing up the whole arc (Tom, 2026-12-06: the Overview between the last slot and the first). */
+  arc: z.string().trim().max(300).default(""),
+});
 export type Journey = z.infer<typeof journeySchema>;
 
 export function emptyJourney(): Journey {
-  return { slots: STAGES.map(() => ({ idea: "", planId: null, suggestion: null, threads: [], score: null })) };
+  return { slots: STAGES.map(() => ({ idea: "", planId: null, suggestion: null, threads: [], score: null })), arc: "" };
 }
 
 export function parseJourney(value: unknown): Journey {
@@ -64,14 +68,16 @@ Draft one video idea per stage, in this order: ${STAGES.map((stage, at) => `${at
 Each idea is one or two plain sentences: what Tom does or tries in that video, the open question at stake, and what it means for Mr. Property Owner (the viewer, a real estate investor, Tom's sidekick on the journey). The last stage lands on "goingTo" (the lesson or talk).
 These are slots for videos not made yet: describe actions and questions ("Tom tries X: will it bring in investor calls?"), NEVER outcomes. Never say how many clients, how much money, or that something worked or failed; never dramatize hardship that did not happen (no "runs out of money"); never make the firm's own money trouble the story. A stage with a video in it describes only what that video is about.
 "videos" are videos already on this storyline (id, title): put each one in the stage it fits best by giving its id in that stage's "videoId" ("" for none; use each id at most once; never make up an id). A stage with a video gets an idea that describes that video.
+Also give "arc": ONE sentence summing up the whole journey, from the ordinary world to where it is going, in plain words.
 For each slot also give "threads" (the thread ids it serves: "mission" = the road to 100 talks, "craft" = mastering real estate bookkeeping, "evolution" = building an exceptional firm) and "score": ${SCORE_RULE}
 Plain words, 5th-grade reading level.\nFACTS: "facts" is Tom's own account of the situation. Every idea must stay true to it (places, what broke, what he has, the money range he gave); never contradict it or add details it does not have. Return only the requested JSON.`;
 
 const jsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["slots"],
+  required: ["arc", "slots"],
   properties: {
+    arc: { type: "string" },
     slots: {
       type: "array",
       items: {
@@ -106,12 +112,16 @@ export async function draftJourney(
     throw new Error("Johnny's answer was not readable. Try again.");
   }
   const parsed = z
-    .object({ slots: z.array(z.object({ idea: z.string(), videoId: z.string().default(""), threads: z.array(z.string()).default([]), score: z.number().nullable().default(null) })) })
+    .object({
+      arc: z.string().default(""),
+      slots: z.array(z.object({ idea: z.string(), videoId: z.string().default(""), threads: z.array(z.string()).default([]), score: z.number().nullable().default(null) })),
+    })
     .safeParse(json);
   if (!parsed.success) throw new Error("Johnny's answer was missing parts. Try again.");
   const known = new Set(input.videos.map((video) => video.id));
   const used = new Set(input.current.slots.flatMap((slot) => slot.planId ?? []));
   return {
+    arc: parsed.data.arc.replace(/\s+/g, " ").trim().slice(0, 300),
     slots: STAGES.map((_, at) => {
       const now = input.current.slots[at];
       if (now?.planId) return now; // a linked video stays where Tom put it

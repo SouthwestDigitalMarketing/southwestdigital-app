@@ -76,7 +76,7 @@ export default async function EditStoryPage({ params, searchParams }: {
       </nav>
       <div className="rounded-b-2xl border border-t-0 border-slate-300 bg-white p-3 sm:p-4">
       {tab === "journey" ? (
-        <JourneyWheel storyId={id} journey={journey} videos={videos} />
+        <JourneyWheel storyId={id} journey={journey} videos={videos} question={story.question ?? ""} />
       ) : (
       <StoryForm
         momentId={null}
