@@ -60,15 +60,15 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums text-slate-700">{story.moments}</td>
                   <td className="px-3 py-3">
-                    <div className="flex justify-end gap-2">
-                      <form action={startVideoOnStory.bind(null, story.id)}>
-                        <PendingButton pendingText="Opening…" className="min-h-10 whitespace-nowrap rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800">
+                    <div className="flex items-center justify-end gap-2">
+                      <form action={startVideoOnStory.bind(null, story.id)} className="flex">
+                        <PendingButton pendingText="Opening…" className="inline-flex h-10 items-center whitespace-nowrap rounded-lg border border-slate-900 bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800">
                           New video
                         </PendingButton>
                       </form>
                       <Link
                         href={`/showrunner/storylines/${encodeURIComponent(story.id)}?back=/showrunner/journeys`}
-                        className="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
+                        className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
                       >
                         Edit
                       </Link>
