@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
-import { Dices, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Dices, Sparkles } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STAGES, type Journey } from "@/lib/showrunner/journey";
 import type { Thread } from "@/lib/showrunner/editorial";
@@ -111,9 +111,34 @@ export function JourneyWheel({ storyId, journey, videos }: {
 
       {/* The slot's detail: the video card, its idea, and what to do next. */}
       <section aria-label={`Slot ${open + 1}: ${stage.name}`} className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Slot {open + 1} · {stage.name} · {stage.plain}
-        </p>
+        {/* Arrows cycle through the episodes, wrapping around the circle (Tom, 2026-12-06). */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setHovered(null);
+              setSelected((selected + STAGES.length - 1) % STAGES.length);
+            }}
+            aria-label="Previous episode"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+          >
+            <ChevronLeft size={18} aria-hidden="true" />
+          </button>
+          <p className="min-w-0 flex-1 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Slot {open + 1} · {stage.name} · {stage.plain}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setHovered(null);
+              setSelected((selected + 1) % STAGES.length);
+            }}
+            aria-label="Next episode"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+          >
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        </div>
         <SlotCard number={open + 1} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} score={slot.score} />
         {hovered !== null && hovered !== selected ? (
           <p className="text-sm text-slate-500">Click the slot to work on it.</p>
