@@ -21,7 +21,7 @@ export default async function NewMomentPage({ searchParams }: { searchParams: Pr
         <ChevronLeft size={16} aria-hidden="true" /> {forPlan ? "Back to the video" : "Videos"}
       </Link>
       <h1 className="mt-1 text-xl font-semibold text-slate-900">What just happened?</h1>
-      <p className="mt-1 text-sm text-slate-600">Say it the way you’d tell a friend. Tap the mic on your keyboard to talk. It stays private.</p>
+      <p className="mt-1 text-sm text-slate-600">Just start talking, the way you’d tell a friend. It stays private.</p>
       <CaptureForm forPlan={forPlan} />
     </div>
   );

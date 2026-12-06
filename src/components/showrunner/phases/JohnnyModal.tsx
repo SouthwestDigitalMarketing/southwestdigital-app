@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Keyboard, Loader2, Mic, Pencil, Send, X } from "lucide-react";
 import type { PhaseId } from "@/lib/showrunner/phases";
+import { recognitionCtor, type Recognition } from "../speech";
 
 /**
  * Johnny as a sheet over the current screen (Tom, 2026-12-05). Johnny is the showrunner: producer and director; the
@@ -26,26 +27,6 @@ type Turn =
 
 type Understand = { items: string[]; reply?: string; token: string };
 type Apply = { done: boolean; message: string; href?: string };
-
-// The browser's speech recognition (Chrome ships it as webkitSpeechRecognition); not in TypeScript's DOM types.
-type Recognition = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  start(): void;
-  stop(): void;
-  abort(): void;
-  onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-};
-type RecognitionCtor = new () => Recognition;
-
-function recognitionCtor(): RecognitionCtor | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
 
 function savedMode(): Mode {
   try {
