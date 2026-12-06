@@ -1,12 +1,9 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { listStories } from "@/lib/showrunner/moment-load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
-import { startVideoOnStory } from "../video/actions";
-import { DiscardVideo } from "../editor/DiscardVideo";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +23,7 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
     <div className="px-4 py-5 sm:p-8">
       <style>{"@keyframes story-added { 0%, 30% { background-color: #d1fae5; } 100% { background-color: transparent; } }"}</style>
       <h1 className="text-xl font-semibold text-slate-900">Journeys</h1>
-      <p className="mt-1 text-sm text-slate-600">Every video moves a storyline forward. Pick one to start a video on it.</p>
+      <p className="mt-1 text-sm text-slate-600">Every video moves a storyline forward. Open one to see its hero’s journey.</p>
       {stories.length ? (
         // A table of storylines (Tom, 2026-12-06), the create button under it. Scrolls sideways on a narrow phone.
         <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -35,38 +32,27 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
               <tr>
                 <th scope="col" className="px-3 py-2">Storyline</th>
                 <th scope="col" className="px-3 py-2 text-center">Videos</th>
-                <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {stories.map((story) => (
                 <tr
                   key={story.id}
-                  className="align-middle"
+                  // The whole row opens the storyline (Tom, 2026-12-06): the link's ::after covers the row.
+                  className="relative align-middle transition-colors duration-150 hover:bg-slate-100"
                   // Just added or edited: the row flashes green and fades (Tom, 2026-12-06).
                   style={story.id === added ? { animation: "story-added 3.5s ease-out" } : undefined}
                 >
                   <td className="px-3 py-3">
-                    <p className="font-semibold text-slate-900">{story.title}</p>
+                    <Link
+                      href={`/showrunner/storylines/${encodeURIComponent(story.id)}?tab=journey&back=/showrunner/journeys`}
+                      className="font-semibold text-slate-900 after:absolute after:inset-0"
+                    >
+                      {story.title}
+                    </Link>
                     {story.question ? <p className="mt-0.5 text-slate-600">{story.question}</p> : null}
                   </td>
                   <td className="px-3 py-3 text-center tabular-nums text-slate-700">{story.moments}</td>
-                  <td className="px-3 py-3">
-                    <div className="flex items-center justify-end gap-2">
-                      <form action={startVideoOnStory.bind(null, story.id)} className="flex">
-                        <PendingButton pendingText="Opening…" className="inline-flex h-10 items-center whitespace-nowrap rounded-lg border border-slate-900 bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800">
-                          New video
-                        </PendingButton>
-                      </form>
-                      <Link
-                        href={`/showrunner/storylines/${encodeURIComponent(story.id)}?back=/showrunner/journeys`}
-                        className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
-                      >
-                        Edit
-                      </Link>
-                      <DiscardVideo storyId={story.id} />
-                    </div>
-                  </td>
                 </tr>
               ))}
             </tbody>
