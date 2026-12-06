@@ -12,7 +12,6 @@ import { createBrandDataContext } from "@/lib/tenancy/context";
 import { startVideoFromMoment } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
 import { VideoCard, cardDate } from "./VideoCard";
-import { OUTCOME_INFO } from "@/lib/showrunner/editorial";
 import { Editorial } from "./Editorial";
 import { listOpenMoments, listStories } from "@/lib/showrunner/moment-load";
 
@@ -48,7 +47,7 @@ export default async function EditorPage() {
       at: moment.createdAt,
       href: `/showrunner/moment/${encodeURIComponent(moment.id)}`,
       title: moment.assessment?.title || moment.text.slice(0, 90),
-      line: `${cardDate(moment.createdAt)} · ${moment.assessment ? `Johnny: ${OUTCOME_INFO[moment.assessment.outcome].name}` : "Waiting on Johnny"}`,
+      line: `${cardDate(moment.createdAt)} · Draft`,
       score: null,
       discard: <DiscardVideo momentId={moment.id} />,
     })),
