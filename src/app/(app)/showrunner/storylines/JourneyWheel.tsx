@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Dices, Sparkles } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STAGES, type Journey } from "@/lib/showrunner/journey";
+import type { Thread } from "@/lib/showrunner/editorial";
+import { ThreadPills } from "@/components/showrunner/editorial/ThreadPills";
 import { draftStoryJourney, rerollStorySlot, saveSlotIdea, settleSuggestions, startSlotVideo, type JourneyState } from "./actions";
 import { PixelHero } from "./PixelHero";
 
@@ -107,11 +109,11 @@ export function JourneyWheel({ storyId, journey, videos }: {
 
 
       {/* The slot's detail: the video card, its idea, and what to do next. */}
-      <section aria-label={`Slot ${open + 1}: ${stage.name}`} className="space-y-3 lg:border-l lg:border-slate-200 lg:pl-6">
+      <section aria-label={`Slot ${open + 1}: ${stage.name}`} className="space-y-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
           Slot {open + 1} · {stage.name} · {stage.plain}
         </p>
-        <SlotCard number={open + 1} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} />
+        <SlotCard number={open + 1} stage={stage.name} idea={slot.idea} video={video} suggested={Boolean(slot.suggestion)} threads={slot.threads} score={slot.score} />
         {hovered !== null && hovered !== selected ? (
           <p className="text-sm text-slate-500">Click the slot to work on it.</p>
         ) : (
@@ -190,7 +192,7 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
         placeholder="What happens in this video?"
         className="block w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400"
       />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-2">
         {text.trim() !== idea.trim() ? (
           <PendingButton pendingText="Saving, checking the other slots…" className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700">
             Save idea
@@ -207,7 +209,7 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
                 if (result.error) setRollError(result.error);
               })
             }
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-60"
+            className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
             <Dices size={16} aria-hidden="true" /> {rolling ? "Re-rolling, checking the other slots…" : "Re-roll"}
           </button>
@@ -224,14 +226,17 @@ function scorePill(score: number | null): string {
 }
 
 /** The slot as a card on the Videos list: what its video is, or would be. */
-function SlotCard({ number, stage, idea, video, suggested }: {
+function SlotCard({ number, stage, idea, video, suggested, threads, score: slotScore }: {
   number: number;
   stage: string;
   idea: string;
   video?: { title: string; line: string; score: number | null };
   suggested: boolean;
+  threads: Thread[];
+  /** Johnny's estimate for the slot; the video's own score wins once there is one. */
+  score: number | null;
 }) {
-  const score = video?.score ?? null;
+  const score = video?.score ?? slotScore;
   return (
     <span className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-left">
       <span className="aspect-video w-24 shrink-0 rounded-lg bg-slate-100" aria-hidden="true" />
@@ -240,8 +245,11 @@ function SlotCard({ number, stage, idea, video, suggested }: {
         <span className="mt-0.5 block text-xs text-slate-500">
           {video ? video.line : `Slot ${number} · ${stage} · ${idea ? "Not started" : "Empty"}`}
         </span>
-        <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(score)}`}>Score {score ?? "–"}</span>
-        {suggested ? <span className="ml-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Update suggested</span> : null}
+        <span className="mt-1 flex flex-wrap items-center gap-1">
+          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(score)}`}>Score {score ?? "–"}</span>
+          <ThreadPills threads={threads} />
+          {suggested ? <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Update suggested</span> : null}
+        </span>
       </span>
     </span>
   );

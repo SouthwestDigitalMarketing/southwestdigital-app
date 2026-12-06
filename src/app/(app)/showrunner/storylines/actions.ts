@@ -2,13 +2,13 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { draftJourney, parseJourney, rerollSlot, STAGES, suggestCohesion, type Journey } from "@/lib/showrunner/journey";
+import { draftJourney, parseJourney, rateSlots, rerollSlot, STAGES, suggestCohesion, type Journey, type SlotRead } from "@/lib/showrunner/journey";
 import { parseVersions } from "@/lib/showrunner/plan";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
-import { isRowId, parseAssessment, STORY_STATES, suggestStory, THREADS, type StoryDraft } from "@/lib/showrunner/editorial";
+import { isRowId, parseAssessment, STORY_STATES, suggestStory, THREADS, type StoryDraft, type Thread } from "@/lib/showrunner/editorial";
 
 /** Storylines live with the channel's videos, like moments (moment/actions.ts). */
 async function storyContext() {
@@ -153,7 +153,11 @@ export async function draftStoryJourney(storyId: string): Promise<JourneyState> 
 }
 
 /** One slot's change, then Johnny's optional updates to the rest so the journey stays cohesive (Tom, 2026-12-06). */
-async function changeSlot(storyId: string, index: number, idea: (story: { title: string; question: string; destination: string; background: string; journey: Journey }) => Promise<string>): Promise<JourneyState> {
+async function changeSlot(
+  storyId: string,
+  index: number,
+  idea: (story: { title: string; question: string; destination: string; background: string; journey: Journey }) => Promise<SlotRead | string>,
+): Promise<JourneyState> {
   if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found." };
   try {
     const context = await storyContext();
@@ -163,8 +167,15 @@ async function changeSlot(storyId: string, index: number, idea: (story: { title:
     );
     if (!row) return { error: "That storyline is gone." };
     const story = { title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey) };
-    const next = await idea(story);
-    const journey: Journey = { slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: next, suggestion: null } : slot)) };
+    const got = await idea(story);
+    // A re-roll brings its own threads and score; Tom's own words get rated (a failed rating leaves "–").
+    const read: SlotRead =
+      typeof got === "string"
+        ? { idea: got, ...((await rateSlots({ ...story, journey: { slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: got } : slot)) }, indices: [index] }).catch(() => new Map())).get(index) ?? { threads: [], score: null }) }
+        : got;
+    const journey: Journey = {
+      slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: read.idea, threads: read.threads, score: read.score, suggestion: null } : slot)),
+    };
     // The cohesion pass is optional: if Johnny cannot answer, the change still stands.
     const suggestions = await suggestCohesion({ ...story, journey, changed: index }).catch(() => null);
     if (suggestions) journey.slots = journey.slots.map((slot, at) => ({ ...slot, suggestion: suggestions[at] ?? slot.suggestion }));
@@ -195,15 +206,27 @@ export async function settleSuggestions(storyId: string, index: number | null, a
   if (!isRowId(storyId)) return { error: "That storyline was not found." };
   try {
     const context = await storyContext();
+    const row = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { title: true, question: true, destination: true, background: true, journey: true } }),
+    );
+    if (!row) throw new Error("That storyline is gone.");
+    const journey = parseJourney(row.journey);
+    const applied: number[] = [];
+    journey.slots = journey.slots.map((slot, at) => {
+      if (index !== null && at !== index) return slot;
+      if (apply && slot.suggestion) {
+        applied.push(at);
+        return { ...slot, idea: slot.suggestion, suggestion: null, score: null };
+      }
+      return { ...slot, suggestion: null };
+    });
+    // Applied updates get new threads and scores (optional: "–" if Johnny cannot answer).
+    const story = { title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "" };
+    const rated = await rateSlots({ ...story, journey, indices: applied }).catch(() => new Map<number, { threads: Thread[]; score: number | null }>());
+    journey.slots = journey.slots.map((slot, at) => (rated.has(at) ? { ...slot, ...rated.get(at) } : slot));
     await withBrandDataTransaction(context, async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "ShowrunnerStory" WHERE "id" = ${storyId} FOR UPDATE`;
-      const row = await tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { journey: true } });
-      if (!row) throw new Error("That storyline is gone.");
-      const journey = parseJourney(row.journey);
-      journey.slots = journey.slots.map((slot, at) =>
-        index !== null && at !== index ? slot : { ...slot, idea: apply && slot.suggestion ? slot.suggestion : slot.idea, suggestion: null },
-      );
-      await tx.showrunnerStory.update({ where: { id: storyId }, data: { journey } });
+      await tx.showrunnerStory.updateMany({ where: { id: storyId, brandId: context.brandId }, data: { journey } });
     });
   } catch (error) {
     return { error: message(error) };
