@@ -2484,6 +2484,8 @@ model ShowrunnerPlan {
   startedAt   DateTime?
   /// The word-for-word script, beat by beat (Tom, 2026-12-03): { parts: [{ kind, name, say, tip }], at, model, ask }.
   script      Json?
+  /// Storyline-driven videos (Tom, 2026-12-06): New video starts by picking the storyline this video moves forward.
+  storyId     String?
   /// Two-part episodes (Tom, 2026-12-06): a Part 2 (the solution) points to its Part 1 (the problem).
   partOneId   String?
   /// Part 2 only: Johnny's plan, the shots to film while doing it, Tom's notes, and the result (episode.ts).
@@ -2498,9 +2500,11 @@ model ShowrunnerPlan {
   moments     ShowrunnerMoment[]
   partOne     ShowrunnerPlan?    @relation("ShowrunnerEpisode", fields: [partOneId], references: [id], onDelete: SetNull)
   partTwo     ShowrunnerPlan[]   @relation("ShowrunnerEpisode")
+  story       ShowrunnerStory?   @relation(fields: [storyId], references: [id], onDelete: SetNull)
 
   @@index([brandId, updatedAt])
   @@index([partOneId])
+  @@index([storyId])
 }
 
 /// Ideas (Tom, 2026-12-03): video ideas kept so they are not forgotten; many are never made. Starred ones sit on top.
@@ -2568,6 +2572,7 @@ model ShowrunnerStory {
   updatedAt   DateTime           @updatedAt
   brand       Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
   moments     ShowrunnerMoment[]
+  plans       ShowrunnerPlan[]
 
   @@index([brandId, state])
 }

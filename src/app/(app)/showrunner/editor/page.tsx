@@ -1,5 +1,5 @@
-import { Mic } from "lucide-react";
-import { PendingButton } from "@/components/showrunner/phases/PendingButton";
+import Link from "next/link";
+import { Plus } from "lucide-react";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand, showLinksBrand } from "@/lib/showrunner/channel-brand";
 import { loadEpisodes } from "@/lib/showrunner/load";
@@ -9,7 +9,6 @@ import { existingPlanIds, plansInPlanning } from "@/lib/showrunner/phase-load";
 import { isWaitingForYou } from "@/lib/showrunner/production";
 import { isInProgressSend, listedVideos, videoListStatus, videoListTitle } from "@/lib/showrunner/video-list";
 import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
-import { startVideoFromMoment } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
 import { VideoCard, cardDate } from "./VideoCard";
 import { parseSolution, solutionLine } from "@/lib/showrunner/episode";
@@ -154,12 +153,13 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
   return (
     <div className="px-4 py-5 sm:p-8">
       <h1 className="sr-only">Videos</h1>
-      {/* What just happened? starts a new video and opens its Spark step with the mic on (Tom, 2026-12-06). */}
-      <form action={startVideoFromMoment}>
-        <PendingButton className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700">
-          <Mic size={18} aria-hidden="true" /> What just happened?
-        </PendingButton>
-      </form>
+      {/* New video starts by picking a storyline (Tom, 2026-12-06: videos are driven by storylines). */}
+      <Link
+        href="/showrunner/start"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700"
+      >
+        <Plus size={18} aria-hidden="true" /> New video
+      </Link>
       {/* One list (Tom, 2026-12-06): videos in the works first, newest first, laid out like the made ones; then made. */}
       <ul className="mt-3 flex flex-col gap-2">
         {drafts.map((draft) => (

@@ -93,14 +93,17 @@ export async function captureMoment(_state: MomentFormState, data: FormData): Pr
   }
   let id: string;
   let planId: string | null = null;
+  let storyId: string | null = null;
   try {
     const row = await withBrandDataTransaction(context, async (tx) => {
       const plan = isRowId(asked)
-        ? await tx.showrunnerPlan.findFirst({ where: { id: asked, brandId: context.brandId, startedAt: null }, select: { id: true } })
+        ? await tx.showrunnerPlan.findFirst({ where: { id: asked, brandId: context.brandId, startedAt: null }, select: { id: true, storyId: true } })
         : null;
       planId = plan?.id ?? null;
+      // The storyline the video was started on (New video, Pick a storyline) frames the take from the start.
+      storyId = plan?.storyId ?? null;
       return tx.showrunnerMoment.create({
-        data: { brandId: context.brandId, text, planId, createdById: context.actorUserId },
+        data: { brandId: context.brandId, text, planId, storyId, createdById: context.actorUserId },
         select: { id: true },
       });
     });
@@ -109,7 +112,7 @@ export async function captureMoment(_state: MomentFormState, data: FormData): Pr
     return { error: message(error) };
   }
   try {
-    const assessment = await takeFor(context, text, null, null);
+    const assessment = await takeFor(context, text, null, null, storyId);
     await withBrandDataTransaction(context, (tx) => tx.showrunnerMoment.update({ where: { id }, data: { assessment } }));
     await saveSpark(context, planId, assessment);
   } catch {
@@ -233,6 +236,7 @@ export async function decideMoment(id: string, decision: Decision, data: FormDat
               concept: "",
               versions: [],
               partOneId: planId,
+              storyId,
               solution: solutionFrom(assessment.plan),
               createdById: context.actorUserId,
             },
@@ -250,6 +254,8 @@ export async function decideMoment(id: string, decision: Decision, data: FormDat
       where: { id },
       data: { decision, decidedAt: new Date(), storyId, ...(decision === "make" ? { planId } : {}) },
     });
+    // The video carries the moment's storyline too (videos are driven by storylines, Tom 2026-12-06).
+    if (planId) await tx.showrunnerPlan.updateMany({ where: { id: planId, brandId: context.brandId }, data: { storyId } });
     return planId;
   });
   revalidatePath("/showrunner/editor");

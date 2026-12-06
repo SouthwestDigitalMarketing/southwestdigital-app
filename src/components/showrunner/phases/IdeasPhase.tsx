@@ -4,6 +4,7 @@ import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { listStories, waitingMomentFor } from "@/lib/showrunner/moment-load";
 import { createBrandDataContext } from "@/lib/tenancy/context";
+import Link from "next/link";
 import type { PhaseProps } from "./types";
 import { PartTwo } from "./episode/PartTwo";
 
@@ -16,6 +17,26 @@ import { PartTwo } from "./episode/PartTwo";
  * is the Idea step.
  */
 export async function IdeasPhase({ ctx }: PhaseProps) {
+  return (
+    <div className="space-y-4">
+      {ctx.story ? (
+        // The storyline this video moves forward, on top (Tom, 2026-12-06).
+        <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Storyline</p>
+          <p className="mt-1 text-base font-semibold text-slate-900">{ctx.story.title}</p>
+          {ctx.story.question ? <p className="mt-0.5 text-sm text-slate-700">{ctx.story.question}</p> : null}
+          {ctx.story.destination ? <p className="mt-0.5 text-sm text-slate-700"><b>Going to:</b> {ctx.story.destination}</p> : null}
+          <Link href={`/showrunner/storylines/${encodeURIComponent(ctx.story.id)}?back=${encodeURIComponent(`/showrunner/video/${ctx.planId}?phase=ideas`)}`} className="mt-1 inline-flex min-h-9 items-center text-sm font-semibold text-blue-900 underline underline-offset-2">
+            Edit storyline
+          </Link>
+        </div>
+      ) : null}
+      <SparkBody ctx={ctx} />
+    </div>
+  );
+}
+
+async function SparkBody({ ctx }: PhaseProps) {
   // Part 2 of an episode: its Spark is the plan, the shots and "did it work?" (episode/PartTwo.tsx).
   if (ctx.episode?.part === 2 && ctx.episode.solution) return <PartTwo planId={ctx.planId} solution={ctx.episode.solution} />;
   const { brand: active, dataContext } = await requireAppBrand();

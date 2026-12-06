@@ -24,7 +24,10 @@ export async function loadVideoPhaseContext(
   // Two-part episode: Part 2 points to Part 1 (partOneId); Part 1 is the plan a Part 2 points to.
   const links = await withBrandDataTransaction(context, (tx) =>
     Promise.all([
-      tx.showrunnerPlan.findFirst({ where: { id: saved.id, brandId: context.brandId }, select: { partOneId: true, solution: true } }),
+      tx.showrunnerPlan.findFirst({
+        where: { id: saved.id, brandId: context.brandId },
+        select: { partOneId: true, solution: true, story: { select: { id: true, title: true, question: true, destination: true } } },
+      }),
       tx.showrunnerPlan.findFirst({ where: { partOneId: saved.id, brandId: context.brandId }, select: { id: true } }),
     ]),
   );
@@ -52,5 +55,6 @@ export async function loadVideoPhaseContext(
     batch: status?.batch ?? null,
     title: plan?.options[picked]?.title ?? status?.title ?? status?.project ?? "New video",
     episode,
+    story: self?.story ?? null,
   };
 }

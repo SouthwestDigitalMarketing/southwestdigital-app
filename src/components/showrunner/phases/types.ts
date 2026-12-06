@@ -43,6 +43,8 @@ export type VideoPhaseContext = {
   title: string;
   /** Two-part episode (Tom, 2026-12-06): which part this is, its other half, and (Part 2) the plan. Null when alone. */
   episode: { part: 1 | 2; partOneId: string | null; partTwoId: string | null; solution: Solution | null } | null;
+  /** The storyline this video moves forward (Tom, 2026-12-06: videos are driven by storylines), or null. */
+  story: { id: string; title: string; question: string | null; destination: string | null } | null;
 };
 
 export type PhaseProps = { ctx: VideoPhaseContext };

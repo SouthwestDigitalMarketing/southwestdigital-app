@@ -63,7 +63,11 @@ export async function setMomentStory(momentId: string, storyId: string | null) {
   await withBrandDataTransaction(context, async (tx) => {
     if (storyId && !(await tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { id: true } }))) return;
     await tx.showrunnerMoment.updateMany({ where: { id: momentId, brandId: context.brandId }, data: { storyId } });
+    // The video the moment is in follows (its Spark step shows the storyline on top).
+    const moment = await tx.showrunnerMoment.findFirst({ where: { id: momentId, brandId: context.brandId }, select: { planId: true } });
+    if (moment?.planId) await tx.showrunnerPlan.updateMany({ where: { id: moment.planId, brandId: context.brandId }, data: { storyId } });
   });
+  revalidatePath("/showrunner/editor");
 }
 
 /**
