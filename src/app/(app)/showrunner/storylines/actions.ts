@@ -84,6 +84,7 @@ export async function saveStory(_state: SaveStoryState, data: FormData): Promise
   const threads = [...new Set(data.getAll("threads").map(String).filter((thread) => (THREADS as readonly string[]).includes(thread)))];
   const state = String(data.get("state") ?? "open");
   const destination = String(data.get("destination") ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || null;
+  const background = String(data.get("background") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 8000) || null;
   const storyId = String(data.get("storyId") ?? "");
   const momentId = String(data.get("momentId") ?? "");
   if (title.length < 2) return { error: "Give the storyline a title.", savedId: null };
@@ -94,12 +95,12 @@ export async function saveStory(_state: SaveStoryState, data: FormData): Promise
       if (isRowId(storyId)) {
         const { count } = await tx.showrunnerStory.updateMany({
           where: { id: storyId, brandId: context.brandId },
-          data: { title, question, destination, threads, state },
+          data: { title, question, destination, background, threads, state },
         });
         if (!count) throw new Error("That storyline is gone.");
         return storyId;
       }
-      const story = await tx.showrunnerStory.create({ data: { brandId: context.brandId, title, question, destination, threads, state }, select: { id: true } });
+      const story = await tx.showrunnerStory.create({ data: { brandId: context.brandId, title, question, destination, background, threads, state }, select: { id: true } });
       if (isRowId(momentId)) {
         await tx.showrunnerMoment.updateMany({ where: { id: momentId, brandId: context.brandId }, data: { storyId: story.id } });
       }
@@ -126,7 +127,7 @@ export async function draftStoryJourney(storyId: string): Promise<JourneyState> 
     const row = await withBrandDataTransaction(context, (tx) =>
       tx.showrunnerStory.findFirst({
         where: { id: storyId, brandId: context.brandId },
-        select: { title: true, question: true, destination: true, journey: true, plans: { select: { id: true, concept: true, versions: true, picked: true } } },
+        select: { title: true, question: true, destination: true, background: true, journey: true, plans: { select: { id: true, concept: true, versions: true, picked: true } } },
       }),
     );
     if (!row) return { error: "That storyline is gone." };
@@ -139,6 +140,7 @@ export async function draftStoryJourney(storyId: string): Promise<JourneyState> 
       title: row.title,
       question: row.question ?? "",
       destination: row.destination ?? "",
+      background: row.background ?? "",
       videos,
       current: parseJourney(row.journey),
     });
@@ -151,16 +153,16 @@ export async function draftStoryJourney(storyId: string): Promise<JourneyState> 
 }
 
 /** One slot's change, then Johnny's optional updates to the rest so the journey stays cohesive (Tom, 2026-12-06). */
-async function changeSlot(storyId: string, index: number, idea: (story: { title: string; question: string; destination: string; journey: Journey }) => Promise<string>): Promise<JourneyState> {
+async function changeSlot(storyId: string, index: number, idea: (story: { title: string; question: string; destination: string; background: string; journey: Journey }) => Promise<string>): Promise<JourneyState> {
   if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found." };
   try {
     const context = await storyContext();
     if (!checkRateLimit(`showrunner-story:${context.actorUserId}`, 60, 60 * 60_000).allowed) return { error: "Too many this hour. Try again later." };
     const row = await withBrandDataTransaction(context, (tx) =>
-      tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { title: true, question: true, destination: true, journey: true } }),
+      tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { title: true, question: true, destination: true, background: true, journey: true } }),
     );
     if (!row) return { error: "That storyline is gone." };
-    const story = { title: row.title, question: row.question ?? "", destination: row.destination ?? "", journey: parseJourney(row.journey) };
+    const story = { title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey) };
     const next = await idea(story);
     const journey: Journey = { slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, idea: next, suggestion: null } : slot)) };
     // The cohesion pass is optional: if Johnny cannot answer, the change still stands.

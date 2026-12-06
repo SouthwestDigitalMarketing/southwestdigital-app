@@ -5,43 +5,34 @@ import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
-import { STORY_STATES, THREAD_INFO, THREADS, type Thread } from "@/lib/showrunner/editorial";
+import type { Thread } from "@/lib/showrunner/editorial";
 import { draftStory, draftStoryJourney, saveStory, type SaveStoryState } from "./actions";
 
 const START: SaveStoryState = { error: null, savedId: null };
-const STATE_NAME: Record<string, string> = { open: "Open", developing: "Developing", resolved: "Resolved", archived: "Archived" };
+
+export type StoryValues = { title: string; question: string; destination: string; background: string; threads: Thread[]; state: string };
 
 /**
- * A storyline's details (Tom, 2026-12-06). Generate storyline (the red button at the bottom) writes the title, question,
- * where it's going and threads from the box (and the moment Tom came from), saves them, drafts the hero's journey and
- * opens that tab; with the box empty it saves the fields as typed first. No Save button: on an existing storyline each field saves itself when Tom leaves it. A new
- * storyline goes straight back to where Tom came from, with ?added= so that screen flashes it.
+ * A storyline's details (Tom, 2026-12-06): only what it is about, in Tom's words (saved with the storyline; the facts
+ * Johnny drafts from), and Generate storyline. Generate writes the title, question, where it's going and threads
+ * (kept as hidden fields; the title heads the page), saves, drafts the hero's journey and opens that tab. On an existing
+ * storyline the box also saves itself when Tom leaves it.
  */
-/** The saved fields as one string, to tell whether leaving a field changed anything. */
-function snapshot(title: string, question: string, destination: string, threads: Thread[]): string {
-  return JSON.stringify([title.trim(), question.trim(), destination.trim(), [...threads].sort()]);
-}
-
-export type StoryValues = { title: string; question: string; destination: string; threads: Thread[]; state: string };
-
 export function StoryForm({ momentId, back, storyId = null, initial }: { momentId: string | null; back: string; storyId?: string | null; initial?: StoryValues }) {
   const [state, action, saving] = useActionState(saveStory, START);
   const form = useRef<HTMLFormElement>(null);
-  // What was last saved, so leaving a field only saves a real change.
-  const [savedAs, setSavedAs] = useState(() => snapshot(initial?.title ?? "", initial?.question ?? "", initial?.destination ?? "", initial?.threads ?? []));
   const router = useRouter();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [question, setQuestion] = useState(initial?.question ?? "");
   const [destination, setDestination] = useState(initial?.destination ?? "");
   const [threads, setThreads] = useState<Thread[]>(initial?.threads ?? []);
-  const [about, setAbout] = useState("");
+  const [background, setBackground] = useState(initial?.background ?? "");
+  const [savedBackground, setSavedBackground] = useState(initial?.background ?? "");
   const [note, setNote] = useState<string | null>(null);
   const [drafting, startDraft] = useTransition();
 
-  // Saved: straight back to where Tom came from, with ?added= so that screen can flash the storyline (Tom, 2026-12-06:
-  // no separate "added" screen).
-  // Generate storyline saves, then drafts the hero's journey and opens it (Tom, 2026-12-06). A plain save of a new
-  // storyline goes back to where Tom came from, with ?added= so that screen flashes it.
+  // Generate storyline saves, then drafts the hero's journey and opens it. A plain save of a new storyline goes back to
+  // where Tom came from, with ?added= so that screen flashes it.
   const generated = useRef(false);
   const [journeyNote, setJourneyNote] = useState<string | null>(null);
   useEffect(() => {
@@ -59,27 +50,22 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
   }, [state.savedId, storyId, back, router]);
   if (state.savedId && !storyId && !journeyNote) return <p className="mt-4 text-sm text-slate-500">Saved. Drafting the hero’s journey…</p>;
 
-  function save() {
-    setSavedAs(snapshot(title, question, destination, threads));
-    form.current?.requestSubmit();
-  }
-
-  // Leaving a field on an existing storyline saves it, if it changed.
+  // Leaving the box on an existing storyline saves it, if it changed.
   function saveIfChanged() {
-    if (storyId && title.trim() && snapshot(title, question, destination, threads) !== savedAs) save();
+    if (storyId && title.trim() && background.trim() !== savedBackground.trim()) {
+      setSavedBackground(background);
+      form.current?.requestSubmit();
+    }
   }
 
   function generate() {
     setNote(null);
-    if (!about.trim() && !momentId) {
-      if (title.trim()) {
-        generated.current = true;
-        save();
-      } else setNote("Say what the storyline is about first.");
+    if (!background.trim() && !momentId) {
+      setNote("Say what the storyline is about first.");
       return;
     }
     startDraft(async () => {
-      const result = await draftStory(momentId, about);
+      const result = await draftStory(momentId, background);
       if (!result.ok) {
         setNote(result.error);
         return;
@@ -90,7 +76,7 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
         setDestination(result.draft.destination);
         setThreads(result.draft.threads);
       });
-      setSavedAs(snapshot(result.draft.title, result.draft.question, result.draft.destination, result.draft.threads));
+      setSavedBackground(background);
       generated.current = true;
       form.current?.requestSubmit();
     });
@@ -100,6 +86,14 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
     <form ref={form} action={action} onBlur={saveIfChanged} className="mt-4 space-y-4">
       {momentId ? <input type="hidden" name="momentId" value={momentId} /> : null}
       {storyId ? <input type="hidden" name="storyId" value={storyId} /> : null}
+      {/* Written by Generate storyline; not shown (Tom, 2026-12-06). */}
+      <input type="hidden" name="title" value={title} />
+      <input type="hidden" name="question" value={question} />
+      <input type="hidden" name="destination" value={destination} />
+      <input type="hidden" name="state" value={initial?.state ?? "developing"} />
+      {threads.map((thread) => (
+        <input key={thread} type="hidden" name="threads" value={thread} />
+      ))}
       <div className="space-y-2">
         <label htmlFor="story-about" className="block text-sm font-semibold text-slate-700">
           {momentId ? "Anything to add? (optional)" : "What is the storyline about?"}
@@ -107,82 +101,19 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
         {/* Bigger, and drag the corner to resize (Tom, 2026-12-06: whole paragraphs go here). */}
         <textarea
           id="story-about"
-          rows={8}
-          value={about}
-          onChange={(event) => setAbout(event.target.value)}
-          placeholder="Getting books ready the day an investor's deal needs them."
-          className="block min-h-40 w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400"
+          name="background"
+          rows={10}
+          maxLength={8000}
+          value={background}
+          onChange={(event) => setBackground(event.target.value)}
+          placeholder="What happened, what's at stake, and what has to happen next. Just the facts."
+          className="block min-h-48 w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400"
         />
       </div>
-
-      <label className="block space-y-1">
-        <span className="text-sm font-semibold text-slate-700">Title</span>
-        <input
-          name="title"
-          required
-          maxLength={120}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
-        />
-      </label>
-      <label className="block space-y-1">
-        <span className="text-sm font-semibold text-slate-700">The question it answers over time</span>
-        <input
-          name="question"
-          maxLength={240}
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
-        />
-      </label>
-      <label className="block space-y-1">
-        <span className="text-sm font-semibold text-slate-700">Where it’s going</span>
-        <input
-          name="destination"
-          maxLength={300}
-          value={destination}
-          onChange={(event) => setDestination(event.target.value)}
-          placeholder="The lesson or talk this builds toward"
-          className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400"
-        />
-      </label>
-      <fieldset className="space-y-1">
-        <legend className="text-sm font-semibold text-slate-700">Threads</legend>
-        <div className="flex flex-wrap gap-2">
-          {THREADS.map((thread) => (
-            <label key={thread} className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800">
-              <input
-                type="checkbox"
-                name="threads"
-                value={thread}
-                checked={threads.includes(thread)}
-                onChange={(event) => {
-                  const next = event.target.checked ? [...threads, thread] : threads.filter((one) => one !== thread);
-                  flushSync(() => setThreads(next));
-                  if (storyId && title.trim()) {
-                    setSavedAs(snapshot(title, question, destination, next));
-                    form.current?.requestSubmit();
-                  }
-                }}
-              />
-              {THREAD_INFO[thread].name}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <label className="block space-y-1">
-        <span className="text-sm font-semibold text-slate-700">State</span>
-        <select name="state" defaultValue={initial?.state ?? "developing"} onChange={() => (storyId && title.trim() ? form.current?.requestSubmit() : undefined)} className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900">
-          {STORY_STATES.filter((one) => one !== "archived").map((one) => (
-            <option key={one} value={one}>{STATE_NAME[one]}</option>
-          ))}
-        </select>
-      </label>
       {state.error ? <p role="alert" className="text-sm font-semibold text-rose-700">{state.error}</p> : null}
       {note ? <p role="alert" className="text-sm text-amber-800">{note}</p> : null}
-      {storyId ? (
-        <p aria-live="polite" className="text-sm text-slate-500">{saving ? "Saving…" : state.savedId ? "Saved" : "Changes save when you leave a field."}</p>
+      {storyId && (saving || state.savedId) ? (
+        <p aria-live="polite" className="text-sm text-slate-500">{saving ? "Saving…" : "Saved"}</p>
       ) : null}
       <button
         type="button"

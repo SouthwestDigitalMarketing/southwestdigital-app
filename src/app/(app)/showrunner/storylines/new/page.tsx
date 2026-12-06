@@ -16,7 +16,7 @@ export default async function NewStoryPage({ searchParams }: {
   const { moment, back, title, question } = await searchParams;
   // Johnny's suggested storyline, to edit before adding (Edit next to "New: ..." in the Storyline list).
   const one = (value: string | string[] | undefined, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
-  const initial = one(title, 120) ? { title: one(title, 120), question: one(question, 240), destination: "", threads: [], state: "developing" } : undefined;
+  const initial = one(title, 120) ? { title: one(title, 120), question: one(question, 240), destination: "", background: "", threads: [], state: "developing" } : undefined;
   const momentId = typeof moment === "string" && isRowId(moment) ? moment : null;
   const backTo = safeBack(back) ?? "/showrunner/storylines";
   return (

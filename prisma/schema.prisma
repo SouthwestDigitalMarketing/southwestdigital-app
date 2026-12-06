@@ -2568,6 +2568,8 @@ model ShowrunnerStory {
   state       String             @default("open")
   /// Where it's going (Tom, 2026-12-06): the lesson or talk the storyline builds toward; Johnny frames episodes toward it.
   destination String?
+  /// What the storyline is about, in Tom's words (Tom, 2026-12-06): the facts Johnny drafts the storyline and journey from.
+  background  String?
   /// The hero's journey (Tom, 2026-12-06): eight video slots around the storyline (journey.ts).
   journey     Json?
   createdAt   DateTime           @default(now())

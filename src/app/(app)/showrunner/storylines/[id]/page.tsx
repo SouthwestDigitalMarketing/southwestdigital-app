@@ -29,6 +29,7 @@ export default async function EditStoryPage({ params, searchParams }: {
         title: true,
         question: true,
         destination: true,
+        background: true,
         threads: true,
         state: true,
         journey: true,
@@ -79,6 +80,7 @@ export default async function EditStoryPage({ params, searchParams }: {
           title: story.title,
           question: story.question ?? "",
           destination: story.destination ?? "",
+          background: story.background ?? "",
           threads: story.threads.filter((thread): thread is Thread => (THREADS as readonly string[]).includes(thread)),
           state: story.state,
         }}

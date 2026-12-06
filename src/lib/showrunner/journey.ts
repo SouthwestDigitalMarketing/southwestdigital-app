@@ -47,7 +47,7 @@ Draft one video idea per stage, in this order: ${STAGES.map((stage, at) => `${at
 Each idea is one or two plain sentences: what Tom does or tries in that video, the open question at stake, and what it means for a real estate investor. The last stage lands on "goingTo" (the lesson or talk).
 These are slots for videos not made yet: describe actions and questions ("Tom tries X: will it bring in investor calls?"), NEVER outcomes. Never say how many clients, how much money, or that something worked or failed; never dramatize hardship that did not happen (no "runs out of money"); never make the firm's own money trouble the story. A stage with a video in it describes only what that video is about.
 "videos" are videos already on this storyline (id, title): put each one in the stage it fits best by giving its id in that stage's "videoId" ("" for none; use each id at most once; never make up an id). A stage with a video gets an idea that describes that video.
-Plain words, 5th-grade reading level. Return only the requested JSON.`;
+Plain words, 5th-grade reading level.\nFACTS: "facts" is Tom's own account of the situation. Every idea must stay true to it (places, what broke, what he has, the money range he gave); never contradict it or add details it does not have. Return only the requested JSON.`;
 
 const jsonSchema = {
   type: "object",
@@ -63,13 +63,13 @@ const jsonSchema = {
 
 /** Johnny's draft of the eight slots. Keeps any slot that already has a video linked, and never invents a video id. */
 export async function draftJourney(
-  input: { title: string; question: string; destination: string; videos: { id: string; title: string }[]; current: Journey },
+  input: { title: string; question: string; destination: string; background?: string; videos: { id: string; title: string }[]; current: Journey },
   fetcher: typeof fetch = fetch,
 ): Promise<Journey> {
   const answer = await askJson(
     {
       instructions: GUIDANCE,
-      input: JSON.stringify({ storyline: input.title, question: input.question, goingTo: input.destination, videos: input.videos.slice(0, 20) }),
+      input: JSON.stringify({ storyline: input.title, question: input.question, goingTo: input.destination, facts: input.background ?? "", videos: input.videos.slice(0, 20) }),
       schema: jsonSchema,
       name: "hero_journey",
       maxTokens: 1500,
@@ -98,9 +98,9 @@ export async function draftJourney(
   };
 }
 
-type StoryInput = { title: string; question: string; destination: string };
+type StoryInput = { title: string; question: string; destination: string; background?: string };
 
-const RULES = `Describe actions and the open question at stake, NEVER outcomes: no counts of clients, no money amounts, nothing that worked or failed, no hardship that did not happen, never the firm's own money trouble as the story. One or two plain sentences, 5th-grade reading level, what it means for a real estate investor.`;
+const RULES = `Stay true to "facts", Tom's own account (never contradict it or add details it does not have). Describe actions and the open question at stake, NEVER outcomes: no counts of clients, no money amounts, nothing that worked or failed, no hardship that did not happen, never the firm's own money trouble as the story. One or two plain sentences, 5th-grade reading level, what it means for a real estate investor.`;
 
 function cleanIdea(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 400) : "";
@@ -116,6 +116,7 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
         storyline: input.title,
         question: input.question,
         goingTo: input.destination,
+        facts: input.background ?? "",
         slots: input.journey.slots.map((slot, at) => ({ stage: STAGES[at].name, idea: slot.idea })),
         replacing: input.journey.slots[input.index]?.idea ?? "",
       }),
@@ -148,6 +149,7 @@ export async function suggestCohesion(input: StoryInput & { journey: Journey; ch
         storyline: input.title,
         question: input.question,
         goingTo: input.destination,
+        facts: input.background ?? "",
         slots: input.journey.slots.map((slot, at) => ({ slot: at + 1, stage: STAGES[at].name, idea: slot.idea, hasVideo: Boolean(slot.planId) })),
       }),
       schema: { type: "object", additionalProperties: false, required: ["suggestions"], properties: { suggestions: { type: "array", items: { type: "string" } } } },
