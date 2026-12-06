@@ -49,7 +49,7 @@ export default async function EditStoryPage({ params, searchParams }: {
   // The videos in slots, for the wheel's Open video links.
   // The videos in slots: their real title (none until planned: the slot's title shows), status, provisional score (the
   // plan's estimate), and actual score (the scorecard's real total once the finished video is reviewed).
-  const videos: Record<string, { title: string | null; line: string; score: number | null; actual: number | null }> = {};
+  const videos: Record<string, { title: string | null; line: string; score: number | null; actual: number | null; filming: boolean }> = {};
   for (const plan of story.plans) {
     const latest = parseVersions(plan.versions).at(-1)?.plan;
     const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title ?? null;
@@ -61,6 +61,7 @@ export default async function EditStoryPage({ params, searchParams }: {
       line: `${cardDate(plan.createdAt)} · ${status?.url ? "Published" : plan.startedAt ? "Filming" : latest ? "Planned" : "Draft"}`,
       score: typeof phases.estimate.total === "number" ? Math.round(phases.estimate.total) : null,
       actual: total.real ? total.value : null,
+      filming: Boolean(plan.startedAt || status),
     };
   }
   const tabHref = (one: string) => `/showrunner/storylines/${encodeURIComponent(id)}?tab=${one}${query.back ? `&back=${encodeURIComponent(backTo)}` : ""}`;

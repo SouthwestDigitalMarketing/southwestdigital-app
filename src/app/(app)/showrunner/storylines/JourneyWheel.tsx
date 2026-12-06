@@ -20,7 +20,7 @@ import { DirectionSheet } from "./DirectionSheet";
  * Make this video / Open video. Hovering a slot selects it (the whole panel follows). Draft the journey fills the ideas.
  */
 /** A slot's video: its real title (null until planned), status, provisional score, and actual (scorecard) score. */
-type VideoInfo = { title: string | null; line: string; score: number | null; actual: number | null };
+type VideoInfo = { title: string | null; line: string; score: number | null; actual: number | null; filming: boolean };
 
 /** The Overview: a stop in the cycle between the last slot and the first (Tom, 2026-12-06). */
 const OVERVIEW = STAGES.length;
@@ -211,7 +211,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
                 </div>
               </div>
             ) : null}
-            <SlotIdea key={`${open}-${slot.idea}-${slot.input}`} storyId={storyId} index={open} input={slot.input} locked={Boolean(slot.planId)} />
+            <SlotIdea key={`${open}-${slot.idea}-${slot.input}`} storyId={storyId} index={open} input={slot.input} locked={Boolean(video?.filming)} />
             {video ? (
               <Link
                 href={`/showrunner/video/${encodeURIComponent(slot.planId as string)}`}
