@@ -82,6 +82,25 @@ export async function startVideo() {
   redirect(`/showrunner/video/${encodeURIComponent(row.id)}?phase=map`);
 }
 
+/**
+ * Discard (Tom, 2026-12-05): a video still in Planning can be thrown away. The line is Start filming: once a plan has
+ * gone to ripley (startedAt set) it is a real video and stays. Ideas that pointed at it keep their text (SetNull).
+ */
+export async function discardVideo(planId: string): Promise<{ ok: boolean; error?: string }> {
+  if (!PLAN_ID.test(planId)) return { ok: false, error: "That video was not found." };
+  try {
+    const context = await videoContext();
+    const { count } = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerPlan.deleteMany({ where: { id: planId, brandId: context.brandId, startedAt: null } }),
+    );
+    if (!count) return { ok: false, error: "This video is already filmed, so it stays." };
+  } catch (error) {
+    return { ok: false, error: message(error) };
+  }
+  revalidatePath("/showrunner/editor");
+  return { ok: true };
+}
+
 export type PlanVideoState = { error: string | null };
 
 /**
