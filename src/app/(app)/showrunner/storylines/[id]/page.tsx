@@ -70,7 +70,7 @@ export default async function EditStoryPage({ params, searchParams }: {
               tab === one ? "border-slate-300 border-b-white bg-white text-slate-900" : "border-slate-200 bg-slate-100 text-slate-500 hover:text-slate-800"
             }`}
           >
-            {one === "details" ? "Details" : "Hero’s journey"}
+            {one === "details" ? "Idea" : "Hero’s journey"}
           </Link>
         ))}
       </nav>
