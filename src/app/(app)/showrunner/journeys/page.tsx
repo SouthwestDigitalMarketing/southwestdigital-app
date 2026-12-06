@@ -46,7 +46,7 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
               {stories.map((story) => (
                 <tr
                   key={story.id}
-                  className="align-top"
+                  className="align-middle"
                   // Just added or edited: the row flashes green and fades (Tom, 2026-12-06).
                   style={story.id === added ? { animation: "story-added 3.5s ease-out" } : undefined}
                 >
