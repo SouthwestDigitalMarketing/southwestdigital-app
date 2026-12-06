@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Mic, Plus } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
@@ -10,10 +10,9 @@ import { existingPlanIds, plansInPlanning } from "@/lib/showrunner/phase-load";
 import { isWaitingForYou } from "@/lib/showrunner/production";
 import { isInProgressSend, listedVideos, videoListStatus, videoListTitle } from "@/lib/showrunner/video-list";
 import { createBrandDataContext } from "@/lib/tenancy/context";
-import { startVideo } from "../video/actions";
+import { startVideo, startVideoFromMoment } from "../video/actions";
 import { DiscardVideo } from "./DiscardVideo";
 import { Editorial } from "./Editorial";
-import { CaptureForm } from "../moment/CaptureForm";
 import { listOpenMoments, listStories, loadTalkCounts } from "@/lib/showrunner/moment-load";
 import { TALK_GOAL } from "@/lib/showrunner/talks";
 
@@ -55,9 +54,12 @@ export default async function EditorPage() {
           <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
         </Link>
       ) : null}
-      <div className="mt-3">
-        <CaptureForm forPlan={null} collapsed />
-      </div>
+      {/* What just happened? starts a new video and opens its Spark step with the mic on (Tom, 2026-12-06). */}
+      <form action={startVideoFromMoment} className="mt-3">
+        <PendingButton className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700">
+          <Mic size={18} aria-hidden="true" /> What just happened?
+        </PendingButton>
+      </form>
       <form action={startVideo} className="mt-2">
         <PendingButton className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50">
           <Plus size={16} aria-hidden="true" /> New video from scratch

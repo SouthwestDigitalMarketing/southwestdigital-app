@@ -53,8 +53,8 @@ export async function savePhaseState(planId: string, patch: PhaseStatePatch): Pr
   }
 }
 
-/** New video (Tom, 2026-12-05): an empty plan that opens on the Spark phase (the idea generator). */
-export async function startVideo() {
+/** An empty plan for this user (a double tap or retry within 2 minutes reuses the one just made). */
+async function emptyPlanId(): Promise<string> {
   const context = await videoContext();
   if (!checkRateLimit(`showrunner-video-new:${context.actorUserId}`, 60, 60 * 60_000).allowed) {
     throw new Error("Too many new videos this hour. Try again later.");
@@ -67,6 +67,7 @@ export async function startVideo() {
         createdById: context.actorUserId,
         concept: "",
         startedAt: null,
+        moments: { none: {} }, // not one that already holds a What just happened?
         createdAt: { gte: new Date(Date.now() - 2 * 60_000) },
       },
       orderBy: { createdAt: "desc" },
@@ -79,7 +80,22 @@ export async function startVideo() {
     });
   });
   revalidatePath("/showrunner/editor");
-  redirect(`/showrunner/video/${encodeURIComponent(row.id)}?phase=ideas`);
+  return row.id;
+}
+
+/** New video (Tom, 2026-12-05): an empty plan that opens on the Spark step. */
+export async function startVideo() {
+  const id = await emptyPlanId();
+  redirect(`/showrunner/video/${encodeURIComponent(id)}?phase=ideas`);
+}
+
+/**
+ * What just happened? on the Videos page (Tom, 2026-12-06): a new video, opened on its Spark step with the capture
+ * box open and the mic on, so the take shows inside the video's steps.
+ */
+export async function startVideoFromMoment() {
+  const id = await emptyPlanId();
+  redirect(`/showrunner/video/${encodeURIComponent(id)}?phase=ideas&capture=1`);
 }
 
 /**

@@ -53,22 +53,36 @@ async function takeFor(context: BrandDataContext, text: string, note: string | n
 
 export type MomentFormState = { error: string | null };
 
+/** The video's Spark step: where a moment captured inside a video shows Johnny's take (Tom, 2026-12-06). */
+const sparkOf = (planId: string) => `/showrunner/video/${encodeURIComponent(planId)}?phase=ideas`;
+
 /**
- * What just happened? Saves Tom's words first (nothing is lost if Johnny is down), then asks Johnny for his take and
- * opens the moment. Form field: text.
+ * What just happened? Saves Tom's words first (nothing is lost if Johnny is down), then asks Johnny for his take.
+ * Inside a video (forPlan, a plan not sent to filming) the moment is linked to that video and the page stays on its
+ * Spark step, where the take shows (Tom, 2026-12-06: no leaving the stepper). Without one it opens the moment page.
+ * Form fields: text, forPlan.
  */
 export async function captureMoment(_state: MomentFormState, data: FormData): Promise<MomentFormState> {
   const text = cleanMomentText(data.get("text"));
   if (text.length < 10) return { error: "Say a little more about what happened." };
+  const asked = String(data.get("forPlan") ?? "");
   const context = await momentContext();
   if (!checkRateLimit(`showrunner-moment:${context.actorUserId}`, 40, 60 * 60_000).allowed) {
     return { error: "Too many this hour. Try again later." };
   }
   let id: string;
+  let planId: string | null = null;
   try {
-    const row = await withBrandDataTransaction(context, (tx) =>
-      tx.showrunnerMoment.create({ data: { brandId: context.brandId, text, createdById: context.actorUserId }, select: { id: true } }),
-    );
+    const row = await withBrandDataTransaction(context, async (tx) => {
+      const plan = isRowId(asked)
+        ? await tx.showrunnerPlan.findFirst({ where: { id: asked, brandId: context.brandId, startedAt: null }, select: { id: true } })
+        : null;
+      planId = plan?.id ?? null;
+      return tx.showrunnerMoment.create({
+        data: { brandId: context.brandId, text, planId, createdById: context.actorUserId },
+        select: { id: true },
+      });
+    });
     id = row.id;
   } catch (error) {
     return { error: message(error) };
@@ -77,11 +91,14 @@ export async function captureMoment(_state: MomentFormState, data: FormData): Pr
     const assessment = await takeFor(context, text, null, null);
     await withBrandDataTransaction(context, (tx) => tx.showrunnerMoment.update({ where: { id }, data: { assessment } }));
   } catch {
-    // Saved without a take: the moment page offers Ask Johnny again.
+    // Saved without a take: the take screen offers Ask Johnny again.
   }
   revalidatePath("/showrunner/editor");
-  const forPlan = String(data.get("forPlan") ?? "");
-  redirect(`/showrunner/moment/${encodeURIComponent(id)}${isRowId(forPlan) ? `?plan=${encodeURIComponent(forPlan)}` : ""}`);
+  if (planId) {
+    revalidatePath(`/showrunner/video/${planId}`);
+    redirect(sparkOf(planId));
+  }
+  redirect(`/showrunner/moment/${encodeURIComponent(id)}`);
 }
 
 /**
@@ -96,12 +113,14 @@ export async function askAgain(_state: MomentFormState, data: FormData): Promise
   if (!checkRateLimit(`showrunner-moment:${context.actorUserId}`, 40, 60 * 60_000).allowed) {
     return { error: "Too many this hour. Try again later." };
   }
+  let planId: string | null = null;
   try {
     const row = await withBrandDataTransaction(context, (tx) =>
-      tx.showrunnerMoment.findFirst({ where: { id, brandId: context.brandId }, select: { text: true, assessment: true, planId: true } }),
+      tx.showrunnerMoment.findFirst({ where: { id, brandId: context.brandId }, select: { text: true, assessment: true, planId: true, decision: true } }),
     );
     if (!row) return { error: "That moment is gone." };
-    if (row.planId) return { error: "This one is already a video." };
+    if (row.decision === "make") return { error: "This one is already a video." };
+    planId = row.planId;
     // Tom's note joins the record so the next take, and the video if he makes one, see it.
     const text = note ? `${row.text}\n\nLater (${new Date().toISOString().slice(0, 10)}): ${note}`.slice(0, 8000) : row.text;
     const assessment = await takeFor(context, text, note, parseAssessment(row.assessment));
@@ -112,17 +131,18 @@ export async function askAgain(_state: MomentFormState, data: FormData): Promise
     return { error: message(error) };
   }
   revalidatePath(`/showrunner/moment/${id}`);
+  if (planId) revalidatePath(`/showrunner/video/${planId}`);
   revalidatePath("/showrunner/editor");
   return { error: null };
 }
 
 /**
- * Tom's call. Make it starts a new video with Johnny's angle and Tom's words in the brain dump and opens its Idea
- * phase. Keep for later and Make it put the moment on a storyline: an existing one ("story" = its id), Johnny's new
- * one ("story" = "new"), or none (""). Drop just closes it. forPlan: started from Spark inside a video; Make it fills that
- * video (if it is still empty and not filmed) instead of starting another.
+ * Tom's call. Make it puts Johnny's angle and Tom's words in a video's brain dump and opens its Idea step: the video
+ * the moment was captured in, if it is still not planned and not filmed, else a new one. Keep for later and Make it put
+ * the moment on a storyline: an existing one ("story" = its id), Johnny's new one ("story" = "new"), or none ("").
+ * Keep for later and Drop go back to Videos; the video the moment was captured in is thrown away if it is still empty.
  */
-export async function decideMoment(id: string, decision: Decision, forPlan: string | null, data: FormData) {
+export async function decideMoment(id: string, decision: Decision, data: FormData) {
   if (!isRowId(id) || !(DECISIONS as readonly string[]).includes(decision)) throw new Error("That did not make sense. Reload and try again.");
   const choice = String(data.get("story") ?? "");
   const context = await momentContext();
@@ -130,10 +150,10 @@ export async function decideMoment(id: string, decision: Decision, forPlan: stri
     await tx.$queryRaw`SELECT "id" FROM "ShowrunnerMoment" WHERE "id" = ${id} FOR UPDATE`;
     const row = await tx.showrunnerMoment.findFirst({
       where: { id, brandId: context.brandId },
-      select: { text: true, assessment: true, planId: true, storyId: true },
+      select: { text: true, assessment: true, planId: true, storyId: true, decision: true },
     });
     if (!row) throw new Error("That moment is gone.");
-    if (row.planId) return row.planId; // a double tap on Make it opens the same video
+    if (row.decision === "make" && row.planId) return row.planId; // a double tap on Make it opens the same video
     const assessment = parseAssessment(row.assessment);
     let storyId: string | null = row.storyId;
     if (decision !== "drop") {
@@ -160,21 +180,33 @@ export async function decideMoment(id: string, decision: Decision, forPlan: stri
       }
     }
     let planId: string | null = null;
-    if (decision === "make" && forPlan && isRowId(forPlan)) {
-      const { count } = await tx.showrunnerPlan.updateMany({
-        where: { id: forPlan, brandId: context.brandId, startedAt: null, concept: "" },
-        data: { concept: momentConcept(row.text, assessment) },
+    if (decision === "make") {
+      const concept = momentConcept(row.text, assessment);
+      if (row.planId) {
+        // The video it was captured in, unless it has been planned or filmed since.
+        const { count } = await tx.showrunnerPlan.updateMany({
+          where: { id: row.planId, brandId: context.brandId, startedAt: null, versions: { equals: [] } },
+          data: { concept },
+        });
+        if (count) planId = row.planId;
+      }
+      if (!planId) {
+        const plan = await tx.showrunnerPlan.create({
+          data: { brandId: context.brandId, concept, versions: [], createdById: context.actorUserId },
+          select: { id: true },
+        });
+        planId = plan.id;
+      }
+    } else if (row.planId) {
+      // Not making it now: the empty video it was captured in goes (the moment keeps its words; planId clears).
+      await tx.showrunnerPlan.deleteMany({
+        where: { id: row.planId, brandId: context.brandId, startedAt: null, concept: "", versions: { equals: [] } },
       });
-      if (count) planId = forPlan;
     }
-    if (decision === "make" && !planId) {
-      const plan = await tx.showrunnerPlan.create({
-        data: { brandId: context.brandId, concept: momentConcept(row.text, assessment), versions: [], createdById: context.actorUserId },
-        select: { id: true },
-      });
-      planId = plan.id;
-    }
-    await tx.showrunnerMoment.update({ where: { id }, data: { decision, decidedAt: new Date(), storyId, planId } });
+    await tx.showrunnerMoment.update({
+      where: { id },
+      data: { decision, decidedAt: new Date(), storyId, ...(decision === "make" ? { planId } : {}) },
+    });
     return planId;
   });
   revalidatePath("/showrunner/editor");

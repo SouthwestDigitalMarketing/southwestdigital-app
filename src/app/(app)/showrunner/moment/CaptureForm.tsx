@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Mic, Square } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { recognitionCtor, transcriptOf, type Recognition } from "@/components/showrunner/speech";
@@ -25,7 +26,9 @@ export function CaptureForm({ forPlan, collapsed = false }: { forPlan: string | 
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
-  const [open, setOpen] = useState(!collapsed);
+  // ?capture=1 (What just happened? on the Videos page made this video): open at once, mic on.
+  const capture = useSearchParams().get("capture") === "1";
+  const [open, setOpen] = useState(!collapsed || capture);
   const recognition = useRef<Recognition | null>(null);
   const before = useRef("");
   const box = useRef<HTMLTextAreaElement>(null);
@@ -73,10 +76,10 @@ export function CaptureForm({ forPlan, collapsed = false }: { forPlan: string | 
   }
 
   useEffect(() => {
-    if (!collapsed) start();
+    if (!collapsed || capture) start();
     return () => recognition.current?.abort();
     // Start once, when the screen opens (the collapsed form waits for its button).
-  }, [collapsed]);
+  }, [collapsed, capture]);
 
   if (!open) {
     return (
