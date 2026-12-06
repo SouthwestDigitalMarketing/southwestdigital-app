@@ -26,8 +26,7 @@ export default async function NewStoryPage({ searchParams }: {
       <Link href={backTo} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-slate-600">
         <ChevronLeft size={16} aria-hidden="true" /> Back
       </Link>
-      <h1 className="mt-1 text-xl font-semibold text-slate-900">New storyline</h1>
-      <p className="mt-1 text-sm text-slate-600">A question that runs across several videos, moved forward by real events.</p>
+      <h1 className="sr-only">New storyline</h1>
       <StoryForm momentId={momentId} back={backTo} initial={initial} />
     </div>
   );
