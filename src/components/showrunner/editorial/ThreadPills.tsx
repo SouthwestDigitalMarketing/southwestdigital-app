@@ -7,10 +7,10 @@ const STYLE: Record<Thread, string> = {
   evolution: "bg-amber-50 text-amber-900",
 };
 
-export function ThreadPills({ threads }: { threads: Thread[] }) {
+export function ThreadPills({ threads, nowrap = false }: { threads: Thread[]; nowrap?: boolean }) {
   if (!threads.length) return null;
   return (
-    <span className="flex flex-wrap gap-1">
+    <span className={`flex gap-1 ${nowrap ? "flex-nowrap" : "flex-wrap"}`}>
       {threads.map((thread) => (
         <span key={thread} className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STYLE[thread]}`}>
           {THREAD_INFO[thread].name}

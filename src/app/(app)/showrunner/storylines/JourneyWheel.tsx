@@ -364,11 +364,14 @@ function Overview({ arc, journey, videos, onPick }: {
     <div className="space-y-3">
       <p className="text-base font-semibold leading-snug text-slate-900">{arc || "Draft the journey to see the arc."}</p>
       <div className="overflow-x-auto rounded-xl border border-slate-200">
-        <table className="w-full min-w-[480px] text-left text-sm">
+        {/* One line per episode (Tom, 2026-12-06). */}
+        <table className="w-full min-w-[520px] whitespace-nowrap text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
               <th scope="col" className="px-3 py-2">#</th>
               <th scope="col" className="px-3 py-2">Episode</th>
+              <th scope="col" className="px-3 py-2">Threads</th>
+              <th scope="col" className="px-3 py-2">Status</th>
               <th scope="col" className="px-3 py-2 text-center">Score</th>
             </tr>
           </thead>
@@ -380,15 +383,14 @@ function Overview({ arc, journey, videos, onPick }: {
                 <tr key={STAGES[at].id} onClick={() => onPick(at)} className="cursor-pointer align-middle hover:bg-slate-50">
                   <td className="px-3 py-2 font-semibold tabular-nums text-slate-500">{at + 1}</td>
                   <td className="px-3 py-2">
-                    <button type="button" onClick={() => onPick(at)} className="block text-left">
-                      <span className="block font-semibold text-slate-900">{STAGES[at].name}</span>
-                      {video ? <span className="line-clamp-1 text-slate-900">{video.title}</span> : null}
-                      <span className="mt-1 flex flex-wrap items-center gap-1">
-                        <ThreadPills threads={slot.threads} />
-                        <span className="text-xs text-slate-500">{video ? video.line : slot.idea ? "Not started" : "Empty"}</span>
-                      </span>
+                    <button type="button" onClick={() => onPick(at)} className="text-left font-semibold text-slate-900">
+                      {STAGES[at].name}
                     </button>
                   </td>
+                  <td className="px-3 py-2">
+                    <ThreadPills threads={slot.threads} nowrap />
+                  </td>
+                  <td className="px-3 py-2 text-xs text-slate-500">{video ? video.line : slot.idea ? "Not started" : "Empty"}</td>
                   <td className="px-3 py-2 text-center">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(score)}`}>{score ?? "–"}</span>
                   </td>
