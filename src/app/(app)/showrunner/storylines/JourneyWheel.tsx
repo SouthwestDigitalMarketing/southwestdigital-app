@@ -69,14 +69,14 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
       <div className="grid items-start gap-6 lg:grid-cols-2">
       <div className="relative mx-auto aspect-square w-full max-w-md" onMouseLeave={() => setHovered(null)}>
         <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 h-full w-full">
-          {/* On the Overview the ring becomes a solid navy circle joining every episode (Tom, 2026-12-06). */}
+          {/* On the Overview the ring turns solid, same color and weight, joining every episode (Tom, 2026-12-06). */}
           <circle
             cx="50"
             cy="50"
             r="38"
             fill="none"
-            stroke={selected === OVERVIEW ? "#0f172a" : "#cbd5e1"}
-            strokeWidth={selected === OVERVIEW ? 1.2 : 0.6}
+            stroke="#cbd5e1"
+            strokeWidth="0.6"
             strokeDasharray={selected === OVERVIEW ? undefined : "1.5 1.5"}
           />
         </svg>
