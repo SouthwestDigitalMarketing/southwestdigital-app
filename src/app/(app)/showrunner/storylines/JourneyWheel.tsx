@@ -152,6 +152,8 @@ export function JourneyWheel({ storyId, journey, videos }: {
       </section>
       </div>
 
+      {/* Only an empty journey offers a draft; once drafted, slots change one at a time (Tom, 2026-12-06: no re-draft). */}
+      {empty ? (
       <button
         type="button"
         disabled={drafting}
@@ -163,11 +165,12 @@ export function JourneyWheel({ storyId, journey, videos }: {
           })
         }
         className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-60 ${
-          empty ? "bg-[#ff0000] text-white hover:bg-red-700" : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+          "bg-[#ff0000] text-white hover:bg-red-700"
         }`}
       >
-        <Sparkles size={16} aria-hidden="true" /> {drafting ? "Drafting the journey…" : empty ? "Draft the journey" : "Re-draft every slot without a video"}
+        <Sparkles size={16} aria-hidden="true" /> {drafting ? "Drafting the journey…" : "Draft the journey"}
       </button>
+      ) : null}
       {draftError ? <p role="alert" className="text-sm text-rose-700">{draftError}</p> : null}
     </div>
   );
