@@ -1,0 +1,315 @@
+import { z } from "zod";
+import { askJson } from "./llm";
+
+/**
+ * The editorial layer (Tom, 2026-12-06, from the ChatGPT brief "Showrunner Editorial Framework"): Tom tells Johnny what
+ * just happened; Johnny says which of the three threads it serves, runs six gates, and recommends one of four outcomes.
+ * Event-driven, not calendar-driven: no quotas, no overdue tasks, no invented events. Tom makes every call.
+ *
+ * Moments are private. Their text reaches a script only when Tom taps Make it (momentConcept). No secrets, no client
+ * names or figures belong in this file.
+ */
+
+export const THREADS = ["mission", "craft", "evolution"] as const;
+export type Thread = (typeof THREADS)[number];
+
+export const THREAD_INFO: Record<Thread, { name: string; purpose: string }> = {
+  mission: { name: "The Mission", purpose: "Deliver 100 speaking engagements to real estate investors." },
+  craft: { name: "The Craft", purpose: "Master the discipline of real estate bookkeeping." },
+  evolution: { name: "The Evolution", purpose: "Build an exceptional real estate bookkeeping firm." },
+};
+
+export const GATES = ["audience", "organizer", "trust", "truth", "privacy", "narrative"] as const;
+export type Gate = (typeof GATES)[number];
+
+export const GATE_INFO: Record<Gate, { name: string; question: string }> = {
+  audience: { name: "Audience", question: "Would a landlord or real estate investor care?" },
+  organizer: { name: "Organizer", question: "Would an event organizer feel better about booking Tom?" },
+  trust: { name: "Client trust", question: "Would a serious investor still trust us with their books?" },
+  truth: { name: "Truth", question: "Is every claim backed, and does the story avoid misleading?" },
+  privacy: { name: "Confidentiality", question: "Are client names, documents, screens and private talks protected?" },
+  narrative: { name: "Narrative", question: "Does it move a thread forward and fit what viewers already know?" },
+};
+
+/** A failed gate here means the story would hurt the firm: never Make it, hold it privately at most. */
+const REPUTATION_GATES: readonly Gate[] = ["trust", "truth", "privacy"];
+
+/** Johnny's recommendation. "reframe" = real story, wrong first angle; he offers the better one. */
+export const OUTCOMES = ["make", "reframe", "later", "drop"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+
+export const OUTCOME_INFO: Record<Outcome, { name: string; meaning: string }> = {
+  make: { name: "Make it now", meaning: "A true, useful story is ready." },
+  reframe: { name: "Change the angle", meaning: "A real story, but the first angle is wrong." },
+  later: { name: "Keep it for later", meaning: "Not resolved yet. Held privately on a storyline." },
+  drop: { name: "Drop it", meaning: "No story worth telling. Nothing to do." },
+};
+
+/** Tom's call on a moment. Reframe is Johnny's word; Tom answers it with Make it, Keep for later or Drop. */
+export const DECISIONS = ["make", "later", "drop"] as const;
+export type Decision = (typeof DECISIONS)[number];
+
+export const STORY_STATES = ["open", "developing", "resolved", "archived"] as const;
+export type StoryState = (typeof STORY_STATES)[number];
+
+export const MOMENT_TEXT_MAX = 8000;
+export const MOMENT_NOTE_MAX = 2000;
+
+const line = (max: number) => z.string().trim().max(max);
+
+export const gateResultSchema = z.object({
+  gate: z.enum(GATES),
+  result: z.enum(["pass", "fail", "unsure"]),
+  reason: line(300),
+});
+export type GateResult = z.infer<typeof gateResultSchema>;
+
+export const assessmentSchema = z.object({
+  threads: z.array(z.enum(THREADS)).max(3),
+  /** An existing storyline id this moves forward, or null. */
+  storyId: z.string().max(40).nullable(),
+  /** A new storyline Johnny suggests when none fits (title empty = none). */
+  newStory: z.object({ title: line(120), question: line(240) }),
+  /** What a real estate investor would get from it. */
+  audienceValue: line(400),
+  angle: line(500),
+  title: line(100),
+  hook: line(300),
+  gates: z.array(gateResultSchema),
+  outcome: z.enum(OUTCOMES),
+  reason: line(500),
+  /** One short question for Tom when a fact that matters is missing, else "". */
+  question: line(300),
+  /** Set when the rules below overrode the model's outcome. */
+  overridden: z.string().max(300).optional(),
+  model: z.string().max(80),
+  at: z.string().max(40),
+});
+export type Assessment = z.infer<typeof assessmentSchema>;
+
+export function parseAssessment(value: unknown): Assessment | null {
+  const parsed = assessmentSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Hard gates, not a score (brief section 7): a failed gate can never be Make it. A failed reputation gate (trust,
+ * truth, confidentiality) holds the moment privately unless Johnny already dropped it; any other failed gate means
+ * the angle must change. Every gate always has a row, so the screen never hides one.
+ */
+export function enforceGates(assessment: Assessment): Assessment {
+  const byGate = new Map(assessment.gates.map((row) => [row.gate, row]));
+  const gates: GateResult[] = GATES.map((gate) => byGate.get(gate) ?? { gate, result: "unsure", reason: "Johnny did not say." });
+  const failed = gates.filter((row) => row.result === "fail").map((row) => row.gate);
+  let outcome = assessment.outcome;
+  let overridden: string | undefined;
+  if (failed.length && (outcome === "make" || outcome === "reframe")) {
+    const reputation = failed.filter((gate) => REPUTATION_GATES.includes(gate));
+    const next: Outcome = reputation.length ? "later" : "reframe";
+    if (next !== outcome) {
+      overridden = `Failed ${failed.map((gate) => GATE_INFO[gate].name).join(", ")}, so not ${OUTCOME_INFO[outcome].name.toLowerCase()}.`;
+      outcome = next;
+    }
+  }
+  return { ...assessment, gates, outcome, ...(overridden ? { overridden } : {}) };
+}
+
+/** Gates still unsure: Tom should look at these before he says Make it. */
+export function unsureGates(assessment: Assessment): Gate[] {
+  return assessment.gates.filter((row) => row.result === "unsure").map((row) => row.gate);
+}
+
+/** A storyline as Johnny sees it. */
+export type StoryBrief = { id: string; title: string; question: string | null; threads: string[]; state: string };
+
+export type AssessInput = {
+  text: string;
+  /** Tom's reply when he asks Johnny again ("try a different angle", an answer to his question). */
+  note?: string | null;
+  /** The previous take, when asking again. */
+  previous?: Pick<Assessment, "angle" | "title" | "outcome" | "reason" | "question"> | null;
+  stories: StoryBrief[];
+  /** Titles of videos already made or planned, so Johnny does not repeat one. */
+  made: string[];
+};
+
+export const EDITORIAL_GUIDANCE = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. Tom runs Bookkeeping Conroe, a small firm in Conroe, Texas, and is building The Real Estate Bookkeeper into a national brand.
+
+THE GOAL: deliver 100 speaking engagements to real estate investors. Credibility, relationships, clients and money are expected results of that, not substitute goals. Views alone are not the goal. Primary audience: landlords and real estate investors. Other bookkeepers are secondary. Event organizers are the gatekeepers.
+
+THE STORY: a Texas bookkeeper sets out to build a national real estate bookkeeping brand, one client, one improvement and one talk at a time. Human, ambitious, useful and professionally credible; never a desperate diary, never a lecture series.
+
+THE THREE THREADS (use these ids):
+- "mission" (The Mission): the road to 100 talks. Outreach, invitations, building the talk, rejections, relationships, talks given, milestones.
+- "craft" (The Craft): mastering real estate bookkeeping. Accounting discoveries, client problems, investor reporting, demonstrations, expert advice, outcomes.
+- "evolution" (The Evolution): building an exceptional firm. Service improvements, communication, technology, feedback, new capabilities, systems, skills, advisors.
+A moment may serve one, two or three threads, or none.
+
+THE BUSINESS IS NOT THE STORY: Marketing (awareness, qualification, presentation, offer, conversion) and Innovation (onboarding, monthly bookkeeping, reporting, communication, continuous improvement) describe what happened. The threads describe the story the audience experiences. Do not force every business activity into a video.
+
+YOUR JOB: Tom tells you something that really happened. Decide whether it is a story worth telling, and how.
+
+THE SIX GATES (each "pass", "fail" or "unsure", with a one-line reason):
+- "audience": would a landlord or real estate investor care? Is it fit for an investor seminar, or does it clearly move the speaking mission?
+- "organizer": would a credible event organizer feel MORE comfortable putting Tom on stage after seeing this?
+- "trust": would a serious investor feel at least as confident handing us their books?
+- "truth": are the story, evidence and any achievements supported by what Tom said? Would the edit mislead?
+- "privacy": are client identities, documents, account numbers, screens, conversations and contract terms protected, with permission where needed?
+- "narrative": does it move a thread forward and fit what viewers already know?
+A strong hook never makes up for a failed gate. When unsure, say "unsure" and ask Tom one short question.
+
+THE FOUR OUTCOMES ("outcome"):
+- "make": a credible, relevant story is ready now.
+- "reframe": there is a real story, but Tom's first angle is wrong. Give the better angle in "angle".
+- "later": an unresolved event may become a worthwhile story. Keep it private on a storyline until something real happens.
+- "drop": nothing worth telling, or no acceptable framing. Do not invent alternatives just to have something.
+
+RULES:
+- Never invent facts, achievements, client results, numbers or speaking counts. Keep what Tom confirmed apart from guesses. Use "[our number]" for any number he did not give.
+- Do not make the firm's own money trouble, late payments or weaknesses that undercut the professional promise into entertainment. Vulnerability is fine about ambition, rejection and learning.
+- Do not turn an event into generic business advice or a loose analogy just to fill a slot. A real story beats a contrived lesson.
+- Never attack a competitor or a former bookkeeper.
+- No absolute promises (error-free, always within an hour).
+- Respect that Tom will not keep a calendar: several videos one day and none the next is fine.
+
+EXAMPLE: "More than half the clients have not paid this month and cash is tight." Do NOT make it ("I'm a bookkeeper, so why am I broke?" hurts trust; "how to stop chasing payments" is generic and not for investors; a rent-collection analogy is contrived). Outcome "later", thread "evolution", storyline about dependable billing. Revisit only if a real, proven improvement comes of it.
+EXAMPLE: "An investor needed current statements fast for a property closing and we delivered." Threads craft + evolution. Angle: what current books make possible when a deal shows up. "make" only if it really happened and the client agreed or it is fully anonymized; otherwise "unsure" on privacy and ask.
+
+WHAT YOU GET (JSON): "happened" is Tom's own words. "note" is his reply when he asks you again, and "previous" your last take. "storylines" are the open storylines (id, title, question, threads, state). "made" are titles of videos already made or planned.
+
+WHAT YOU RETURN:
+- "threads": the thread ids this serves (may be empty).
+- "storyId": the id of one storyline in "storylines" this moves forward, or "" if none fits. Never make up an id.
+- "newStory": when no storyline fits but this could become one, {"title", "question"}; else both "".
+- "audienceValue": one sentence: what a real estate investor gets from it ("" if nothing).
+- "angle": one or two sentences: the story to tell, from the investor's side.
+- "title": a working title under 50 characters, honest, specific ("" for drop).
+- "hook": the first sentence Tom would say on camera ("" for drop or later).
+- "gates": all six gates, in the order above.
+- "outcome" and "reason" (one or two plain sentences Tom will read on his phone).
+- "question": one short question for Tom when a missing fact changes the call, else "".
+Plain words, short sentences, 5th-grade reading level. Return only the requested JSON.`;
+
+const str = { type: "string" } as const;
+export const assessmentJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["threads", "storyId", "newStory", "audienceValue", "angle", "title", "hook", "gates", "outcome", "reason", "question"],
+  properties: {
+    threads: { type: "array", items: { type: "string", enum: [...THREADS] } },
+    storyId: str,
+    newStory: { type: "object", additionalProperties: false, required: ["title", "question"], properties: { title: str, question: str } },
+    audienceValue: str,
+    angle: str,
+    title: str,
+    hook: str,
+    gates: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["gate", "result", "reason"],
+        properties: { gate: { type: "string", enum: [...GATES] }, result: { type: "string", enum: ["pass", "fail", "unsure"] }, reason: str },
+      },
+    },
+    outcome: { type: "string", enum: [...OUTCOMES] },
+    reason: str,
+    question: str,
+  },
+} as const;
+
+const rawSchema = z.object({
+  threads: z.array(z.string()).default([]),
+  storyId: z.string().default(""),
+  newStory: z.object({ title: z.string().default(""), question: z.string().default("") }).default({ title: "", question: "" }),
+  audienceValue: z.string().default(""),
+  angle: z.string().default(""),
+  title: z.string().default(""),
+  hook: z.string().default(""),
+  gates: z.array(z.object({ gate: z.string(), result: z.string(), reason: z.string().default("") })).default([]),
+  outcome: z.string(),
+  reason: z.string().default(""),
+  question: z.string().default(""),
+});
+
+const cut = (value: string, max: number) => value.replace(/\s+/g, " ").trim().slice(0, max);
+
+/** The model's JSON, made safe: unknown threads, gates and storyline ids are dropped; the gate rules applied. */
+export function toAssessment(raw: string, model: string, stories: StoryBrief[], at = new Date()): Assessment {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    throw new Error("Johnny's answer was not readable. Try again.");
+  }
+  const parsed = rawSchema.safeParse(json);
+  if (!parsed.success) throw new Error("Johnny's answer was missing parts. Try again.");
+  const data = parsed.data;
+  const outcome = (OUTCOMES as readonly string[]).includes(data.outcome) ? (data.outcome as Outcome) : null;
+  if (!outcome) throw new Error("Johnny did not say what to do with it. Try again.");
+  const threads = [...new Set(data.threads.filter((thread): thread is Thread => (THREADS as readonly string[]).includes(thread)))];
+  const storyId = stories.some((story) => story.id === data.storyId) ? data.storyId : null;
+  const gates = data.gates.flatMap((row): GateResult[] =>
+    (GATES as readonly string[]).includes(row.gate) && ["pass", "fail", "unsure"].includes(row.result)
+      ? [{ gate: row.gate as Gate, result: row.result as GateResult["result"], reason: cut(row.reason, 300) }]
+      : [],
+  );
+  return enforceGates({
+    threads,
+    storyId,
+    newStory: storyId ? { title: "", question: "" } : { title: cut(data.newStory.title, 120), question: cut(data.newStory.question, 240) },
+    audienceValue: cut(data.audienceValue, 400),
+    angle: cut(data.angle, 500),
+    title: cut(data.title, 100),
+    hook: cut(data.hook, 300),
+    gates,
+    outcome,
+    reason: cut(data.reason, 500),
+    question: cut(data.question, 300),
+    model: model.slice(0, 80),
+    at: at.toISOString(),
+  });
+}
+
+/** Johnny's take on one moment (about 10-30 seconds). Throws a plain message when no model can answer. */
+export async function assessMoment(input: AssessInput, fetcher: typeof fetch = fetch): Promise<Assessment> {
+  const stories = input.stories.slice(0, 40);
+  const payload = {
+    happened: input.text.slice(0, MOMENT_TEXT_MAX),
+    note: input.note?.slice(0, MOMENT_NOTE_MAX) || "",
+    previous: input.previous ?? null,
+    storylines: stories.map((story) => ({ id: story.id, title: story.title, question: story.question ?? "", threads: story.threads, state: story.state })),
+    made: input.made.slice(0, 60),
+  };
+  const answer = await askJson(
+    { instructions: EDITORIAL_GUIDANCE, input: JSON.stringify(payload), schema: assessmentJsonSchema, name: "editorial_take", maxTokens: 2500 },
+    fetcher,
+  );
+  return toAssessment(answer.raw, answer.model, stories);
+}
+
+/**
+ * Make it: what goes in the new video's brain dump. Johnny's angle first, then Tom's own words, so planVideo has both.
+ * This is the only path from a private moment into a script, and it runs only on Tom's tap.
+ */
+export function momentConcept(text: string, assessment: Assessment | null): string {
+  if (!assessment) return text.slice(0, 50000);
+  const threads = assessment.threads.map((thread) => THREAD_INFO[thread].name).join(" + ");
+  const parts = [
+    assessment.title ? `Working title: ${assessment.title}` : "",
+    assessment.angle ? `Angle: ${assessment.angle}` : "",
+    assessment.audienceValue ? `What an investor gets: ${assessment.audienceValue}` : "",
+    threads ? `Thread: ${threads}` : "",
+    assessment.hook ? `First line: ${assessment.hook}` : "",
+    `What happened (Tom's words):\n${text}`,
+  ];
+  return parts.filter(Boolean).join("\n").slice(0, 50000);
+}
+
+export function cleanMomentText(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\r\n/g, "\n").trim().slice(0, MOMENT_TEXT_MAX) : "";
+}
+
+export function isRowId(id: unknown): id is string {
+  return typeof id === "string" && /^[a-z0-9]{20,40}$/.test(id);
+}
