@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Dices, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Dices, MessageSquareText, Sparkles } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STAGES, type Journey } from "@/lib/showrunner/journey";
 import type { Thread } from "@/lib/showrunner/editorial";
@@ -10,6 +10,7 @@ import { ThreadPills } from "@/components/showrunner/editorial/ThreadPills";
 import { acceptSlotIdea, draftStoryJourney, rerollStorySlot, saveSlotIdea, settleSuggestions, startSlotVideo, type JourneyState } from "./actions";
 import type { SlotRead } from "@/lib/showrunner/journey";
 import { PixelHero } from "./PixelHero";
+import { DirectionSheet } from "./DirectionSheet";
 
 const START: JourneyState = { error: null };
 
@@ -244,7 +245,7 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
   const [candidate, setCandidate] = useState<SlotRead | null>(null);
   const [accepting, startAccept] = useTransition();
   // Change this episode (Tom, 2026-12-06): Tom tells Johnny what it should be instead; same preview as a re-roll.
-  const [direction, setDirection] = useState("");
+  const [directing, setDirecting] = useState(false);
   const [usedDirection, setUsedDirection] = useState("");
   const roll = (note = usedDirection) =>
     startRoll(async () => {
@@ -284,27 +285,26 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
           </button>
         )}
         {locked || candidate ? null : (
-          <div className="space-y-2 border-t border-slate-200 pt-3">
-            <label htmlFor={`direction-${index}`} className="block text-sm font-semibold text-slate-700">Change this episode</label>
-            <textarea
-              id={`direction-${index}`}
-              rows={3}
-              maxLength={1000}
-              value={direction}
-              onChange={(event) => setDirection(event.target.value)}
-              placeholder="What should this episode be instead? E.g. start at the beginning: when and how I bought the Rodeo."
-              className="block w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400"
-            />
-            <button
-              type="button"
-              disabled={rolling || saving || direction.trim().length < 5}
-              onClick={() => roll(direction.trim())}
-              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            >
-              {rolling && usedDirection ? "Rewriting…" : "Rewrite this episode"}
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={rolling || saving}
+            onClick={() => setDirecting(true)}
+            className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <MessageSquareText size={16} aria-hidden="true" /> {rolling && usedDirection ? "Rewriting…" : "Change this episode"}
+          </button>
         )}
+        {directing ? (
+          <DirectionSheet
+            episode={`${STAGES[index].name} · ${STAGES[index].plain}`}
+            busy={rolling}
+            onClose={() => setDirecting(false)}
+            onSubmit={(next) => {
+              setDirecting(false);
+              roll(next);
+            }}
+          />
+        ) : null}
         {candidate ? (
           <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Re-rolled idea</p>
@@ -324,7 +324,6 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
                     if (result.error) setRollError(result.error);
                     else {
                       setCandidate(null);
-                      setDirection("");
                     }
                   })
                 }
