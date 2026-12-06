@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
 import { pickIdea } from "@/app/(app)/showrunner/video/ideas-actions";
 import type { GeneratedIdea } from "@/lib/showrunner/idea-generator";
 import { Waiting } from "../script/Waiting";
@@ -150,12 +149,6 @@ export function IdeaCards({
         <Waiting label="Johnny is looking at the show and thinking." hint="Usually under a minute." />
       ) : null}
       {error && !loading ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
-      <Link
-        href={`${base}?phase=idea`}
-        className="flex min-h-11 items-center justify-center gap-1 text-sm font-semibold text-slate-600 underline underline-offset-2"
-      >
-        I have my own idea <ChevronRight size={16} aria-hidden="true" />
-      </Link>
     </div>
   );
 }
