@@ -34,7 +34,7 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th scope="col" className="px-3 py-2">Storyline</th>
-                <th scope="col" className="px-3 py-2 text-right">Videos</th>
+                <th scope="col" className="px-3 py-2 text-center">Videos</th>
                 <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -50,7 +50,7 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
                     <p className="font-semibold text-slate-900">{story.title}</p>
                     {story.question ? <p className="mt-0.5 text-slate-600">{story.question}</p> : null}
                   </td>
-                  <td className="px-3 py-3 text-right tabular-nums text-slate-700">{story.moments}</td>
+                  <td className="px-3 py-3 text-center tabular-nums text-slate-700">{story.moments}</td>
                   <td className="px-3 py-3">
                     <div className="flex items-center justify-end gap-2">
                       <form action={startVideoOnStory.bind(null, story.id)} className="flex">
