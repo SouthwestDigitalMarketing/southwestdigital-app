@@ -7,15 +7,18 @@ import { recognitionCtor, transcriptOf, type Recognition } from "@/components/sh
 
 /**
  * Change this episode (Tom, 2026-12-06): a pop-up with a large box and voice input. Tom says what the episode should be
- * instead; onSubmit hands it to Johnny (the slot then shows his rewrite as a preview).
+ * instead (his saved words for it fill the box); onSubmit hands it to Johnny (the slot then shows his rewrite as a
+ * preview, and accepting it saves these words with the episode).
  */
-export function DirectionSheet({ episode, busy, onSubmit, onClose }: {
+export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose }: {
   episode: string;
+  /** What Tom said for this episode before, to add to or correct. */
+  initial?: string;
   busy: boolean;
   onSubmit: (direction: string) => void;
   onClose: () => void;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initial);
   const [listening, setListening] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
   const recognition = useRef<Recognition | null>(null);
@@ -37,7 +40,7 @@ export function DirectionSheet({ episode, busy, onSubmit, onClose }: {
     before.current = box.current?.value.trim() ?? "";
     r.onresult = (event) => {
       const heard = transcriptOf(event.results).trim();
-      setText([before.current, heard].filter(Boolean).join(" ").slice(0, 1000));
+      setText([before.current, heard].filter(Boolean).join(" ").slice(0, 2000));
     };
     r.onerror = (event) => {
       if (event.error === "not-allowed" || event.error === "service-not-allowed") setMicNote("The microphone is blocked for this site. Allow it, or type instead.");
@@ -81,7 +84,7 @@ export function DirectionSheet({ episode, busy, onSubmit, onClose }: {
           ref={box}
           autoFocus
           rows={10}
-          maxLength={1000}
+          maxLength={2000}
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Start at the beginning: when and how I bought the Rodeo, and why it became the firm's work vehicle."

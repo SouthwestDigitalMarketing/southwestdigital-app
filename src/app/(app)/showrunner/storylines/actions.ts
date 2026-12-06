@@ -157,6 +157,8 @@ async function changeSlot(
   storyId: string,
   index: number,
   idea: (story: { title: string; question: string; destination: string; background: string; journey: Journey }) => Promise<SlotRead | string>,
+  /** Tom's own words for the episode, kept with it (null leaves them as they are). */
+  input: string | null = null,
 ): Promise<JourneyState> {
   if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found." };
   try {
@@ -175,7 +177,7 @@ async function changeSlot(
         : got;
     const journey: Journey = {
       ...story.journey,
-      slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, title: read.title || slot.title, fit: read.fit || slot.fit, idea: read.idea, threads: read.threads, score: read.score, suggestion: null } : slot)),
+      slots: story.journey.slots.map((slot, at) => (at === index ? { ...slot, input: input ?? slot.input, title: read.title || slot.title, fit: read.fit || slot.fit, idea: read.idea, threads: read.threads, score: read.score, suggestion: null } : slot)),
     };
     // The cohesion pass is optional: if Johnny cannot answer, the change still stands.
     const suggestions = await suggestCohesion({ ...story, journey, changed: index }).catch(() => null);
@@ -202,6 +204,7 @@ export async function saveSlotIdea(storyId: string, index: number, _state: Journ
  * re-rolls again, or cancels.
  */
 export async function rerollStorySlot(storyId: string, index: number, note = ""): Promise<{ error: string | null; read: SlotRead | null }> {
+  note = String(note ?? "").trim().slice(0, 2000);
   if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found.", read: null };
   try {
     const context = await storyContext();
@@ -210,15 +213,16 @@ export async function rerollStorySlot(storyId: string, index: number, note = "")
       tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { title: true, question: true, destination: true, background: true, journey: true } }),
     );
     if (!row) return { error: "That storyline is gone.", read: null };
-    const read = await rerollSlot({ title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey), index, note: String(note ?? "").trim().slice(0, 1000) });
+    const read = await rerollSlot({ title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey), index, note });
     return { error: null, read };
   } catch (error) {
     return { error: message(error), read: null };
   }
 }
 
-/** Accept a re-rolled idea: it replaces the slot, then the cohesion pass. */
-export async function acceptSlotIdea(storyId: string, index: number, read: SlotRead): Promise<JourneyState> {
+/** Accept a re-rolled idea: it replaces the slot (with Tom's own words, when he gave them), then the cohesion pass. */
+export async function acceptSlotIdea(storyId: string, index: number, read: SlotRead, input = ""): Promise<JourneyState> {
+  const words = String(input ?? "").replace(/\r\n/g, "\n").trim().slice(0, 2000);
   const clean: SlotRead = {
     title: String(read?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
     fit: String(read?.fit ?? "").replace(/\s+/g, " ").trim().slice(0, 300),
@@ -227,7 +231,7 @@ export async function acceptSlotIdea(storyId: string, index: number, read: SlotR
     score: typeof read?.score === "number" ? Math.max(0, Math.min(100, Math.round(read.score))) : null,
   };
   if (!clean.idea) return { error: "Nothing to accept." };
-  return changeSlot(storyId, index, async () => clean);
+  return changeSlot(storyId, index, async () => clean, words || null);
 }
 
 /** Apply Johnny's suggested update to one slot (index) or to every slot that has one (null), or dismiss them all. */

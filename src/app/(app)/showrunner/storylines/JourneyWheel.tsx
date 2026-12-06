@@ -208,7 +208,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
                 </div>
               </div>
             ) : null}
-            <SlotIdea key={`${open}-${slot.idea}`} storyId={storyId} index={open} idea={slot.idea} locked={Boolean(slot.planId)} />
+            <SlotIdea key={`${open}-${slot.idea}-${slot.input}`} storyId={storyId} index={open} idea={slot.idea} input={slot.input} locked={Boolean(slot.planId)} />
             {video ? (
               <Link
                 href={`/showrunner/video/${encodeURIComponent(slot.planId as string)}`}
@@ -255,7 +255,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
 }
 
 /** Edit the slot's idea directly, or Re-roll it; either one then asks Johnny for cohesion updates to the others. */
-function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: number; idea: string; locked: boolean }) {
+function SlotIdea({ storyId, index, idea, input, locked }: { storyId: string; index: number; idea: string; input: string; locked: boolean }) {
   const [state, action, saving] = useActionState(saveSlotIdea.bind(null, storyId, index), START);
   const [text, setText] = useState(idea);
   const [rolling, startRoll] = useTransition();
@@ -276,6 +276,25 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
     });
   return (
     <form action={action} className="mt-2 space-y-2">
+      {/* Tom's own words for the episode, in full (Tom, 2026-12-06: "I need a way to see/update my actual input"). */}
+      {input ? (
+        <div className="rounded-xl border border-slate-300 bg-white p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Your input</p>
+            {locked ? null : (
+              <button
+                type="button"
+                disabled={rolling || saving}
+                onClick={() => setDirecting(true)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                {rolling && usedDirection ? "Rewriting…" : "Edit"}
+              </button>
+            )}
+          </div>
+          <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{input}</p>
+        </div>
+      ) : null}
       <label htmlFor={`slot-${index}`} className="sr-only">The video idea for this slot</label>
       <textarea
         id={`slot-${index}`}
@@ -303,7 +322,7 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
             <Dices size={16} aria-hidden="true" /> {rolling && !usedDirection ? "Re-rolling…" : "Re-roll"}
           </button>
         )}
-        {locked || candidate ? null : (
+        {locked || candidate || input ? null : (
           <button
             type="button"
             disabled={rolling || saving}
@@ -316,6 +335,7 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
         {directing ? (
           <DirectionSheet
             episode={`${STAGES[index].name} · ${STAGES[index].plain}`}
+            initial={input}
             busy={rolling}
             onClose={() => setDirecting(false)}
             onSubmit={(next) => {
@@ -339,7 +359,7 @@ function SlotIdea({ storyId, index, idea, locked }: { storyId: string; index: nu
                 disabled={accepting || rolling}
                 onClick={() =>
                   startAccept(async () => {
-                    const result = await acceptSlotIdea(storyId, index, candidate);
+                    const result = await acceptSlotIdea(storyId, index, candidate, usedDirection);
                     if (result.error) setRollError(result.error);
                     else {
                       setCandidate(null);

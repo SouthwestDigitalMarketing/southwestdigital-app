@@ -31,6 +31,8 @@ const slotSchema = z.object({
   suggestion: z.string().trim().max(400).nullable().default(null),
   /** The threads this video serves (Tom, 2026-12-06: show the buckets each video aligns to). */
   threads: z.array(z.enum(THREADS)).default([]),
+  /** Tom's own words for this episode (Change this episode; Tom, 2026-12-06: "I need a way to see/update my actual input"). */
+  input: z.string().trim().max(2000).default(""),
   /** One sentence: how this episode serves the business goal and audience (Tom, 2026-12-06: the organizing element). */
   fit: z.string().trim().max(300).default(""),
   /** How much this video would move the goal, 0-100: the provisional goal score (the real video's score is the actual). */
@@ -46,7 +48,7 @@ export const journeySchema = z.object({
 export type Journey = z.infer<typeof journeySchema>;
 
 export function emptyJourney(): Journey {
-  return { slots: STAGES.map(() => ({ title: "", idea: "", fit: "", planId: null, suggestion: null, threads: [], score: null })), arc: "" };
+  return { slots: STAGES.map(() => ({ title: "", idea: "", input: "", fit: "", planId: null, suggestion: null, threads: [], score: null })), arc: "" };
 }
 
 export function parseJourney(value: unknown): Journey {
@@ -144,6 +146,7 @@ export async function draftJourney(
       if (videoId) used.add(videoId);
       return {
         title: cleanTitle(draft?.title),
+        input: now?.input ?? "", // Tom's own words stay with the slot through a redraft
         fit: cleanFit(draft?.fit),
         idea: (draft?.idea ?? "").replace(/\s+/g, " ").trim().slice(0, 400),
         planId: videoId,
@@ -182,7 +185,8 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
         facts: input.background ?? "",
         slots: input.journey.slots.map((slot, at) => ({ stage: STAGES[at].name, idea: slot.idea })),
         replacing: input.journey.slots[input.index]?.idea ?? "",
-        tomsDirection: (input.note ?? "").slice(0, 1000),
+        // Tom's direction now, else what he said for this episode before: always his facts.
+        tomsDirection: (input.note || input.journey.slots[input.index]?.input || "").slice(0, 2000),
       }),
       schema: {
         type: "object",
