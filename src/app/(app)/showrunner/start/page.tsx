@@ -25,40 +25,59 @@ export default async function StartPage() {
     <div className="px-4 py-5 sm:p-8">
       <h1 className="text-xl font-semibold text-slate-900">New video</h1>
       <p className="mt-1 text-sm text-slate-600">Which storyline does it move forward?</p>
-      <ul className="mt-4 grid gap-3 lg:grid-cols-2">
-        {stories.map((story) => (
-          <li key={story.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4">
-            <div className="flex-1">
-              <p className="text-base font-semibold text-slate-900">{story.title}</p>
-              {story.question ? <p className="mt-1 text-sm text-slate-600">{story.question}</p> : null}
-              {story.destination ? <p className="mt-1 text-sm text-slate-600"><b>Going to:</b> {story.destination}</p> : null}
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                <ThreadPills threads={story.threads.filter((thread): thread is Thread => (THREADS as readonly string[]).includes(thread))} />
-                <span>{story.moments} {story.moments === 1 ? "video idea" : "video ideas"} so far</span>
-              </div>
-            </div>
-            <div className="mt-3 flex gap-2">
-              <form action={startVideoOnStory.bind(null, story.id)} className="flex-1">
-                <PendingButton pendingText="Opening…" className="flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">
-                  New video on this storyline
-                </PendingButton>
-              </form>
-              <Link
-                href={`/showrunner/storylines/${encodeURIComponent(story.id)}?back=/showrunner/start`}
-                className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
-              >
-                Edit
-              </Link>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {stories.length === 0 ? <p className="mt-4 text-sm text-slate-500">No storylines yet. Start one: a question several videos will answer.</p> : null}
+      {stories.length ? (
+        // A table of storylines (Tom, 2026-12-06), the create button under it. Scrolls sideways on a narrow phone.
+        <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <tr>
+                <th scope="col" className="px-3 py-2">Storyline</th>
+                <th scope="col" className="px-3 py-2">Going to</th>
+                <th scope="col" className="px-3 py-2">Threads</th>
+                <th scope="col" className="px-3 py-2 text-right">Videos</th>
+                <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {stories.map((story) => (
+                <tr key={story.id} className="align-top">
+                  <td className="px-3 py-3">
+                    <p className="font-semibold text-slate-900">{story.title}</p>
+                    {story.question ? <p className="mt-0.5 text-slate-600">{story.question}</p> : null}
+                  </td>
+                  <td className="px-3 py-3 text-slate-600">{story.destination || "–"}</td>
+                  <td className="px-3 py-3">
+                    <ThreadPills threads={story.threads.filter((thread): thread is Thread => (THREADS as readonly string[]).includes(thread))} />
+                  </td>
+                  <td className="px-3 py-3 text-right tabular-nums text-slate-700">{story.moments}</td>
+                  <td className="px-3 py-3">
+                    <div className="flex justify-end gap-2">
+                      <form action={startVideoOnStory.bind(null, story.id)}>
+                        <PendingButton pendingText="Opening…" className="min-h-10 whitespace-nowrap rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800">
+                          New video
+                        </PendingButton>
+                      </form>
+                      <Link
+                        href={`/showrunner/storylines/${encodeURIComponent(story.id)}?back=/showrunner/start`}
+                        className="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
+                      >
+                        Edit
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-slate-500">No storylines yet. Start one: a question several videos will answer.</p>
+      )}
       <Link
         href="/showrunner/storylines/new?back=/showrunner/start"
         className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700"
       >
-        <Plus size={18} aria-hidden="true" /> New storyline
+        <Plus size={18} aria-hidden="true" /> Create new storyline
       </Link>
       <form action={startVideoOnStory.bind(null, "")} className="mt-3 text-center">
         <PendingButton pendingText="Opening…" className="min-h-11 text-sm font-semibold text-slate-600 underline underline-offset-2">
