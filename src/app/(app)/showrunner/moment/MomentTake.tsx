@@ -114,6 +114,7 @@ function Decide({ moment, take, stories }: { moment: Moment; take: Assessment | 
     <form className="space-y-2 pt-2">
       <label className="block text-sm font-semibold text-slate-700" htmlFor={`story-${moment.id}`}>Storyline</label>
       <select
+        key={take?.at ?? "none"}
         id={`story-${moment.id}`}
         name="story"
         defaultValue={suggested}

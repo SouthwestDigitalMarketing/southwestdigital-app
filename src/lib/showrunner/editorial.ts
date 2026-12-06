@@ -127,7 +127,7 @@ export type AssessInput = {
   /** Tom's reply when he asks Johnny again ("try a different angle", an answer to his question). */
   note?: string | null;
   /** The previous take, when asking again. */
-  previous?: Pick<Assessment, "angle" | "title" | "outcome" | "reason" | "question"> | null;
+  previous?: Pick<Assessment, "angle" | "title" | "outcome" | "reason" | "question" | "storyId" | "newStory"> | null;
   stories: StoryBrief[];
   /** Titles of videos already made or planned, so Johnny does not repeat one. */
   made: string[];
@@ -175,7 +175,7 @@ RULES:
 EXAMPLE: "More than half the clients have not paid this month and cash is tight." Do NOT make it ("I'm a bookkeeper, so why am I broke?" hurts trust; "how to stop chasing payments" is generic and not for investors; a rent-collection analogy is contrived). Outcome "later", thread "evolution", storyline about dependable billing. Revisit only if a real, proven improvement comes of it.
 EXAMPLE: "An investor needed current statements fast for a property closing and we delivered." Threads craft + evolution. Angle: what current books make possible when a deal shows up. "make" only if it really happened and the client agreed or it is fully anonymized; otherwise "unsure" on privacy and ask.
 
-WHAT YOU GET (JSON): "happened" is Tom's own words. "note" is his reply when he asks you again, and "previous" your last take. "storylines" are the open storylines (id, title, question, threads, state). "made" are titles of videos already made or planned.
+WHAT YOU GET (JSON): "happened" is Tom's own words. "note" is his reply when he asks you again, and "previous" your last take; keep its storyline ("storyId" or "newStory") unless the note changes what story this is. "storylines" are the open storylines (id, title, question, threads, state). "made" are titles of videos already made or planned.
 
 WHAT YOU RETURN:
 - "threads": the thread ids this serves (may be empty).
@@ -285,7 +285,16 @@ export async function assessMoment(input: AssessInput, fetcher: typeof fetch = f
     { instructions: EDITORIAL_GUIDANCE, input: JSON.stringify(payload), schema: assessmentJsonSchema, name: "editorial_take", maxTokens: 2500 },
     fetcher,
   );
-  return toAssessment(answer.raw, answer.model, stories);
+  return keepStory(toAssessment(answer.raw, answer.model, stories), input.previous ?? null);
+}
+
+/**
+ * Asking again must not lose the storyline (Tom, 2026-12-06: answering Johnny's question made the suggested storyline
+ * disappear): when the new take names none, the previous take's storyline or new-story suggestion carries over.
+ */
+export function keepStory(next: Assessment, previous: Pick<Assessment, "storyId" | "newStory"> | null): Assessment {
+  if (!previous || next.storyId || next.newStory.title) return next;
+  return { ...next, storyId: previous.storyId, newStory: previous.storyId ? { title: "", question: "" } : previous.newStory };
 }
 
 /**
