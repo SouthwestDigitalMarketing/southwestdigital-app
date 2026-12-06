@@ -39,7 +39,7 @@ export function IdeaForm({
     return null;
   };
   return (
-    <form action={action} className="rounded-2xl border border-slate-200 bg-white p-4">
+    <form action={action}>
       <input type="hidden" name="id" value={planId} />
       <label className="block">
         <span className="block text-lg font-semibold text-slate-900">What&apos;s the video about?</span>

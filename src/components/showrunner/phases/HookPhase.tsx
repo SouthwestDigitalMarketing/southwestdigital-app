@@ -33,7 +33,7 @@ export function HookPhase({ ctx }: PhaseProps) {
   const plan = ctx.plan;
   if (!plan) {
     return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+      <section className="text-sm text-slate-600">
         <h2 className="text-base font-semibold text-slate-900">No title options yet</h2>
         <p className="mt-1">Johnny writes them when you plan the video.</p>
         <Link href={`${base}?phase=idea`} className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white">

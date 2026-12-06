@@ -30,7 +30,7 @@ export function ScreensPhase({ ctx }: PhaseProps) {
         Nothing to film. ripley opens each screen in its browser and records it. QuickBooks uses the sample company, never a real client.
       </p>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-sm text-slate-700">
+      <div className="flex items-start gap-3 text-sm text-slate-700">
         <MonitorPlay size={20} className="mt-0.5 shrink-0 text-slate-500" aria-hidden="true" />
         <p>{captureLine(ctx.status?.details, Boolean(ctx.status))}</p>
       </div>
@@ -86,7 +86,7 @@ export function ScreensPhase({ ctx }: PhaseProps) {
           </ul>
         </ApprovalsProvider>
       ) : (
-        <p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+        <p className="text-sm text-slate-700">
           No screen recordings in the plan. Tell Johnny if a beat should show QuickBooks or another screen.
         </p>
       )}

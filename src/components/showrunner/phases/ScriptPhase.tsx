@@ -17,7 +17,7 @@ import { loadStoredScript, scriptContext } from "./script/server";
 export async function ScriptPhase({ ctx }: PhaseProps) {
   if (!ctx.plan) {
     return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+      <section className="text-sm text-slate-600">
         <h2 className="text-base font-semibold text-slate-900">No script yet</h2>
         <p className="mt-1">Plan the video first, then Johnny writes the script from the title you pick.</p>
         <Link

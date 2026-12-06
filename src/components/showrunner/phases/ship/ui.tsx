@@ -10,8 +10,9 @@ export function phaseHref(planId: string, phase: PhaseId): string {
   return `/showrunner/video/${encodeURIComponent(planId)}?phase=${phase}`;
 }
 
+/** A section of a Ship step. No border or fill (Tom, 2026-12-06: no cards inside the step panel, which is the card). */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-sm ${className}`}>{children}</section>;
+  return <section className={className}>{children}</section>;
 }
 
 export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {

@@ -27,7 +27,7 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
   const made = moment.decision === "make" && moment.planId;
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-slate-200 bg-white p-3">
+      <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">What happened</p>
         <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{moment.text}</p>
       </div>
@@ -45,14 +45,14 @@ export function MomentTake({ moment, stories }: { moment: Moment; stories: Story
             </div>
           ) : null}
           {take.title || take.angle ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-3">
+            <div className="border-t border-slate-200 pt-3">
               {take.title ? <p className="text-base font-semibold text-slate-900">{take.title}</p> : null}
               {take.angle ? <p className="mt-1 text-sm leading-relaxed text-slate-700">{take.angle}</p> : null}
               {take.hook ? <p className="mt-2 text-sm italic text-slate-600">“{take.hook}”</p> : null}
               {take.audienceValue ? <p className="mt-2 text-xs text-slate-500">For an investor: {take.audienceValue}</p> : null}
             </div>
           ) : null}
-          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+          <div className="border-t border-slate-200 pt-3">
             <p className="text-sm font-semibold text-slate-700">{checksLine(take)}</p>
             <ul className="mt-1 divide-y divide-slate-100">
               {take.gates.map((row) => (

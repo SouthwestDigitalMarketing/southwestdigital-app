@@ -22,7 +22,7 @@ export function ClipsOnRipley({ video, footage }: { video: VideoCard | null; foo
   const files = footage ?? [];
   if (!files.length && !sending.length) return null;
   return (
-    <details className="rounded-2xl border border-slate-200 bg-white p-3 text-sm">
+    <details className="text-sm">
       <summary className="flex min-h-10 cursor-pointer items-center font-semibold text-slate-800">
         Clips on ripley: {files.length}
         {sending.length ? ` · ${sending.length} still coming` : ""}
