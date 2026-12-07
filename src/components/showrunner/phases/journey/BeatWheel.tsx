@@ -400,7 +400,7 @@ function Overview({ episode, onPick }: { episode: Episode; onPick: (index: numbe
         </span>
         <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
       </summary>
-    <ol className="divide-y divide-slate-100 border-t border-slate-200">
+    <ol className="divide-y divide-slate-300 border-t border-slate-300">
       {episode.beats.map((beat, at) => {
         const title = isStageName(beat.title, at) ? "" : beat.title;
         const first = beat.idea.match(/^.*?[.!?](\s|$)/)?.[0]?.trim() || beat.idea;
@@ -414,10 +414,11 @@ function Overview({ episode, onPick }: { episode: Episode; onPick: (index: numbe
               </span>
               {title ? <span className="mt-0.5 block font-semibold text-slate-900">{title}</span> : null}
               <span className="mt-0.5 line-clamp-2 block text-sm text-slate-700">{first}</span>
+              {/* For the viewer: its tag stacked over the line, on a light blue panel (Tom, 2026-12-07). */}
               {beat.viewer ? (
-                <span className="mt-1 flex items-start gap-1.5 text-sm text-slate-700">
+                <span className="mt-2 block rounded-lg bg-blue-50 px-2.5 py-2">
                   <ViewTag kind={beat.visual?.kind ?? "talk"} />
-                  <span className="line-clamp-2">{beat.viewer}</span>
+                  <span className="mt-1 line-clamp-2 block text-sm text-slate-800">{beat.viewer}</span>
                 </span>
               ) : null}
             </button>
