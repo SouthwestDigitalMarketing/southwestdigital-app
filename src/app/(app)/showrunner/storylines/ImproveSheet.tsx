@@ -12,11 +12,10 @@ import { improveStorySlot } from "./actions";
  * this episode started with the idea) or Metaphor (rewrites the episode as a preview, onFix). Re-roll is the
  * plain re-roll.
  */
-export function ImproveSheet({ storyId, index, episode, score, onFix, onTell, onReroll, onClose }: {
+export function ImproveSheet({ storyId, index, episode, onFix, onTell, onReroll, onClose }: {
   storyId: string;
   index: number;
   episode: string;
-  score: number | null;
   onFix: (change: string) => void;
   /** Opens Change this episode, started with this text. */
   onTell: (start: string) => void;

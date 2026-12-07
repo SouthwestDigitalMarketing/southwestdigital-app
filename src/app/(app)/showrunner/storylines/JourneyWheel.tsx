@@ -321,7 +321,6 @@ function SlotIdea({ storyId, index, input, locked, score }: { storyId: string; i
             storyId={storyId}
             index={index}
             episode={`${STAGES[index].name} · ${STAGES[index].plain}`}
-            score={score}
             onClose={() => setImproving(false)}
             onFix={(change) => {
               setImproving(false);
