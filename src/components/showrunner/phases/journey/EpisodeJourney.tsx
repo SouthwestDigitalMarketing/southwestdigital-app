@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Dices, Mic, Square } from "lucide-react";
+import { ChevronDown, Dices, Mic, Square } from "lucide-react";
 import type { Episode } from "@/lib/showrunner/beats";
 import { recognitionCtor, transcriptOf, type Recognition } from "@/components/showrunner/speech";
 import { clearBeats, pickAngle, planFromBeats, rollEpisodeIdeas, saveBrainDump, type BeatsState } from "@/app/(app)/showrunner/video/beats-actions";
@@ -42,29 +42,9 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
   if (episode.beats.length) {
     return (
       <div className="space-y-4">
+        {/* The angle first, folded to one line until opened (Tom, 2026-12-07). */}
+        <AngleCard episode={episode} busy={rolling} onChange={() => startRoll(async () => take(await clearBeats(planId)))} />
         <GoalBox fit={episode.fit} score={episode.score} actual={actual} />
-        <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p className="min-w-0 flex-1 text-sm text-slate-800">
-            <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${episode.angleKind === "client" ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
-              {episode.angleKind === "client" ? "Client work" : "Metaphor"}
-            </span>
-            {episode.angle}
-            {episode.angleNotes ? (
-              <span className="mt-1 block whitespace-pre-wrap text-slate-600">
-                <span className="font-semibold">Your notes: </span>
-                {episode.angleNotes}
-              </span>
-            ) : null}
-          </p>
-          <button
-            type="button"
-            disabled={rolling}
-            onClick={() => startRoll(async () => take(await clearBeats(planId)))}
-            className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-          >
-            Change angle
-          </button>
-        </div>
         <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} />
         {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
         <button
@@ -159,6 +139,42 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
         </>
       ) : null}
     </div>
+  );
+}
+
+/** The picked angle: tag and name on one line; open it for the angle, Tom's notes and Change angle. */
+function AngleCard({ episode, busy, onChange }: { episode: Episode; busy: boolean; onChange: () => void }) {
+  const split = episode.angle.indexOf(": ");
+  const name = split > 0 ? episode.angle.slice(0, split) : "The angle";
+  const change = split > 0 ? episode.angle.slice(split + 2) : episode.angle;
+  const client = episode.angleKind === "client";
+  return (
+    <details className="group rounded-xl border border-slate-200 bg-white">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${client ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
+          {client ? "Client work" : "Metaphor"}
+        </span>
+        <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{name}</span>
+        <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-3 border-t border-slate-200 px-3 pb-3 pt-3">
+        <p className="text-sm leading-relaxed text-slate-800">{change}</p>
+        {episode.angleNotes ? (
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Your notes</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{episode.angleNotes}</p>
+          </div>
+        ) : null}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onChange}
+          className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+        >
+          Change angle
+        </button>
+      </div>
+    </details>
   );
 }
 
