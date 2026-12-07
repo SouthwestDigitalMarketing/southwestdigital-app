@@ -86,7 +86,7 @@ export function Sheet({
         className={`relative flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl ${wide ? "sm:max-w-4xl" : "sm:max-w-lg"} sm:rounded-2xl`}
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
-        <header className={`flex items-start gap-3 px-4 ${hideTitle ? "pt-3" : "border-b border-slate-200 py-3"}`}>
+        <header className={hideTitle ? "contents" : "flex items-start gap-3 border-b border-slate-200 px-4 py-3"}>
           <div className={hideTitle ? "sr-only" : "min-w-0 flex-1"}>
             <p className="truncate text-xs text-slate-500">{kicker}</p>
             <h2 id={id} className="text-lg font-semibold text-slate-900">
@@ -99,7 +99,8 @@ export function Sheet({
             data-autofocus
             onClick={onClose}
             aria-label="Close"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
+            // No title: the close button floats at the sheet's top left (Tom, 2026-12-06).
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 ${hideTitle ? "absolute left-3 top-3 z-10" : ""}`}
           >
             <X size={20} aria-hidden="true" />
           </button>
