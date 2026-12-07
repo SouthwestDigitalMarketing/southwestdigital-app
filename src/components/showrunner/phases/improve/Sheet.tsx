@@ -19,6 +19,7 @@ export function Sheet({
   onClose,
   footer,
   wide = false,
+  hideTitle = false,
   children,
 }: {
   id: string;
@@ -29,6 +30,8 @@ export function Sheet({
   footer?: ReactNode;
   /** A wider sheet on desktop, for side-by-side columns. */
   wide?: boolean;
+  /** Kicker and heading for screen readers only; the header is just the close button. */
+  hideTitle?: boolean;
   children: ReactNode;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
@@ -83,8 +86,8 @@ export function Sheet({
         className={`relative flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl ${wide ? "sm:max-w-4xl" : "sm:max-w-lg"} sm:rounded-2xl`}
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
-        <header className="flex items-start gap-3 border-b border-slate-200 px-4 py-3">
-          <div className="min-w-0 flex-1">
+        <header className={`flex items-start gap-3 px-4 ${hideTitle ? "pt-3" : "border-b border-slate-200 py-3"}`}>
+          <div className={hideTitle ? "sr-only" : "min-w-0 flex-1"}>
             <p className="truncate text-xs text-slate-500">{kicker}</p>
             <h2 id={id} className="text-lg font-semibold text-slate-900">
               {heading}
