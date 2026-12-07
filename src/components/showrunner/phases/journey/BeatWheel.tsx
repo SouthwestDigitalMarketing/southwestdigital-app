@@ -13,13 +13,14 @@ const STOPS = STAGES.length + 1;
 
 /**
  * The video's eight beats on the hero's journey wheel (Tom, 2026-12-06): the wheel left, the beat right. Hovering a
- * beat shows it; clicking (or the arrows) pins it; the hero opens the Overview (the arc and every beat). Each beat has
+ * beat shows it; clicking (or the arrows) pins it; the hero opens All stages (the arc and every beat), where it starts. Each beat has
  * Re-roll and Change this beat (Tom's words are fact); accepting one asks Johnny which other beats should change
  * (amber numbers) and rescores the video.
  */
 export function BeatWheel({ planId, episode, onEpisode }: { planId: string; episode: Episode; onEpisode: (episode: Episode) => void }) {
-  const [shown, setShown] = useState(0);
-  const [pinned, setPinned] = useState(0);
+  // Opens on All stages, no stage selected, until Tom taps one (Tom, 2026-12-07).
+  const [shown, setShown] = useState<number>(OVERVIEW);
+  const [pinned, setPinned] = useState<number>(OVERVIEW);
   const select = (index: number) => {
     setShown(index);
     setPinned(index);
@@ -58,7 +59,7 @@ export function BeatWheel({ planId, episode, onEpisode }: { planId: string; epis
           <button
             type="button"
             onClick={() => select(OVERVIEW)}
-            aria-label="Overview of the whole video"
+            aria-label="All stages"
             aria-pressed={pinned === OVERVIEW}
             className="absolute left-1/2 top-1/2 w-[22%] -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-xl transition hover:scale-105"
           >
@@ -103,7 +104,7 @@ export function BeatWheel({ planId, episode, onEpisode }: { planId: string; epis
           })}
         </div>
 
-        <section aria-label={overview ? "Overview" : `Beat ${shown + 1}`} className="space-y-3">
+        <section aria-label={overview ? "All stages" : `Beat ${shown + 1}`} className="space-y-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -115,7 +116,7 @@ export function BeatWheel({ planId, episode, onEpisode }: { planId: string; epis
             </button>
             <div className="min-w-0 flex-1">
               {overview ? (
-                <p className="text-center text-xs font-semibold uppercase tracking-wide text-slate-500">Overview · the whole video</p>
+                <p className="text-center text-xs font-semibold uppercase tracking-wide text-slate-500">All stages</p>
               ) : (
                 <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -271,7 +272,7 @@ function BeatEdit({ planId, index, beat, onEpisode }: { planId: string; index: n
   );
 }
 
-/** The Overview: the arc in one sentence, then every beat on one line; a row opens that beat. */
+/** All stages: the arc in one sentence, then every beat on one line; a row opens that beat. */
 function Overview({ episode, onPick }: { episode: Episode; onPick: (index: number) => void }) {
   return (
     <div className="space-y-3">
