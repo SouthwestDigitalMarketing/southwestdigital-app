@@ -36,6 +36,9 @@ const beatSchema = z.object({
   input: z.string().trim().max(2000).default(""),
   /** A suggested update after another beat changed; null when none. */
   suggestion: z.string().trim().max(500).nullable().default(null),
+  /** For filming (Tom, 2026-12-07): the words Tom says in this beat, and the shot (where, framing, what is on screen). */
+  script: z.string().trim().max(2000).default(""),
+  shot: z.string().trim().max(500).default(""),
 });
 export type Beat = z.infer<typeof beatSchema>;
 
@@ -98,7 +101,7 @@ function beatTitle(value: unknown, index: number): string {
 /** The beats as plain text for the planner and the script (Plan this video). */
 export function beatsText(episode: Episode, twoPart = episode.twoPart): string {
   return episode.beats
-    .map((beat, at) => `${at + 1}. ${STAGES[at].name}${twoPart ? ` (Part ${at < 4 ? 1 : 2})` : ""}: ${beat.title}. ${beat.idea}${beat.input ? ` In Tom's words: ${beat.input}` : ""}`)
+    .map((beat, at) => `${at + 1}. ${STAGES[at].name}${twoPart ? ` (Part ${at < 4 ? 1 : 2})` : ""}: ${beat.title}. ${beat.idea}${beat.input ? ` In Tom's words: ${beat.input}` : ""}${beat.shot ? `\n   Shot: ${beat.shot}` : ""}${beat.script ? `\n   Script: ${beat.script}` : ""}`)
     .join("\n");
 }
 
@@ -228,7 +231,7 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
         score: score(json.score),
         fit: line(json.fit, 300),
         // Tom's own beats stay exactly as they were, whatever came back.
-        beats: STAGES.map((_, at) => input.keep?.[at] ?? { title: beatTitle(drafted[at]?.title, at), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null }),
+        beats: STAGES.map((_, at) => input.keep?.[at] ?? { title: beatTitle(drafted[at]?.title, at), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null, script: "", shot: "" }),
       };
     }
   } catch {
@@ -400,4 +403,53 @@ export async function writeHooks(input: Context & { episode: Episode; note?: str
     // handled below
   }
   throw new Error("Johnny could not write hooks. Try again.");
+}
+
+/**
+ * The script and shot for the listed beats (Tom, 2026-12-07: "facilitate recording the video clips"). Written in one
+ * call with every beat in view so the words flow; beat 1 opens with the picked hook's first line.
+ */
+export async function writeScripts(input: Context & { episode: Episode; indices: number[] }, fetcher: typeof fetch = fetch): Promise<Map<number, { script: string; shot: string }>> {
+  const hook = pickedHook(input.episode);
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} Tom is about to film this video one beat at a time on his phone. For each listed beat give "script": the exact words Tom says, first person, spoken and natural, short sentences, about 20 to 45 seconds out loud (60 to 110 words), flowing from the beat before; and "shot": one or two plain sentences on where to film, how to frame it, and what is on screen (Tom talking to the phone, a close-up, B-roll of the truck, or a screen recording such as QuickBooks). ${
+        hook ? `Beat 1's script opens with the picked hook's first line, word for word: "${hook.line}".` : ""
+      } Where the point lands, Tom turns to the viewer once or twice in the whole video with "If you're a property owner who uses QuickBooks, ..."; never "Mr. Property Owner". Where a beat needs a real detail the concept does not give, write "(say what really happened)" instead of inventing it. ${FACTS} No money amounts the concept does not give. Return one entry per listed beat, in order. Return only the requested JSON.`,
+      input: payload(input, {
+        logline: input.episode.logline,
+        angle: input.episode.angle,
+        tomsNotes: input.episode.angleNotes,
+        beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea, tomsWords: beat.input, script: beat.script })),
+        write: input.indices.map((at) => at + 1),
+      }),
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["beats"],
+        properties: {
+          beats: {
+            type: "array",
+            items: { type: "object", additionalProperties: false, required: ["beat", "script", "shot"], properties: { beat: { type: "integer" }, script: { type: "string" }, shot: { type: "string" } } },
+          },
+        },
+      },
+      name: "episode_scripts",
+      maxTokens: 4000,
+    },
+    fetcher,
+  );
+  const out = new Map<number, { script: string; shot: string }>();
+  try {
+    const json = JSON.parse(answer.raw) as { beats?: { beat?: unknown; script?: unknown; shot?: unknown }[] };
+    (Array.isArray(json.beats) ? json.beats : []).forEach((row, at) => {
+      const index = typeof row?.beat === "number" ? row.beat - 1 : input.indices[at];
+      const script = typeof row?.script === "string" ? row.script.trim().slice(0, 2000) : "";
+      if (input.indices.includes(index) && script) out.set(index, { script, shot: line(row?.shot, 500) });
+    });
+  } catch {
+    // handled below
+  }
+  if (!out.size) throw new Error("Johnny could not write the scripts. Try again.");
+  return out;
 }

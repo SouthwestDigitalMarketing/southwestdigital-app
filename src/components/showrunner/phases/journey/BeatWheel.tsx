@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ChevronLeft, ChevronRight, Dices, MessageSquareText } from "lucide-react";
+import { ChevronLeft, ChevronRight, Dices, MessageSquareText, Video } from "lucide-react";
 import { isStageName, STAGES } from "@/lib/showrunner/journey";
 import type { Beat, Episode } from "@/lib/showrunner/beats";
-import { acceptBeat, rerollBeat, settleBeats } from "@/app/(app)/showrunner/video/beats-actions";
+import { acceptBeat, rerollBeat, settleBeats, writeBeatScripts } from "@/app/(app)/showrunner/video/beats-actions";
 import { PixelHero } from "@/app/(app)/showrunner/storylines/PixelHero";
 import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
 import { HookBox } from "./HookBox";
@@ -183,12 +183,62 @@ export function BeatWheel({ planId, episode, onEpisode, focus, overview: overvie
                   </div>
                 </div>
               ) : null}
+              <ScriptBox planId={planId} episode={episode} index={shown} onEpisode={onEpisode} />
               <BeatEdit key={`${shown}-${beat.idea}-${beat.input}`} planId={planId} index={shown} beat={beat} onEpisode={onEpisode} />
               {/* Stage 1 is where the hook goes (Tom, 2026-12-07). */}
               {shown === 0 ? <HookBox planId={planId} episode={episode} onEpisode={onEpisode} /> : null}
             </>
           )}
         </section>
+      </div>
+    </div>
+  );
+}
+
+/** For filming (Tom, 2026-12-07): the shot and the script for this beat, in large text; written for every beat at once. */
+function ScriptBox({ planId, episode, index, onEpisode }: { planId: string; episode: Episode; index: number; onEpisode: (episode: Episode) => void }) {
+  const [busy, startBusy] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const beat = episode.beats[index];
+  const missing = episode.beats.filter((one) => !one.script).length;
+  if (!beat.script) {
+    return (
+      <div className="space-y-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            startBusy(async () => {
+              const result = await writeBeatScripts(planId);
+              if (result.error) setError(result.error);
+              else if (result.episode) {
+                setError(null);
+                onEpisode(result.episode);
+              }
+            })
+          }
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-base font-semibold text-white disabled:opacity-60"
+        >
+          <Video size={18} aria-hidden="true" />
+          {busy ? "Writing the scripts…" : missing > 1 ? `Write script and shot (${missing} stages)` : "Write script and shot"}
+        </button>
+        {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      {beat.shot ? (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <Video size={14} aria-hidden="true" /> Shot
+          </p>
+          <p className="mt-1 text-sm text-slate-800">{beat.shot}</p>
+        </div>
+      ) : null}
+      <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Script · say this</p>
+        <p className="mt-1 whitespace-pre-wrap text-lg leading-relaxed text-slate-900">{beat.script}</p>
       </div>
     </div>
   );
