@@ -18,6 +18,8 @@ export function Sheet({
   sub,
   onClose,
   footer,
+  wide = false,
+  hideTitle = false,
   children,
 }: {
   id: string;
@@ -26,6 +28,10 @@ export function Sheet({
   sub?: string;
   onClose: () => void;
   footer?: ReactNode;
+  /** A wider sheet on desktop, for side-by-side columns. */
+  wide?: boolean;
+  /** Kicker and heading for screen readers only; the header is just the close button. */
+  hideTitle?: boolean;
   children: ReactNode;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
@@ -77,11 +83,11 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
-        className="relative flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-2xl"
+        className={`relative flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl ${wide ? "sm:max-w-4xl" : "sm:max-w-lg"} sm:rounded-2xl`}
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
-        <header className="flex items-start gap-3 border-b border-slate-200 px-4 py-3">
-          <div className="min-w-0 flex-1">
+        <header className={hideTitle ? "contents" : "flex items-start gap-3 border-b border-slate-200 px-4 py-3"}>
+          <div className={hideTitle ? "sr-only" : "min-w-0 flex-1"}>
             <p className="truncate text-xs text-slate-500">{kicker}</p>
             <h2 id={id} className="text-lg font-semibold text-slate-900">
               {heading}
@@ -93,7 +99,8 @@ export function Sheet({
             data-autofocus
             onClick={onClose}
             aria-label="Close"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
+            // No title: the close button floats at the sheet's top right (Tom, 2026-12-06).
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 ${hideTitle ? "absolute right-3 top-3 z-10" : ""}`}
           >
             <X size={20} aria-hidden="true" />
           </button>

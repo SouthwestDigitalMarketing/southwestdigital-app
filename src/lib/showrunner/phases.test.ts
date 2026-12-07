@@ -27,47 +27,51 @@ const plan = (over: Partial<NonNullable<PhasePlanInput>> = {}): PhasePlanInput =
 });
 
 describe("PHASES", () => {
-  it("lists the 14 steps in Tom's order, Map first, then Spark", () => {
+  it("lists the 12 steps in Tom's order, Hero's journey first", () => {
     expect(PHASES.map((p) => p.id)).toEqual([
-      "map", "ideas", "idea", "hook", "script", "beats", "broll", "screens", "graphics", "animations", "build", "review", "publish", "results",
+      "ideas", "hook", "script", "beats", "broll", "screens", "graphics", "animations", "build", "review", "publish", "results",
     ]);
-    expect(PHASES).toHaveLength(14);
-    expect(PHASES[0]).toEqual({ id: "map", label: "Map" });
-    expect(PHASES[1]).toEqual({ id: "ideas", label: "Spark" });
-    expect(PHASES[6].label).toBe("B-roll");
+    expect(PHASES).toHaveLength(12);
+    expect(PHASES[0]).toEqual({ id: "ideas", label: "Hero’s journey" });
+    expect(PHASES[4].label).toBe("B-roll");
+    expect(isPhaseId("idea")).toBe(false);
     expect(isPhaseId("beats")).toBe(true);
     expect(isPhaseId("leads")).toBe(false);
+    expect(isPhaseId("map")).toBe(false);
   });
 });
 
 describe("PHASE_GROUPS", () => {
   it("puts every step in exactly one group, in PHASES order", () => {
-    expect(PHASE_GROUPS.map((g) => g.id)).toEqual(["plan", "make", "ship"]);
+    expect(PHASE_GROUPS.map((g) => g.id)).toEqual(["journey", "plan", "make", "ship", "youtube"]);
     expect(PHASE_GROUPS.flatMap((g) => g.steps)).toEqual(PHASE_IDS);
   });
 
   it("finds a step's group and its number in the group", () => {
-    expect(groupOf("map").id).toBe("plan");
+    expect(groupOf("hook").id).toBe("plan");
     expect(groupOf("script").id).toBe("plan");
     expect(groupOf("beats").id).toBe("make");
-    expect(groupOf("results").id).toBe("ship");
-    expect(stepNumber("map")).toBe(1);
+    expect(groupOf("results").id).toBe("youtube");
+    expect(groupOf("publish").id).toBe("youtube");
+    expect(groupOf("review").id).toBe("ship");
+    expect(stepNumber("ideas")).toBe(1);
+    expect(groupOf("ideas").id).toBe("journey");
     expect(stepNumber("broll")).toBe(2);
     expect(stepNumber("build")).toBe(1);
   });
 
   it("says a group is done only when all its steps are", () => {
-    const plan5 = ["map", "ideas", "idea", "hook", "script"] as const;
+    const plan5 = ["ideas", "hook", "script"] as const;
     expect(groupDone("plan", [...plan5])).toBe(true);
-    expect(groupDone(PHASE_GROUPS[0], ["map", "ideas"])).toBe(false);
+    expect(groupDone(PHASE_GROUPS[1], ["hook"])).toBe(false);
     expect(groupDone("make", [...plan5])).toBe(false);
   });
 
   it("taps a group to its current step, else its first step not done, else its first step", () => {
-    expect(groupTarget(PHASE_GROUPS[0], "hook", ["map", "ideas", "idea"])).toBe("hook");
-    expect(groupTarget(PHASE_GROUPS[1], "hook", [])).toBe("beats");
-    expect(groupTarget(PHASE_GROUPS[0], "build", ["map", "ideas", "idea", "hook", "script"])).toBe("map");
-    expect(groupTarget(PHASE_GROUPS[0], "build", ["map", "ideas"])).toBe("idea");
+    expect(groupTarget(PHASE_GROUPS[1], "hook", [])).toBe("hook");
+    expect(groupTarget(PHASE_GROUPS[2], "hook", [])).toBe("beats");
+    expect(groupTarget(PHASE_GROUPS[1], "build", ["hook", "script"])).toBe("hook");
+    expect(groupTarget(PHASE_GROUPS[1], "build", ["hook"])).toBe("script");
   });
 });
 
@@ -142,22 +146,22 @@ describe("mergePhaseState", () => {
 
 describe("currentPhase", () => {
   it("starts a new video on Map with no plan or an empty plan", () => {
-    expect(currentPhase(null, null)).toBe("map");
-    expect(currentPhase(plan(), null)).toBe("map");
-    expect(currentPhase(plan({ concept: "   " }), null)).toBe("map");
+    expect(currentPhase(null, null)).toBe("ideas");
+    expect(currentPhase(plan(), null)).toBe("ideas");
+    expect(currentPhase(plan({ concept: "   " }), null)).toBe("ideas");
     expect(donePhases(plan(), null)).toEqual([]);
   });
 
-  it("moves to Idea once the plan has a brain dump", () => {
-    expect(currentPhase(plan({ concept: "Why landlords lose receipts" }), null)).toBe("idea");
-    expect(donePhases(plan({ concept: "x" }), null)).toEqual(["map", "ideas"]);
+  it("stays on Concept with a brain dump until the video is planned", () => {
+    expect(currentPhase(plan({ concept: "Why landlords lose receipts" }), null)).toBe("ideas");
+    expect(donePhases(plan({ concept: "x" }), null)).toEqual([]);
   });
 
   it("counts Ideas done for a planned or filmed video with no brain dump", () => {
     expect(donePhases(plan({ versions: [{}] }), null)).toContain("ideas");
-    expect(donePhases(plan({ versions: [{}] }), null)).toContain("map");
+    expect(donePhases(plan({ versions: [{}] }), null)).toContain("ideas");
     expect(donePhases(plan(), { url: null, visibility: null })).toContain("ideas");
-    expect(donePhases(plan(), { url: null, visibility: null })).toContain("map");
+    expect(donePhases(plan(), { url: null, visibility: null })).toContain("ideas");
   });
 
   it("walks Hook, Script and Beats before filming", () => {
@@ -176,7 +180,7 @@ describe("currentPhase", () => {
     expect(currentPhase(p, { url: "https://youtu.be/x", visibility: "public" })).toBe("results");
     expect(currentPhase(p, { url: "https://youtu.be/x", visibility: "scheduled" })).toBe("results");
     expect(donePhases(p, { url: null, visibility: null })).toEqual([
-      "map", "ideas", "idea", "hook", "script", "beats", "broll", "screens", "graphics", "animations",
+      "ideas", "hook", "script", "beats", "broll", "screens", "graphics", "animations",
     ]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enforceGates, GATES, momentConcept, toAssessment, unsureGates, type Assessment } from "./editorial";
+import { enforceGates, GATES, keepStory, safeBack, momentConcept, toAssessment, unsureGates, type Assessment } from "./editorial";
 import { summarizeTalks } from "./talks";
 
 const pass = (gate: (typeof GATES)[number]) => ({ gate, result: "pass" as const, reason: "ok" });
@@ -114,5 +114,29 @@ describe("summarizeTalks", () => {
       { status: "researching", eventDate: null },
     ];
     expect(summarizeTalks(rows, 3, now)).toEqual({ delivered: 3, booked: 1, talking: 2 });
+  });
+});
+
+describe("keepStory", () => {
+  const suggested = { storyId: null, newStory: { title: "The Friday Lender Crunch", question: "Did we make it?" } };
+
+  it("carries the previous suggestion when the new take names no storyline", () => {
+    expect(keepStory(take(), suggested).newStory.title).toBe("The Friday Lender Crunch");
+    expect(keepStory(take(), { storyId: "storyaaaaaaaaaaaaaaaaaaaa", newStory: { title: "", question: "" } }).storyId).toBe("storyaaaaaaaaaaaaaaaaaaaa");
+  });
+
+  it("keeps the new take's own storyline, and does nothing on a first take", () => {
+    expect(keepStory(take({ newStory: { title: "Other", question: "" } }), suggested).newStory.title).toBe("Other");
+    expect(keepStory(take(), null).newStory.title).toBe("");
+  });
+});
+
+describe("safeBack", () => {
+  it("allows only Showrunner pages on this site", () => {
+    expect(safeBack("/showrunner/video/abc?phase=ideas")).toBe("/showrunner/video/abc?phase=ideas");
+    expect(safeBack("https://evil.example/showrunner/")).toBeNull();
+    expect(safeBack("//evil.example/showrunner/x")).toBeNull();
+    expect(safeBack("/settings")).toBeNull();
+    expect(safeBack(["/showrunner/editor"])).toBeNull();
   });
 });

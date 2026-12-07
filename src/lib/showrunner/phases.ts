@@ -1,15 +1,16 @@
 import { z } from "zod";
 
 /**
- * The video page's 14 steps (Tom, 2026-12-05, approved prototype): one page walks a video from finding an idea to
+ * The video page's 13 steps (Tom, 2026-12-05, approved prototype): one page walks a video from finding an idea to
  * its YouTube results. Ideas (the idea generator) came first later the same day; Map (a look at the channel before
- * picking an idea) went in front of it after that, and the steps were grouped into Plan, Make and Ship (PHASE_GROUPS). Tom's choices on each phase live in ShowrunnerPlan.phases (this file's PhaseState) so ripley can
+ * picking an idea) went in front of it after that and was removed on 2026-12-06 (Tom: "it's not helping us"); the steps were grouped into Plan, Make and Ship (PHASE_GROUPS). Tom's choices on each phase live in ShowrunnerPlan.phases (this file's PhaseState) so ripley can
  * read them later; ripley's own progress stays in ShowrunnerVideoStatus.
  */
 export const PHASES = [
-  { id: "map", label: "Map" }, // a look at the channel map before Spark; done whenever Spark is (Tom, 2026-12-05)
-  { id: "ideas", label: "Spark" }, // the idea generator; named Spark so it is not confused with Idea (Tom, 2026-12-05)
-  { id: "idea", label: "Idea" },
+  // Hero's journey (id "ideas", kept for links and saved state): the storyline wheel with this episode open and Plan this
+  // video; for a video with no storyline, the What just happened? capture, the take and the brain dump. Was Spark, then
+  // Concept; the Idea step folded in, then Concept became this tab (Tom, 2026-12-06).
+  { id: "ideas", label: "Hero’s journey" },
   { id: "hook", label: "Hook" },
   { id: "script", label: "Script" },
   { id: "beats", label: "Beats" },
@@ -40,13 +41,16 @@ export function phaseNumber(id: PhaseId): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The three groups (Tom, 2026-12-05): 1 Plan, 2 Make, 3 Ship. Every step is in exactly one group, in PHASES order.
+// The groups (Tom, 2026-12-05; YouTube and Hero’s journey added 2026-12-06): Hero’s journey, Plan, Make, Ship, YouTube. Every step is in exactly one group, in PHASES order.
 // ---------------------------------------------------------------------------------------------------------------
 
 export const PHASE_GROUPS = [
-  { id: "plan", label: "Plan", steps: ["map", "ideas", "idea", "hook", "script"] },
+  { id: "journey", label: "Hero’s journey", steps: ["ideas"] },
+  { id: "plan", label: "Plan", steps: ["hook", "script"] },
   { id: "make", label: "Make", steps: ["beats", "broll", "screens", "graphics", "animations"] },
-  { id: "ship", label: "Ship", steps: ["build", "review", "publish", "results"] },
+  { id: "ship", label: "Ship", steps: ["build", "review"] },
+  // YouTube (Tom, 2026-12-06): the upload and publishing status, thumbnail, details and when, then the results.
+  { id: "youtube", label: "YouTube", steps: ["publish", "results"] },
 ] as const satisfies readonly { id: string; label: string; steps: readonly PhaseId[] }[];
 
 export type PhaseGroup = (typeof PHASE_GROUPS)[number];
@@ -125,7 +129,15 @@ const publishSchema = z.object({
 /** Johnny tokens already used (their ids, newest last, capped), so one "Do it" acts once. Server-only. */
 const johnnyUsedSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{8,40}$/)).max(50);
 export const JOHNNY_USED_MAX = 50;
+const part20 = z.number().min(0).max(20);
 const estimateSchema = z.object({
+  /** The idea's strength (Tom, 2026-12-06): five parts of 20 (improve.ts IDEA_PARTS), saved with the text they scored. */
+  /** The Spark score: the six checks of Johnny's take on the moment this video came from (editorial.ts sparkScore). */
+  spark: score.optional(),
+  idea: score.optional(),
+  ideaParts: z.object({ fit: part20, angle: part20, question: part20, story: part20, payoff: part20 }).partial().optional(),
+  /** ideaKey() of the brain dump the idea score is for; a changed brain dump needs scoring again. */
+  ideaFor: z.string().max(40).optional(),
   hook: score.optional(),
   open: score.optional(),
   body: score.optional(),
@@ -133,9 +145,12 @@ const estimateSchema = z.object({
   at: z.string().max(40).optional(),
   /** One line per part for the Score page ("Beat 1 starts slow."). */
   notes: z
-    .object({ hook: z.string().max(300).optional(), open: z.string().max(300).optional(), body: z.string().max(300).optional() })
+    .object({ idea: z.string().max(300).optional(), hook: z.string().max(300).optional(), open: z.string().max(300).optional(), body: z.string().max(300).optional() })
     .optional(),
 });
+
+/** Plain JSON, as stored in ShowrunnerPlan.phases. */
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
 export const phaseStateSchema = z.object({
   hook: hookSchema,
@@ -150,10 +165,21 @@ export const phaseStateSchema = z.object({
   publish: publishSchema,
   estimate: estimateSchema,
   johnnyUsed: johnnyUsedSchema,
+  /** The video's hero's journey: brain dump ideas, the angle and its eight beats (beats.ts parseEpisode reads it). */
+  journey: z.custom<Json>(),
 });
 export type PhaseState = z.infer<typeof phaseStateSchema>;
 export type PhaseEstimate = PhaseState["estimate"];
 export type PhasePublish = PhaseState["publish"];
+
+/** An idea score saved before it carried ideaFor (2026-12-05's "idea strength") is not tied to any words: drop it. */
+function currentIdea(estimate: PhaseEstimate): PhaseEstimate {
+  if (estimate.ideaFor) return estimate;
+  const rest = { ...estimate };
+  delete rest.idea;
+  delete rest.ideaParts;
+  return rest;
+}
 
 export function emptyPhaseState(): PhaseState {
   return {
@@ -164,6 +190,7 @@ export function emptyPhaseState(): PhaseState {
     publish: {},
     estimate: {},
     johnnyUsed: [],
+    journey: null,
   };
 }
 
@@ -202,8 +229,9 @@ export function parsePhaseState(json: unknown): PhaseState {
     beats: goodEntries(raw.beats, indexKey, uploadTagSchema),
     broll: goodEntries(raw.broll, indexKey, uploadTagSchema),
     publish: section(publishSchema, raw.publish, {}),
-    estimate: section(estimateSchema, raw.estimate, {}),
+    estimate: currentIdea(section(estimateSchema, raw.estimate, {})),
     johnnyUsed: section(johnnyUsedSchema, raw.johnnyUsed, []),
+    journey: (raw.journey ?? null) as Json, // kept as is; beats.ts parses it
   };
 }
 
@@ -281,6 +309,8 @@ export function mergePhaseState(state: PhaseState, patch: PhaseStatePatch): Phas
     estimate: patch.estimate === null ? {} : patch.estimate ?? state.estimate,
     // Never patchable from the page: only the Johnny route adds to it (markJohnnyUsed).
     johnnyUsed: state.johnnyUsed,
+    // Never patchable from the page either: the beats actions write it.
+    journey: state.journey,
   };
 }
 
@@ -320,10 +350,8 @@ export function phaseDone(id: PhaseId, plan: PhasePlanInput, status: PhaseStatus
   const online = Boolean(status?.url);
   const out = online && (status?.visibility === "public" || status?.visibility === "scheduled");
   switch (id) {
-    case "map": // a look, not a task: done whenever Spark is
+    // Concept (id "ideas"; Tom, 2026-12-06: Spark renamed Concept, the Idea step folded into it): done once planned.
     case "ideas":
-      return Boolean(plan?.concept?.trim()) || planned || filmed;
-    case "idea":
       return planned || filmed;
     case "hook":
       return (planned && (plan?.phases.hook.picked !== undefined || scripted || started)) || filmed;

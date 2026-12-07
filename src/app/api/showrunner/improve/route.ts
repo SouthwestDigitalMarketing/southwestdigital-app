@@ -4,6 +4,7 @@ import { checkRateLimit } from "@/lib/simpleRateLimit";
 import {
   CONCEPT_MAX,
   HOOK_FIELDS,
+  ideaKey,
   IMPROVE_PHASES,
   knownHookReasons,
   mergeReasons,
@@ -15,6 +16,9 @@ import {
 } from "@/lib/showrunner/improve";
 import { loadPlanStatus } from "@/lib/showrunner/phase-load";
 import { loadPlan } from "@/lib/showrunner/plan-load";
+import { parsePhaseState } from "@/lib/showrunner/phases";
+import { withBrandDataTransaction } from "@/lib/tenancy/context";
+import { revalidatePath } from "next/cache";
 import { scoresFor } from "@/lib/showrunner/scores";
 import { PLAN_ID, scriptContext } from "@/components/showrunner/phases/script/server";
 
@@ -79,10 +83,34 @@ export async function POST(request: Request) {
         reasons: mergeReasons([], read.reasons),
         cards: read.cards,
         estimate: read.score,
+        ...(read.parts ? { parts: read.parts } : {}),
         model: read.model,
         at,
       };
       remember(key, result);
+      // The idea score is kept with the video, tied to the words it scored (Tom, 2026-12-06: the score row shows it).
+      try {
+        await withBrandDataTransaction(context, async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "ShowrunnerPlan" WHERE "id" = ${planId} FOR UPDATE`;
+          const row = await tx.showrunnerPlan.findFirst({ where: { id: planId, brandId: context.brandId }, select: { phases: true } });
+          if (!row) return;
+          const phases = parsePhaseState(row.phases);
+          // The words scored are the idea now (Tom, 2026-12-06: taken fixes looked unapplied): save them as the brain
+          // dump unless the video is already filmed.
+          const keep = typed.length >= 5 && !plan.startedAt ? { concept } : {};
+          phases.estimate = {
+            ...phases.estimate,
+            idea: read.score,
+            ...(read.parts ? { ideaParts: read.parts } : {}),
+            ideaFor: ideaKey(concept),
+            notes: { ...phases.estimate.notes, idea: (read.reasons[0] ?? "").slice(0, 300) || undefined },
+          };
+          await tx.showrunnerPlan.update({ where: { id: planId }, data: { phases, ...keep } });
+        });
+        revalidatePath(`/showrunner/video/${planId}`);
+      } catch (error) {
+        console.warn("[showrunner/improve] idea score not saved:", error instanceof Error ? error.message : error);
+      }
       return NextResponse.json(result);
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : "Johnny could not read it. Try again." }, { status: 502 });

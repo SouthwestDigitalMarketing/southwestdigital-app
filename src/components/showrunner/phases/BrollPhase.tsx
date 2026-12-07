@@ -25,7 +25,7 @@ export function BrollPhase({ ctx }: PhaseProps) {
           unit="shots"
         />
       ) : (
-        <p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+        <p className="text-sm text-slate-700">
           No b-roll shots yet. They come with the plan on the Idea step.
         </p>
       )}

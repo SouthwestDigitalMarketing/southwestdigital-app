@@ -1,5 +1,14 @@
 # SWapp handoff
 
+## 2026-12-06 — Showrunner two-part episodes, idea score, storylines (Johnny)
+
+Branch `johnny/phase-labels` (PR #446, not merged). Tom-directed polish of the Plan/Make/Ship screens, then:
+- Idea score: five parts of 20 (Fit to the goal first) in `improve.ts`, saved in `phases.estimate.idea*` tied to `ideaKey(text)`; first number in the score row; under 70 Improve idea is the red button.
+- Storylines: `/showrunner/storylines` (list) and `/new` (Fill in with Johnny from his take; Back returns with it picked).
+- Two-part episodes (prototype row "Two-part episodes" in the design canvas): Johnny's take adds the problem and a plan (`assessment.plan`, `episode.ts`). Make it with "Two-part episode" ticked creates a Part 2 plan (`ShowrunnerPlan.partOneId`, `solution` JSON; migration `20261206180000_showrunner_episodes`). Part 2's Spark: plan, shots, notes, due date, Did it work? (`readResult` never invents a result), Start the next episode (`?seed=`).
+- Gotcha: `globals.css` has unlayered theme rules (`[data-theme] .bg-white`, `.border-slate-300`, `.text-slate-500/700`, `.bg-slate-50/100`) that beat Tailwind utilities, including `hover:`/`group-hover:` colors on elements that also carry those base classes. Use `!` (e.g. `group-hover:!bg-[#0f172a]`) or avoid the themed base class. Found on the journey wheel's slot hover.
+- Not done: Part 1 publishing does not yet wait on Part 2 (only the list says "waits for Part 2"); Hook/Script do not yet score Fit to the goal; Improve idea cards can still invent story details (Tom saw one; tighten next).
+
 ## 2026-12-06 — Showrunner editorial layer: What just happened? (Johnny)
 
 Branch `johnny/editorial-layer`, stacked on #442 (`johnny/discard-plans`). Source: the ChatGPT brief "Showrunner Editorial Framework" (Gmail, 2026-12-06) and the review deck Tom approved; Tom said "implement the updates".

@@ -21,6 +21,8 @@ describe("scoresFor", () => {
   it("uses the real review when there is one", () => {
     const s = scoresFor({ status: { review }, phases: parsePhaseState({ estimate: { total: 99 } }) });
     expect(s).toEqual({
+      spark: { value: null, real: false },
+      idea: { value: null, real: false },
       hook: { value: 90, real: true },
       open: { value: 70, real: true },
       body: { value: 50, real: true },

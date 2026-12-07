@@ -53,7 +53,7 @@ export function GraphicsPhase({ ctx }: PhaseProps) {
           </ol>
         </ApprovalsProvider>
       ) : (
-        <p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+        <p className="text-sm text-slate-700">
           No graphics planned. Tell Johnny if a beat needs a chart, a diagram or a big number.
         </p>
       )}

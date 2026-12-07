@@ -47,7 +47,7 @@ export async function listStories(context: BrandDataContext): Promise<Story[]> {
       where: { brandId: context.brandId, state: { not: "archived" } },
       orderBy: { updatedAt: "desc" },
       take: 60,
-      select: { id: true, title: true, question: true, threads: true, state: true, _count: { select: { moments: true } } },
+      select: { id: true, title: true, question: true, threads: true, state: true, destination: true, _count: { select: { moments: true } } },
     }),
   );
   return rows.map(({ _count, ...story }) => ({ ...story, moments: _count.moments }));
@@ -70,6 +70,18 @@ export async function listOpenMoments(context: BrandDataContext): Promise<{ wait
 export async function getMoment(context: BrandDataContext, id: string): Promise<Moment | null> {
   const row = await withBrandDataTransaction(context, (tx) =>
     tx.showrunnerMoment.findFirst({ where: { id, brandId: context.brandId }, select: MOMENT_SELECT }),
+  );
+  return row ? toMoment(row) : null;
+}
+
+/** The newest moment in a video that is not made or dropped (waiting, or kept for later): its Spark step shows it. */
+export async function waitingMomentFor(context: BrandDataContext, planId: string): Promise<Moment | null> {
+  const row = await withBrandDataTransaction(context, (tx) =>
+    tx.showrunnerMoment.findFirst({
+      where: { brandId: context.brandId, planId, OR: [{ decision: null }, { decision: "later" }] },
+      orderBy: { createdAt: "desc" },
+      select: MOMENT_SELECT,
+    }),
   );
   return row ? toMoment(row) : null;
 }

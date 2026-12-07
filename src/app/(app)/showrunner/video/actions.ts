@@ -53,8 +53,8 @@ export async function savePhaseState(planId: string, patch: PhaseStatePatch): Pr
   }
 }
 
-/** New video (Tom, 2026-12-05): an empty plan that opens on the Spark phase (the idea generator). */
-export async function startVideo() {
+/** An empty plan for this user (a double tap or retry within 2 minutes reuses the one just made). */
+async function emptyPlanId(storyId: string | null = null): Promise<string> {
   const context = await videoContext();
   if (!checkRateLimit(`showrunner-video-new:${context.actorUserId}`, 60, 60 * 60_000).allowed) {
     throw new Error("Too many new videos this hour. Try again later.");
@@ -67,6 +67,8 @@ export async function startVideo() {
         createdById: context.actorUserId,
         concept: "",
         startedAt: null,
+        storyId,
+        moments: { none: {} }, // not one that already holds a What just happened?
         createdAt: { gte: new Date(Date.now() - 2 * 60_000) },
       },
       orderBy: { createdAt: "desc" },
@@ -74,12 +76,46 @@ export async function startVideo() {
     });
     if (recent && Array.isArray(recent.versions) && recent.versions.length === 0) return { id: recent.id };
     return tx.showrunnerPlan.create({
-      data: { brandId: context.brandId, concept: "", versions: [], createdById: context.actorUserId },
+      data: { brandId: context.brandId, concept: "", versions: [], storyId, createdById: context.actorUserId },
       select: { id: true },
     });
   });
   revalidatePath("/showrunner/editor");
-  redirect(`/showrunner/video/${encodeURIComponent(row.id)}?phase=map`);
+  return row.id;
+}
+
+/** New video (Tom, 2026-12-05): an empty plan that opens on the Spark step. */
+export async function startVideo() {
+  const id = await emptyPlanId();
+  redirect(`/showrunner/video/${encodeURIComponent(id)}?phase=ideas`);
+}
+
+/**
+ * What just happened? on the Videos page (Tom, 2026-12-06): a new video, opened on its Spark step with the capture
+ * box open and the mic on, so the take shows inside the video's steps.
+ */
+export async function startVideoFromMoment() {
+  const id = await emptyPlanId();
+  redirect(`/showrunner/video/${encodeURIComponent(id)}?phase=ideas&capture=1`);
+}
+
+/**
+ * New video on a storyline (Tom, 2026-12-06: "this whole process of creating videos needs to be driven by
+ * storylines"): from the Pick a storyline screen. The video remembers the storyline; its Spark step opens with the
+ * capture box and the mic on, and Johnny's take works inside the storyline. No storyline: storyId "".
+ */
+export async function startVideoOnStory(storyId: string) {
+  const context = await videoContext();
+  let story: string | null = null;
+  if (PLAN_ID.test(storyId)) {
+    const found = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { id: true } }),
+    );
+    story = found?.id ?? null;
+  }
+  const id = await emptyPlanId(story);
+  // New episode: its Hero's journey tab opens on the brain dump (Tom, 2026-12-06).
+  redirect(`/showrunner/video/${encodeURIComponent(id)}?phase=ideas`);
 }
 
 /**

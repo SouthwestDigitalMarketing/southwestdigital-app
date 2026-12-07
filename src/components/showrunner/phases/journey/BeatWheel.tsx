@@ -1,0 +1,308 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { ChevronLeft, ChevronRight, Dices, MessageSquareText } from "lucide-react";
+import { STAGES } from "@/lib/showrunner/journey";
+import type { Beat, Episode } from "@/lib/showrunner/beats";
+import { acceptBeat, rerollBeat, settleBeats } from "@/app/(app)/showrunner/video/beats-actions";
+import { PixelHero } from "@/app/(app)/showrunner/storylines/PixelHero";
+import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
+
+const OVERVIEW = STAGES.length;
+const STOPS = STAGES.length + 1;
+
+/**
+ * The video's eight beats on the hero's journey wheel (Tom, 2026-12-06): the wheel left, the beat right. Hovering a
+ * beat shows it; clicking (or the arrows) pins it; the hero opens the Overview (the arc and every beat). Each beat has
+ * Re-roll and Change this beat (Tom's words are fact); accepting one asks Johnny which other beats should change
+ * (amber numbers) and rescores the video.
+ */
+export function BeatWheel({ planId, episode, onEpisode }: { planId: string; episode: Episode; onEpisode: (episode: Episode) => void }) {
+  const [shown, setShown] = useState(0);
+  const [pinned, setPinned] = useState(0);
+  const select = (index: number) => {
+    setShown(index);
+    setPinned(index);
+  };
+  const [settling, startSettle] = useTransition();
+  const settle = (index: number | null, apply: boolean) =>
+    startSettle(async () => {
+      const result = await settleBeats(planId, index, apply);
+      if (result.episode) onEpisode(result.episode);
+    });
+  const overview = shown === OVERVIEW;
+  const beat = episode.beats[overview ? 0 : shown];
+  const suggested = episode.beats.filter((one) => one.suggestion).length;
+  const part = (at: number) => (episode.twoPart ? `Part ${at < 4 ? 1 : 2}` : null);
+
+  return (
+    <div className="space-y-4">
+      {suggested ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <span className="flex-1 font-semibold">The amber numbers may need updating: open one to see the suggestion.</span>
+          <button type="button" disabled={settling} onClick={() => settle(null, true)} className="min-h-10 rounded-lg bg-slate-900 px-3 font-semibold text-white disabled:opacity-60">
+            Apply all
+          </button>
+          <button type="button" disabled={settling} onClick={() => settle(null, false)} className="min-h-10 rounded-lg border border-amber-300 bg-white px-3 font-semibold text-amber-950 disabled:opacity-60">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="relative mx-auto aspect-square w-full max-w-md">
+          <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 h-full w-full">
+            <circle cx="50" cy="50" r="38" fill="none" stroke="#cbd5e1" strokeWidth="0.6" strokeDasharray={pinned === OVERVIEW ? undefined : "1.5 1.5"} />
+            {/* A two-part episode: a line between beat 4 and beat 5 (and 8 and 1) splits the wheel into its parts. */}
+            {episode.twoPart ? <line x1="50" y1="8" x2="50" y2="92" stroke="#cbd5e1" strokeWidth="0.4" strokeDasharray="1 1.5" /> : null}
+          </svg>
+          <button
+            type="button"
+            onClick={() => select(OVERVIEW)}
+            aria-label="Overview of the whole video"
+            aria-pressed={pinned === OVERVIEW}
+            className="absolute left-1/2 top-1/2 w-[22%] -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-xl transition hover:scale-105"
+          >
+            <PixelHero className="h-auto w-full" />
+          </button>
+          {STAGES.map((one, at) => {
+            // Beats 1-4 down the right side, 5-8 up the left: with two parts, each half is one part.
+            const angle = ((-90 + 22.5 + at * 45) * Math.PI) / 180;
+            const left = 50 + 38 * Math.cos(angle);
+            const top = 50 + 38 * Math.sin(angle);
+            const isOpen = at === pinned;
+            const flagged = Boolean(episode.beats[at]?.suggestion);
+            return (
+              <button
+                key={one.id}
+                type="button"
+                onClick={() => select(at)}
+                onMouseEnter={() => setShown(at)}
+                onFocus={() => setShown(at)}
+                aria-pressed={isOpen}
+                aria-label={`Beat ${at + 1}. ${one.name}${flagged ? ", may need updating" : ""}`}
+                style={{ left: `${left}%`, top: `${top}%` }}
+                className="group absolute flex w-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-1 sm:w-28"
+              >
+                {/* Hover colors are !important: SWapp's theme rules sit outside Tailwind's layers. */}
+                <span
+                  className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition duration-150 group-hover:scale-110 group-hover:shadow-md sm:h-12 sm:w-12 ${
+                    isOpen
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : flagged
+                        ? "!border-amber-500 !bg-amber-50 !text-amber-800 group-hover:!border-[#0f172a]"
+                        : pinned === OVERVIEW
+                          ? "!border-[#0f172a] bg-white !text-[#0f172a]"
+                          : "border-slate-300 bg-white text-slate-500 group-hover:!border-[#0f172a]"
+                  }`}
+                >
+                  {at + 1}
+                </span>
+                <span className="text-center text-[11px] font-semibold leading-tight text-slate-700 group-hover:text-slate-900 group-hover:underline sm:text-xs">{one.name}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <section aria-label={overview ? "Overview" : `Beat ${shown + 1}`} className="space-y-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => select((pinned + STOPS - 1) % STOPS)}
+              aria-label="Previous beat"
+              className="flex h-20 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <ChevronLeft size={28} strokeWidth={1.75} className="scale-y-150" aria-hidden="true" />
+            </button>
+            <div className="min-w-0 flex-1">
+              {overview ? (
+                <p className="text-center text-xs font-semibold uppercase tracking-wide text-slate-500">Overview · the whole video</p>
+              ) : (
+                <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {STAGES[shown].name}
+                    {part(shown) ? ` · ${part(shown)}` : ""}
+                  </p>
+                  <p className="mt-0.5 font-bold text-slate-900">{beat.title || STAGES[shown].plain}</p>
+                  <p className="mt-1 text-sm text-slate-700">{beat.idea}</p>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => select((pinned + 1) % STOPS)}
+              aria-label="Next beat"
+              className="flex h-20 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <ChevronRight size={28} strokeWidth={1.75} className="scale-y-150" aria-hidden="true" />
+            </button>
+          </div>
+          {overview ? (
+            <Overview episode={episode} onPick={select} />
+          ) : (
+            <>
+              {beat.suggestion ? (
+                <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Suggested update</p>
+                  <p className="text-sm text-slate-800">{beat.suggestion}</p>
+                  <div className="flex gap-2">
+                    <button type="button" disabled={settling} onClick={() => settle(shown, true)} className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-60">
+                      Use this
+                    </button>
+                    <button type="button" disabled={settling} onClick={() => settle(shown, false)} className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-60">
+                      Keep mine
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              <BeatEdit key={`${shown}-${beat.idea}-${beat.input}`} planId={planId} index={shown} beat={beat} onEpisode={onEpisode} />
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Tom's words for the beat, Re-roll and Change this beat; a new version is a preview until he accepts it. */
+function BeatEdit({ planId, index, beat, onEpisode }: { planId: string; index: number; beat: Beat; onEpisode: (episode: Episode) => void }) {
+  const [rolling, startRoll] = useTransition();
+  const [accepting, startAccept] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [candidate, setCandidate] = useState<Pick<Beat, "title" | "idea"> | null>(null);
+  const [directing, setDirecting] = useState(false);
+  const [used, setUsed] = useState("");
+  const roll = (note = used) =>
+    startRoll(async () => {
+      setError(null);
+      setUsed(note);
+      const result = await rerollBeat(planId, index, note);
+      if (result.error || !result.beat) setError(result.error ?? "Johnny did not write a new beat.");
+      else setCandidate(result.beat);
+    });
+  const stage = STAGES[index];
+  return (
+    <div className="space-y-2">
+      {beat.input ? (
+        <div className="rounded-xl border border-slate-300 bg-white p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Your input</p>
+            <button
+              type="button"
+              disabled={rolling}
+              onClick={() => setDirecting(true)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              Edit
+            </button>
+          </div>
+          <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{beat.input}</p>
+        </div>
+      ) : null}
+      {candidate ? (
+        <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">New version</p>
+          {candidate.title ? <p className="text-sm font-semibold text-slate-900">{candidate.title}</p> : null}
+          <p className="text-sm text-slate-800">{candidate.idea}</p>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              disabled={accepting || rolling}
+              onClick={() =>
+                startAccept(async () => {
+                  const result = await acceptBeat(planId, index, candidate, used);
+                  if (result.error) setError(result.error);
+                  else if (result.episode) {
+                    setCandidate(null);
+                    onEpisode(result.episode);
+                  }
+                })
+              }
+              className="min-h-11 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {accepting ? "Saving, checking the other beats…" : "Accept"}
+            </button>
+            <button type="button" disabled={accepting || rolling} onClick={() => roll()} className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-60">
+              {rolling ? "Working…" : used ? "Try again" : "Re-roll again"}
+            </button>
+            <button type="button" disabled={accepting} onClick={() => setCandidate(null)} className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-60">
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            disabled={rolling}
+            onClick={() => roll("")}
+            className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <Dices size={16} aria-hidden="true" /> {rolling && !used ? "Re-rolling…" : "Re-roll"}
+          </button>
+          {beat.input ? null : (
+            <button
+              type="button"
+              disabled={rolling}
+              onClick={() => setDirecting(true)}
+              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <MessageSquareText size={16} aria-hidden="true" /> {rolling && used ? "Rewriting…" : "Change this beat"}
+            </button>
+          )}
+        </>
+      )}
+      {directing ? (
+        <DirectionSheet
+          episode={`Beat ${index + 1} · ${stage.name} · ${stage.plain}`}
+          heading="Change this beat"
+          action="Rewrite this beat"
+          placeholder="What should happen in this beat instead? Say what really happened."
+          initial={beat.input}
+          busy={rolling}
+          onClose={() => setDirecting(false)}
+          onSubmit={(next) => {
+            setDirecting(false);
+            roll(next);
+          }}
+        />
+      ) : null}
+      {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
+    </div>
+  );
+}
+
+/** The Overview: the arc in one sentence, then every beat on one line; a row opens that beat. */
+function Overview({ episode, onPick }: { episode: Episode; onPick: (index: number) => void }) {
+  return (
+    <div className="space-y-3">
+      <p className="text-base font-semibold leading-snug text-slate-900">{episode.arc}</p>
+      <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <table className="w-full min-w-[360px] whitespace-nowrap text-left text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <tr>
+              <th scope="col" className="px-3 py-2">#</th>
+              <th scope="col" className="px-3 py-2">Stage</th>
+              <th scope="col" className="px-3 py-2">Beat</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {episode.beats.map((beat, at) => (
+              <tr key={STAGES[at].id} onClick={() => onPick(at)} className="cursor-pointer align-middle transition-colors duration-150 hover:bg-slate-100">
+                <td className="px-3 py-2 font-semibold tabular-nums text-slate-500">{at + 1}</td>
+                <td className="px-3 py-2">
+                  <button type="button" onClick={() => onPick(at)} className="whitespace-nowrap text-left font-semibold text-slate-900">
+                    {STAGES[at].name}
+                    {episode.twoPart ? <span className="ml-1 text-xs font-normal text-slate-500">Part {at < 4 ? 1 : 2}</span> : null}
+                  </button>
+                </td>
+                <td className="w-full max-w-0 truncate px-3 py-2 text-slate-700" title={beat.title || undefined}>
+                  {beat.title || "–"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

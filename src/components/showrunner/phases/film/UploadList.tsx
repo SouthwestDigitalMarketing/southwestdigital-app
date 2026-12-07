@@ -91,7 +91,7 @@ export function UploadList({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <div>
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-base font-semibold text-slate-900">
             {counts.done} of {counts.total} {unit}

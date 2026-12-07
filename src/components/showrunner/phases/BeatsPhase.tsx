@@ -19,7 +19,7 @@ export function BeatsPhase({ ctx }: PhaseProps) {
   if (!items.length) {
     const upload = "flex min-h-11 w-full items-center justify-center rounded-xl bg-[#ff0000] px-4 text-sm font-semibold text-white hover:bg-red-700";
     return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+      <section className="text-sm text-slate-700">
         <h2 className="text-base font-semibold text-slate-900">Beats</h2>
         <p className="mt-1">
           {ctx.plan

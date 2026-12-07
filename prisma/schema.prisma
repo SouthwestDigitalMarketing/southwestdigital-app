@@ -2484,6 +2484,12 @@ model ShowrunnerPlan {
   startedAt   DateTime?
   /// The word-for-word script, beat by beat (Tom, 2026-12-03): { parts: [{ kind, name, say, tip }], at, model, ask }.
   script      Json?
+  /// Storyline-driven videos (Tom, 2026-12-06): New video starts by picking the storyline this video moves forward.
+  storyId     String?
+  /// Two-part episodes (Tom, 2026-12-06): a Part 2 (the solution) points to its Part 1 (the problem).
+  partOneId   String?
+  /// Part 2 only: Johnny's plan, the shots to film while doing it, Tom's notes, and the result (episode.ts).
+  solution    Json?
   /// The video phases page (Tom, 2026-12-05): Tom's per-phase choices — hook pick, approvals (graphics, animations, screens, storyboard), beat and shot upload tags, publish details, score estimate. Shape: src/lib/showrunner/phases.ts.
   phases      Json?
   createdById String?
@@ -2492,8 +2498,13 @@ model ShowrunnerPlan {
   brand       Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
   ideas       ShowrunnerIdea[]
   moments     ShowrunnerMoment[]
+  partOne     ShowrunnerPlan?    @relation("ShowrunnerEpisode", fields: [partOneId], references: [id], onDelete: SetNull)
+  partTwo     ShowrunnerPlan[]   @relation("ShowrunnerEpisode")
+  story       ShowrunnerStory?   @relation(fields: [storyId], references: [id], onDelete: SetNull)
 
   @@index([brandId, updatedAt])
+  @@index([partOneId])
+  @@index([storyId])
 }
 
 /// Ideas (Tom, 2026-12-03): video ideas kept so they are not forgotten; many are never made. Starred ones sit on top.
@@ -2547,18 +2558,25 @@ model ShowrunnerMoment {
 /// A storyline (Tom, 2026-12-06): a developing narrative under the three threads (mission, craft, evolution) with a
 /// question and a state. Not a task and not a calendar slot.
 model ShowrunnerStory {
-  id        String             @id @default(cuid())
-  brandId   String
-  title     String
-  question  String?
+  id          String             @id @default(cuid())
+  brandId     String
+  title       String
+  question    String?
   /// Any of mission | craft | evolution.
-  threads   String[]           @default([])
+  threads     String[]           @default([])
   /// open | developing | resolved | archived.
-  state     String             @default("open")
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
-  brand     Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  moments   ShowrunnerMoment[]
+  state       String             @default("open")
+  /// Where it's going (Tom, 2026-12-06): the lesson or talk the storyline builds toward; Johnny frames episodes toward it.
+  destination String?
+  /// What the storyline is about, in Tom's words (Tom, 2026-12-06): the facts Johnny drafts the storyline and journey from.
+  background  String?
+  /// The hero's journey (Tom, 2026-12-06): eight video slots around the storyline (journey.ts).
+  journey     Json?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  brand       Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  moments     ShowrunnerMoment[]
+  plans       ShowrunnerPlan[]
 
   @@index([brandId, state])
 }

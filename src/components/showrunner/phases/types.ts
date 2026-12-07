@@ -4,6 +4,7 @@ import type { EpisodeRow } from "@/lib/showrunner/load";
 import type { Plan, PlanVersion } from "@/lib/showrunner/plan";
 import type { PhaseId, PhaseState } from "@/lib/showrunner/phases";
 import type { Script } from "@/lib/showrunner/script";
+import type { Solution } from "@/lib/showrunner/episode";
 
 /**
  * Everything a phase screen gets (the video phases page, Tom 2026-12-05). Built by video/[id]/page.tsx.
@@ -40,6 +41,10 @@ export type VideoPhaseContext = {
   batch: string | null;
   /** The video's title: picked option's title, else ripley's title, else "New video". */
   title: string;
+  /** Two-part episode (Tom, 2026-12-06): which part this is, its other half, and (Part 2) the plan. Null when alone. */
+  episode: { part: 1 | 2; partOneId: string | null; partTwoId: string | null; solution: Solution | null } | null;
+  /** The storyline this video moves forward (Tom, 2026-12-06: videos are driven by storylines), or null. */
+  story: { id: string; title: string; question: string | null; destination: string | null } | null;
 };
 
 export type PhaseProps = { ctx: VideoPhaseContext };

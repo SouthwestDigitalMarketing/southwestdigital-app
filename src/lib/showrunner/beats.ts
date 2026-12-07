@@ -1,0 +1,276 @@
+import { z } from "zod";
+import { askJson } from "./llm";
+import { STAGES } from "./journey";
+
+/**
+ * One video's hero's journey (Tom, 2026-12-06: "the hero's journey is how we construct individual episodes, and its
+ * stages are the beats"). Tom brain dumps the concept; Johnny scores it and rolls six angle cards (client work or
+ * metaphor); the picked angle becomes eight beats on the wheel, which Plan this video turns into the plan. A two-part
+ * episode splits the wheel: beats 1-4 are Part 1 (ending on the plan), 5-8 are Part 2 (filmed after Tom carries it out).
+ * Saved in ShowrunnerPlan.phases.journey.
+ */
+
+const fixSchema = z.object({
+  kind: z.enum(["client", "metaphor"]),
+  label: z.string().trim().max(60),
+  change: z.string().trim().max(400),
+  expected: z.number().int().min(0).max(100).nullable().default(null),
+});
+export type AngleCard = z.infer<typeof fixSchema>;
+
+const ideasSchema = z.object({
+  /** The brain dump these were rolled for; a changed brain dump needs a new roll. */
+  for: z.string().max(8000),
+  score: z.number().int().min(0).max(100).nullable().default(null),
+  fit: z.string().max(300).default(""),
+  holdsBack: z.string().max(300).default(""),
+  cards: z.array(fixSchema).max(6).default([]),
+});
+export type EpisodeIdeas = z.infer<typeof ideasSchema>;
+
+const beatSchema = z.object({
+  title: z.string().trim().max(100).default(""),
+  /** What happens, and what Tom says or shows. */
+  idea: z.string().trim().max(500).default(""),
+  /** Tom's own words for this beat (Change this beat). */
+  input: z.string().trim().max(2000).default(""),
+  /** A suggested update after another beat changed; null when none. */
+  suggestion: z.string().trim().max(500).nullable().default(null),
+});
+export type Beat = z.infer<typeof beatSchema>;
+
+const episodeSchema = z.object({
+  ideas: ideasSchema.nullable().default(null),
+  /** The picked angle card, as "label: change". */
+  angle: z.string().max(600).default(""),
+  angleKind: z.enum(["client", "metaphor"]).nullable().default(null),
+  /** Tom's details and comments on the picked angle (facts for the beats). */
+  angleNotes: z.string().max(2000).default(""),
+  /** Two-part episode: beats 1-4 are Part 1, 5-8 Part 2 (Tom switches it on the brain dump). */
+  twoPart: z.boolean().default(false),
+  arc: z.string().max(400).default(""),
+  /** The whole episode's goal score and its one-sentence reason (provisional; the scorecard is the actual). */
+  score: z.number().int().min(0).max(100).nullable().default(null),
+  fit: z.string().max(300).default(""),
+  beats: z.array(beatSchema).default([]),
+});
+export type Episode = z.infer<typeof episodeSchema>;
+
+export function emptyEpisode(): Episode {
+  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", score: null, fit: "", beats: [] };
+}
+
+export function parseEpisode(value: unknown): Episode {
+  const parsed = episodeSchema.safeParse(value ?? {});
+  if (!parsed.success) return emptyEpisode();
+  const beats = parsed.data.beats.length === STAGES.length ? parsed.data.beats : [];
+  return { ...parsed.data, beats };
+}
+
+/** The beats as plain text for the planner and the script (Plan this video). */
+export function beatsText(episode: Episode, twoPart = episode.twoPart): string {
+  return episode.beats
+    .map((beat, at) => `${at + 1}. ${STAGES[at].name}${twoPart ? ` (Part ${at < 4 ? 1 : 2})` : ""}: ${beat.title}. ${beat.idea}${beat.input ? ` In Tom's words: ${beat.input}` : ""}`)
+    .join("\n");
+}
+
+type Context = {
+  /** Tom's brain dump: his own account, the facts. */
+  concept: string;
+  /** The storyline this video moves forward, when it has one. */
+  story?: { title: string; question: string; destination: string; background: string } | null;
+  twoPart: boolean;
+};
+
+const GOAL = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is a property owner (a real estate investor) who uses QuickBooks. Each video is told as a hero's journey of eight beats: ${STAGES.map((stage, at) => `${at + 1} ${stage.name} (${stage.plain})`).join(", ")}.`;
+
+const FACTS = `"concept" is Tom's own account: treat it as fact, never contradict it, and never invent events, clients, names, numbers or outcomes. "storyline" (when given) is background for the series this video belongs to.`;
+
+const SCORE = `an honest 0-100 for how much this video would move the goal: would a property owner who uses QuickBooks care and learn something for his own books, taxes or business, would an event organizer be more likely to book Tom, is there a real story with stakes, a clear question and a payoff. Most land 40-80.`;
+
+function twoPartRule(twoPart: boolean): string {
+  return twoPart
+    ? ` This is a two-part episode: beats 1-4 are Part 1, filmed now, ending on the plan Tom will carry out; beats 5-8 are Part 2, filmed after he carries it out: say what to film and the open question, never the result.`
+    : "";
+}
+
+function payload(input: Context, extra: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    concept: input.concept.slice(0, 8000),
+    storyline: input.story ? { title: input.story.title, question: input.story.question, goingTo: input.story.destination, background: input.story.background.slice(0, 4000) } : null,
+    ...extra,
+  });
+}
+
+const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const score = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : null);
+
+/** Score the brain dump and roll six angle cards (client work or metaphor; Johnny picks the mix), best first. */
+export async function rollIdeas(input: Context, fetcher: typeof fetch = fetch): Promise<EpisodeIdeas> {
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} Read Tom's brain dump ("concept") for a video. Give "score": ${SCORE} Give "fit": ONE sentence on how it serves the goal as it stands. Give "holdsBack": ONE plain sentence on the biggest thing keeping the score down. Then "cards": exactly 6 angles that would make it a stronger video, each with "kind", "label" (2 to 5 words), "change" (one or two plain sentences: the angle for the whole video) and "expected" (the score you expect with it, honest).
+A "client" card makes the video directly about Tom's real work for real estate investors, grown out of what the concept describes (the client work inside or right beside it: onboarding, fixing books, taxes, a month-end close, catching a costly mistake). Say it as something for Tom to confirm or supply, never as something that happened; no comparisons.
+A "metaphor" card keeps the concept's real events and uses them as a metaphor that lands on the viewer's BOOKS: his bookkeeping, accounting, financial records, tax filing, or working with a bookkeeper (Tom's firm). Not property upkeep, investing strategy or general money advice: the far side of every parallel is something he does, skips or gets wrong in his books, and the card names that bookkeeping lesson in its own words. Name the parallel in this story's own terms.
+Choose the mix for THIS concept: when its events lend themselves to a metaphor, all 6 may be metaphors. ${FACTS} No money amounts. 5th-grade words. Return only the requested JSON.`,
+      input: payload(input),
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["score", "fit", "holdsBack", "cards"],
+        properties: {
+          score: { type: "integer" },
+          fit: { type: "string" },
+          holdsBack: { type: "string" },
+          cards: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["kind", "label", "change", "expected"],
+              properties: { kind: { type: "string", enum: ["client", "metaphor"] }, label: { type: "string" }, change: { type: "string" }, expected: { type: "integer" } },
+            },
+          },
+        },
+      },
+      name: "episode_ideas",
+      maxTokens: 1500,
+    },
+    fetcher,
+  );
+  try {
+    const json = JSON.parse(answer.raw) as { score?: unknown; fit?: unknown; holdsBack?: unknown; cards?: unknown };
+    const cards = (Array.isArray(json.cards) ? (json.cards as Record<string, unknown>[]) : [])
+      .map((card): AngleCard => ({ kind: card?.kind === "client" ? "client" : "metaphor", label: line(card?.label, 60), change: line(card?.change, 400), expected: score(card?.expected) }))
+      .filter((card) => card.label && card.change)
+      .slice(0, 6)
+      .sort((a, b) => (b.expected ?? -1) - (a.expected ?? -1));
+    if (cards.length) return { for: input.concept.trim().slice(0, 8000), score: score(json.score), fit: line(json.fit, 300), holdsBack: line(json.holdsBack, 300), cards };
+  } catch {
+    // handled below
+  }
+  throw new Error("Johnny could not roll ideas. Try again.");
+}
+
+/** The picked angle becomes the eight beats, with the arc and the episode's goal score. */
+export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null; notes?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "score" | "fit" | "beats">> {
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for the viewer runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
+        input.kind === "client"
+          ? `The angle is real client work Tom must supply: where the concept does not give the client details, write "(Tom: say what really happened)" in that beat instead of inventing them.`
+          : `The angle is a metaphor: name the parallel plainly where it lands, and keep its far side on the viewer's bookkeeping, accounting or taxes (not property upkeep or investing strategy).`
+      }${twoPartRule(input.twoPart)} Also give "arc": ONE sentence for the whole video, "score": ${SCORE} and "fit": ONE sentence on how the video serves the goal. Where the point lands, Tom turns to the viewer once or twice with "If you're a property owner who uses QuickBooks, ..."; never "Mr. Property Owner". ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
+      input: payload(input, { angle: input.angle, tomsNotes: (input.notes ?? "").slice(0, 2000) }),
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["arc", "score", "fit", "beats"],
+        properties: {
+          arc: { type: "string" },
+          score: { type: "integer" },
+          fit: { type: "string" },
+          beats: {
+            type: "array",
+            items: { type: "object", additionalProperties: false, required: ["title", "idea"], properties: { title: { type: "string" }, idea: { type: "string" } } },
+          },
+        },
+      },
+      name: "episode_beats",
+      maxTokens: 1800,
+    },
+    fetcher,
+  );
+  try {
+    const json = JSON.parse(answer.raw) as { arc?: unknown; score?: unknown; fit?: unknown; beats?: { title?: unknown; idea?: unknown }[] };
+    const drafted = Array.isArray(json.beats) ? json.beats : [];
+    if (drafted.filter((beat) => line(beat?.idea, 500)).length >= 6) {
+      return {
+        arc: line(json.arc, 400),
+        score: score(json.score),
+        fit: line(json.fit, 300),
+        beats: STAGES.map((_, at) => ({ title: line(drafted[at]?.title, 100), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null })),
+      };
+    }
+  } catch {
+    // handled below
+  }
+  throw new Error("Johnny could not write the beats. Try again.");
+}
+
+/** Re-roll one beat, or rewrite it from Tom's direction (his words are fact). */
+export async function rewriteBeat(input: Context & { episode: Episode; index: number; note?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Beat, "title" | "idea">> {
+  const stage = STAGES[input.index];
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} Write a NEW version of beat ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the beats around it and keeps the video's "angle". If "tomsDirection" is given, the beat MUST follow it: it is Tom's own account, treat it as fact and build the beat from it.${twoPartRule(input.twoPart)} Give "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${FACTS} 5th-grade words. Return only the requested JSON.`,
+      input: payload(input, {
+        angle: input.episode.angle,
+        tomsNotes: input.episode.angleNotes,
+        beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea })),
+        replacing: input.episode.beats[input.index]?.idea ?? "",
+        tomsDirection: (input.note || input.episode.beats[input.index]?.input || "").slice(0, 2000),
+      }),
+      schema: { type: "object", additionalProperties: false, required: ["title", "idea"], properties: { title: { type: "string" }, idea: { type: "string" } } },
+      name: "episode_beat",
+      maxTokens: 500,
+    },
+    fetcher,
+  );
+  try {
+    const json = JSON.parse(answer.raw) as { title?: unknown; idea?: unknown };
+    const out = { title: line(json.title, 100), idea: line(json.idea, 500) };
+    if (out.idea) return out;
+  } catch {
+    // handled below
+  }
+  throw new Error("Johnny did not write a new beat. Try again.");
+}
+
+/** After a beat changed: which other beats should change so the video still flows (null = leave it). */
+export async function beatCohesion(input: Context & { episode: Episode; changed: number }, fetcher: typeof fetch = fetch): Promise<(string | null)[]> {
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} Beat ${input.changed + 1} of this video just changed. For each OTHER beat, decide whether it still flows from the beats before it. If it does, return an empty string for it. If not, return a new "idea" for it (one or two plain sentences) that fits; if the change moved where the video starts or where it is heading, re-sequence the beats after it. Return exactly 8 entries; the changed beat's entry is an empty string. Keep the "angle".${twoPartRule(input.twoPart)} ${FACTS} 5th-grade words. Return only the requested JSON.`,
+      input: payload(input, {
+        angle: input.episode.angle,
+        changed: input.changed + 1,
+        beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea })),
+      }),
+      schema: { type: "object", additionalProperties: false, required: ["updates"], properties: { updates: { type: "array", items: { type: "string" } } } },
+      name: "episode_cohesion",
+      maxTokens: 1200,
+    },
+    fetcher,
+  );
+  try {
+    const json = JSON.parse(answer.raw) as { updates?: unknown[] };
+    return STAGES.map((_, at) => {
+      if (at === input.changed) return null;
+      const next = line(json.updates?.[at], 500);
+      return next && next !== input.episode.beats[at]?.idea ? next : null;
+    });
+  } catch {
+    return STAGES.map(() => null);
+  }
+}
+
+/** The episode's goal score after its beats changed, with its one-sentence reason. */
+export async function scoreEpisode(input: Context & { episode: Episode }, fetcher: typeof fetch = fetch): Promise<{ score: number | null; fit: string }> {
+  try {
+    const answer = await askJson(
+      {
+        instructions: `${GOAL} Score this video from its eight beats. Give "score": ${SCORE} Give "fit": ONE honest sentence on how it serves the goal. Return only the requested JSON.`,
+        input: payload(input, { angle: input.episode.angle, beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea })) }),
+        schema: { type: "object", additionalProperties: false, required: ["score", "fit"], properties: { score: { type: "integer" }, fit: { type: "string" } } },
+        name: "episode_score",
+        maxTokens: 300,
+      },
+      fetcher,
+    );
+    const json = JSON.parse(answer.raw) as { score?: unknown; fit?: unknown };
+    return { score: score(json.score), fit: line(json.fit, 300) };
+  } catch {
+    return { score: input.episode.score, fit: input.episode.fit };
+  }
+}

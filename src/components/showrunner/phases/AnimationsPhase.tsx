@@ -42,7 +42,7 @@ export function AnimationsPhase({ ctx }: PhaseProps) {
           <p className="mt-3 text-xs text-slate-500">ripley renders these when it builds, after you approve.</p>
         </ApprovalsProvider>
       ) : (
-        <p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+        <p className="text-sm text-slate-700">
           No animations planned. Moving charts come from the plan&apos;s charts and big numbers. Tell Johnny if you want a 3D object.
         </p>
       )}

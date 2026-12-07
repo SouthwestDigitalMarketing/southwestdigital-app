@@ -1,0 +1,28 @@
+import { requireAppBrand } from "@/lib/brands/staff";
+import { isRowId, safeBack } from "@/lib/showrunner/editorial";
+import { StoryForm } from "../StoryForm";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * New storyline (Tom, 2026-12-06), from "+ New storyline…" in a draft's Storyline list or from the storylines list.
+ * ?moment= is the draft it came from (Johnny drafts from it, and the new storyline is put on it); ?back= is where the
+ * Back button goes (a Showrunner page only).
+ */
+export default async function NewStoryPage({ searchParams }: {
+  searchParams: Promise<{ moment?: string | string[]; back?: string | string[]; title?: string | string[]; question?: string | string[] }>;
+}) {
+  await requireAppBrand();
+  const { moment, back, title, question } = await searchParams;
+  // Johnny's suggested storyline, to edit before adding (Edit next to "New: ..." in the Storyline list).
+  const one = (value: string | string[] | undefined, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
+  const initial = one(title, 120) ? { title: one(title, 120), question: one(question, 240), destination: "", background: "", threads: [], state: "developing" } : undefined;
+  const momentId = typeof moment === "string" && isRowId(moment) ? moment : null;
+  const backTo = safeBack(back) ?? "/showrunner/editor";
+  return (
+    <div className="px-4 py-5 sm:p-8">
+      <h1 className="sr-only">New storyline</h1>
+      <StoryForm momentId={momentId} back={backTo} initial={initial} />
+    </div>
+  );
+}
