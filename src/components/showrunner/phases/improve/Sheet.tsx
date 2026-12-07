@@ -18,6 +18,7 @@ export function Sheet({
   sub,
   onClose,
   footer,
+  wide = false,
   children,
 }: {
   id: string;
@@ -26,6 +27,8 @@ export function Sheet({
   sub?: string;
   onClose: () => void;
   footer?: ReactNode;
+  /** A wider sheet on desktop, for side-by-side columns. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
@@ -77,7 +80,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
-        className="relative flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-2xl"
+        className={`relative flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl ${wide ? "sm:max-w-4xl" : "sm:max-w-lg"} sm:rounded-2xl`}
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         <header className="flex items-start gap-3 border-b border-slate-200 px-4 py-3">
