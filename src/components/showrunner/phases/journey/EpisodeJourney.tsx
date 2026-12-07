@@ -196,25 +196,31 @@ function AngleCard({ episode, busy, onChange }: { episode: Episode; busy: boolea
   );
 }
 
-/** The tie-in to the business goal: one sentence, a provisional and an actual score (Tom, 2026-12-06). */
+/**
+ * The tie-in to the business goal (Tom, 2026-12-06), folded to one row of scores so the wheel fits on a phone
+ * (2026-12-07); open it for the one-sentence reason.
+ */
 function GoalBox({ fit, score, actual }: { fit: string; score: number | null; actual: number | null }) {
   return (
-    <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Business goal · 100 talks to real estate investors</p>
-      {fit ? <p className="mt-1 text-sm text-slate-800">{fit}</p> : null}
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <div className="rounded-lg bg-white p-2 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Provisional</p>
-          <p className={`text-2xl font-extrabold tabular-nums ${tone(score)}`}>{score ?? "–"}</p>
-          <p className="text-[11px] text-slate-500">Johnny’s estimate now</p>
-        </div>
-        <div className="rounded-lg bg-white p-2 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Actual</p>
-          <p className={`text-2xl font-extrabold tabular-nums ${tone(actual)}`}>{actual ?? "–"}</p>
-          <p className="text-[11px] text-slate-500">{actual !== null ? "From the finished video" : "After the video is finished"}</p>
-        </div>
+    <details className="group rounded-xl border border-blue-200 bg-blue-50">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-blue-800">Business goal</span>
+        <span className="flex items-baseline gap-1.5">
+          <span className="text-xs text-slate-500">Provisional</span>
+          <span className={`text-xl font-extrabold tabular-nums ${tone(score)}`}>{score ?? "–"}</span>
+        </span>
+        <span className="flex items-baseline gap-1.5">
+          <span className="text-xs text-slate-500">Actual</span>
+          <span className={`text-xl font-extrabold tabular-nums ${tone(actual)}`}>{actual ?? "–"}</span>
+        </span>
+        <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-1 border-t border-blue-200 px-3 pb-3 pt-2 text-sm text-slate-800">
+        <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">100 talks to real estate investors</p>
+        {fit ? <p>{fit}</p> : null}
+        <p className="text-xs text-slate-500">Provisional is Johnny’s estimate now; Actual comes from the finished video.</p>
       </div>
-    </div>
+    </details>
   );
 }
 
