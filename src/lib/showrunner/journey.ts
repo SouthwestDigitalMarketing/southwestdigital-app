@@ -13,3 +13,9 @@ export const STAGES = [
   { id: "return", name: "The return", plain: "What it means for investors" },
 ] as const;
 export type StageId = (typeof STAGES)[number]["id"];
+
+/** A beat title that only repeats its stage's name ("The Call") says nothing: treated as none (Tom, 2026-12-07). */
+export function isStageName(title: string, index: number): boolean {
+  const plain = (text: string) => text.toLowerCase().replace(/[^a-z]/g, "");
+  return Boolean(title) && plain(title) === plain(STAGES[index]?.name ?? "");
+}

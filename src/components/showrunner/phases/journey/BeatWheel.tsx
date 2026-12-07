@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { ChevronLeft, ChevronRight, Dices, MessageSquareText } from "lucide-react";
-import { STAGES } from "@/lib/showrunner/journey";
+import { isStageName, STAGES } from "@/lib/showrunner/journey";
 import type { Beat, Episode } from "@/lib/showrunner/beats";
 import { acceptBeat, rerollBeat, settleBeats } from "@/app/(app)/showrunner/video/beats-actions";
 import { PixelHero } from "@/app/(app)/showrunner/storylines/PixelHero";
@@ -135,7 +135,7 @@ export function BeatWheel({ planId, episode, onEpisode }: { planId: string; epis
                 {STAGES[shown].name}
                 {part(shown) ? ` · ${part(shown)}` : ""}
               </p>
-              <p className="mt-0.5 font-bold text-slate-900">{beat.title || STAGES[shown].plain}</p>
+              <p className="mt-0.5 font-bold text-slate-900">{(isStageName(beat.title, shown) ? "" : beat.title) || STAGES[shown].plain}</p>
               <p className="mt-1 text-sm text-slate-700">{beat.idea}</p>
             </div>
           )}
@@ -274,38 +274,30 @@ function BeatEdit({ planId, index, beat, onEpisode }: { planId: string; index: n
   );
 }
 
-/** All stages: the arc in one sentence, then every beat on one line; a row opens that beat. */
+/**
+ * All stages (Tom, 2026-12-07): one row per beat, the stage small, the beat's own title in bold and its first sentence;
+ * a row opens that beat. No arc line: the logline above covers it.
+ */
 function Overview({ episode, onPick }: { episode: Episode; onPick: (index: number) => void }) {
   return (
-    <div className="space-y-3">
-      <p className="text-base font-semibold leading-snug text-slate-900">{episode.arc}</p>
-      <div className="overflow-x-auto rounded-xl border border-slate-200">
-        <table className="w-full min-w-[360px] whitespace-nowrap text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            <tr>
-              <th scope="col" className="px-3 py-2">#</th>
-              <th scope="col" className="px-3 py-2">Stage</th>
-              <th scope="col" className="px-3 py-2">Beat</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {episode.beats.map((beat, at) => (
-              <tr key={STAGES[at].id} onClick={() => onPick(at)} className="cursor-pointer align-middle transition-colors duration-150 hover:bg-slate-100">
-                <td className="px-3 py-2 font-semibold tabular-nums text-slate-500">{at + 1}</td>
-                <td className="px-3 py-2">
-                  <button type="button" onClick={() => onPick(at)} className="whitespace-nowrap text-left font-semibold text-slate-900">
-                    {STAGES[at].name}
-                    {episode.twoPart ? <span className="ml-1 text-xs font-normal text-slate-500">Part {at < 4 ? 1 : 2}</span> : null}
-                  </button>
-                </td>
-                <td className="w-full max-w-0 truncate px-3 py-2 text-slate-700" title={beat.title || undefined}>
-                  {beat.title || "–"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <ol className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+      {episode.beats.map((beat, at) => {
+        const title = isStageName(beat.title, at) ? "" : beat.title;
+        const first = beat.idea.match(/^.*?[.!?](\s|$)/)?.[0]?.trim() || beat.idea;
+        return (
+          <li key={STAGES[at].id}>
+            <button type="button" onClick={() => onPick(at)} className="block w-full px-3 py-2.5 text-left transition-colors duration-150 hover:bg-slate-100">
+              <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {at + 1} · {STAGES[at].name}
+                {episode.twoPart ? ` · Part ${at < 4 ? 1 : 2}` : ""}
+                {beat.suggestion ? <span className="ml-1 normal-case text-amber-700">· may need updating</span> : null}
+              </span>
+              {title ? <span className="mt-0.5 block font-semibold text-slate-900">{title}</span> : null}
+              <span className="mt-0.5 line-clamp-2 block text-sm text-slate-700">{first}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

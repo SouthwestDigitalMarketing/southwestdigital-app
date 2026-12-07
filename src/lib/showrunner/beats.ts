@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { askJson } from "./llm";
-import { STAGES } from "./journey";
+import { isStageName, STAGES } from "./journey";
 
 /**
  * One video's hero's journey (Tom, 2026-12-06: "the hero's journey is how we construct individual episodes, and its
@@ -71,6 +71,11 @@ export function parseEpisode(value: unknown): Episode {
   return { ...parsed.data, beats };
 }
 
+function beatTitle(value: unknown, index: number): string {
+  const title = typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+  return isStageName(title, index) ? "" : title;
+}
+
 /** The beats as plain text for the planner and the script (Plan this video). */
 export function beatsText(episode: Episode, twoPart = episode.twoPart): string {
   return episode.beats
@@ -89,6 +94,8 @@ type Context = {
 const GOAL = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is a property owner (a real estate investor) who uses QuickBooks. Each video is told as a hero's journey of eight beats: ${STAGES.map((stage, at) => `${at + 1} ${stage.name} (${stage.plain})`).join(", ")}.`;
 
 const FACTS = `"concept" is Tom's own account: treat it as fact, never contradict it, and never invent events, clients, names, numbers or outcomes. "storyline" (when given) is background for the series this video belongs to.`;
+
+const BEAT_TITLE = `3 to 6 words naming what happens in THIS beat of this video, like a chapter title; never the stage's name (not "The Call", "Doubt", "The Ordeal")`;
 
 const LOGLINE = `ONE sentence, like the episode description on a streaming service. Tom, a real estate bookkeeper, is the one in the story. Set up his situation and what is at stake, and end on the tension or open question that makes a property owner who uses QuickBooks want to watch; hint at what it means for their books, but never give away how it ends or spell out the lesson. Under 30 words, plain words, nothing beyond the concept's facts.`;
 
@@ -162,7 +169,7 @@ Choose the mix for THIS concept: when its events lend themselves to a metaphor, 
 export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null; notes?: string; keep?: (Beat | null)[] }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "logline" | "score" | "fit" | "beats">> {
   const answer = await askJson(
     {
-      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for the viewer runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. "keptBeats" (when given) are beats Tom shaped himself: return them exactly as given, in their places, and write the other beats around them. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
+      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for the viewer runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. "keptBeats" (when given) are beats Tom shaped himself: return them exactly as given, in their places, and write the other beats around them. Each beat: "title" (${BEAT_TITLE}) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
         input.kind === "client"
           ? `The angle is real client work Tom must supply: where the concept does not give the client details, write "(Tom: say what really happened)" in that beat instead of inventing them.`
           : `The angle is a metaphor: name the parallel plainly where it lands, and keep its far side on the viewer's bookkeeping, accounting or taxes (not property upkeep or investing strategy).`
@@ -202,7 +209,7 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
         score: score(json.score),
         fit: line(json.fit, 300),
         // Tom's own beats stay exactly as they were, whatever came back.
-        beats: STAGES.map((_, at) => input.keep?.[at] ?? { title: line(drafted[at]?.title, 100), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null }),
+        beats: STAGES.map((_, at) => input.keep?.[at] ?? { title: beatTitle(drafted[at]?.title, at), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null }),
       };
     }
   } catch {
@@ -216,7 +223,7 @@ export async function rewriteBeat(input: Context & { episode: Episode; index: nu
   const stage = STAGES[input.index];
   const answer = await askJson(
     {
-      instructions: `${GOAL} Write a NEW version of beat ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the beats around it and keeps the video's "angle". If "tomsDirection" is given, the beat MUST follow it: it is Tom's own account, treat it as fact and build the beat from it.${twoPartRule(input.twoPart)} Give "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${FACTS} 5th-grade words. Return only the requested JSON.`,
+      instructions: `${GOAL} Write a NEW version of beat ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the beats around it and keeps the video's "angle". If "tomsDirection" is given, the beat MUST follow it: it is Tom's own account, treat it as fact and build the beat from it.${twoPartRule(input.twoPart)} Give "title" (${BEAT_TITLE}) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${FACTS} 5th-grade words. Return only the requested JSON.`,
       input: payload(input, {
         angle: input.episode.angle,
         tomsNotes: input.episode.angleNotes,
@@ -232,7 +239,7 @@ export async function rewriteBeat(input: Context & { episode: Episode; index: nu
   );
   try {
     const json = JSON.parse(answer.raw) as { title?: unknown; idea?: unknown };
-    const out = { title: line(json.title, 100), idea: line(json.idea, 500) };
+    const out = { title: beatTitle(json.title, input.index), idea: line(json.idea, 500) };
     if (out.idea) return out;
   } catch {
     // handled below
