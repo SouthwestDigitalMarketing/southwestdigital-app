@@ -82,11 +82,11 @@ type Context = {
   twoPart: boolean;
 };
 
-const GOAL = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is "Mr. Property Owner", a real estate investor. Each video is told as a hero's journey of eight beats: ${STAGES.map((stage, at) => `${at + 1} ${stage.name} (${stage.plain})`).join(", ")}.`;
+const GOAL = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is a property owner (a real estate investor) who uses QuickBooks. Each video is told as a hero's journey of eight beats: ${STAGES.map((stage, at) => `${at + 1} ${stage.name} (${stage.plain})`).join(", ")}.`;
 
 const FACTS = `"concept" is Tom's own account: treat it as fact, never contradict it, and never invent events, clients, names, numbers or outcomes. "storyline" (when given) is background for the series this video belongs to.`;
 
-const SCORE = `an honest 0-100 for how much this video would move the goal: would Mr. Property Owner care and learn something for his own books, taxes or business, would an event organizer be more likely to book Tom, is there a real story with stakes, a clear question and a payoff. Most land 40-80.`;
+const SCORE = `an honest 0-100 for how much this video would move the goal: would a property owner who uses QuickBooks care and learn something for his own books, taxes or business, would an event organizer be more likely to book Tom, is there a real story with stakes, a clear question and a payoff. Most land 40-80.`;
 
 function twoPartRule(twoPart: boolean): string {
   return twoPart
@@ -111,7 +111,7 @@ export async function rollIdeas(input: Context, fetcher: typeof fetch = fetch): 
     {
       instructions: `${GOAL} Read Tom's brain dump ("concept") for a video. Give "score": ${SCORE} Give "fit": ONE sentence on how it serves the goal as it stands. Give "holdsBack": ONE plain sentence on the biggest thing keeping the score down. Then "cards": exactly 6 angles that would make it a stronger video, each with "kind", "label" (2 to 5 words), "change" (one or two plain sentences: the angle for the whole video) and "expected" (the score you expect with it, honest).
 A "client" card makes the video directly about Tom's real work for real estate investors, grown out of what the concept describes (the client work inside or right beside it: onboarding, fixing books, taxes, a month-end close, catching a costly mistake). Say it as something for Tom to confirm or supply, never as something that happened; no comparisons.
-A "metaphor" card keeps the concept's real events and uses them as a metaphor that lands on Mr. Property Owner's BOOKS: his bookkeeping, accounting, financial records, tax filing, or working with a bookkeeper (Tom's firm). Not property upkeep, investing strategy or general money advice: the far side of every parallel is something he does, skips or gets wrong in his books, and the card names that bookkeeping lesson in its own words. Name the parallel in this story's own terms.
+A "metaphor" card keeps the concept's real events and uses them as a metaphor that lands on the viewer's BOOKS: his bookkeeping, accounting, financial records, tax filing, or working with a bookkeeper (Tom's firm). Not property upkeep, investing strategy or general money advice: the far side of every parallel is something he does, skips or gets wrong in his books, and the card names that bookkeeping lesson in its own words. Name the parallel in this story's own terms.
 Choose the mix for THIS concept: when its events lend themselves to a metaphor, all 6 may be metaphors. ${FACTS} No money amounts. 5th-grade words. Return only the requested JSON.`,
       input: payload(input),
       schema: {
@@ -156,11 +156,11 @@ Choose the mix for THIS concept: when its events lend themselves to a metaphor, 
 export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null; notes?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "score" | "fit" | "beats">> {
   const answer = await askJson(
     {
-      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for Mr. Property Owner runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
+      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for the viewer runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
         input.kind === "client"
           ? `The angle is real client work Tom must supply: where the concept does not give the client details, write "(Tom: say what really happened)" in that beat instead of inventing them.`
-          : `The angle is a metaphor: name the parallel plainly where it lands, and keep its far side on Mr. Property Owner's bookkeeping, accounting or taxes (not property upkeep or investing strategy).`
-      }${twoPartRule(input.twoPart)} Also give "arc": ONE sentence for the whole video, "score": ${SCORE} and "fit": ONE sentence on how the video serves the goal. Speak to the viewer as "Mr. Property Owner" in a beat or two where the point lands. ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
+          : `The angle is a metaphor: name the parallel plainly where it lands, and keep its far side on the viewer's bookkeeping, accounting or taxes (not property upkeep or investing strategy).`
+      }${twoPartRule(input.twoPart)} Also give "arc": ONE sentence for the whole video, "score": ${SCORE} and "fit": ONE sentence on how the video serves the goal. Where the point lands, Tom turns to the viewer once or twice with "If you're a property owner who uses QuickBooks, ..."; never "Mr. Property Owner". ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
       input: payload(input, { angle: input.angle, tomsNotes: (input.notes ?? "").slice(0, 2000) }),
       schema: {
         type: "object",
