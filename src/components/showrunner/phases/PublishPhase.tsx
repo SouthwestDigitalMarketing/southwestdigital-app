@@ -4,13 +4,13 @@ import { YouTubeVisibility } from "@/components/showrunner/YouTubeVisibility";
 import { youtubeVisibilityLabel } from "@/lib/showrunner/video-status";
 import { PublishDetails } from "./ship/PublishDetails";
 import { PublishWhen } from "./ship/PublishWhen";
-import { publishForm } from "./ship/ship";
+import { buildView, publishForm } from "./ship/ship";
 import { AutoRefresh, RefreshAfterSubmit, ShipTabs } from "./ship/ShipClient";
 import { Card, GoLink, Thumb, phaseHref } from "./ship/ui";
 import type { PhaseProps } from "./types";
 
 /**
- * Phase: Publish (Tom, 2026-12-05): Thumbnail, Details (title, description, tags, category, language) and When
+ * Phase: Publish, first step of the YouTube tab (Tom, 2026-12-05; tab 2026-12-06): the upload and publishing status, then Thumbnail, Details (title, description, tags, category, language) and When
  * (visibility + schedule, saved in SWapp before the upload; live changes once it is on YouTube). Uploads stay private
  * unless Tom picks otherwise. Details and When are saved in SWapp for ripley's upload.
  */
@@ -19,6 +19,44 @@ export function PublishPhase({ ctx }: PhaseProps) {
   const option = ctx.plan?.options[ctx.picked] ?? null;
   const onYouTube = Boolean(video?.url);
   const busy = Boolean(video?.visibilityBusy || video?.thumbnailBusy);
+
+  // Where the video stands on YouTube, at the top of the YouTube tab (Tom, 2026-12-06).
+  const build = buildView(video);
+  const saved = ctx.phases.publish;
+  const upload = onYouTube
+    ? "Uploaded"
+    : build.kind === "building"
+      ? `Building on ripley · ${build.percent}%`
+      : ctx.startedAt
+        ? "Waiting for your clips"
+        : "Not filmed yet";
+  const planned = saved.visibility
+    ? `${saved.visibility[0].toUpperCase()}${saved.visibility.slice(1)}${saved.publishAt ? ` at ${new Date(saved.publishAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}` : ""}`
+    : "Private (the default)";
+  const status = (
+    <Card>
+      <dl className="grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Upload</dt>
+          <dd className="mt-0.5 font-semibold text-slate-900">
+            {onYouTube && video?.url ? (
+              <a href={video.url} target="_blank" rel="noopener" className="underline underline-offset-2">
+                {upload}
+              </a>
+            ) : (
+              upload
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Publishing</dt>
+          <dd className="mt-0.5 font-semibold text-slate-900">
+            {onYouTube ? youtubeVisibilityLabel(video?.visibility ?? null, true) : `Planned: ${planned}`}
+          </dd>
+        </div>
+      </dl>
+    </Card>
+  );
 
   const thumbnail = (
     <Card>
@@ -97,7 +135,8 @@ export function PublishPhase({ ctx }: PhaseProps) {
 
   return (
     <div className="space-y-4">
-      <AutoRefresh on={busy} />
+      <AutoRefresh on={busy || build.kind === "building"} />
+      {status}
       <ShipTabs
         tabs={[
           { id: "thumbnail", label: "Thumbnail", content: thumbnail },

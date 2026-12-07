@@ -43,7 +43,7 @@ describe("PHASES", () => {
 
 describe("PHASE_GROUPS", () => {
   it("puts every step in exactly one group, in PHASES order", () => {
-    expect(PHASE_GROUPS.map((g) => g.id)).toEqual(["plan", "make", "ship"]);
+    expect(PHASE_GROUPS.map((g) => g.id)).toEqual(["plan", "make", "ship", "youtube"]);
     expect(PHASE_GROUPS.flatMap((g) => g.steps)).toEqual(PHASE_IDS);
   });
 
@@ -51,7 +51,9 @@ describe("PHASE_GROUPS", () => {
     expect(groupOf("ideas").id).toBe("plan");
     expect(groupOf("script").id).toBe("plan");
     expect(groupOf("beats").id).toBe("make");
-    expect(groupOf("results").id).toBe("ship");
+    expect(groupOf("results").id).toBe("youtube");
+    expect(groupOf("publish").id).toBe("youtube");
+    expect(groupOf("review").id).toBe("ship");
     expect(stepNumber("ideas")).toBe(1);
     expect(stepNumber("broll")).toBe(2);
     expect(stepNumber("build")).toBe(1);

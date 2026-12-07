@@ -38,13 +38,15 @@ export function phaseNumber(id: PhaseId): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The three groups (Tom, 2026-12-05): 1 Plan, 2 Make, 3 Ship. Every step is in exactly one group, in PHASES order.
+// The groups (Tom, 2026-12-05; YouTube added 2026-12-06): 1 Plan, 2 Make, 3 Ship, 4 YouTube. Every step is in exactly one group, in PHASES order.
 // ---------------------------------------------------------------------------------------------------------------
 
 export const PHASE_GROUPS = [
   { id: "plan", label: "Plan", steps: ["ideas", "hook", "script"] },
   { id: "make", label: "Make", steps: ["beats", "broll", "screens", "graphics", "animations"] },
-  { id: "ship", label: "Ship", steps: ["build", "review", "publish", "results"] },
+  { id: "ship", label: "Ship", steps: ["build", "review"] },
+  // YouTube (Tom, 2026-12-06): the upload and publishing status, thumbnail, details and when, then the results.
+  { id: "youtube", label: "YouTube", steps: ["publish", "results"] },
 ] as const satisfies readonly { id: string; label: string; steps: readonly PhaseId[] }[];
 
 export type PhaseGroup = (typeof PHASE_GROUPS)[number];
