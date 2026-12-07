@@ -50,6 +50,29 @@ export function BeatWheel({ planId, episode, onEpisode }: { planId: string; epis
         </div>
       ) : null}
       <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div>
+        {/* The arrows sit above the wheel, around the stop's name (Tom, 2026-12-07). */}
+        <div className="mx-auto flex max-w-md items-center gap-2">
+          <button
+            type="button"
+            onClick={() => select((pinned + STOPS - 1) % STOPS)}
+            aria-label="Previous stage"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <ChevronLeft size={26} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-slate-700">
+            {overview ? "All stages" : `${shown + 1}. ${STAGES[shown].name}${part(shown) ? ` · ${part(shown)}` : ""}`}
+          </p>
+          <button
+            type="button"
+            onClick={() => select((pinned + 1) % STOPS)}
+            aria-label="Next stage"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <ChevronRight size={26} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
         <div className="relative mx-auto aspect-square w-full max-w-md">
           <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 h-full w-full">
             <circle cx="50" cy="50" r="38" fill="none" stroke="#cbd5e1" strokeWidth="0.6" strokeDasharray={pinned === OVERVIEW ? undefined : "1.5 1.5"} />
@@ -103,40 +126,19 @@ export function BeatWheel({ planId, episode, onEpisode }: { planId: string; epis
             );
           })}
         </div>
+        </div>
 
         <section aria-label={overview ? "All stages" : `Beat ${shown + 1}`} className="space-y-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => select((pinned + STOPS - 1) % STOPS)}
-              aria-label="Previous beat"
-              className="flex h-20 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-            >
-              <ChevronLeft size={28} strokeWidth={1.75} className="scale-y-150" aria-hidden="true" />
-            </button>
-            <div className="min-w-0 flex-1">
-              {overview ? (
-                <p className="text-center text-xs font-semibold uppercase tracking-wide text-slate-500">All stages</p>
-              ) : (
-                <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    {STAGES[shown].name}
-                    {part(shown) ? ` · ${part(shown)}` : ""}
-                  </p>
-                  <p className="mt-0.5 font-bold text-slate-900">{beat.title || STAGES[shown].plain}</p>
-                  <p className="mt-1 text-sm text-slate-700">{beat.idea}</p>
-                </div>
-              )}
+          {overview ? null : (
+            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {STAGES[shown].name}
+                {part(shown) ? ` · ${part(shown)}` : ""}
+              </p>
+              <p className="mt-0.5 font-bold text-slate-900">{beat.title || STAGES[shown].plain}</p>
+              <p className="mt-1 text-sm text-slate-700">{beat.idea}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => select((pinned + 1) % STOPS)}
-              aria-label="Next beat"
-              className="flex h-20 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-            >
-              <ChevronRight size={28} strokeWidth={1.75} className="scale-y-150" aria-hidden="true" />
-            </button>
-          </div>
+          )}
           {overview ? (
             <Overview episode={episode} onPick={select} />
           ) : (

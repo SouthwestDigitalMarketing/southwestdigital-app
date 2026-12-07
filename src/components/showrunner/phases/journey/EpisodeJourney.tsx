@@ -157,7 +157,6 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
           />
         ) : null}
         {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
-        <h2 className="pt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Stages</h2>
         <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} />
         <button
           type="button"
