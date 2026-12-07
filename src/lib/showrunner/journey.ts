@@ -280,9 +280,9 @@ export async function suggestSlotFixes(input: StoryInput & { journey: Journey; i
   const answer = await askJson(
     {
       instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is "Mr. Property Owner", a real estate investor. This episode (stage ${input.index + 1}, "${stage.name}": ${stage.plain}) scored ${slot?.score ?? "unscored"} out of 100 on how much it moves that goal. Give "holdsBack": ONE plain sentence on the biggest thing keeping the score down. Then two paths, 2 or 3 fixes each, each with "label" (2 to 5 words), "change" (one or two plain sentences saying exactly how the episode changes) and "expected" (the score you expect after it, 0-100, honest).
-"direct": make the episode directly about Tom's real work for real estate investors at this point in the story, such as onboarding a new client, fixing a client's books, helping a client file taxes, a month-end close, or catching a costly mistake. Say it as a kind of event for Tom to supply, never as something that happened: no invented clients, names, numbers or outcomes.
-"metaphor": keep the story's real events and use them as a metaphor for something Mr. Property Owner deals with: his bookkeeping, taxes, cash flow, rental property upkeep, working with a bookkeeper, or how Tom's firm works. Name the parallel plainly, in this story's own terms (the shape, not words to copy: "a roof leak you put off is like an expense you never sorted: small now, costly at tax time").
-Never contradict "facts" or "tomsInput". 5th-grade words. Return only the requested JSON.`,
+"direct": make the episode directly about Tom's real work for real estate investors, grown out of THIS episode's own events and "tomsInput": find the client work inside or right beside what happens in it (the client he was on the way to, the client work that keeps the firm going while this happens, the client whose problem looks like this one, what he did for a client that day). Kinds of work: onboarding a client, fixing a client's books, a client's taxes, a month-end close, catching a costly mistake. Each "change" must name the link to this episode's events in plain words; client work that could sit in any episode is wrong. Direct fixes show real work, never a comparison ("like", "parallel", "just as"): comparisons belong in "metaphor". Say it as something for Tom to confirm or supply ("if a client's books were waiting when the truck died..."), never as something that happened: no invented clients, names, numbers or outcomes.
+"metaphor": keep THIS episode's real events and use them as a metaphor for something Mr. Property Owner deals with: his bookkeeping, taxes, cash flow, rental property upkeep, working with a bookkeeper, or how Tom's firm works. Name the parallel plainly, in this story's own terms (the shape, not words to copy: "a roof leak you put off is like an expense you never sorted: small now, costly at tax time").
+Use only what happens in THIS episode ("episode", "tomsInput"). "facts" covers the whole storyline, mostly later episodes: use it only to stay true, never to pull a later event (a breakdown, a repair) into this episode. Never contradict "facts" or "tomsInput". No money amounts. 5th-grade words. Return only the requested JSON.`,
       input: JSON.stringify({
         storyline: input.title,
         question: input.question,
@@ -290,7 +290,6 @@ Never contradict "facts" or "tomsInput". 5th-grade words. Return only the reques
         facts: input.background ?? "",
         episode: { title: slot?.title ?? "", idea: slot?.idea ?? "", goalFit: slot?.fit ?? "", score: slot?.score ?? null },
         tomsInput: slot?.input ?? "",
-        otherEpisodes: input.journey.slots.map((s, at) => (at === input.index ? null : { stage: STAGES[at].name, idea: s.idea })).filter(Boolean),
       }),
       schema: {
         type: "object",
