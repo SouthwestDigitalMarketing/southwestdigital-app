@@ -136,10 +136,12 @@ export async function acceptBeat(planId: string, index: number, beat: Pick<Beat,
     }));
     const loaded = await load(context, planId);
     const [updates, scored] = await Promise.all([beatCohesion({ ...loaded.input, episode, changed: index }), scoreEpisode({ ...loaded.input, episode })]);
+    // The overview follows the stages: score, reason and logline (Tom, 2026-12-07).
     episode = await save(context, planId, (now) => ({
       ...now,
       score: scored.score,
       fit: scored.fit || now.fit,
+      logline: scored.logline || now.logline,
       beats: now.beats.map((one, at) => (updates[at] ? { ...one, suggestion: updates[at] } : one)),
     }));
     return { error: null, episode };
@@ -162,7 +164,7 @@ export async function settleBeats(planId: string, index: number | null, apply: b
     if (apply) {
       const loaded = await load(context, planId);
       const scored = await scoreEpisode({ ...loaded.input, episode });
-      episode = await save(context, planId, (now) => ({ ...now, score: scored.score, fit: scored.fit || now.fit }));
+      episode = await save(context, planId, (now) => ({ ...now, score: scored.score, fit: scored.fit || now.fit, logline: scored.logline || now.logline }));
     }
     return { error: null, episode };
   } catch (error) {
@@ -170,12 +172,78 @@ export async function settleBeats(planId: string, index: number | null, apply: b
   }
 }
 
-/** Back to the cards: clears the beats (the brain dump and the rolled cards stay). */
-export async function clearBeats(planId: string): Promise<BeatsState> {
+/** Save the overview (brain dump and notes) once the stages exist: nothing is rewritten; the stages are marked as
+ * behind the overview so Rewrite stages from overview shows (Tom, 2026-12-07). */
+export async function saveOverview(planId: string, concept: string, notes: string): Promise<BeatsState> {
   if (!PLAN_ID.test(planId)) return { error: "That video was not found.", episode: null };
+  const text = String(concept ?? "").replace(/\r\n/g, "\n").trim().slice(0, 8000);
+  const angleNotes = String(notes ?? "").replace(/\r\n/g, "\n").trim().slice(0, 2000);
+  if (text.length < 10) return { error: "Say a bit more about the video first.", episode: null };
   try {
     const context = await beatsContext();
-    return { error: null, episode: await save(context, planId, (now) => ({ ...now, beats: [], angle: "", angleKind: null, angleNotes: "", arc: "", logline: "", score: null, fit: "" })) };
+    const { concept: before } = await load(context, planId);
+    return {
+      error: null,
+      episode: await save(
+        context,
+        planId,
+        (now) => ({ ...now, angleNotes, stale: now.beats.length > 0 && (now.stale || before.trim() !== text || now.angleNotes !== angleNotes) }),
+        text,
+      ),
+    };
+  } catch (error) {
+    return { error: message(error), episode: null };
+  }
+}
+
+export type StagesDraft = Pick<Episode, "angle" | "angleKind" | "angleNotes" | "arc" | "logline" | "score" | "fit" | "beats">;
+
+/**
+ * Rewrite the stages from the overview, as a preview (not saved): the current angle, or a newly picked card with its
+ * notes. Beats Tom shaped himself (with his words) are kept as they are.
+ */
+export async function previewStages(planId: string, card: number | null = null, notes: string | null = null): Promise<{ error: string | null; draft: StagesDraft | null }> {
+  if (!PLAN_ID.test(planId) || (card !== null && (!Number.isInteger(card) || card < 0 || card > 5))) return { error: "That was not found.", draft: null };
+  try {
+    const context = await beatsContext();
+    if (!allowed(context)) return { error: "Too many this hour. Try again later.", draft: null };
+    const { episode, input } = await load(context, planId);
+    const picked = card === null ? null : episode.ideas?.cards[card];
+    if (card !== null && !picked) return { error: "Roll the ideas again.", draft: null };
+    const angle = picked ? `${picked.label}: ${picked.change}` : episode.angle;
+    const angleKind = picked ? picked.kind : episode.angleKind;
+    const angleNotes = notes === null ? episode.angleNotes : String(notes).replace(/\r\n/g, "\n").trim().slice(0, 2000);
+    if (!angle) return { error: "Pick an angle first.", draft: null };
+    const keep = episode.beats.map((beat) => (beat.input ? beat : null));
+    const drafted = await draftBeats({ ...input, angle, kind: angleKind, notes: angleNotes, keep });
+    return { error: null, draft: { angle, angleKind, angleNotes, ...drafted } };
+  } catch (error) {
+    return { error: message(error), draft: null };
+  }
+}
+
+/** Accept a stages preview: saved as the episode (Tom's own beats re-checked and kept), the overview up to date again. */
+export async function acceptStages(planId: string, draft: StagesDraft): Promise<BeatsState> {
+  if (!PLAN_ID.test(planId)) return { error: "That video was not found.", episode: null };
+  const parsed = parseEpisode({ ...draft, beats: draft?.beats });
+  if (parsed.beats.length !== 8 || !parsed.angle) return { error: "That rewrite did not fit. Try again.", episode: null };
+  try {
+    const context = await beatsContext();
+    return {
+      error: null,
+      episode: await save(context, planId, (now) => ({
+        ...now,
+        angle: parsed.angle,
+        angleKind: parsed.angleKind,
+        angleNotes: parsed.angleNotes,
+        arc: parsed.arc,
+        logline: parsed.logline,
+        score: parsed.score,
+        fit: parsed.fit,
+        beats: parsed.beats.map((beat, at) => (now.beats[at]?.input ? now.beats[at] : { ...beat, input: "", suggestion: null })),
+        stale: false,
+      })),
+    };
   } catch (error) {
     return { error: message(error), episode: null };
   }

@@ -55,11 +55,13 @@ const episodeSchema = z.object({
   score: z.number().int().min(0).max(100).nullable().default(null),
   fit: z.string().max(300).default(""),
   beats: z.array(beatSchema).default([]),
+  /** The overview (brain dump or notes) changed after the stages were written (Tom, 2026-12-07). */
+  stale: z.boolean().default(false),
 });
 export type Episode = z.infer<typeof episodeSchema>;
 
 export function emptyEpisode(): Episode {
-  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", logline: "", score: null, fit: "", beats: [] };
+  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", logline: "", score: null, fit: "", beats: [], stale: false };
 }
 
 export function parseEpisode(value: unknown): Episode {
@@ -157,15 +159,19 @@ Choose the mix for THIS concept: when its events lend themselves to a metaphor, 
 }
 
 /** The picked angle becomes the eight beats, with the arc and the episode's goal score. */
-export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null; notes?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "logline" | "score" | "fit" | "beats">> {
+export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null; notes?: string; keep?: (Beat | null)[] }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "logline" | "score" | "fit" | "beats">> {
   const answer = await askJson(
     {
-      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for the viewer runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
+      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for the viewer runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. "keptBeats" (when given) are beats Tom shaped himself: return them exactly as given, in their places, and write the other beats around them. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
         input.kind === "client"
           ? `The angle is real client work Tom must supply: where the concept does not give the client details, write "(Tom: say what really happened)" in that beat instead of inventing them.`
           : `The angle is a metaphor: name the parallel plainly where it lands, and keep its far side on the viewer's bookkeeping, accounting or taxes (not property upkeep or investing strategy).`
       }${twoPartRule(input.twoPart)} Also give "arc": ONE sentence for the whole video, "logline": ${LOGLINE} "score": ${SCORE} and "fit": ONE sentence on how the video serves the goal. Where the point lands, Tom turns to the viewer once or twice with "If you're a property owner who uses QuickBooks, ..."; never "Mr. Property Owner". ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
-      input: payload(input, { angle: input.angle, tomsNotes: (input.notes ?? "").slice(0, 2000) }),
+      input: payload(input, {
+        angle: input.angle,
+        tomsNotes: (input.notes ?? "").slice(0, 2000),
+        keptBeats: (input.keep ?? []).flatMap((beat, at) => (beat ? [{ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea }] : [])),
+      }),
       schema: {
         type: "object",
         additionalProperties: false,
@@ -195,7 +201,8 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
         logline: line(json.logline, 300),
         score: score(json.score),
         fit: line(json.fit, 300),
-        beats: STAGES.map((_, at) => ({ title: line(drafted[at]?.title, 100), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null })),
+        // Tom's own beats stay exactly as they were, whatever came back.
+        beats: STAGES.map((_, at) => input.keep?.[at] ?? { title: line(drafted[at]?.title, 100), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null }),
       };
     }
   } catch {
@@ -262,22 +269,22 @@ export async function beatCohesion(input: Context & { episode: Episode; changed:
 }
 
 /** The episode's goal score after its beats changed, with its one-sentence reason. */
-export async function scoreEpisode(input: Context & { episode: Episode }, fetcher: typeof fetch = fetch): Promise<{ score: number | null; fit: string }> {
+export async function scoreEpisode(input: Context & { episode: Episode }, fetcher: typeof fetch = fetch): Promise<{ score: number | null; fit: string; logline: string }> {
   try {
     const answer = await askJson(
       {
-        instructions: `${GOAL} Score this video from its eight beats. Give "score": ${SCORE} Give "fit": ONE honest sentence on how it serves the goal. Return only the requested JSON.`,
+        instructions: `${GOAL} Read this video's eight beats as they stand now. Give "score": ${SCORE} Give "fit": ONE honest sentence on how it serves the goal. Give "logline": ${LOGLINE} ${FACTS} Return only the requested JSON.`,
         input: payload(input, { angle: input.episode.angle, beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea })) }),
-        schema: { type: "object", additionalProperties: false, required: ["score", "fit"], properties: { score: { type: "integer" }, fit: { type: "string" } } },
+        schema: { type: "object", additionalProperties: false, required: ["score", "fit", "logline"], properties: { score: { type: "integer" }, fit: { type: "string" }, logline: { type: "string" } } },
         name: "episode_score",
-        maxTokens: 300,
+        maxTokens: 500,
       },
       fetcher,
     );
-    const json = JSON.parse(answer.raw) as { score?: unknown; fit?: unknown };
-    return { score: score(json.score), fit: line(json.fit, 300) };
+    const json = JSON.parse(answer.raw) as { score?: unknown; fit?: unknown; logline?: unknown };
+    return { score: score(json.score), fit: line(json.fit, 300), logline: line(json.logline, 300) || input.episode.logline };
   } catch {
-    return { score: input.episode.score, fit: input.episode.fit };
+    return { score: input.episode.score, fit: input.episode.fit, logline: input.episode.logline };
   }
 }
 
