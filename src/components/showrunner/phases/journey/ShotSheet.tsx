@@ -20,7 +20,6 @@ export function ShotSheet({ planId, index, stage, current, onUse, onClose }: {
   onClose: () => void;
 }) {
   const [note, setNote] = useState("");
-  const [every, setEvery] = useState(false);
   const [shots, setShots] = useState<string[]>([]);
   const [own, setOwn] = useState(current);
   const [error, setError] = useState<string | null>(null);
@@ -40,10 +39,6 @@ export function ShotSheet({ planId, index, stage, current, onUse, onClose }: {
           placeholder="E.g. the inside of my truck is messy right now, so no interior shots."
           className="block w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-base leading-relaxed text-slate-900 placeholder:text-slate-400"
         />
-        <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700">
-          <input type="checkbox" checked={every} onChange={(event) => setEvery(event.target.checked)} className="h-5 w-5" />
-          This goes for every stage (keep it as a filming note)
-        </label>
         <button
           type="button"
           disabled={busy || note.trim().length < 3}
@@ -64,7 +59,7 @@ export function ShotSheet({ planId, index, stage, current, onUse, onClose }: {
               <li key={shot}>
                 <button
                   type="button"
-                  onClick={() => onUse(shot, every ? note.trim() : "")}
+                  onClick={() => onUse(shot, "")}
                   className="block w-full rounded-xl border-2 border-slate-200 bg-white p-3 text-left text-sm text-slate-800 transition-colors hover:border-[#0f172a]"
                 >
                   {shot}
@@ -88,7 +83,7 @@ export function ShotSheet({ planId, index, stage, current, onUse, onClose }: {
             <button
               type="button"
               disabled={!own.trim()}
-              onClick={() => onUse(own.trim(), every ? note.trim() : "")}
+              onClick={() => onUse(own.trim(), "")}
               className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-60"
             >
               Save as typed
