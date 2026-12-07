@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ChevronLeft, ChevronRight, Dices, MessageSquareText, Video } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Dices, MessageSquareText, Video } from "lucide-react";
 import { isStageName, STAGES } from "@/lib/showrunner/journey";
 import type { Beat, Episode } from "@/lib/showrunner/beats";
 import { acceptBeat, rerollBeat, settleBeats, writeBeatScripts } from "@/app/(app)/showrunner/video/beats-actions";
@@ -353,12 +353,22 @@ function BeatEdit({ planId, index, beat, onEpisode }: { planId: string; index: n
 }
 
 /**
- * The list of stages (Tom, 2026-12-07): one row per beat, the stage small, the beat's own title in bold and its first sentence;
+ * The Outline (Tom, 2026-12-07): one row per beat, the stage small, the beat's own title in bold and its first sentence;
  * a row opens that beat. No arc line: the logline above covers it.
  */
 function Overview({ episode, onPick }: { episode: Episode; onPick: (index: number) => void }) {
+  const flagged = episode.beats.filter((beat) => beat.suggestion).length;
+  // The Outline (Tom, 2026-12-07), folded to one row like the other Overview cards.
   return (
-    <ol className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <details className="group rounded-xl border border-slate-200 bg-white">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-500">Outline</span>
+        <span className="min-w-0 flex-1 truncate text-slate-900">
+          {episode.beats.length} stages{flagged ? <span className="text-amber-700"> · {flagged} may need updating</span> : null}
+        </span>
+        <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+      </summary>
+    <ol className="divide-y divide-slate-100 border-t border-slate-200">
       {episode.beats.map((beat, at) => {
         const title = isStageName(beat.title, at) ? "" : beat.title;
         const first = beat.idea.match(/^.*?[.!?](\s|$)/)?.[0]?.trim() || beat.idea;
@@ -377,5 +387,6 @@ function Overview({ episode, onPick }: { episode: Episode; onPick: (index: numbe
         );
       })}
     </ol>
+    </details>
   );
 }
