@@ -18,7 +18,7 @@ export default async function NewStoryPage({ searchParams }: {
   const one = (value: string | string[] | undefined, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
   const initial = one(title, 120) ? { title: one(title, 120), question: one(question, 240), destination: "", background: "", threads: [], state: "developing" } : undefined;
   const momentId = typeof moment === "string" && isRowId(moment) ? moment : null;
-  const backTo = safeBack(back) ?? "/showrunner/journeys";
+  const backTo = safeBack(back) ?? "/showrunner/editor";
   return (
     <div className="px-4 py-5 sm:p-8">
       <h1 className="sr-only">New storyline</h1>

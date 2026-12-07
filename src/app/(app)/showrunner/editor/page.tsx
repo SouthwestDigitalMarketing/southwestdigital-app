@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { startVideoOnStory } from "../video/actions";
+import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { Plus } from "lucide-react";
 import { requireAppBrand } from "@/lib/brands/staff";
 import { showChannelBrand, showLinksBrand } from "@/lib/showrunner/channel-brand";
@@ -153,13 +154,15 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
   return (
     <div className="px-4 py-5 sm:p-8">
       <h1 className="sr-only">Videos</h1>
-      {/* New video starts by picking a storyline (Tom, 2026-12-06: videos are driven by storylines). */}
-      <Link
-        href="/showrunner/journeys"
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700"
-      >
-        <Plus size={18} aria-hidden="true" /> New video
-      </Link>
+      {/* New video opens its Hero's journey brain dump; the storyline is picked there (Tom, 2026-12-06). */}
+      <form action={startVideoOnStory.bind(null, "")}>
+        <PendingButton
+          pendingText="Opening…"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-3 py-3 text-base font-semibold text-white hover:bg-red-700"
+        >
+          <Plus size={18} aria-hidden="true" /> New video
+        </PendingButton>
+      </form>
       {/* One list (Tom, 2026-12-06): videos in the works first, newest first, laid out like the made ones; then made. */}
       <ul className="mt-3 flex flex-col gap-2">
         {drafts.map((draft) => (

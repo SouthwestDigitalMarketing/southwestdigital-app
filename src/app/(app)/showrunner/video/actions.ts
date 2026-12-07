@@ -174,3 +174,22 @@ export async function planVideo(_state: PlanVideoState, data: FormData): Promise
   revalidatePath(`/showrunner/video/${id}`);
   redirect(`/showrunner/video/${encodeURIComponent(id)}?phase=hook`);
 }
+
+/** Put the video on a storyline, or none (the Hero's journey tab's picker; Tom, 2026-12-06). */
+export async function setPlanStory(planId: string, storyId: string | null): Promise<{ error: string | null }> {
+  if (!PLAN_ID.test(planId) || (storyId !== null && !PLAN_ID.test(storyId))) return { error: "That was not found." };
+  try {
+    const context = await videoContext();
+    await withBrandDataTransaction(context, async (tx) => {
+      if (storyId) {
+        const story = await tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { id: true } });
+        if (!story) throw new Error("That storyline is gone.");
+      }
+      await tx.showrunnerPlan.updateMany({ where: { id: planId, brandId: context.brandId }, data: { storyId } });
+    });
+  } catch (error) {
+    return { error: message(error) };
+  }
+  revalidatePath(`/showrunner/video/${planId}`);
+  return { error: null };
+}

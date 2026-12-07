@@ -126,7 +126,7 @@ export async function deleteStory(storyId: string): Promise<{ ok: boolean; error
   } catch (error) {
     return { ok: false, error: message(error) };
   }
-  revalidatePath("/showrunner/journeys");
+  revalidatePath("/showrunner/editor");
   revalidatePath("/showrunner/storylines");
   revalidatePath("/showrunner/editor");
   return { ok: true };
@@ -147,6 +147,6 @@ export async function renameStory(storyId: string, title: string): Promise<{ err
     return { error: message(error) };
   }
   revalidatePath(`/showrunner/storylines/${storyId}`);
-  revalidatePath("/showrunner/journeys");
+  revalidatePath("/showrunner/editor");
   return { error: null };
 }

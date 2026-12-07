@@ -39,7 +39,7 @@ export default async function EditStoryPage({ params, searchParams }: {
   );
   if (!story) notFound();
   const query = await searchParams;
-  const backTo = safeBack(query.back) ?? "/showrunner/journeys";
+  const backTo = safeBack(query.back) ?? "/showrunner/editor";
   const videos = await wheelVideos(context, story.plans);
   // Oldest first: the order they were started in.
   const episodes = [...story.plans]
