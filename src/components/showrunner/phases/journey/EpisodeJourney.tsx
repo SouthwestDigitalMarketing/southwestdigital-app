@@ -54,19 +54,14 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
   if (episode.beats.length) {
     return (
       <div className="space-y-4">
-        {/* Three cards (Tom, 2026-12-07): the logline, the angle (folded), the scores (folded). */}
-        {/* Folded, the logline shows its first line; open, the whole sentence. */}
-        <details className="group rounded-xl border border-slate-200 bg-white">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
-            <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-500">Logline</span>
-            <span className={`min-w-0 flex-1 truncate group-open:invisible ${episode.logline ? "text-slate-900" : "animate-pulse text-slate-400"}`}>
-              {episode.logline || "Johnny is writing the one-line teaser…"}
-            </span>
-            <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
-          </summary>
-          <p className="border-t border-slate-200 px-3 pb-3 pt-2 text-base leading-snug text-slate-900">{episode.logline || "Johnny is writing the one-line teaser…"}</p>
-        </details>
-        <AngleCard episode={episode} busy={rolling} onChange={() => startRoll(async () => take(await clearBeats(planId)))} />
+        {/* Three cards (Tom, 2026-12-07): your notes (your input), the episode (logline, then the angle as its
+            description), the scorecard. Each folds to one row. */}
+        {episode.angleNotes ? (
+          <Fold label="Your notes" preview={episode.angleNotes}>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{episode.angleNotes}</p>
+          </Fold>
+        ) : null}
+        <EpisodeCard episode={episode} busy={rolling} onChange={() => startRoll(async () => take(await clearBeats(planId)))} />
         <GoalBox fit={episode.fit} score={episode.score} actual={actual} />
         <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} />
         {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
@@ -165,39 +160,48 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
   );
 }
 
-/** The picked angle: tag and name on one line; open it for the angle, Tom's notes and Change angle. */
-function AngleCard({ episode, busy, onChange }: { episode: Episode; busy: boolean; onChange: () => void }) {
+/** A card folded to one row: its label and the first line of what is inside. */
+function Fold({ label, preview, pending = false, children }: { label: string; preview: string; pending?: boolean; children: React.ReactNode }) {
+  return (
+    <details className="group rounded-xl border border-slate-200 bg-white">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</span>
+        <span className={`min-w-0 flex-1 truncate group-open:invisible ${pending ? "animate-pulse text-slate-400" : "text-slate-900"}`}>{preview}</span>
+        <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-3 border-t border-slate-200 px-3 pb-3 pt-2">{children}</div>
+    </details>
+  );
+}
+
+/** The episode: folded, its logline; open, the logline, then the angle as the episode's description, and Change angle. */
+function EpisodeCard({ episode, busy, onChange }: { episode: Episode; busy: boolean; onChange: () => void }) {
   const split = episode.angle.indexOf(": ");
   const name = split > 0 ? episode.angle.slice(0, split) : "The angle";
   const change = split > 0 ? episode.angle.slice(split + 2) : episode.angle;
   const client = episode.angleKind === "client";
+  const logline = episode.logline || "Johnny is writing the one-line teaser…";
   return (
-    <details className="group rounded-xl border border-slate-200 bg-white">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${client ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
-          {client ? "Client work" : "Metaphor"}
-        </span>
-        <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{name}</span>
-        <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
-      </summary>
-      <div className="space-y-3 border-t border-slate-200 px-3 pb-3 pt-3">
-        <p className="text-sm leading-relaxed text-slate-800">{change}</p>
-        {episode.angleNotes ? (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Your notes</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{episode.angleNotes}</p>
-          </div>
-        ) : null}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onChange}
-          className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-        >
-          Change angle
-        </button>
+    <Fold label="Episode" preview={logline} pending={!episode.logline}>
+      <p className={`text-base font-semibold leading-snug ${episode.logline ? "text-slate-900" : "animate-pulse text-slate-400"}`}>{logline}</p>
+      <div>
+        <p className="flex items-center gap-2">
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${client ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
+            {client ? "Client work" : "Metaphor"}
+          </span>
+          <span className="font-semibold text-slate-900">{name}</span>
+        </p>
+        <p className="mt-1 text-sm leading-relaxed text-slate-800">{change}</p>
       </div>
-    </details>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onChange}
+        className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+      >
+        Change angle
+      </button>
+    </Fold>
   );
 }
 
