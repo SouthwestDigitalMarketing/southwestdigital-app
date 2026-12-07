@@ -43,7 +43,7 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
                 >
                   <td className="px-3 py-3">
                     <Link
-                      href={`/showrunner/storylines/${encodeURIComponent(story.id)}?tab=journey&back=/showrunner/journeys`}
+                      href={`/showrunner/storylines/${encodeURIComponent(story.id)}?back=/showrunner/journeys`}
                       className="font-semibold text-slate-900 after:absolute after:inset-0"
                     >
                       {story.title}

@@ -1,0 +1,239 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Dices, Mic, Square } from "lucide-react";
+import type { Episode } from "@/lib/showrunner/beats";
+import { recognitionCtor, transcriptOf, type Recognition } from "@/components/showrunner/speech";
+import { clearBeats, pickAngle, planFromBeats, rollEpisodeIdeas, saveBrainDump, type BeatsState } from "@/app/(app)/showrunner/video/beats-actions";
+import { BeatWheel } from "./BeatWheel";
+
+/**
+ * The video's Hero's journey (Tom, 2026-12-06): 1 brain dump the concept, 2 roll six angle cards (client work or
+ * metaphor) and pick one, 3 the eight beats on the wheel, 4 Plan this video (the plan follows the beats).
+ */
+export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
+  planId: string;
+  concept: string;
+  initial: Episode;
+  planned: boolean;
+  /** The scorecard's real total once the finished video is reviewed. */
+  actual: number | null;
+}) {
+  const router = useRouter();
+  const [episode, setEpisode] = useState(initial);
+  const [text, setText] = useState(concept);
+  const [twoPart, setTwoPart] = useState(initial.twoPart);
+  const [error, setError] = useState<string | null>(null);
+  const [rolling, startRoll] = useTransition();
+  const [picking, setPicking] = useState<number | null>(null);
+  const [planning, startPlan] = useTransition();
+  const take = (result: BeatsState) => {
+    if (result.error) setError(result.error);
+    else if (result.episode) {
+      setError(null);
+      setEpisode(result.episode);
+    }
+  };
+
+  if (episode.beats.length) {
+    return (
+      <div className="space-y-4">
+        <GoalBox fit={episode.fit} score={episode.score} actual={actual} />
+        <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <p className="min-w-0 flex-1 text-sm text-slate-800">
+            <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${episode.angleKind === "client" ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
+              {episode.angleKind === "client" ? "Client work" : "Metaphor"}
+            </span>
+            {episode.angle}
+          </p>
+          <button
+            type="button"
+            disabled={rolling}
+            onClick={() => startRoll(async () => take(await clearBeats(planId)))}
+            className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            Change angle
+          </button>
+        </div>
+        <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} />
+        {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
+        <button
+          type="button"
+          disabled={planning}
+          onClick={() =>
+            startPlan(async () => {
+              const result = await planFromBeats(planId);
+              if (result.error) setError(result.error);
+              else router.push(`/showrunner/video/${encodeURIComponent(planId)}?phase=hook`);
+            })
+          }
+          className={`flex min-h-12 w-full items-center justify-center rounded-xl px-4 text-base font-semibold disabled:opacity-60 ${
+            planned ? "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50" : "bg-[#ff0000] text-white hover:bg-red-700"
+          }`}
+        >
+          {planning ? "Planning… about 20 seconds" : planned ? "Plan again from these beats" : "Plan this video"}
+        </button>
+      </div>
+    );
+  }
+
+  const ideas = episode.ideas && episode.ideas.for === text.trim() ? episode.ideas : null;
+  return (
+    <div className="space-y-4">
+      <BrainDump value={text} onChange={setText} onLeave={() => void saveBrainDump(planId, text, twoPart)} />
+      <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700">
+        <input type="checkbox" checked={twoPart} onChange={(event) => setTwoPart(event.target.checked)} className="h-5 w-5" />
+        Two-part episode (beats 1–4 now, 5–8 after I carry out the plan)
+      </label>
+      <button
+        type="button"
+        disabled={rolling || text.trim().length < 10}
+        onClick={() => startRoll(async () => take(await rollEpisodeIdeas(planId, text, twoPart)))}
+        className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold disabled:opacity-60 ${
+          ideas ? "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50" : "bg-[#ff0000] text-white hover:bg-red-700"
+        }`}
+      >
+        <Dices size={18} aria-hidden="true" /> {rolling ? "Rolling…" : ideas ? "Roll again" : "Roll ideas"}
+      </button>
+      {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
+      {ideas ? (
+        <>
+          {ideas.holdsBack ? <p className="mx-auto max-w-2xl pb-1 pt-1 text-center text-base leading-relaxed text-rose-700">{ideas.holdsBack}</p> : null}
+          {/* Six angle cards, each tagged; picking one writes the eight beats (Tom, 2026-12-06). */}
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {ideas.cards.map((card, at) => (
+              <li key={card.label} className="flex">
+                <button
+                  type="button"
+                  disabled={picking !== null}
+                  onClick={() => {
+                    setPicking(at);
+                    startRoll(async () => {
+                      take(await pickAngle(planId, at));
+                      setPicking(null);
+                    });
+                  }}
+                  className="flex w-full flex-col rounded-xl border border-slate-300 bg-white p-4 text-left transition-colors hover:border-[#0f172a] disabled:opacity-60"
+                >
+                  <span className="flex items-center justify-between gap-3">
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${card.kind === "client" ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
+                      {card.kind === "client" ? "Client work" : "Metaphor"}
+                    </span>
+                    {card.expected !== null ? (
+                      <span className="shrink-0 text-sm font-bold tabular-nums">
+                        <span className="text-slate-400">→</span> <span className={tone(card.expected)}>{card.expected}</span>
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="mt-2 font-semibold text-slate-900">{picking === at ? "Writing the beats…" : card.label}</span>
+                  <span className="mt-1 block text-sm text-slate-700">{card.change}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** The tie-in to the business goal: one sentence, a provisional and an actual score (Tom, 2026-12-06). */
+function GoalBox({ fit, score, actual }: { fit: string; score: number | null; actual: number | null }) {
+  return (
+    <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Business goal · 100 talks to real estate investors</p>
+      {fit ? <p className="mt-1 text-sm text-slate-800">{fit}</p> : null}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="rounded-lg bg-white p-2 text-center">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Provisional</p>
+          <p className={`text-2xl font-extrabold tabular-nums ${tone(score)}`}>{score ?? "–"}</p>
+          <p className="text-[11px] text-slate-500">Johnny’s estimate now</p>
+        </div>
+        <div className="rounded-lg bg-white p-2 text-center">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Actual</p>
+          <p className={`text-2xl font-extrabold tabular-nums ${tone(actual)}`}>{actual ?? "–"}</p>
+          <p className="text-[11px] text-slate-500">{actual !== null ? "From the finished video" : "After the video is finished"}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The brain dump: a big box and Talk (browser dictation, as in the capture box). Saved when Tom leaves it. */
+function BrainDump({ value, onChange, onLeave }: { value: string; onChange: (text: string) => void; onLeave: () => void }) {
+  const [listening, setListening] = useState(false);
+  const [micNote, setMicNote] = useState<string | null>(null);
+  const recognition = useRef<Recognition | null>(null);
+  const before = useRef("");
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => () => recognition.current?.abort(), []);
+
+  function start() {
+    const Ctor = recognitionCtor();
+    if (!Ctor) {
+      setMicNote("This browser can’t take dictation here. Type it, or use the mic on your keyboard.");
+      return;
+    }
+    const r = new Ctor();
+    r.lang = "en-US";
+    r.interimResults = true;
+    r.continuous = true;
+    before.current = box.current?.value.trim() ?? "";
+    r.onresult = (event) => onChange([before.current, transcriptOf(event.results).trim()].filter(Boolean).join(" ").slice(0, 8000));
+    r.onerror = (event) => {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") setMicNote("The microphone is blocked for this site. Allow it, or type instead.");
+    };
+    r.onstart = () => {
+      setListening(true);
+      setMicNote(null);
+    };
+    r.onend = () => {
+      setListening(false);
+      recognition.current = null;
+      onLeave();
+    };
+    recognition.current = r;
+    try {
+      r.start();
+    } catch {
+      recognition.current = null;
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <label htmlFor="brain-dump" className="sr-only">
+        What is this video about?
+      </label>
+      <textarea
+        id="brain-dump"
+        ref={box}
+        rows={8}
+        maxLength={8000}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onLeave}
+        placeholder="What happened, in your own words. Just the facts."
+        className="block min-h-48 w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-base leading-relaxed text-slate-900 placeholder:text-slate-400"
+      />
+      <button
+        type="button"
+        onClick={listening ? () => recognition.current?.stop() : start}
+        aria-pressed={listening}
+        className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold text-white ${
+          listening ? "animate-pulse bg-slate-900" : "bg-slate-700 hover:bg-slate-900"
+        }`}
+      >
+        {listening ? <Square size={16} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+        {listening ? "Listening… tap to stop" : "Talk"}
+      </button>
+      {micNote ? <p className="text-sm text-amber-800">{micNote}</p> : null}
+    </div>
+  );
+}
+
+function tone(score: number | null): string {
+  if (score === null) return "text-slate-400";
+  return score >= 80 ? "text-emerald-700" : score >= 50 ? "text-amber-700" : "text-rose-700";
+}

@@ -149,6 +149,9 @@ const estimateSchema = z.object({
     .optional(),
 });
 
+/** Plain JSON, as stored in ShowrunnerPlan.phases. */
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+
 export const phaseStateSchema = z.object({
   hook: hookSchema,
   approvals: z.object({
@@ -162,6 +165,8 @@ export const phaseStateSchema = z.object({
   publish: publishSchema,
   estimate: estimateSchema,
   johnnyUsed: johnnyUsedSchema,
+  /** The video's hero's journey: brain dump ideas, the angle and its eight beats (beats.ts parseEpisode reads it). */
+  journey: z.custom<Json>(),
 });
 export type PhaseState = z.infer<typeof phaseStateSchema>;
 export type PhaseEstimate = PhaseState["estimate"];
@@ -185,6 +190,7 @@ export function emptyPhaseState(): PhaseState {
     publish: {},
     estimate: {},
     johnnyUsed: [],
+    journey: null,
   };
 }
 
@@ -225,6 +231,7 @@ export function parsePhaseState(json: unknown): PhaseState {
     publish: section(publishSchema, raw.publish, {}),
     estimate: currentIdea(section(estimateSchema, raw.estimate, {})),
     johnnyUsed: section(johnnyUsedSchema, raw.johnnyUsed, []),
+    journey: (raw.journey ?? null) as Json, // kept as is; beats.ts parses it
   };
 }
 
@@ -302,6 +309,8 @@ export function mergePhaseState(state: PhaseState, patch: PhaseStatePatch): Phas
     estimate: patch.estimate === null ? {} : patch.estimate ?? state.estimate,
     // Never patchable from the page: only the Johnny route adds to it (markJohnnyUsed).
     johnnyUsed: state.johnnyUsed,
+    // Never patchable from the page either: the beats actions write it.
+    journey: state.journey,
   };
 }
 

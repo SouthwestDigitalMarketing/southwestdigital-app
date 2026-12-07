@@ -114,7 +114,8 @@ export async function startVideoOnStory(storyId: string) {
     story = found?.id ?? null;
   }
   const id = await emptyPlanId(story);
-  redirect(`/showrunner/video/${encodeURIComponent(id)}?phase=ideas&capture=1`);
+  // New episode: its Hero's journey tab opens on the brain dump (Tom, 2026-12-06).
+  redirect(`/showrunner/video/${encodeURIComponent(id)}?phase=ideas`);
 }
 
 /**

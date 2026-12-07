@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import type { Thread } from "@/lib/showrunner/editorial";
-import { draftStory, draftStoryJourney, saveStory, type SaveStoryState } from "./actions";
+import { draftStory, saveStory, type SaveStoryState } from "./actions";
 
 const START: SaveStoryState = { error: null, savedId: null };
 
@@ -15,8 +15,8 @@ export type StoryValues = { title: string; question: string; destination: string
 /**
  * A storyline's details (Tom, 2026-12-06): only what it is about, in Tom's words (saved with the storyline; the facts
  * Johnny drafts from), and Generate storyline. Generate writes the title, question, where it's going and threads
- * (kept as hidden fields; the title heads the page), saves, drafts the hero's journey and opens that tab. On an existing
- * storyline the box also saves itself when Tom leaves it.
+ * (kept as hidden fields; the title heads the page) and saves. On an existing storyline the box also saves itself when
+ * Tom leaves it.
  */
 export function StoryForm({ momentId, back, storyId = null, initial }: { momentId: string | null; back: string; storyId?: string | null; initial?: StoryValues }) {
   const [state, action, saving] = useActionState(saveStory, START);
@@ -31,24 +31,21 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
   const [note, setNote] = useState<string | null>(null);
   const [drafting, startDraft] = useTransition();
 
-  // Generate storyline saves, then drafts the hero's journey and opens it. A plain save of a new storyline goes back to
-  // where Tom came from, with ?added= so that screen flashes it.
+  // Generate storyline saves; a new storyline then opens its own page (its episodes start there). A plain save of a new
+  // storyline goes back to where Tom came from, with ?added= so that screen flashes it.
   const generated = useRef(false);
-  const [journeyNote, setJourneyNote] = useState<string | null>(null);
   useEffect(() => {
     const id = state.savedId;
     if (!id) return;
     if (generated.current) {
       generated.current = false;
-      void draftStoryJourney(id).then((result) => {
-        if (result.error) setJourneyNote(`Saved. The journey could not be drafted: ${result.error}`);
-        router.push(`/showrunner/storylines/${encodeURIComponent(id)}?tab=journey&back=${encodeURIComponent(back)}`);
-      });
+      if (storyId) router.refresh();
+      else router.push(`/showrunner/storylines/${encodeURIComponent(id)}?back=${encodeURIComponent(back)}`);
       return;
     }
     if (!storyId) router.replace(`${back}${back.includes("?") ? "&" : "?"}added=${encodeURIComponent(id)}`);
   }, [state.savedId, storyId, back, router]);
-  if (state.savedId && !storyId && !journeyNote) return <p className="mt-4 text-sm text-slate-500">Saved. Drafting the hero’s journey…</p>;
+  if (state.savedId && !storyId) return <p className="mt-4 text-sm text-slate-500">Saved. Opening the storyline…</p>;
 
   // Leaving the box on an existing storyline saves it, if it changed.
   function saveIfChanged() {
@@ -123,7 +120,6 @@ export function StoryForm({ momentId, back, storyId = null, initial }: { momentI
       >
         <Sparkles size={18} aria-hidden="true" /> {drafting ? "Generating…" : saving ? "Saving…" : "Generate storyline"}
       </button>
-      {journeyNote ? <p role="alert" className="text-sm text-amber-800">{journeyNote}</p> : null}
       <Link href={back} className="flex min-h-11 items-center justify-center text-sm font-semibold text-slate-600 underline underline-offset-2">
         Cancel
       </Link>

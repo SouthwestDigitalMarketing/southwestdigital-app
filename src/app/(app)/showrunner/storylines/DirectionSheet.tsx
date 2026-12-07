@@ -10,8 +10,11 @@ import { recognitionCtor, transcriptOf, type Recognition } from "@/components/sh
  * instead (his saved words for it fill the box); onSubmit hands it to Johnny (the slot then shows his rewrite as a
  * preview, and accepting it saves these words with the episode).
  */
-export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose }: {
+export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose, heading = "Change this episode", placeholder, action = "Rewrite this episode" }: {
   episode: string;
+  heading?: string;
+  placeholder?: string;
+  action?: string;
   /** What Tom said for this episode before, to add to or correct. */
   initial?: string;
   busy: boolean;
@@ -69,7 +72,7 @@ export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose 
     <Sheet
       id="direction-sheet"
       kicker={episode}
-      heading="Change this episode"
+      heading={heading}
       onClose={() => {
         stop();
         onClose();
@@ -77,7 +80,7 @@ export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose 
     >
       <div className="space-y-3 pb-2">
         <label htmlFor="direction-text" className="block text-sm text-slate-600">
-          What should this episode be instead? Johnny takes what you say as fact.
+          What should it be instead? Johnny takes what you say as fact.
         </label>
         <textarea
           id="direction-text"
@@ -87,7 +90,7 @@ export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose 
           maxLength={2000}
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="Start at the beginning: when and how I bought the Rodeo, and why it became the firm's work vehicle."
+          placeholder={placeholder ?? "Start at the beginning: when and how I bought the Rodeo, and why it became the firm's work vehicle."}
           className="block min-h-56 w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-base leading-relaxed text-slate-900 placeholder:text-slate-400"
         />
         <button
@@ -111,7 +114,7 @@ export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose 
           }}
           className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700 disabled:opacity-60"
         >
-          {busy ? "Rewriting…" : "Rewrite this episode"}
+          {busy ? "Rewriting…" : action}
         </button>
       </div>
     </Sheet>
