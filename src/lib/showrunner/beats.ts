@@ -49,6 +49,8 @@ const episodeSchema = z.object({
   /** Two-part episode: beats 1-4 are Part 1, 5-8 Part 2 (Tom switches it on the brain dump). */
   twoPart: z.boolean().default(false),
   arc: z.string().max(400).default(""),
+  /** The episode's one-sentence teaser, like a streaming episode description (Tom, 2026-12-07). */
+  logline: z.string().max(300).default(""),
   /** The whole episode's goal score and its one-sentence reason (provisional; the scorecard is the actual). */
   score: z.number().int().min(0).max(100).nullable().default(null),
   fit: z.string().max(300).default(""),
@@ -57,7 +59,7 @@ const episodeSchema = z.object({
 export type Episode = z.infer<typeof episodeSchema>;
 
 export function emptyEpisode(): Episode {
-  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", score: null, fit: "", beats: [] };
+  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", logline: "", score: null, fit: "", beats: [] };
 }
 
 export function parseEpisode(value: unknown): Episode {
@@ -85,6 +87,8 @@ type Context = {
 const GOAL = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is a property owner (a real estate investor) who uses QuickBooks. Each video is told as a hero's journey of eight beats: ${STAGES.map((stage, at) => `${at + 1} ${stage.name} (${stage.plain})`).join(", ")}.`;
 
 const FACTS = `"concept" is Tom's own account: treat it as fact, never contradict it, and never invent events, clients, names, numbers or outcomes. "storyline" (when given) is background for the series this video belongs to.`;
+
+const LOGLINE = `ONE sentence, like the episode description on a streaming service. Tom, a real estate bookkeeper, is the one in the story. Set up his situation and what is at stake, and end on the tension or open question that makes a property owner who uses QuickBooks want to watch; hint at what it means for their books, but never give away how it ends or spell out the lesson. Under 30 words, plain words, nothing beyond the concept's facts.`;
 
 const SCORE = `an honest 0-100 for how much this video would move the goal: would a property owner who uses QuickBooks care and learn something for his own books, taxes or business, would an event organizer be more likely to book Tom, is there a real story with stakes, a clear question and a payoff. Most land 40-80.`;
 
@@ -153,21 +157,22 @@ Choose the mix for THIS concept: when its events lend themselves to a metaphor, 
 }
 
 /** The picked angle becomes the eight beats, with the arc and the episode's goal score. */
-export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null; notes?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "score" | "fit" | "beats">> {
+export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null; notes?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "logline" | "score" | "fit" | "beats">> {
   const answer = await askJson(
     {
       instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for the viewer runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
         input.kind === "client"
           ? `The angle is real client work Tom must supply: where the concept does not give the client details, write "(Tom: say what really happened)" in that beat instead of inventing them.`
           : `The angle is a metaphor: name the parallel plainly where it lands, and keep its far side on the viewer's bookkeeping, accounting or taxes (not property upkeep or investing strategy).`
-      }${twoPartRule(input.twoPart)} Also give "arc": ONE sentence for the whole video, "score": ${SCORE} and "fit": ONE sentence on how the video serves the goal. Where the point lands, Tom turns to the viewer once or twice with "If you're a property owner who uses QuickBooks, ..."; never "Mr. Property Owner". ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
+      }${twoPartRule(input.twoPart)} Also give "arc": ONE sentence for the whole video, "logline": ${LOGLINE} "score": ${SCORE} and "fit": ONE sentence on how the video serves the goal. Where the point lands, Tom turns to the viewer once or twice with "If you're a property owner who uses QuickBooks, ..."; never "Mr. Property Owner". ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
       input: payload(input, { angle: input.angle, tomsNotes: (input.notes ?? "").slice(0, 2000) }),
       schema: {
         type: "object",
         additionalProperties: false,
-        required: ["arc", "score", "fit", "beats"],
+        required: ["arc", "logline", "score", "fit", "beats"],
         properties: {
           arc: { type: "string" },
+          logline: { type: "string" },
           score: { type: "integer" },
           fit: { type: "string" },
           beats: {
@@ -182,11 +187,12 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
     fetcher,
   );
   try {
-    const json = JSON.parse(answer.raw) as { arc?: unknown; score?: unknown; fit?: unknown; beats?: { title?: unknown; idea?: unknown }[] };
+    const json = JSON.parse(answer.raw) as { arc?: unknown; logline?: unknown; score?: unknown; fit?: unknown; beats?: { title?: unknown; idea?: unknown }[] };
     const drafted = Array.isArray(json.beats) ? json.beats : [];
     if (drafted.filter((beat) => line(beat?.idea, 500)).length >= 6) {
       return {
         arc: line(json.arc, 400),
+        logline: line(json.logline, 300),
         score: score(json.score),
         fit: line(json.fit, 300),
         beats: STAGES.map((_, at) => ({ title: line(drafted[at]?.title, 100), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null })),
@@ -273,4 +279,28 @@ export async function scoreEpisode(input: Context & { episode: Episode }, fetche
   } catch {
     return { score: input.episode.score, fit: input.episode.fit };
   }
+}
+
+/** The logline alone, for an episode written before loglines (Tom, 2026-12-07). */
+export async function writeLogline(input: Context & { episode: Episode }, fetcher: typeof fetch = fetch): Promise<string> {
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} Write this video's "logline": ${LOGLINE} ${FACTS} Return only the requested JSON.`,
+      input: payload(input, {
+        angle: input.episode.angle,
+        beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea })),
+      }),
+      schema: { type: "object", additionalProperties: false, required: ["logline"], properties: { logline: { type: "string" } } },
+      name: "episode_logline",
+      maxTokens: 200,
+    },
+    fetcher,
+  );
+  try {
+    const out = line((JSON.parse(answer.raw) as { logline?: unknown }).logline, 300);
+    if (out) return out;
+  } catch {
+    // handled below
+  }
+  throw new Error("Johnny did not write a logline. Try again.");
 }

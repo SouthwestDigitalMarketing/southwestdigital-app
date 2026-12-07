@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Dices, Mic, Square } from "lucide-react";
 import type { Episode } from "@/lib/showrunner/beats";
 import { recognitionCtor, transcriptOf, type Recognition } from "@/components/showrunner/speech";
-import { clearBeats, pickAngle, planFromBeats, rollEpisodeIdeas, saveBrainDump, type BeatsState } from "@/app/(app)/showrunner/video/beats-actions";
+import { clearBeats, fillLogline, pickAngle, planFromBeats, rollEpisodeIdeas, saveBrainDump, type BeatsState } from "@/app/(app)/showrunner/video/beats-actions";
 import { BeatWheel } from "./BeatWheel";
 import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
 
@@ -31,6 +31,18 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
   const [planning, startPlan] = useTransition();
   // Tapping a card opens Tom's notes on that angle first (Tom, 2026-12-06: "add a couple details/comments").
   const [noting, setNoting] = useState<number | null>(null);
+  // An episode written before loglines gets one the first time it opens.
+  const needsLogline = episode.beats.length > 0 && !episode.logline;
+  useEffect(() => {
+    if (!needsLogline) return;
+    let live = true;
+    void fillLogline(planId).then((result) => {
+      if (live && result.episode) setEpisode(result.episode);
+    });
+    return () => {
+      live = false;
+    };
+  }, [needsLogline, planId]);
   const take = (result: BeatsState) => {
     if (result.error) setError(result.error);
     else if (result.episode) {
@@ -150,12 +162,18 @@ function AngleCard({ episode, busy, onChange }: { episode: Episode; busy: boolea
   const client = episode.angleKind === "client";
   return (
     <details className="group rounded-xl border border-slate-200 bg-white">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${client ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
-          {client ? "Client work" : "Metaphor"}
+      <summary className="block cursor-pointer list-none px-3 py-3 [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2">
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${client ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
+            {client ? "Client work" : "Metaphor"}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{name}</span>
+          <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
         </span>
-        <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{name}</span>
-        <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+        {/* The logline: one teasing sentence, like a streaming episode description (Tom, 2026-12-07). */}
+        <span className={`mt-1.5 block text-base leading-snug ${episode.logline ? "text-slate-700" : "animate-pulse text-slate-400"}`}>
+          {episode.logline || "Johnny is writing the one-line teaser…"}
+        </span>
       </summary>
       <div className="space-y-3 border-t border-slate-200 px-3 pb-3 pt-3">
         <p className="text-sm leading-relaxed text-slate-800">{change}</p>

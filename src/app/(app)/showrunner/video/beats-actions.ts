@@ -5,7 +5,7 @@ import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
-import { beatCohesion, beatsText, draftBeats, parseEpisode, rewriteBeat, rollIdeas, scoreEpisode, type Beat, type Episode } from "@/lib/showrunner/beats";
+import { beatCohesion, beatsText, draftBeats, parseEpisode, rewriteBeat, rollIdeas, scoreEpisode, writeLogline, type Beat, type Episode } from "@/lib/showrunner/beats";
 import { directPlan, parseVersions, type PlanVersion } from "@/lib/showrunner/plan";
 import type { Json } from "@/lib/showrunner/phases";
 
@@ -175,7 +175,22 @@ export async function clearBeats(planId: string): Promise<BeatsState> {
   if (!PLAN_ID.test(planId)) return { error: "That video was not found.", episode: null };
   try {
     const context = await beatsContext();
-    return { error: null, episode: await save(context, planId, (now) => ({ ...now, beats: [], angle: "", angleKind: null, angleNotes: "", arc: "", score: null, fit: "" })) };
+    return { error: null, episode: await save(context, planId, (now) => ({ ...now, beats: [], angle: "", angleKind: null, angleNotes: "", arc: "", logline: "", score: null, fit: "" })) };
+  } catch (error) {
+    return { error: message(error), episode: null };
+  }
+}
+
+/** Write the logline for an episode that has beats but none yet (opened once by the page). */
+export async function fillLogline(planId: string): Promise<BeatsState> {
+  if (!PLAN_ID.test(planId)) return { error: "That video was not found.", episode: null };
+  try {
+    const context = await beatsContext();
+    if (!allowed(context)) return { error: "Too many this hour. Try again later.", episode: null };
+    const { episode, input } = await load(context, planId);
+    if (!episode.beats.length || episode.logline) return { error: null, episode };
+    const logline = await writeLogline({ ...input, episode });
+    return { error: null, episode: await save(context, planId, (now) => ({ ...now, logline })) };
   } catch (error) {
     return { error: message(error), episode: null };
   }
@@ -191,6 +206,7 @@ export async function planFromBeats(planId: string): Promise<{ error: string | n
     if (!episode.beats.length) return { error: "Pick an angle first." };
     const brief = [
       concept.trim(),
+      ...(episode.logline ? [`LOGLINE (the episode's teaser): ${episode.logline}`] : []),
       `ANGLE: ${episode.angle}${episode.angleNotes ? `\nTOM'S NOTES ON THE ANGLE (fact): ${episode.angleNotes}` : ""}`,
       `BEATS (the video's hero's journey; keep these eight beats, in this order${episode.twoPart ? "; beats 1-4 are Part 1, 5-8 are Part 2" : ""}):\n${beatsText(episode)}`,
     ].join("\n\n");
