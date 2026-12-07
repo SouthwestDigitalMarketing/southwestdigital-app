@@ -365,7 +365,7 @@ function EpisodeCard({ episode, busy, onChange }: { episode: Episode; busy: bool
   const client = episode.angleKind === "client";
   const logline = episode.logline || "Johnny is writing the one-line teaser…";
   return (
-    <Fold label="Episode" preview={logline} pending={!episode.logline}>
+    <Fold label="Angle" preview={logline} pending={!episode.logline}>
       <p className={`text-base font-semibold leading-snug ${episode.logline ? "text-slate-900" : "animate-pulse text-slate-400"}`}>{logline}</p>
       <div>
         <p className="flex items-center gap-2">
