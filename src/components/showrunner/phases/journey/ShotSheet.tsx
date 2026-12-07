@@ -7,8 +7,8 @@ import { getShotOptions } from "@/app/(app)/showrunner/video/beats-actions";
 /**
  * Change a stage's shot (Tom, 2026-12-07: "the interior of my vehicle is messy, so an exterior shot"): Tom says what is
  * going on and taps Submit (Tom, 2026-12-07: Submit instead of Talk; the phone keyboard's mic dictates), Johnny offers
- * three shots that respect it; tap one to use it. "This goes for every stage"
- * also saves it as a filming note for the whole video. Or type the shot yourself and save it as typed.
+ * three shots that respect it (and the video's filming notes); tap one to use it. Or type the shot yourself and save it
+ * as typed.
  */
 export function ShotSheet({ planId, index, stage, current, onUse, onClose }: {
   planId: string;
