@@ -256,16 +256,33 @@ async function judgeRewrite(input: { old: Slot; next: SlotRead }, fetcher: typeo
   }
 }
 
-/** Improve (Tom, 2026-12-06): what holds an episode's goal score back, three fixes, and what Tom could add. */
+/**
+ * Improve (Tom, 2026-12-06): what holds an episode's goal score back, then two paths. "direct": make it real client
+ * work for real estate investors (onboarding, fixing books, filing taxes), which needs Tom's real events. "metaphor":
+ * keep the story and frame it as a parallel to investor bookkeeping, tax, working with a bookkeeper, or the firm.
+ */
 export type SlotFix = { label: string; change: string; expected: number | null };
-export type SlotFixes = { holdsBack: string; fixes: SlotFix[]; ask: string };
+export type SlotFixes = { holdsBack: string; direct: SlotFix[]; metaphor: SlotFix[] };
+
+const FIX_ITEMS = {
+  type: "array",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    required: ["label", "change", "expected"],
+    properties: { label: { type: "string" }, change: { type: "string" }, expected: { type: "integer" } },
+  },
+};
 
 export async function suggestSlotFixes(input: StoryInput & { journey: Journey; index: number }, fetcher: typeof fetch = fetch): Promise<SlotFixes> {
   const stage = STAGES[input.index];
   const slot = input.journey.slots[input.index];
   const answer = await askJson(
     {
-      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is "Mr. Property Owner", a real estate investor. This episode (stage ${input.index + 1}, "${stage.name}": ${stage.plain}) scored ${slot?.score ?? "unscored"} out of 100 on how much it moves that goal. Give "holdsBack": ONE plain sentence on the biggest thing keeping the score down. Give "fixes": exactly 3 different changes that would raise the score, each with "label" (2 to 5 words), "change" (one or two plain sentences saying exactly how the episode changes: an angle, a framing, a lesson for Mr. Property Owner, a real estate bookkeeping parallel, what he learns or does after watching) and "expected" (the score you expect after it, 0-100, honest). Fixes change the angle, never the facts: never invent events, numbers, clients or outcomes, and never contradict "facts" or "tomsInput". Give "ask": ONE question to Tom about a real detail that would raise the score most if he told you, such as what a client or Mr. Property Owner faced, or what Tom did and noticed; never about the firm's own money, cash needs or revenue (empty string if none). 5th-grade words. Return only the requested JSON.`,
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is "Mr. Property Owner", a real estate investor. This episode (stage ${input.index + 1}, "${stage.name}": ${stage.plain}) scored ${slot?.score ?? "unscored"} out of 100 on how much it moves that goal. Give "holdsBack": ONE plain sentence on the biggest thing keeping the score down. Then two paths, 2 or 3 fixes each, each with "label" (2 to 5 words), "change" (one or two plain sentences saying exactly how the episode changes) and "expected" (the score you expect after it, 0-100, honest).
+"direct": make the episode directly about Tom's real work for real estate investors at this point in the story, such as onboarding a new client, fixing a client's books, helping a client file taxes, a month-end close, or catching a costly mistake. Say it as a kind of event for Tom to supply, never as something that happened: no invented clients, names, numbers or outcomes.
+"metaphor": keep the story's real events and use them as a metaphor for something Mr. Property Owner deals with: his bookkeeping, taxes, cash flow, rental property upkeep, working with a bookkeeper, or how Tom's firm works. Name the parallel plainly, in this story's own terms (the shape, not words to copy: "a roof leak you put off is like an expense you never sorted: small now, costly at tax time").
+Never contradict "facts" or "tomsInput". 5th-grade words. Return only the requested JSON.`,
       input: JSON.stringify({
         storyline: input.title,
         question: input.question,
@@ -278,34 +295,24 @@ export async function suggestSlotFixes(input: StoryInput & { journey: Journey; i
       schema: {
         type: "object",
         additionalProperties: false,
-        required: ["holdsBack", "fixes", "ask"],
-        properties: {
-          holdsBack: { type: "string" },
-          fixes: {
-            type: "array",
-            items: {
-              type: "object",
-              additionalProperties: false,
-              required: ["label", "change", "expected"],
-              properties: { label: { type: "string" }, change: { type: "string" }, expected: { type: "integer" } },
-            },
-          },
-          ask: { type: "string" },
-        },
+        required: ["holdsBack", "direct", "metaphor"],
+        properties: { holdsBack: { type: "string" }, direct: FIX_ITEMS, metaphor: FIX_ITEMS },
       },
       name: "journey_improve",
-      maxTokens: 700,
+      maxTokens: 900,
     },
     fetcher,
   );
   const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
-  try {
-    const json = JSON.parse(answer.raw) as { holdsBack?: unknown; fixes?: { label?: unknown; change?: unknown; expected?: unknown }[]; ask?: unknown };
-    const fixes = (Array.isArray(json.fixes) ? json.fixes : [])
+  const list = (value: unknown): SlotFix[] =>
+    (Array.isArray(value) ? (value as { label?: unknown; change?: unknown; expected?: unknown }[]) : [])
       .map((fix) => ({ label: line(fix?.label, 60), change: line(fix?.change, 400), expected: cleanScore(fix?.expected) }))
       .filter((fix) => fix.label && fix.change)
       .slice(0, 3);
-    if (fixes.length) return { holdsBack: line(json.holdsBack, 300), fixes, ask: line(json.ask, 300) };
+  try {
+    const json = JSON.parse(answer.raw) as { holdsBack?: unknown; direct?: unknown; metaphor?: unknown };
+    const out = { holdsBack: line(json.holdsBack, 300), direct: list(json.direct), metaphor: list(json.metaphor) };
+    if (out.direct.length || out.metaphor.length) return out;
   } catch {
     // handled below
   }

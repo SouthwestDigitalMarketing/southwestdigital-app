@@ -271,6 +271,8 @@ function SlotIdea({ storyId, index, input, locked, score }: { storyId: string; i
   const [usedDirection, setUsedDirection] = useState("");
   // Improve (Tom, 2026-12-06: replaces Re-roll): a fix Tom picks is an angle for the rewrite, not his words.
   const [improving, setImproving] = useState(false);
+  // Make it client work starts the Change this episode box with Johnny's idea; Tom adds what really happened.
+  const [seed, setSeed] = useState<string | null>(null);
   const [usedAngle, setUsedAngle] = useState("");
   const roll = (note = usedDirection, angle = usedAngle) =>
     startRoll(async () => {
@@ -325,8 +327,9 @@ function SlotIdea({ storyId, index, input, locked, score }: { storyId: string; i
               setImproving(false);
               roll("", change);
             }}
-            onTell={() => {
+            onTell={(start) => {
               setImproving(false);
+              setSeed(start);
               setDirecting(true);
             }}
             onReroll={() => {
@@ -348,11 +351,15 @@ function SlotIdea({ storyId, index, input, locked, score }: { storyId: string; i
         {directing ? (
           <DirectionSheet
             episode={`${STAGES[index].name} · ${STAGES[index].plain}`}
-            initial={input}
+            initial={seed ? [input, seed].filter(Boolean).join("\n\n") : input}
             busy={rolling}
-            onClose={() => setDirecting(false)}
+            onClose={() => {
+              setDirecting(false);
+              setSeed(null);
+            }}
             onSubmit={(next) => {
               setDirecting(false);
+              setSeed(null);
               roll(next, "");
             }}
           />
