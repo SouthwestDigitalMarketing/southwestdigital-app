@@ -36,6 +36,8 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
   const [choosing, setChoosing] = useState(false);
   const [draft, setDraft] = useState<StagesDraft | null>(null);
   const [drafting, startDraft] = useTransition();
+  const [focus, setFocus] = useState({ index: 0, n: 0 });
+  const hook = episode.hook.picked === null ? null : (episode.hook.options[episode.hook.picked] ?? null);
   const ideasNow = episode.ideas && episode.ideas.for === text.trim() ? episode.ideas : null;
   // An episode written before loglines gets one the first time it opens.
   const needsLogline = episode.beats.length > 0 && !episode.logline;
@@ -88,6 +90,23 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
           </div>
         </Fold>
         <EpisodeCard episode={episode} busy={drafting} onChange={() => setChoosing(true)} />
+        {/* The hook as picked on stage 1 (Tom, 2026-12-07); the button opens stage 1 to write or change it. */}
+        <Fold label="Hook" preview={hook?.title ?? (episode.hook.options.length ? "Pick one on stage 1" : "Not written yet")} pending={!hook}>
+          {hook ? (
+            <div>
+              <p className="font-bold text-slate-900">{hook.title}</p>
+              {hook.thumbnail ? <p className="mt-1 inline-block rounded bg-[#0f172a] px-2 py-0.5 text-xs font-extrabold uppercase tracking-wide text-white">{hook.thumbnail}</p> : null}
+              <p className="mt-1.5 text-sm italic text-slate-800">“{hook.line}”</p>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setFocus((now) => ({ index: 0, n: now.n + 1 }))}
+            className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            {hook ? "Change it on stage 1" : "Write it on stage 1"}
+          </button>
+        </Fold>
         <GoalBox fit={episode.fit} score={episode.score} actual={actual} />
         {editing ? (
           <DirectionSheet
@@ -157,7 +176,7 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
           />
         ) : null}
         {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
-        <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} />
+        <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} focus={focus} />
         <button
           type="button"
           disabled={planning}

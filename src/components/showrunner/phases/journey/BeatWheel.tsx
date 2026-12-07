@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { ChevronLeft, ChevronRight, Dices, MessageSquareText } from "lucide-react";
 import { isStageName, STAGES } from "@/lib/showrunner/journey";
 import type { Beat, Episode } from "@/lib/showrunner/beats";
 import { acceptBeat, rerollBeat, settleBeats } from "@/app/(app)/showrunner/video/beats-actions";
 import { PixelHero } from "@/app/(app)/showrunner/storylines/PixelHero";
 import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
+import { HookBox } from "./HookBox";
 
 const OVERVIEW = STAGES.length;
 const STOPS = STAGES.length + 1;
@@ -17,7 +18,13 @@ const STOPS = STAGES.length + 1;
  * Re-roll and Change this beat (Tom's words are fact); accepting one asks Johnny which other beats should change
  * (amber numbers) and rescores the video.
  */
-export function BeatWheel({ planId, episode, onEpisode }: { planId: string; episode: Episode; onEpisode: (episode: Episode) => void }) {
+export function BeatWheel({ planId, episode, onEpisode, focus }: {
+  planId: string;
+  episode: Episode;
+  onEpisode: (episode: Episode) => void;
+  /** Open this stage from outside (the Overview's Hook card opens stage 1); n changes on every request. */
+  focus?: { index: number; n: number };
+}) {
   // Opens on All stages, no stage selected, until Tom taps one (Tom, 2026-12-07).
   const [shown, setShown] = useState<number>(OVERVIEW);
   const [pinned, setPinned] = useState<number>(OVERVIEW);
@@ -25,6 +32,18 @@ export function BeatWheel({ planId, episode, onEpisode }: { planId: string; epis
     setShown(index);
     setPinned(index);
   };
+  // A request from outside to open a stage: applied while rendering (React's "adjust state on a prop change"), then
+  // the wheel scrolls into view.
+  const wheel = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(focus?.n ?? 0);
+  if (focus && focus.n !== seen) {
+    setSeen(focus.n);
+    setShown(focus.index);
+    setPinned(focus.index);
+  }
+  useEffect(() => {
+    if (focus?.n) wheel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [focus?.n]);
   const [settling, startSettle] = useTransition();
   const settle = (index: number | null, apply: boolean) =>
     startSettle(async () => {
@@ -37,7 +56,7 @@ export function BeatWheel({ planId, episode, onEpisode }: { planId: string; epis
   const part = (at: number) => (episode.twoPart ? `Part ${at < 4 ? 1 : 2}` : null);
 
   return (
-    <div className="space-y-4">
+    <div ref={wheel} className="space-y-4">
       {suggested ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
           <span className="flex-1 font-semibold">The amber numbers may need updating: open one to see the suggestion.</span>
@@ -158,6 +177,8 @@ export function BeatWheel({ planId, episode, onEpisode }: { planId: string; epis
                 </div>
               ) : null}
               <BeatEdit key={`${shown}-${beat.idea}-${beat.input}`} planId={planId} index={shown} beat={beat} onEpisode={onEpisode} />
+              {/* Stage 1 is where the hook goes (Tom, 2026-12-07). */}
+              {shown === 0 ? <HookBox planId={planId} episode={episode} onEpisode={onEpisode} /> : null}
             </>
           )}
         </section>

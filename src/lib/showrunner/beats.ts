@@ -39,6 +39,24 @@ const beatSchema = z.object({
 });
 export type Beat = z.infer<typeof beatSchema>;
 
+const hookOptionSchema = z.object({
+  title: z.string().trim().max(100),
+  thumbnail: z.string().trim().max(60).default(""),
+  /** What Tom says in the first 5-10 seconds. */
+  line: z.string().trim().max(400),
+  score: z.number().int().min(0).max(100).nullable().default(null),
+  /** One plain sentence: what holds this hook back (empty when nothing does). */
+  holdsBack: z.string().trim().max(300).default(""),
+});
+export type HookOption = z.infer<typeof hookOptionSchema>;
+
+/** The hook (Tom, 2026-12-07): title, thumbnail words and first line as a set, written on stage 1. */
+const hookSchema = z.object({
+  options: z.array(hookOptionSchema).max(3).default([]),
+  picked: z.number().int().min(0).max(2).nullable().default(null),
+});
+export type EpisodeHook = z.infer<typeof hookSchema>;
+
 const episodeSchema = z.object({
   ideas: ideasSchema.nullable().default(null),
   /** The picked angle card, as "label: change". */
@@ -57,11 +75,12 @@ const episodeSchema = z.object({
   beats: z.array(beatSchema).default([]),
   /** The overview (brain dump or notes) changed after the stages were written (Tom, 2026-12-07). */
   stale: z.boolean().default(false),
+  hook: hookSchema.default({ options: [], picked: null }),
 });
 export type Episode = z.infer<typeof episodeSchema>;
 
 export function emptyEpisode(): Episode {
-  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", logline: "", score: null, fit: "", beats: [], stale: false };
+  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", logline: "", score: null, fit: "", beats: [], stale: false, hook: { options: [], picked: null } };
 }
 
 export function parseEpisode(value: unknown): Episode {
@@ -317,4 +336,68 @@ export async function writeLogline(input: Context & { episode: Episode }, fetche
     // handled below
   }
   throw new Error("Johnny did not write a logline. Try again.");
+}
+
+/** The picked hook, or null. */
+export function pickedHook(episode: Episode): HookOption | null {
+  return episode.hook.picked === null ? null : (episode.hook.options[episode.hook.picked] ?? null);
+}
+
+const HOOK_SCORE = `an honest 0-100 for this hook: would a property owner who uses QuickBooks click the title and thumbnail, does the first line pay off that promise within ten seconds, is it specific (not generic), and does it open a question they need answered. Most land 50-80.`;
+
+/**
+ * Three hooks for the video (Tom, 2026-12-07: "the first stage is where the hook needs to go"): each a matched title,
+ * thumbnail words and first spoken line, built from the logline, the angle and beats 1 and 2, with a hook score.
+ * note = Tom's direction (fact).
+ */
+export async function writeHooks(input: Context & { episode: Episode; note?: string }, fetcher: typeof fetch = fetch): Promise<HookOption[]> {
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} Write 3 different hooks for this video. Each is a set that makes ONE promise: "title" (a YouTube title under 60 characters, specific, no clickbait the video cannot pay off), "thumbnail" (2 to 4 big words for the thumbnail, not the title repeated) and "line" (what Tom says in the first 5 to 10 seconds: open on the tension of the logline and beat 1, then turn to the viewer with "If you're a property owner who uses QuickBooks, ..." and why they should keep watching; one or two short spoken sentences). Give each "score": ${HOOK_SCORE} and "holdsBack": ONE plain sentence on what keeps that hook's score down (empty if nothing). Make the three genuinely different (a question, a bold claim, a moment from the story). If "tomsDirection" is given, every hook must follow it: it is Tom's own word. ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
+      input: payload(input, {
+        logline: input.episode.logline,
+        angle: input.episode.angle,
+        tomsNotes: input.episode.angleNotes,
+        beats: input.episode.beats.slice(0, 2).map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea })),
+        tomsDirection: (input.note ?? "").slice(0, 2000),
+      }),
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["hooks"],
+        properties: {
+          hooks: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["title", "thumbnail", "line", "score", "holdsBack"],
+              properties: { title: { type: "string" }, thumbnail: { type: "string" }, line: { type: "string" }, score: { type: "integer" }, holdsBack: { type: "string" } },
+            },
+          },
+        },
+      },
+      name: "episode_hooks",
+      maxTokens: 1200,
+    },
+    fetcher,
+  );
+  try {
+    const json = JSON.parse(answer.raw) as { hooks?: Record<string, unknown>[] };
+    const hooks = (Array.isArray(json.hooks) ? json.hooks : [])
+      .map((hook): HookOption => ({
+        title: line(hook?.title, 100),
+        thumbnail: line(hook?.thumbnail, 60),
+        line: line(hook?.line, 400),
+        score: score(hook?.score),
+        holdsBack: line(hook?.holdsBack, 300),
+      }))
+      .filter((hook) => hook.title && hook.line)
+      .slice(0, 3)
+      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+    if (hooks.length) return hooks;
+  } catch {
+    // handled below
+  }
+  throw new Error("Johnny could not write hooks. Try again.");
 }

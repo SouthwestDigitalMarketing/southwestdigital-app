@@ -5,7 +5,7 @@ import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
-import { beatCohesion, beatsText, draftBeats, parseEpisode, rewriteBeat, rollIdeas, scoreEpisode, writeLogline, type Beat, type Episode } from "@/lib/showrunner/beats";
+import { beatCohesion, beatsText, draftBeats, parseEpisode, pickedHook, rewriteBeat, rollIdeas, scoreEpisode, writeHooks, writeLogline, type Beat, type Episode } from "@/lib/showrunner/beats";
 import { directPlan, parseVersions, type PlanVersion } from "@/lib/showrunner/plan";
 import type { Json } from "@/lib/showrunner/phases";
 
@@ -264,6 +264,35 @@ export async function fillLogline(planId: string): Promise<BeatsState> {
   }
 }
 
+/** Three hook options for the video, written on stage 1 (note = Tom's direction). Replaces the options; none picked. */
+export async function rollHooks(planId: string, note = ""): Promise<BeatsState> {
+  if (!PLAN_ID.test(planId)) return { error: "That video was not found.", episode: null };
+  try {
+    const context = await beatsContext();
+    if (!allowed(context)) return { error: "Too many this hour. Try again later.", episode: null };
+    const { episode, input } = await load(context, planId);
+    if (!episode.beats.length) return { error: "Write the stages first.", episode: null };
+    const options = await writeHooks({ ...input, episode, note: String(note ?? "").trim().slice(0, 2000) });
+    return { error: null, episode: await save(context, planId, (now) => ({ ...now, hook: { options, picked: null } })) };
+  } catch (error) {
+    return { error: message(error), episode: null };
+  }
+}
+
+/** Pick a hook option (null un-picks). */
+export async function pickHook(planId: string, index: number | null): Promise<BeatsState> {
+  if (!PLAN_ID.test(planId) || (index !== null && (!Number.isInteger(index) || index < 0 || index > 2))) return { error: "That hook was not found.", episode: null };
+  try {
+    const context = await beatsContext();
+    return {
+      error: null,
+      episode: await save(context, planId, (now) => ({ ...now, hook: { ...now.hook, picked: index !== null && now.hook.options[index] ? index : null } })),
+    };
+  } catch (error) {
+    return { error: message(error), episode: null };
+  }
+}
+
 /** Plan this video from its beats: the planner gets the brain dump, the angle and the eight beats, in order. */
 export async function planFromBeats(planId: string): Promise<{ error: string | null }> {
   if (!PLAN_ID.test(planId)) return { error: "That video was not found." };
@@ -275,6 +304,11 @@ export async function planFromBeats(planId: string): Promise<{ error: string | n
     const brief = [
       concept.trim(),
       ...(episode.logline ? [`LOGLINE (the episode's teaser): ${episode.logline}`] : []),
+      ...(pickedHook(episode)
+        ? [
+            `TOM'S PICKED HOOK (make it the first title option word for word, with these thumbnail words, and open the video with this first line): title "${pickedHook(episode)?.title}"; thumbnail "${pickedHook(episode)?.thumbnail}"; first line "${pickedHook(episode)?.line}"`,
+          ]
+        : []),
       `ANGLE: ${episode.angle}${episode.angleNotes ? `\nTOM'S NOTES ON THE ANGLE (fact): ${episode.angleNotes}` : ""}`,
       `BEATS (the video's hero's journey; keep these eight beats, in this order${episode.twoPart ? "; beats 1-4 are Part 1, 5-8 are Part 2" : ""}):\n${beatsText(episode)}`,
     ].join("\n\n");
