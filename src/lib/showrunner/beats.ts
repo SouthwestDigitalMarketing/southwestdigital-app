@@ -45,6 +45,8 @@ const beatSchema = z.object({
   visual: z.object({ kind: z.enum(VIEW_KINDS), what: z.string().trim().max(300).default("") }).nullable().default(null),
   /** Where this viewer note sits in the books' story: the problem, a fix, or the result. */
   role: z.enum(VIEW_ROLES).nullable().default(null),
+  /** Tom approved this stage's story, viewer note, shot and script for filming (Tom, 2026-12-07). Any change clears it. */
+  approved: z.boolean().default(false),
 });
 export type Beat = z.infer<typeof beatSchema>;
 
@@ -265,7 +267,7 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
         score: score(json.score),
         fit: line(json.fit, 300),
         // Tom's own beats stay exactly as they were, whatever came back.
-        beats: STAGES.map((_, at) => input.keep?.[at] ?? { title: beatTitle(drafted[at]?.title, at), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null, script: "", shot: "", ...viewerPart(drafted[at]) }),
+        beats: STAGES.map((_, at) => input.keep?.[at] ?? { title: beatTitle(drafted[at]?.title, at), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null, script: "", shot: "", approved: false, ...viewerPart(drafted[at]) }),
       };
     }
   } catch {

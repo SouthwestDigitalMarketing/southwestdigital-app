@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Dices, MessageSquareText, Video } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Dices, MessageSquareText, Video } from "lucide-react";
 import { isStageName, ROLE_LABELS, STAGES, VIEW_LABELS, type ViewKind, type ViewRole } from "@/lib/showrunner/journey";
 import type { Beat, Episode } from "@/lib/showrunner/beats";
-import { acceptBeat, rerollBeat, settleBeats, writeBeatScripts } from "@/app/(app)/showrunner/video/beats-actions";
+import { acceptBeat, approveBeat, rerollBeat, saveBeatScript, settleBeats, writeBeatScripts } from "@/app/(app)/showrunner/video/beats-actions";
 import { PixelHero } from "@/app/(app)/showrunner/storylines/PixelHero";
 import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
 import { HookBox } from "./HookBox";
@@ -126,7 +126,7 @@ export function BeatWheel({ planId, episode, onEpisode, focus, overview: overvie
                 onMouseEnter={() => setShown(at)}
                 onFocus={() => setShown(at)}
                 aria-pressed={isOpen}
-                aria-label={`Beat ${at + 1}. ${one.name}${flagged ? ", may need updating" : ""}`}
+                aria-label={`Beat ${at + 1}. ${one.name}${episode.beats[at]?.approved ? ", approved" : ""}${flagged ? ", may need updating" : ""}`}
                 style={{ left: `${left}%`, top: `${top}%` }}
                 className="group absolute flex w-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-1 sm:w-28"
               >
@@ -135,6 +135,9 @@ export function BeatWheel({ planId, episode, onEpisode, focus, overview: overvie
                   className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition duration-150 group-hover:scale-110 group-hover:shadow-md sm:h-12 sm:w-12 ${
                     isOpen
                       ? "border-slate-900 bg-slate-900 text-white"
+                      : episode.beats[at]?.approved && !flagged
+                        ? // Approved for filming (Tom, 2026-12-07).
+                          "!border-emerald-600 !bg-emerald-50 !text-emerald-800 group-hover:!border-[#0f172a]"
                       : flagged
                         ? "!border-amber-500 !bg-amber-50 !text-amber-800 group-hover:!border-[#0f172a]"
                         : pinned === OVERVIEW
@@ -184,7 +187,17 @@ export function BeatWheel({ planId, episode, onEpisode, focus, overview: overvie
                   </div>
                 </div>
               ) : null}
-              <ScriptBox planId={planId} episode={episode} index={shown} onEpisode={onEpisode} />
+              <ScriptBox
+                planId={planId}
+                episode={episode}
+                index={shown}
+                onEpisode={onEpisode}
+                onApproved={(next) => {
+                  // On to the next stage not approved yet, so Tom goes round the wheel in one pass.
+                  const ahead = [...Array(STAGES.length).keys()].map((step) => (shown + 1 + step) % STAGES.length).find((at) => !next.beats[at]?.approved);
+                  select(ahead ?? OVERVIEW);
+                }}
+              />
               <BeatEdit key={`${shown}-${beat.idea}-${beat.input}`} planId={planId} index={shown} beat={beat} onEpisode={onEpisode} />
               {/* Stage 1 is where the hook goes (Tom, 2026-12-07). */}
               {shown === 0 ? <HookBox planId={planId} episode={episode} onEpisode={onEpisode} /> : null}
@@ -234,28 +247,39 @@ function ViewTag({ kind }: { kind: ViewKind }) {
   return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal ${tone[kind]}`}>{VIEW_LABELS[kind]}</span>;
 }
 
-/** For filming (Tom, 2026-12-07): the shot and the script for this beat, in large text; written for every beat at once. */
-function ScriptBox({ planId, episode, index, onEpisode }: { planId: string; episode: Episode; index: number; onEpisode: (episode: Episode) => void }) {
+/**
+ * For filming (Tom, 2026-12-07): the shot and the script for this stage, in large text, each with Edit (saved as typed),
+ * then Approve this stage. Scripts are written for every stage at once.
+ */
+function ScriptBox({ planId, episode, index, onEpisode, onApproved }: {
+  planId: string;
+  episode: Episode;
+  index: number;
+  onEpisode: (episode: Episode) => void;
+  onApproved: (episode: Episode) => void;
+}) {
   const [busy, startBusy] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<"script" | "shot" | null>(null);
   const beat = episode.beats[index];
   const missing = episode.beats.filter((one) => !one.script).length;
+  const run = (work: () => Promise<{ error: string | null; episode: Episode | null }>, then?: (episode: Episode) => void) =>
+    startBusy(async () => {
+      const result = await work();
+      if (result.error) setError(result.error);
+      else if (result.episode) {
+        setError(null);
+        onEpisode(result.episode);
+        then?.(result.episode);
+      }
+    });
   if (!beat.script) {
     return (
       <div className="space-y-2">
         <button
           type="button"
           disabled={busy}
-          onClick={() =>
-            startBusy(async () => {
-              const result = await writeBeatScripts(planId);
-              if (result.error) setError(result.error);
-              else if (result.episode) {
-                setError(null);
-                onEpisode(result.episode);
-              }
-            })
-          }
+          onClick={() => run(() => writeBeatScripts(planId))}
           className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-base font-semibold text-white disabled:opacity-60"
         >
           <Video size={18} aria-hidden="true" />
@@ -265,20 +289,77 @@ function ScriptBox({ planId, episode, index, onEpisode }: { planId: string; epis
       </div>
     );
   }
+  const editButton = (field: "script" | "shot") => (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => setEditing(field)}
+      className="rounded-lg border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold normal-case tracking-normal text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+    >
+      Edit
+    </button>
+  );
   return (
     <div className="space-y-2">
-      {beat.shot ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <p className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <span className="flex items-center gap-1.5">
             <Video size={14} aria-hidden="true" /> Shot
-          </p>
-          <p className="mt-1 text-sm text-slate-800">{beat.shot}</p>
-        </div>
-      ) : null}
+          </span>
+          {editButton("shot")}
+        </p>
+        <p className="mt-1 text-sm text-slate-800">{beat.shot || "No shot yet."}</p>
+      </div>
       <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Script · say this</p>
+        <p className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <span>Script · say this</span>
+          {editButton("script")}
+        </p>
         <p className="mt-1 whitespace-pre-wrap text-lg leading-relaxed text-slate-900">{beat.script}</p>
       </div>
+      {/* Approve this stage (Tom, 2026-12-07): its story, viewer note, shot and script; any change clears it. */}
+      {beat.approved ? (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-emerald-800">
+            <Check size={16} strokeWidth={3} aria-hidden="true" /> Approved for filming
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => run(() => approveBeat(planId, index, false))}
+            className="rounded-lg border border-emerald-300 bg-white px-3 py-1 text-sm font-semibold text-emerald-800 disabled:opacity-60"
+          >
+            Undo
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => run(() => approveBeat(planId, index, true), onApproved)}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-base font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+        >
+          <Check size={18} strokeWidth={3} aria-hidden="true" /> {busy ? "Saving…" : "Approve this stage"}
+        </button>
+      )}
+      {editing ? (
+        <DirectionSheet
+          episode={`Stage ${index + 1} · ${STAGES[index].name}`}
+          heading={editing === "script" ? "Edit the script" : "Edit the shot"}
+          intro={editing === "script" ? "The words you say for this stage. Saved exactly as you type them." : "Where to film, the framing, and what is on screen. Saved exactly as you type it."}
+          initial={editing === "script" ? beat.script : beat.shot}
+          action="Save"
+          optional={editing === "shot"}
+          busy={busy}
+          onClose={() => setEditing(null)}
+          onSubmit={(text) => {
+            const field = editing;
+            setEditing(null);
+            run(() => saveBeatScript(planId, index, field, text));
+          }}
+        />
+      ) : null}
+      {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
     </div>
   );
 }
@@ -398,13 +479,16 @@ function BeatEdit({ planId, index, beat, onEpisode }: { planId: string; index: n
  */
 function Overview({ episode, onPick }: { episode: Episode; onPick: (index: number) => void }) {
   const flagged = episode.beats.filter((beat) => beat.suggestion).length;
+  const approved = episode.beats.filter((beat) => beat.approved).length;
   // The Outline (Tom, 2026-12-07), folded to one row like the other Overview cards.
   return (
     <details className="group rounded-xl border border-slate-200 bg-white">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
         <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-500">Outline</span>
         <span className="min-w-0 flex-1 truncate text-slate-900">
-          {episode.beats.length} stages{flagged ? <span className="text-amber-700"> · {flagged} may need updating</span> : null}
+          {episode.beats.length} stages
+          {approved ? <span className="text-emerald-700"> · {approved} approved</span> : null}
+          {flagged ? <span className="text-amber-700"> · {flagged} may need updating</span> : null}
         </span>
         <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
       </summary>
@@ -419,6 +503,7 @@ function Overview({ episode, onPick }: { episode: Episode; onPick: (index: numbe
                 {at + 1} · {STAGES[at].name}
                 {episode.twoPart ? ` · Part ${at < 4 ? 1 : 2}` : ""}
                 {beat.suggestion ? <span className="ml-1 normal-case text-amber-700">· may need updating</span> : null}
+                {beat.approved ? <span className="ml-1 normal-case text-emerald-700">· ✓ approved</span> : null}
               </span>
               {title ? <span className="mt-0.5 block font-semibold text-slate-900">{title}</span> : null}
               <span className="mt-0.5 line-clamp-2 block text-sm text-slate-700">{first}</span>

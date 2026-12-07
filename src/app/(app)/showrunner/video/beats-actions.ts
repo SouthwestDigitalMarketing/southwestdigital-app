@@ -149,7 +149,7 @@ export async function acceptBeat(planId: string, index: number, beat: Pick<Beat,
     let episode = await save(context, planId, (now) => ({
       ...now,
       // A changed beat's script and shot no longer fit: cleared, Write script and shot writes them again.
-      beats: now.beats.map((one, at) => (at === index ? { ...one, ...clean, input: input || one.input, suggestion: null, script: "", shot: "" } : one)),
+      beats: now.beats.map((one, at) => (at === index ? { ...one, ...clean, input: input || one.input, suggestion: null, script: "", shot: "", approved: false } : one)),
     }));
     const loaded = await load(context, planId);
     const [updates, scored] = await Promise.all([beatCohesion({ ...loaded.input, episode, changed: index }), scoreEpisode({ ...loaded.input, episode })]);
@@ -176,7 +176,7 @@ export async function settleBeats(planId: string, index: number | null, apply: b
       ...now,
       beats: now.beats.map((one, at) =>
         (index === null || index === at) && one.suggestion
-          ? { ...one, idea: apply ? one.suggestion : one.idea, suggestion: null, ...(apply ? { script: "", shot: "" } : {}) }
+          ? { ...one, idea: apply ? one.suggestion : one.idea, suggestion: null, ...(apply ? { script: "", shot: "", approved: false } : {}) }
           : one,
       ),
     }));
@@ -259,7 +259,7 @@ export async function acceptStages(planId: string, draft: StagesDraft): Promise<
         logline: parsed.logline,
         score: parsed.score,
         fit: parsed.fit,
-        beats: parsed.beats.map((beat, at) => (now.beats[at]?.input ? now.beats[at] : { ...beat, input: "", suggestion: null, script: "", shot: "" })),
+        beats: parsed.beats.map((beat, at) => (now.beats[at]?.input ? now.beats[at] : { ...beat, input: "", suggestion: null, script: "", shot: "", approved: false })),
         stale: false,
       })),
     };
@@ -322,6 +322,39 @@ export async function fillViewer(planId: string): Promise<BeatsState> {
     if (!episode.beats.length || episode.beats.every((beat) => beat.visual)) return { error: null, episode };
     const parts = await teachBeats({ ...input, episode });
     return { error: null, episode: await save(context, planId, (now) => ({ ...now, beats: now.beats.map((beat, at) => (beat.visual ? beat : { ...beat, ...parts[at] })) })) };
+  } catch (error) {
+    return { error: message(error), episode: null };
+  }
+}
+
+/** Approve (or un-approve) one stage for filming (Tom, 2026-12-07). Only a stage with a script can be approved. */
+export async function approveBeat(planId: string, index: number, approved: boolean): Promise<BeatsState> {
+  if (!PLAN_ID.test(planId) || !Number.isInteger(index) || index < 0 || index > 7) return { error: "That stage was not found.", episode: null };
+  try {
+    const context = await beatsContext();
+    return {
+      error: null,
+      episode: await save(context, planId, (now) => ({
+        ...now,
+        beats: now.beats.map((beat, at) => (at === index ? { ...beat, approved: Boolean(approved) && Boolean(beat.script) } : beat)),
+      })),
+    };
+  } catch (error) {
+    return { error: message(error), episode: null };
+  }
+}
+
+/** Tom's own edit of a stage's script or shot, saved as typed; the stage needs approving again. */
+export async function saveBeatScript(planId: string, index: number, field: "script" | "shot", text: string): Promise<BeatsState> {
+  if (!PLAN_ID.test(planId) || !Number.isInteger(index) || index < 0 || index > 7 || (field !== "script" && field !== "shot")) return { error: "That stage was not found.", episode: null };
+  const value = String(text ?? "").replace(/\r\n/g, "\n").trim().slice(0, field === "script" ? 2000 : 500);
+  if (field === "script" && !value) return { error: "The script is empty.", episode: null };
+  try {
+    const context = await beatsContext();
+    return {
+      error: null,
+      episode: await save(context, planId, (now) => ({ ...now, beats: now.beats.map((beat, at) => (at === index ? { ...beat, [field]: value, approved: false } : beat)) })),
+    };
   } catch (error) {
     return { error: message(error), episode: null };
   }

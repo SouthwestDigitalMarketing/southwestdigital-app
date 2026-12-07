@@ -36,6 +36,7 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
   const [choosing, setChoosing] = useState(false);
   const [draft, setDraft] = useState<StagesDraft | null>(null);
   const [drafting, startDraft] = useTransition();
+  const approvedCount = episode.beats.filter((beat) => beat.approved).length;
   const ideasNow = episode.ideas && episode.ideas.for === text.trim() ? episode.ideas : null;
   // An episode written before loglines gets one the first time it opens.
   const needsLogline = episode.beats.length > 0 && !episode.logline;
@@ -191,6 +192,10 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
           <Video size={18} aria-hidden="true" />
           {planning ? "Getting it ready…" : planned ? "Ready to film (update)" : "Ready to film"}
         </button>
+        {/* How many stages Tom has approved (Tom, 2026-12-07); Ready to film does not wait for all of them. */}
+        <p className={`text-center text-sm ${approvedCount === episode.beats.length ? "font-semibold text-emerald-700" : "text-slate-500"}`}>
+          {approvedCount === episode.beats.length ? "All 8 stages approved" : `${approvedCount} of ${episode.beats.length} stages approved`}
+        </p>
       </div>
     );
   }
