@@ -6,7 +6,7 @@ import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
-import { beatCohesion, draftBeats, parseEpisode, pickedHook, rewriteBeat, rollIdeas, scoreEpisode, teachBeats, writeHooks, writeLogline, writeScripts, type Beat, type Episode } from "@/lib/showrunner/beats";
+import { beatCohesion, draftBeats, parseEpisode, pickedHook, refitShots, rewriteBeat, rollIdeas, scoreEpisode, shotOptions, teachBeats, writeHooks, writeLogline, writeScripts, type Beat, type Episode } from "@/lib/showrunner/beats";
 import { parseVersions, planSchema, type Plan, type PlanVersion } from "@/lib/showrunner/plan";
 import { DEFAULT_CTA, INTRO_LINE } from "@/lib/showrunner/plan-guidance";
 import { scriptSchema, type Script } from "@/lib/showrunner/script";
@@ -355,6 +355,42 @@ export async function saveBeatScript(planId: string, index: number, field: "scri
       error: null,
       episode: await save(context, planId, (now) => ({ ...now, beats: now.beats.map((beat, at) => (at === index ? { ...beat, [field]: value, approved: false } : beat)) })),
     };
+  } catch (error) {
+    return { error: message(error), episode: null };
+  }
+}
+
+/** Three shot options for one stage, from what Tom says now (and his filming notes). Read only. */
+export async function getShotOptions(planId: string, index: number, note: string): Promise<{ error: string | null; shots: string[] }> {
+  if (!PLAN_ID.test(planId) || !Number.isInteger(index) || index < 0 || index > 7) return { error: "That stage was not found.", shots: [] };
+  try {
+    const context = await beatsContext();
+    if (!allowed(context)) return { error: "Too many this hour. Try again later.", shots: [] };
+    const { episode, input } = await load(context, planId);
+    return { error: null, shots: await shotOptions({ ...input, episode, index, note: String(note ?? "").trim().slice(0, 1000) }) };
+  } catch (error) {
+    return { error: message(error), shots: [] };
+  }
+}
+
+/**
+ * A filming note for the whole video (Tom's word, fact): saved with the episode, and every other shot that breaks it is
+ * rewritten (those stages need approving again). Johnny follows the notes in every shot after this.
+ */
+export async function addFilmingNote(planId: string, note: string): Promise<BeatsState> {
+  const text = String(note ?? "").replace(/\s+/g, " ").trim().slice(0, 600);
+  if (!PLAN_ID.test(planId) || text.length < 3) return { error: "Say what the note is.", episode: null };
+  try {
+    const context = await beatsContext();
+    if (!allowed(context)) return { error: "Too many this hour. Try again later.", episode: null };
+    let episode = await save(context, planId, (now) => ({ ...now, filmingNotes: [now.filmingNotes, text].filter(Boolean).join("\n").slice(-2000) }));
+    const { input } = await load(context, planId);
+    const refit = await refitShots({ ...input, episode, note: text });
+    episode = await save(context, planId, (now) => ({
+      ...now,
+      beats: now.beats.map((beat, at) => (refit[at] && refit[at] !== beat.shot ? { ...beat, shot: refit[at]!, approved: false } : beat)),
+    }));
+    return { error: null, episode };
   } catch (error) {
     return { error: message(error), episode: null };
   }

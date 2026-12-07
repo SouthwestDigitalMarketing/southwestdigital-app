@@ -87,11 +87,13 @@ const episodeSchema = z.object({
   /** The overview (brain dump or notes) changed after the stages were written (Tom, 2026-12-07). */
   stale: z.boolean().default(false),
   hook: hookSchema.default({ options: [], picked: null }),
+  /** Tom's filming notes for the whole video, as fact (Tom, 2026-12-07: "the interior is messy, use exterior shots"). */
+  filmingNotes: z.string().max(2000).default(""),
 });
 export type Episode = z.infer<typeof episodeSchema>;
 
 export function emptyEpisode(): Episode {
-  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", logline: "", score: null, fit: "", beats: [], stale: false, hook: { options: [], picked: null } };
+  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", logline: "", score: null, fit: "", beats: [], stale: false, hook: { options: [], picked: null }, filmingNotes: "" };
 }
 
 export function parseEpisode(value: unknown): Episode {
@@ -456,7 +458,7 @@ export async function writeScripts(input: Context & { episode: Episode; indices:
     {
       instructions: `${GOAL} Tom is about to film this video one beat at a time on his phone. For each listed beat give "script": the exact words Tom says, first person, spoken and natural, short sentences, about 20 to 45 seconds out loud (60 to 110 words), flowing from the beat before; and "shot": one or two plain sentences on where to film, how to frame it, and what is on screen (Tom talking to the phone, a close-up, B-roll of the truck, or a screen recording such as QuickBooks). Where a beat has "forTheViewer", the script makes that point to the viewer, and the shot says when to cut to its "show" (for quickbooks, exactly which screen or report Tom records). ${
         hook ? `Beat 1's script opens with the picked hook's first line, word for word: "${hook.line}".` : ""
-      } Where the point lands, Tom turns to the viewer once or twice in the whole video with "If you're a property owner who uses QuickBooks, ..."; never "Mr. Property Owner". Where a beat needs a real detail the concept does not give, write "(say what really happened)" instead of inventing it. ${FACTS} No money amounts the concept does not give. Return one entry per listed beat, in order. Return only the requested JSON.`,
+      } Where the point lands, Tom turns to the viewer once or twice in the whole video with "If you're a property owner who uses QuickBooks, ..."; never "Mr. Property Owner". Where a beat needs a real detail the concept does not give, write "(say what really happened)" instead of inventing it. Every shot must respect "filmingNotes" (Tom's own word, fact). ${FACTS} No money amounts the concept does not give. Return one entry per listed beat, in order. Return only the requested JSON.`,
       input: payload(input, {
         logline: input.episode.logline,
         angle: input.episode.angle,
@@ -472,6 +474,7 @@ export async function writeScripts(input: Context & { episode: Episode; indices:
           script: beat.script,
         })),
         write: input.indices.map((at) => at + 1),
+        filmingNotes: input.episode.filmingNotes,
       }),
       schema: {
         type: "object",
@@ -537,4 +540,53 @@ export async function teachBeats(input: Context & { episode: Episode }, fetcher:
     // handled below
   }
   throw new Error("Johnny could not write the viewer parts. Try again.");
+}
+
+/** Three different shots for one beat that respect what Tom says now and his filming notes (Tom, 2026-12-07). */
+export async function shotOptions(input: Context & { episode: Episode; index: number; note: string }, fetcher: typeof fetch = fetch): Promise<string[]> {
+  const beat = input.episode.beats[input.index];
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} Tom films on his phone, one beat at a time. Write 3 different shots for beat ${input.index + 1} ("${STAGES[input.index].name}"). Each is one or two plain sentences: where to film, how to frame it, and when to cut to what is shown ("show"). "tomSays" and "filmingNotes" are Tom's own word, fact: every shot must respect them (for example, if he says the inside of the truck is messy, no interior shots). Make the three genuinely different (a different place, angle or framing). Return only the requested JSON.`,
+      input: payload(input, {
+        beat: { stage: STAGES[input.index].name, title: beat?.title, idea: beat?.idea, script: beat?.script, show: beat?.visual, currentShot: beat?.shot },
+        tomSays: input.note.slice(0, 1000),
+        filmingNotes: input.episode.filmingNotes,
+      }),
+      schema: { type: "object", additionalProperties: false, required: ["shots"], properties: { shots: { type: "array", items: { type: "string" } } } },
+      name: "episode_shots",
+      maxTokens: 600,
+    },
+    fetcher,
+  );
+  try {
+    const shots = ((JSON.parse(answer.raw) as { shots?: unknown[] }).shots ?? []).map((one) => line(one, 500)).filter(Boolean).slice(0, 3);
+    if (shots.length) return shots;
+  } catch {
+    // handled below
+  }
+  throw new Error("Johnny could not write shot options. Try again.");
+}
+
+/** A new filming note for the whole video: the shots that break it, rewritten (null = the shot already fits). */
+export async function refitShots(input: Context & { episode: Episode; note: string }, fetcher: typeof fetch = fetch): Promise<(string | null)[]> {
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} Tom gave a filming note for this whole video ("note"; his own word, fact). For each of the 8 beats, if its current shot breaks the note, return a new shot (one or two plain sentences: where, framing, and when to cut to what is shown) that respects it; if the shot already fits, return an empty string. Return exactly 8 entries, in order. Return only the requested JSON.`,
+      input: payload(input, {
+        note: input.note.slice(0, 1000),
+        beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, idea: beat.idea, show: beat.visual, shot: beat.shot })),
+      }),
+      schema: { type: "object", additionalProperties: false, required: ["shots"], properties: { shots: { type: "array", items: { type: "string" } } } },
+      name: "episode_refit_shots",
+      maxTokens: 1200,
+    },
+    fetcher,
+  );
+  try {
+    const shots = (JSON.parse(answer.raw) as { shots?: unknown[] }).shots ?? [];
+    return STAGES.map((_, at) => line(shots[at], 500) || null);
+  } catch {
+    return STAGES.map(() => null);
+  }
 }

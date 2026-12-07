@@ -4,10 +4,11 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Dices, MessageSquareText, Video } from "lucide-react";
 import { isStageName, ROLE_LABELS, STAGES, VIEW_LABELS, type ViewKind, type ViewRole } from "@/lib/showrunner/journey";
 import type { Beat, Episode } from "@/lib/showrunner/beats";
-import { acceptBeat, approveBeat, rerollBeat, saveBeatScript, settleBeats, writeBeatScripts } from "@/app/(app)/showrunner/video/beats-actions";
+import { acceptBeat, addFilmingNote, approveBeat, rerollBeat, saveBeatScript, settleBeats, writeBeatScripts } from "@/app/(app)/showrunner/video/beats-actions";
 import { PixelHero } from "@/app/(app)/showrunner/storylines/PixelHero";
 import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
 import { HookBox } from "./HookBox";
+import { ShotSheet } from "./ShotSheet";
 
 const OVERVIEW = STAGES.length;
 const STOPS = STAGES.length + 1;
@@ -342,20 +343,37 @@ function ScriptBox({ planId, episode, index, onEpisode, onApproved }: {
           <Check size={18} strokeWidth={3} aria-hidden="true" /> {busy ? "Saving…" : "Approve this stage"}
         </button>
       )}
-      {editing ? (
+      {editing === "shot" ? (
+        <ShotSheet
+          planId={planId}
+          index={index}
+          stage={`Stage ${index + 1} · ${STAGES[index].name}`}
+          current={beat.shot}
+          onClose={() => setEditing(null)}
+          onUse={(shot, everyStage) => {
+            setEditing(null);
+            run(async () => {
+              // A note for every stage first (it may rewrite other shots), then this stage's chosen shot.
+              if (everyStage) {
+                const noted = await addFilmingNote(planId, everyStage);
+                if (noted.error) return noted;
+              }
+              return saveBeatScript(planId, index, "shot", shot);
+            });
+          }}
+        />
+      ) : editing ? (
         <DirectionSheet
           episode={`Stage ${index + 1} · ${STAGES[index].name}`}
-          heading={editing === "script" ? "Edit the script" : "Edit the shot"}
-          intro={editing === "script" ? "The words you say for this stage. Saved exactly as you type them." : "Where to film, the framing, and what is on screen. Saved exactly as you type it."}
-          initial={editing === "script" ? beat.script : beat.shot}
+          heading="Edit the script"
+          intro="The words you say for this stage. Saved exactly as you type them."
+          initial={beat.script}
           action="Save"
-          optional={editing === "shot"}
           busy={busy}
           onClose={() => setEditing(null)}
           onSubmit={(text) => {
-            const field = editing;
             setEditing(null);
-            run(() => saveBeatScript(planId, index, field, text));
+            run(() => saveBeatScript(planId, index, "script", text));
           }}
         />
       ) : null}
