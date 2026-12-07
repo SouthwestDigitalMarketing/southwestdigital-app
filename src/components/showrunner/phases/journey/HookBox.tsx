@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Check, Dices, MessageSquareText } from "lucide-react";
 import type { Episode } from "@/lib/showrunner/beats";
+import { HOOK_PARTS } from "@/lib/showrunner/journey";
 import { pickHook, rollHooks } from "@/app/(app)/showrunner/video/beats-actions";
 import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
 
@@ -42,6 +43,7 @@ export function HookBox({ planId, episode, onEpisode }: { planId: string; episod
                     isPicked ? "border-[#0f172a]" : "border-slate-200 hover:border-slate-400"
                   }`}
                 >
+                  {option.type ? <span className="mb-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold capitalize text-slate-600">{option.type}</span> : null}
                   <span className="flex items-start justify-between gap-3">
                     <span className="font-bold text-slate-900">{option.title}</span>
                     <span className="flex shrink-0 items-center gap-1 text-sm font-bold tabular-nums">
@@ -53,7 +55,35 @@ export function HookBox({ planId, episode, onEpisode }: { planId: string; episod
                     <span className="mt-1 inline-block rounded bg-[#0f172a] px-2 py-0.5 text-xs font-extrabold uppercase tracking-wide text-white">{option.thumbnail}</span>
                   ) : null}
                   <span className="mt-1.5 block text-sm italic text-slate-800">“{option.line}”</span>
-                  {option.holdsBack && (option.score ?? 0) < 80 ? <span className="mt-1 block text-xs text-rose-700">{option.holdsBack}</span> : null}
+                  {option.coldOpen ? (
+                    <span className="mt-1 block text-xs text-slate-600">
+                      <span className="font-semibold">Cold open: </span>
+                      {option.coldOpen}
+                    </span>
+                  ) : null}
+                  {/* Hook strength: the six parts, the weakest in red (Tom, 2026-12-07). */}
+                  {Object.keys(option.parts).length ? (
+                    <span className="mt-2 grid grid-cols-3 gap-1 sm:grid-cols-6">
+                      {HOOK_PARTS.map((part) => {
+                        const got = option.parts[part.id] ?? 0;
+                        const weak = got / part.max < 0.6;
+                        return (
+                          <span key={part.id} className={`rounded-md px-1.5 py-1 text-center text-[11px] leading-tight ${weak ? "bg-rose-50 text-rose-800" : "bg-slate-100 text-slate-700"}`}>
+                            <span className="block font-semibold">{part.label}</span>
+                            <span className="tabular-nums">
+                              {got}/{part.max}
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </span>
+                  ) : null}
+                  {option.holdsBack && (option.score ?? 0) < 85 ? <span className="mt-1.5 block text-xs text-rose-700">{option.holdsBack}</span> : null}
+                  {option.checks.map((check) => (
+                    <span key={check} className="mt-1 block text-xs font-semibold text-amber-800">
+                      ⚠ {check}
+                    </span>
+                  ))}
                 </button>
               </li>
             );

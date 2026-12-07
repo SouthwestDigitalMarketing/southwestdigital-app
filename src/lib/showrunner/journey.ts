@@ -43,3 +43,20 @@ export const VIEW_LABELS: Record<ViewKind, string> = {
 export const VIEW_ROLES = ["problem", "fix", "result"] as const;
 export type ViewRole = (typeof VIEW_ROLES)[number];
 export const ROLE_LABELS: Record<ViewRole, string> = { problem: "Problem", fix: "Fix", result: "Result" };
+
+/**
+ * Hook strength (Tom, 2026-12-07: whether the hook is "hooky", apart from the packaging lining up). Six parts, 100 in all.
+ */
+export const HOOK_PARTS = [
+  { id: "curiosity", label: "Curiosity", max: 25, asks: "opens a question the viewer needs answered and cannot guess" },
+  { id: "stakes", label: "Stakes", max: 20, asks: "something real to lose or gain, ideally for the viewer" },
+  { id: "surprise", label: "Surprise", max: 15, asks: "breaks an expectation" },
+  { id: "specific", label: "Specific", max: 15, asks: "a concrete picture, number or real moment, not a general idea" },
+  { id: "you", label: "You", max: 15, asks: "the viewer sees their own problem in it" },
+  { id: "speed", label: "Speed", max: 10, asks: "it lands in the first five seconds" },
+] as const;
+export type HookPartId = (typeof HOOK_PARTS)[number]["id"];
+
+/** Kinds of hook, so the options are genuinely different. */
+export const HOOK_TYPES = ["mid-action", "question", "bold claim", "mistake", "stakes", "before and after"] as const;
+export type HookType = (typeof HOOK_TYPES)[number];

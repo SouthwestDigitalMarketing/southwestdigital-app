@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { askJson } from "./llm";
-import { isStageName, STAGES, VIEW_KINDS, VIEW_ROLES, type ViewKind, type ViewRole } from "./journey";
+import { HOOK_PARTS, HOOK_TYPES, isStageName, STAGES, VIEW_KINDS, VIEW_ROLES, type HookType, type ViewKind, type ViewRole } from "./journey";
 
 /**
  * One video's hero's journey (Tom, 2026-12-06: "the hero's journey is how we construct individual episodes, and its
@@ -58,6 +58,11 @@ const hookOptionSchema = z.object({
   score: z.number().int().min(0).max(100).nullable().default(null),
   /** One plain sentence: what holds this hook back (empty when nothing does). */
   holdsBack: z.string().trim().max(300).default(""),
+  /** Hook strength (Tom, 2026-12-07): the kind of hook, the cold open, its six part scores, and packaging checks. */
+  type: z.enum(HOOK_TYPES).nullable().default(null),
+  coldOpen: z.string().trim().max(300).default(""),
+  parts: z.record(z.string(), z.number().int().min(0).max(25)).default({}),
+  checks: z.array(z.string().max(200)).max(6).default([]),
 });
 export type HookOption = z.infer<typeof hookOptionSchema>;
 
@@ -389,17 +394,44 @@ export function pickedHook(episode: Episode): HookOption | null {
   return episode.hook.picked === null ? null : (episode.hook.options[episode.hook.picked] ?? null);
 }
 
-const HOOK_SCORE = `an honest 0-100 for this hook: would a property owner who uses QuickBooks click the title and thumbnail, does the first line pay off that promise within ten seconds, is it specific (not generic), and does it open a question they need answered. Most land 50-80.`;
+const HOOK_RULES = `PACKAGING (the three must line up): "title" under 50 characters, a strong specific position, honest, about the viewer's problem (not Tom's week). "thumbnail": 3 or 4 words on two short lines written "LINE ONE / LINE TWO" (line one 1-2 words); they add the emotional side of the SAME subject, never repeat the title, name a thing (a process, a mistake, a number) over a feeling, and they must appear, in order, inside "line" (Tom says them). "line": the first spoken words, under about 10 seconds; confirm the title's promise at once and go further, no warm-up. "coldOpen": what the viewer SEES in the first seconds (the reveal, the most striking moment the title and thumbnail promise), making sense with the sound off.
+HOOK STRENGTH (is it hooky): score each part, "parts": ${HOOK_PARTS.map((part) => `"${part.id}" 0-${part.max} (${part.asks})`).join(", ")}. Be honest; most hooks land 50-80 in all. "type": one of ${HOOK_TYPES.map((type) => `"${type}"`).join(", ")}; the three hooks use three different types. "holdsBack": ONE plain sentence on the weakest part and how to raise it.`;
+
+const PARTS_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: HOOK_PARTS.map((part) => part.id),
+  properties: Object.fromEntries(HOOK_PARTS.map((part) => [part.id, { type: "integer" }])),
+};
+
+/** The code checks the packaging rules it can, so a hook that breaks them says so (Tom, 2026-12-07). */
+function hookChecks(hook: { title: string; thumbnail: string; line: string }): string[] {
+  const out: string[] = [];
+  if (hook.title.length > 50) out.push(`Title is ${hook.title.length} characters; keep it under 50.`);
+  const words = hook.thumbnail.split(/[\s/]+/).filter(Boolean);
+  if (words.length < 3 || words.length > 4) out.push(`Thumbnail has ${words.length} words; use 3 or 4.`);
+  const said = hook.line.toLowerCase().replace(/[^a-z0-9$ ]/g, " ");
+  let from = 0;
+  for (const word of words.map((one) => one.toLowerCase().replace(/[^a-z0-9$]/g, ""))) {
+    const at = said.indexOf(word, from);
+    if (!word || at < 0) {
+      out.push("Say the thumbnail words, in order, in the first line.");
+      break;
+    }
+    from = at + word.length;
+  }
+  return out;
+}
 
 /**
  * Three hooks for the video (Tom, 2026-12-07: "the first stage is where the hook needs to go"): each a matched title,
- * thumbnail words and first spoken line, built from the logline, the angle and beats 1 and 2, with a hook score.
- * note = Tom's direction (fact).
+ * thumbnail words, first spoken line and cold open, built from the logline, the angle and beats 1 and 2. Scored on hook
+ * strength (six parts) and checked against the packaging rules. note = Tom's direction (fact).
  */
 export async function writeHooks(input: Context & { episode: Episode; note?: string }, fetcher: typeof fetch = fetch): Promise<HookOption[]> {
   const answer = await askJson(
     {
-      instructions: `${GOAL} Write 3 different hooks for this video. Each is a set that makes ONE promise: "title" (a YouTube title under 60 characters, specific, no clickbait the video cannot pay off), "thumbnail" (2 to 4 big words for the thumbnail, not the title repeated) and "line" (what Tom says in the first 5 to 10 seconds: open on the tension of the logline and beat 1, then turn to the viewer with "If you're a property owner who uses QuickBooks, ..." and why they should keep watching; one or two short spoken sentences). Give each "score": ${HOOK_SCORE} and "holdsBack": ONE plain sentence on what keeps that hook's score down (empty if nothing). Make the three genuinely different (a question, a bold claim, a moment from the story). If "tomsDirection" is given, every hook must follow it: it is Tom's own word. ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
+      instructions: `${GOAL} Write 3 different hooks for this video. Each is a set that makes ONE promise. ${HOOK_RULES} In "line", Tom may turn to the viewer with "If you're a property owner who uses QuickBooks, ..." if it does not slow the hook. If "tomsDirection" is given, every hook must follow it: it is Tom's own word. ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
       input: payload(input, {
         logline: input.episode.logline,
         angle: input.episode.angle,
@@ -417,27 +449,43 @@ export async function writeHooks(input: Context & { episode: Episode; note?: str
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["title", "thumbnail", "line", "score", "holdsBack"],
-              properties: { title: { type: "string" }, thumbnail: { type: "string" }, line: { type: "string" }, score: { type: "integer" }, holdsBack: { type: "string" } },
+              required: ["type", "title", "thumbnail", "line", "coldOpen", "parts", "holdsBack"],
+              properties: {
+                type: { type: "string", enum: [...HOOK_TYPES] },
+                title: { type: "string" },
+                thumbnail: { type: "string" },
+                line: { type: "string" },
+                coldOpen: { type: "string" },
+                parts: PARTS_SCHEMA,
+                holdsBack: { type: "string" },
+              },
             },
           },
         },
       },
       name: "episode_hooks",
-      maxTokens: 1200,
+      maxTokens: 2000,
     },
     fetcher,
   );
   try {
     const json = JSON.parse(answer.raw) as { hooks?: Record<string, unknown>[] };
     const hooks = (Array.isArray(json.hooks) ? json.hooks : [])
-      .map((hook): HookOption => ({
-        title: line(hook?.title, 100),
-        thumbnail: line(hook?.thumbnail, 60),
-        line: line(hook?.line, 400),
-        score: score(hook?.score),
-        holdsBack: line(hook?.holdsBack, 300),
-      }))
+      .map((hook): HookOption => {
+        const raw = (hook?.parts ?? {}) as Record<string, unknown>;
+        // Each part capped at its own maximum; the score is their sum.
+        const parts = Object.fromEntries(HOOK_PARTS.map((part) => [part.id, Math.max(0, Math.min(part.max, Math.round(Number(raw[part.id]) || 0)))]));
+        const base = { title: line(hook?.title, 100), thumbnail: line(hook?.thumbnail, 60), line: line(hook?.line, 400) };
+        return {
+          ...base,
+          type: (HOOK_TYPES as readonly string[]).includes(hook?.type as string) ? (hook!.type as HookType) : null,
+          coldOpen: line(hook?.coldOpen, 300),
+          parts,
+          score: Object.values(parts).reduce((sum, value) => sum + value, 0),
+          holdsBack: line(hook?.holdsBack, 300),
+          checks: hookChecks(base),
+        };
+      })
       .filter((hook) => hook.title && hook.line)
       .slice(0, 3)
       .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
