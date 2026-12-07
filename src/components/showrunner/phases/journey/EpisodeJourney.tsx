@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Dices, Mic, Square, Video } from "lucide-react";
+import { Check, ChevronDown, Dices, Mic, Square, Video } from "lucide-react";
 import { STAGES } from "@/lib/showrunner/journey";
 import type { Episode, EpisodeIdeas } from "@/lib/showrunner/beats";
 import { recognitionCtor, transcriptOf, type Recognition } from "@/components/showrunner/speech";
@@ -12,7 +12,7 @@ import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet
 
 /**
  * The video's Hero's journey (Tom, 2026-12-06): 1 brain dump the concept, 2 roll six angle cards (client work or
- * metaphor) and pick one, 3 the eight beats on the wheel, 4 Ready to film (the stages become the plan and script). Two levels
+ * metaphor) and pick one, 3 the eight beats on the wheel, 4 approve each stage, then Go film (the stages become the plan and script). Two levels
  * (2026-12-07): the Overview (your input, the episode, the scorecard) drives the stages; editing it never wipes them,
  * it offers Rewrite stages from overview as a preview that keeps the stages Tom shaped himself.
  */
@@ -37,6 +37,15 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
   const [draft, setDraft] = useState<StagesDraft | null>(null);
   const [drafting, startDraft] = useTransition();
   const approvedCount = episode.beats.filter((beat) => beat.approved).length;
+  const allApproved = episode.beats.length > 0 && approvedCount === episode.beats.length;
+  // Opens a stage on the wheel from outside (Approve the stages opens the first one not approved).
+  const [focus, setFocus] = useState({ index: 0, n: 0 });
+  const film = () =>
+    startPlan(async () => {
+      const result = await readyToFilm(planId);
+      if (result.error) setError(result.error);
+      else router.push(`/showrunner/video/${encodeURIComponent(planId)}?phase=beats`);
+    });
   const ideasNow = episode.ideas && episode.ideas.for === text.trim() ? episode.ideas : null;
   // An episode written before loglines gets one the first time it opens.
   const needsLogline = episode.beats.length > 0 && !episode.logline;
@@ -175,27 +184,37 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
           />
         ) : null}
         {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
-        <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} overview={overviewCards} />
-        <button
-          type="button"
-          disabled={planning}
-          onClick={() =>
-            startPlan(async () => {
-              // Ready to film (Tom, 2026-12-07): the stages become the plan and the script; Make > Beats opens to film.
-              const result = await readyToFilm(planId);
-              if (result.error) setError(result.error);
-              else router.push(`/showrunner/video/${encodeURIComponent(planId)}?phase=beats`);
-            })
-          }
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700 disabled:opacity-60"
-        >
-          <Video size={18} aria-hidden="true" />
-          {planning ? "Getting it ready…" : planned ? "Ready to film (update)" : "Ready to film"}
-        </button>
-        {/* How many stages Tom has approved (Tom, 2026-12-07); Ready to film does not wait for all of them. */}
-        <p className={`text-center text-sm ${approvedCount === episode.beats.length ? "font-semibold text-emerald-700" : "text-slate-500"}`}>
-          {approvedCount === episode.beats.length ? "All 8 stages approved" : `${approvedCount} of ${episode.beats.length} stages approved`}
-        </p>
+        <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} focus={focus} overview={overviewCards} />
+        {/* One next step (Tom, 2026-12-07): approve the stages, then Go film. Go film saves the plan and the script from
+            the stages and opens the shot list (Make > Beats); filming early stays possible. */}
+        {allApproved ? (
+          <button
+            type="button"
+            disabled={planning}
+            onClick={film}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+          >
+            <Video size={18} aria-hidden="true" /> {planning ? "Getting it ready…" : planned ? "Go film (update the plan)" : "Go film"}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setFocus((now) => ({ index: Math.max(0, episode.beats.findIndex((beat) => !beat.approved)), n: now.n + 1 }))}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700"
+            >
+              <Check size={18} strokeWidth={3} aria-hidden="true" /> Approve the stages · {approvedCount} of {episode.beats.length}
+            </button>
+            <button
+              type="button"
+              disabled={planning}
+              onClick={film}
+              className="mx-auto block min-h-10 text-sm font-semibold text-slate-600 underline underline-offset-2 disabled:opacity-60"
+            >
+              {planning ? "Getting it ready…" : "Film without approving all"}
+            </button>
+          </>
+        )}
       </div>
     );
   }
