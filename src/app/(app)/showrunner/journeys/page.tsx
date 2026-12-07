@@ -22,11 +22,9 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
   return (
     <div className="px-4 py-5 sm:p-8">
       <style>{"@keyframes story-added { 0%, 30% { background-color: #d1fae5; } 100% { background-color: transparent; } }"}</style>
-      <h1 className="text-xl font-semibold text-slate-900">Journeys</h1>
-      <p className="mt-1 text-sm text-slate-600">Every video moves a storyline forward. Open one to see its hero’s journey.</p>
       {stories.length ? (
         // A table of storylines (Tom, 2026-12-06), the create button under it. Scrolls sideways on a narrow phone.
-        <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full min-w-[420px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
@@ -59,7 +57,7 @@ export default async function JourneysPage({ searchParams }: { searchParams: Pro
           </table>
         </div>
       ) : (
-        <p className="mt-4 text-sm text-slate-500">No storylines yet. Start one: a question several videos will answer.</p>
+        <p className="text-sm text-slate-500">No storylines yet. Start one: a question several videos will answer.</p>
       )}
       <Link
         href="/showrunner/storylines/new?back=/showrunner/journeys"
