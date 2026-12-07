@@ -10,7 +10,7 @@ import { beatCohesion, draftBeats, parseEpisode, pickedHook, rewriteBeat, rollId
 import { parseVersions, planSchema, type Plan, type PlanVersion } from "@/lib/showrunner/plan";
 import { DEFAULT_CTA, INTRO_LINE } from "@/lib/showrunner/plan-guidance";
 import { scriptSchema, type Script } from "@/lib/showrunner/script";
-import { isStageName, STAGES, VIEW_KINDS, type ViewKind } from "@/lib/showrunner/journey";
+import { isStageName, STAGES, VIEW_KINDS, VIEW_ROLES, type ViewKind, type ViewRole } from "@/lib/showrunner/journey";
 import type { Json } from "@/lib/showrunner/phases";
 
 /**
@@ -113,7 +113,7 @@ export async function pickAngle(planId: string, card: number, notes = ""): Promi
 }
 
 /** A new version of one beat, as a preview (not saved). note = Tom's direction (fact). */
-export async function rerollBeat(planId: string, index: number, note = ""): Promise<{ error: string | null; beat: Pick<Beat, "title" | "idea" | "viewer" | "visual"> | null }> {
+export async function rerollBeat(planId: string, index: number, note = ""): Promise<{ error: string | null; beat: Pick<Beat, "title" | "idea" | "viewer" | "visual" | "role"> | null }> {
   if (!PLAN_ID.test(planId) || !Number.isInteger(index) || index < 0 || index > 7) return { error: "That beat was not found.", beat: null };
   try {
     const context = await beatsContext();
@@ -127,9 +127,10 @@ export async function rerollBeat(planId: string, index: number, note = ""): Prom
 }
 
 /** Accept a beat (with Tom's words, when he gave them): saved, then the other beats are checked and the video rescored. */
-export async function acceptBeat(planId: string, index: number, beat: Pick<Beat, "title" | "idea"> & Partial<Pick<Beat, "viewer" | "visual">>, words = ""): Promise<BeatsState> {
+export async function acceptBeat(planId: string, index: number, beat: Pick<Beat, "title" | "idea"> & Partial<Pick<Beat, "viewer" | "visual" | "role">>, words = ""): Promise<BeatsState> {
   if (!PLAN_ID.test(planId) || !Number.isInteger(index) || index < 0 || index > 7) return { error: "That beat was not found.", episode: null };
   const kind = (VIEW_KINDS as readonly string[]).includes(beat?.visual?.kind as string) ? (beat!.visual!.kind as ViewKind) : null;
+  const role = (VIEW_ROLES as readonly string[]).includes(beat?.role as string) ? (beat!.role as ViewRole) : null;
   const clean = {
     title: String(beat?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
     idea: String(beat?.idea ?? "").replace(/\s+/g, " ").trim().slice(0, 500),
@@ -137,6 +138,7 @@ export async function acceptBeat(planId: string, index: number, beat: Pick<Beat,
       ? {
           viewer: String(beat?.viewer ?? "").replace(/\s+/g, " ").trim().slice(0, 500),
           visual: { kind, what: String(beat?.visual?.what ?? "").replace(/\s+/g, " ").trim().slice(0, 300) },
+          role,
         }
       : {}),
   };
@@ -385,7 +387,16 @@ export async function readyToFilm(planId: string): Promise<{ error: string | nul
         say: cut(beat.script, 500),
         show: cut(beat.shot || beat.idea, 300),
         // What the viewer is shown: ripley draws these panels (plan.ts VISUAL_KINDS share the kinds).
-        ...(beat.visual ? { visual: { kind: beat.visual.kind, what: cut(beat.visual.what || beat.viewer, 300), record: beat.visual.kind === "quickbooks" ? cut(beat.visual.what, 300) : "" } } : {}),
+        // ripley's panel kinds have no Double report or tax return: those show as a screen panel described in "what".
+        ...(beat.visual
+          ? {
+              visual: {
+                kind: beat.visual.kind === "double" || beat.visual.kind === "taxreturn" ? "quickbooks" : beat.visual.kind,
+                what: cut(`${beat.visual.kind === "double" ? "Double report: " : beat.visual.kind === "taxreturn" ? "Tax return: " : ""}${beat.visual.what || beat.viewer}`, 300),
+                record: beat.visual.kind === "talk" || beat.visual.kind === "diagram" || beat.visual.kind === "chart" || beat.visual.kind === "number" ? "" : cut(beat.visual.what, 300),
+              },
+            }
+          : {}),
       })),
       broll: episode.beats.flatMap((beat) => (beat.shot ? [cut(beat.shot, 200)] : [])).slice(0, 10).concat(episode.beats.some((beat) => beat.shot) ? [] : ["Tom on camera"]),
       lastLine: cut(lastSentence, 300),

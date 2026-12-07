@@ -24,12 +24,22 @@ export function isStageName(title: string, index: number): boolean {
  * What the viewer is shown in a stage (Tom, 2026-12-07: each stage has what Tom does, and what it means for the viewer
  * with something to show). The same kinds as a plan beat's visual (plan.ts VISUAL_KINDS).
  */
-export const VIEW_KINDS = ["quickbooks", "diagram", "chart", "number", "talk"] as const;
+export const VIEW_KINDS = ["quickbooks", "double", "taxreturn", "diagram", "chart", "number", "talk"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 export const VIEW_LABELS: Record<ViewKind, string> = {
   quickbooks: "QuickBooks",
+  double: "Double report",
+  taxreturn: "Tax return",
   diagram: "Animation",
   chart: "Chart",
   number: "Big number",
   talk: "Just you",
 };
+
+/**
+ * The viewer notes tell the books' own story, problem to solution, beside the hero's journey (Tom, 2026-12-07): the
+ * problem books first, fixes in the middle, then the finished books, the Double report and the tax return.
+ */
+export const VIEW_ROLES = ["problem", "fix", "result"] as const;
+export type ViewRole = (typeof VIEW_ROLES)[number];
+export const ROLE_LABELS: Record<ViewRole, string> = { problem: "Problem", fix: "Fix", result: "Result" };

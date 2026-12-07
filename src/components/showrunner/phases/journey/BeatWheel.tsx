@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Dices, MessageSquareText, Video } from "lucide-react";
-import { isStageName, STAGES, VIEW_LABELS, type ViewKind } from "@/lib/showrunner/journey";
+import { isStageName, ROLE_LABELS, STAGES, VIEW_LABELS, type ViewKind, type ViewRole } from "@/lib/showrunner/journey";
 import type { Beat, Episode } from "@/lib/showrunner/beats";
 import { acceptBeat, rerollBeat, settleBeats, writeBeatScripts } from "@/app/(app)/showrunner/video/beats-actions";
 import { PixelHero } from "@/app/(app)/showrunner/storylines/PixelHero";
@@ -197,12 +197,12 @@ export function BeatWheel({ planId, episode, onEpisode, focus, overview: overvie
 }
 
 /** For the viewer (Tom, 2026-12-07): what the stage means for a property owner who uses QuickBooks, and what is shown. */
-function ViewerPart({ beat }: { beat: Pick<Beat, "viewer" | "visual"> }) {
+function ViewerPart({ beat }: { beat: Pick<Beat, "viewer" | "visual" | "role"> }) {
   if (!beat.viewer && (!beat.visual || beat.visual.kind === "talk")) return null;
   return (
     <div className="mt-2 rounded-lg border border-blue-100 bg-blue-50 p-2">
       <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-blue-800">
-        For the viewer {beat.visual ? <ViewTag kind={beat.visual.kind} /> : null}
+        For the viewer {beat.role ? <RoleTag role={beat.role} /> : null} {beat.visual ? <ViewTag kind={beat.visual.kind} /> : null}
       </p>
       {beat.viewer ? <p className="mt-1 text-sm text-slate-800">{beat.viewer}</p> : null}
       {beat.visual?.what ? (
@@ -215,9 +215,17 @@ function ViewerPart({ beat }: { beat: Pick<Beat, "viewer" | "visual"> }) {
   );
 }
 
+/** The viewer note's place in the books' story: Problem (red), Fix (amber), Result (green). */
+function RoleTag({ role }: { role: ViewRole }) {
+  const tone: Record<ViewRole, string> = { problem: "bg-rose-600 text-white", fix: "bg-amber-500 text-white", result: "bg-emerald-600 text-white" };
+  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold normal-case tracking-normal ${tone[role]}`}>{ROLE_LABELS[role]}</span>;
+}
+
 function ViewTag({ kind }: { kind: ViewKind }) {
   const tone: Record<ViewKind, string> = {
     quickbooks: "bg-emerald-50 text-emerald-800",
+    double: "bg-sky-50 text-sky-800",
+    taxreturn: "bg-rose-50 text-rose-800",
     diagram: "bg-violet-50 text-violet-800",
     chart: "bg-amber-50 text-amber-900",
     number: "bg-amber-50 text-amber-900",
@@ -280,7 +288,7 @@ function BeatEdit({ planId, index, beat, onEpisode }: { planId: string; index: n
   const [rolling, startRoll] = useTransition();
   const [accepting, startAccept] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [candidate, setCandidate] = useState<Pick<Beat, "title" | "idea" | "viewer" | "visual"> | null>(null);
+  const [candidate, setCandidate] = useState<Pick<Beat, "title" | "idea" | "viewer" | "visual" | "role"> | null>(null);
   const [directing, setDirecting] = useState(false);
   const [used, setUsed] = useState("");
   const roll = (note = used) =>
@@ -417,7 +425,10 @@ function Overview({ episode, onPick }: { episode: Episode; onPick: (index: numbe
               {/* For the viewer: its tag stacked over the line, on a light blue panel (Tom, 2026-12-07). */}
               {beat.viewer ? (
                 <span className="mt-2 block rounded-lg bg-blue-50 px-2.5 py-2">
-                  <ViewTag kind={beat.visual?.kind ?? "talk"} />
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {beat.role ? <RoleTag role={beat.role} /> : null}
+                    <ViewTag kind={beat.visual?.kind ?? "talk"} />
+                  </span>
                   <span className="mt-1 line-clamp-2 block text-sm text-slate-800">{beat.viewer}</span>
                 </span>
               ) : null}

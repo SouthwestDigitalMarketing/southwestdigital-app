@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { askJson } from "./llm";
-import { isStageName, STAGES, VIEW_KINDS, type ViewKind } from "./journey";
+import { isStageName, STAGES, VIEW_KINDS, VIEW_ROLES, type ViewKind, type ViewRole } from "./journey";
 
 /**
  * One video's hero's journey (Tom, 2026-12-06: "the hero's journey is how we construct individual episodes, and its
@@ -43,6 +43,8 @@ const beatSchema = z.object({
    * stage), and what is shown (null until written; "talk" = just Tom). */
   viewer: z.string().trim().max(500).default(""),
   visual: z.object({ kind: z.enum(VIEW_KINDS), what: z.string().trim().max(300).default("") }).nullable().default(null),
+  /** Where this viewer note sits in the books' story: the problem, a fix, or the result. */
+  role: z.enum(VIEW_ROLES).nullable().default(null),
 });
 export type Beat = z.infer<typeof beatSchema>;
 
@@ -121,7 +123,9 @@ const GOAL = `You are Johnny, the showrunner for Tom's YouTube channel The Real 
 
 const FACTS = `"concept" is Tom's own account: treat it as fact, never contradict it, and never invent events, clients, names, numbers or outcomes. "storyline" (when given) is background for the series this video belongs to.`;
 
-const VIEWER = `For each beat also give "viewer": ONE plain sentence on what this moment means for a property owner who uses QuickBooks (the bookkeeping, accounting or tax lesson), and "visual": what to show them, with "kind" ("quickbooks" = a QuickBooks screen recording, "diagram" = an animation or diagram, "chart" = a chart, "number" = one big number, "talk" = just Tom on camera) and "what" (one plain sentence: exactly what is on screen; for quickbooks, which screen or report to record). Teach in 3 to 5 of the 8 beats, where the story naturally lands on the books; the other beats are story only: "viewer" empty, kind "talk", "what" empty. Never a lecture.`;
+const VIEWER = `For each beat also give the viewer note: "viewer" (ONE or two plain sentences for a property owner who uses QuickBooks) with "role" and "visual". The viewer notes tell their OWN story beside the hero's journey: the books' story, problem to solution, one step per beat, in order, even where it does not match the beat's events exactly. Beat 1 is the "problem": the books as they typically are, with this topic handled wrong, and each issue called out plainly. The middle beats are "fix" steps, each showing the books change in QuickBooks. The last beats are the "result": the finished books in QuickBooks, then the client's report from Double (the close and reporting software), then the tax return (where it shows up on the return) and a client who is set. "visual" is what to show: "kind" ("quickbooks" = a QuickBooks screen, "double" = the Double report, "taxreturn" = the tax return, "diagram" = an animation, "chart" = a chart, "number" = one big number, "talk" = just Tom) and "what" (one plain sentence: exactly what is on screen and what to point at). Every beat has a viewer note. Use only what is true in bookkeeping and tax; no client names or amounts the concept does not give.`;
+
+const ROLE_SCHEMA = { type: "string", enum: [...VIEW_ROLES] } as const;
 
 const VISUAL_SCHEMA = {
   type: "object",
@@ -130,9 +134,10 @@ const VISUAL_SCHEMA = {
   properties: { kind: { type: "string", enum: [...VIEW_KINDS] }, what: { type: "string" } },
 } as const;
 
-function viewerPart(row: { viewer?: unknown; visual?: { kind?: unknown; what?: unknown } } | undefined): Pick<Beat, "viewer" | "visual"> {
+function viewerPart(row: { viewer?: unknown; role?: unknown; visual?: { kind?: unknown; what?: unknown } } | undefined): Pick<Beat, "viewer" | "visual" | "role"> {
   const kind = (VIEW_KINDS as readonly string[]).includes(row?.visual?.kind as string) ? (row!.visual!.kind as ViewKind) : "talk";
-  return { viewer: line(row?.viewer, 500), visual: { kind, what: line(row?.visual?.what, 300) } };
+  const role = (VIEW_ROLES as readonly string[]).includes(row?.role as string) ? (row!.role as ViewRole) : null;
+  return { viewer: line(row?.viewer, 500), role, visual: { kind, what: line(row?.visual?.what, 300) } };
 }
 
 const BEAT_TITLE = `3 to 6 words naming what happens in THIS beat of this video, like a chapter title; never the stage's name (not "The Call", "Doubt", "The Ordeal")`;
@@ -233,8 +238,8 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["title", "idea", "viewer", "visual"],
-              properties: { title: { type: "string" }, idea: { type: "string" }, viewer: { type: "string" }, visual: VISUAL_SCHEMA },
+              required: ["title", "idea", "viewer", "role", "visual"],
+              properties: { title: { type: "string" }, idea: { type: "string" }, viewer: { type: "string" }, role: ROLE_SCHEMA, visual: VISUAL_SCHEMA },
             },
           },
         },
@@ -270,23 +275,23 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
 }
 
 /** Re-roll one beat, or rewrite it from Tom's direction (his words are fact). */
-export async function rewriteBeat(input: Context & { episode: Episode; index: number; note?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Beat, "title" | "idea" | "viewer" | "visual">> {
+export async function rewriteBeat(input: Context & { episode: Episode; index: number; note?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Beat, "title" | "idea" | "viewer" | "visual" | "role">> {
   const stage = STAGES[input.index];
   const answer = await askJson(
     {
-      instructions: `${GOAL} Write a NEW version of beat ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the beats around it and keeps the video's "angle". If "tomsDirection" is given, the beat MUST follow it: it is Tom's own account, treat it as fact and build the beat from it.${twoPartRule(input.twoPart)} Give "title" (${BEAT_TITLE}) and "idea" (one or two plain sentences: what Tom does and what happens in the story), and for this beat "viewer" and "visual": ${VIEWER.replace("For each beat also give ", "")} ${FACTS} 5th-grade words. Return only the requested JSON.`,
+      instructions: `${GOAL} Write a NEW version of beat ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the beats around it and keeps the video's "angle". If "tomsDirection" is given, the beat MUST follow it: it is Tom's own account, treat it as fact and build the beat from it.${twoPartRule(input.twoPart)} Give "title" (${BEAT_TITLE}) and "idea" (one or two plain sentences: what Tom does and what happens in the story), and for this beat the viewer note ("viewer", "role", "visual"): ${VIEWER.replace("For each beat also give the viewer note: ", "")} This beat's viewer note is step ${input.index + 1} of 8 in the books' story; keep it in step with "beats" (their viewer notes are given). ${FACTS} 5th-grade words. Return only the requested JSON.`,
       input: payload(input, {
         angle: input.episode.angle,
         tomsNotes: input.episode.angleNotes,
-        beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea })),
+        beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea, viewerNote: beat.viewer, role: beat.role })),
         replacing: input.episode.beats[input.index]?.idea ?? "",
         tomsDirection: (input.note || input.episode.beats[input.index]?.input || "").slice(0, 2000),
       }),
       schema: {
         type: "object",
         additionalProperties: false,
-        required: ["title", "idea", "viewer", "visual"],
-        properties: { title: { type: "string" }, idea: { type: "string" }, viewer: { type: "string" }, visual: VISUAL_SCHEMA },
+        required: ["title", "idea", "viewer", "role", "visual"],
+        properties: { title: { type: "string" }, idea: { type: "string" }, viewer: { type: "string" }, role: ROLE_SCHEMA, visual: VISUAL_SCHEMA },
       },
       name: "episode_beat",
       maxTokens: 500,
@@ -498,7 +503,7 @@ export async function writeScripts(input: Context & { episode: Episode; indices:
 }
 
 /** "For the viewer" and the visual for every beat of an episode written before them (Tom, 2026-12-07). */
-export async function teachBeats(input: Context & { episode: Episode }, fetcher: typeof fetch = fetch): Promise<Pick<Beat, "viewer" | "visual">[]> {
+export async function teachBeats(input: Context & { episode: Episode }, fetcher: typeof fetch = fetch): Promise<Pick<Beat, "viewer" | "visual" | "role">[]> {
   const answer = await askJson(
     {
       instructions: `${GOAL} This video's eight beats are written. ${VIEWER} Keep to what each beat says. ${FACTS} 5th-grade words. Return exactly 8 entries, in order. Return only the requested JSON.`,
@@ -514,7 +519,7 @@ export async function teachBeats(input: Context & { episode: Episode }, fetcher:
         properties: {
           beats: {
             type: "array",
-            items: { type: "object", additionalProperties: false, required: ["viewer", "visual"], properties: { viewer: { type: "string" }, visual: VISUAL_SCHEMA } },
+            items: { type: "object", additionalProperties: false, required: ["viewer", "role", "visual"], properties: { viewer: { type: "string" }, role: ROLE_SCHEMA, visual: VISUAL_SCHEMA } },
           },
         },
       },
