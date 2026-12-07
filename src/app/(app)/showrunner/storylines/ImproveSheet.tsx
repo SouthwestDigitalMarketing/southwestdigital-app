@@ -59,7 +59,7 @@ export function ImproveSheet({ storyId, index, episode, onFix, onTell, onReroll,
           <p aria-live="polite" className="animate-pulse pr-10 text-sm text-slate-500">Johnny is reading the episode…</p>
         ) : (
           <>
-            {fixes.holdsBack ? <p className="mx-auto max-w-2xl px-10 pb-3 pt-3 text-center text-base leading-relaxed text-slate-800">{fixes.holdsBack}</p> : null}
+            {fixes.holdsBack ? <p className="mx-auto max-w-2xl px-10 pb-3 pt-3 text-center text-base leading-relaxed text-rose-700">{fixes.holdsBack}</p> : null}
             {/* Six fixes in a two-column grid, each tagged Client work or Metaphor (Tom, 2026-12-06). */}
             <ul className="grid gap-2 sm:grid-cols-2">
               {fixes.fixes.map((fix) => (
