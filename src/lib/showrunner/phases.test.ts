@@ -27,13 +27,13 @@ const plan = (over: Partial<NonNullable<PhasePlanInput>> = {}): PhasePlanInput =
 });
 
 describe("PHASES", () => {
-  it("lists the 13 steps in Tom's order, Hero's journey then Concept first", () => {
+  it("lists the 12 steps in Tom's order, Hero's journey first", () => {
     expect(PHASES.map((p) => p.id)).toEqual([
-      "journey", "ideas", "hook", "script", "beats", "broll", "screens", "graphics", "animations", "build", "review", "publish", "results",
+      "ideas", "hook", "script", "beats", "broll", "screens", "graphics", "animations", "build", "review", "publish", "results",
     ]);
-    expect(PHASES).toHaveLength(13);
-    expect(PHASES[1]).toEqual({ id: "ideas", label: "Concept" });
-    expect(PHASES[5].label).toBe("B-roll");
+    expect(PHASES).toHaveLength(12);
+    expect(PHASES[0]).toEqual({ id: "ideas", label: "Hero’s journey" });
+    expect(PHASES[4].label).toBe("B-roll");
     expect(isPhaseId("idea")).toBe(false);
     expect(isPhaseId("beats")).toBe(true);
     expect(isPhaseId("leads")).toBe(false);
@@ -48,15 +48,14 @@ describe("PHASE_GROUPS", () => {
   });
 
   it("finds a step's group and its number in the group", () => {
-    expect(groupOf("ideas").id).toBe("plan");
+    expect(groupOf("hook").id).toBe("plan");
     expect(groupOf("script").id).toBe("plan");
     expect(groupOf("beats").id).toBe("make");
     expect(groupOf("results").id).toBe("youtube");
     expect(groupOf("publish").id).toBe("youtube");
     expect(groupOf("review").id).toBe("ship");
     expect(stepNumber("ideas")).toBe(1);
-    expect(groupOf("journey").id).toBe("journey");
-    expect(currentPhase(null, null)).toBe("ideas"); // Hero's journey is a view, never the current step
+    expect(groupOf("ideas").id).toBe("journey");
     expect(stepNumber("broll")).toBe(2);
     expect(stepNumber("build")).toBe(1);
   });
@@ -64,15 +63,15 @@ describe("PHASE_GROUPS", () => {
   it("says a group is done only when all its steps are", () => {
     const plan5 = ["ideas", "hook", "script"] as const;
     expect(groupDone("plan", [...plan5])).toBe(true);
-    expect(groupDone(PHASE_GROUPS[1], ["ideas", "hook"])).toBe(false);
+    expect(groupDone(PHASE_GROUPS[1], ["hook"])).toBe(false);
     expect(groupDone("make", [...plan5])).toBe(false);
   });
 
   it("taps a group to its current step, else its first step not done, else its first step", () => {
-    expect(groupTarget(PHASE_GROUPS[1], "hook", ["ideas"])).toBe("hook");
+    expect(groupTarget(PHASE_GROUPS[1], "hook", [])).toBe("hook");
     expect(groupTarget(PHASE_GROUPS[2], "hook", [])).toBe("beats");
-    expect(groupTarget(PHASE_GROUPS[1], "build", ["ideas", "hook", "script"])).toBe("ideas");
-    expect(groupTarget(PHASE_GROUPS[1], "build", ["ideas"])).toBe("hook");
+    expect(groupTarget(PHASE_GROUPS[1], "build", ["hook", "script"])).toBe("hook");
+    expect(groupTarget(PHASE_GROUPS[1], "build", ["hook"])).toBe("script");
   });
 });
 

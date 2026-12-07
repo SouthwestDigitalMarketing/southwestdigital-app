@@ -2,12 +2,13 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { planNow } from "@/lib/showrunner/plan-now";
 import { draftJourney, parseJourney, rateSlots, rerollSlot, STAGES, suggestCohesion, suggestSlotFixes, type Journey, type SlotFixes, type SlotRead } from "@/lib/showrunner/journey";
 import { parseVersions } from "@/lib/showrunner/plan";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
-import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
+import { createBrandDataContext, withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
 import { isRowId, parseAssessment, STORY_STATES, suggestStory, THREADS, type StoryDraft, type Thread } from "@/lib/showrunner/editorial";
 
 /** Storylines live with the channel's videos, like moments (moment/actions.ts). */
@@ -317,8 +318,41 @@ export async function startSlotVideo(storyId: string, index: number) {
   if (!result) return;
   revalidatePath(`/showrunner/storylines/${storyId}`);
   revalidatePath("/showrunner/editor");
-  const seed = result.fresh && result.idea ? `&capture=1&seed=${encodeURIComponent(`${STAGES[index].name}: ${result.idea}`.slice(0, 300))}` : "";
-  redirect(`/showrunner/video/${encodeURIComponent(result.planId)}?phase=ideas${seed}`);
+  // Plan it straight away from the episode (Tom, 2026-12-06: no Concept step): Hook opens; if planning fails, the
+  // Hero's journey tab shows Plan this video.
+  const planned = await planSlot(context, result.planId);
+  redirect(`/showrunner/video/${encodeURIComponent(result.planId)}?phase=${planned ? "hook" : "ideas"}`);
+}
+
+/** Plan this video (the video page's Hero's journey tab): plan a storyline video from its episode, then open Hook. */
+export async function planSlotVideo(planId: string) {
+  if (!isRowId(planId)) return;
+  const context = await storyContext();
+  const planned = await planSlot(context, planId);
+  redirect(`/showrunner/video/${encodeURIComponent(planId)}?phase=${planned ? "hook" : "ideas"}`);
+}
+
+/** Write the video's brain dump from its episode (stage, idea, Tom's words) when it has none, then plan it. */
+async function planSlot(context: BrandDataContext, planId: string): Promise<boolean> {
+  const found = await withBrandDataTransaction(context, async (tx) => {
+    const plan = await tx.showrunnerPlan.findFirst({ where: { id: planId, brandId: context.brandId }, select: { concept: true, storyId: true } });
+    if (!plan?.storyId) return null;
+    const story = await tx.showrunnerStory.findFirst({ where: { id: plan.storyId, brandId: context.brandId }, select: { title: true, journey: true } });
+    if (!story) return null;
+    const journey = parseJourney(story.journey);
+    const at = journey.slots.findIndex((slot) => slot.planId === planId);
+    if (at < 0) return plan.concept.trim() ? true : null;
+    const slot = journey.slots[at];
+    if (!plan.concept.trim()) {
+      const concept = [`${story.title}, episode ${at + 1} (${STAGES[at].name}): ${slot.title}`, slot.idea, slot.input ? `In Tom's words: ${slot.input}` : ""]
+        .filter(Boolean)
+        .join("\n\n")
+        .slice(0, 4000);
+      await tx.showrunnerPlan.update({ where: { id: planId }, data: { concept } });
+    }
+    return true;
+  });
+  return found ? planNow(context, planId) : false;
 }
 
 /**
