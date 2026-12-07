@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { askJson } from "./llm";
-import { isStageName, STAGES } from "./journey";
+import { isStageName, STAGES, VIEW_KINDS, type ViewKind } from "./journey";
 
 /**
  * One video's hero's journey (Tom, 2026-12-06: "the hero's journey is how we construct individual episodes, and its
@@ -39,6 +39,10 @@ const beatSchema = z.object({
   /** For filming (Tom, 2026-12-07): the words Tom says in this beat, and the shot (where, framing, what is on screen). */
   script: z.string().trim().max(2000).default(""),
   shot: z.string().trim().max(500).default(""),
+  /** For the viewer (Tom, 2026-12-07): what this stage means for a property owner who uses QuickBooks ("" for a story-only
+   * stage), and what is shown (null until written; "talk" = just Tom). */
+  viewer: z.string().trim().max(500).default(""),
+  visual: z.object({ kind: z.enum(VIEW_KINDS), what: z.string().trim().max(300).default("") }).nullable().default(null),
 });
 export type Beat = z.infer<typeof beatSchema>;
 
@@ -101,7 +105,7 @@ function beatTitle(value: unknown, index: number): string {
 /** The beats as plain text for the planner and the script (Plan this video). */
 export function beatsText(episode: Episode, twoPart = episode.twoPart): string {
   return episode.beats
-    .map((beat, at) => `${at + 1}. ${STAGES[at].name}${twoPart ? ` (Part ${at < 4 ? 1 : 2})` : ""}: ${beat.title}. ${beat.idea}${beat.input ? ` In Tom's words: ${beat.input}` : ""}${beat.shot ? `\n   Shot: ${beat.shot}` : ""}${beat.script ? `\n   Script: ${beat.script}` : ""}`)
+    .map((beat, at) => `${at + 1}. ${STAGES[at].name}${twoPart ? ` (Part ${at < 4 ? 1 : 2})` : ""}: ${beat.title}. ${beat.idea}${beat.input ? ` In Tom's words: ${beat.input}` : ""}${beat.viewer ? `\n   For the viewer: ${beat.viewer}` : ""}${beat.visual && beat.visual.kind !== "talk" ? `\n   Show (${beat.visual.kind}): ${beat.visual.what}` : ""}${beat.shot ? `\n   Shot: ${beat.shot}` : ""}${beat.script ? `\n   Script: ${beat.script}` : ""}`)
     .join("\n");
 }
 
@@ -116,6 +120,20 @@ type Context = {
 const GOAL = `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is a property owner (a real estate investor) who uses QuickBooks. Each video is told as a hero's journey of eight beats: ${STAGES.map((stage, at) => `${at + 1} ${stage.name} (${stage.plain})`).join(", ")}.`;
 
 const FACTS = `"concept" is Tom's own account: treat it as fact, never contradict it, and never invent events, clients, names, numbers or outcomes. "storyline" (when given) is background for the series this video belongs to.`;
+
+const VIEWER = `For each beat also give "viewer": ONE plain sentence on what this moment means for a property owner who uses QuickBooks (the bookkeeping, accounting or tax lesson), and "visual": what to show them, with "kind" ("quickbooks" = a QuickBooks screen recording, "diagram" = an animation or diagram, "chart" = a chart, "number" = one big number, "talk" = just Tom on camera) and "what" (one plain sentence: exactly what is on screen; for quickbooks, which screen or report to record). Teach in 3 to 5 of the 8 beats, where the story naturally lands on the books; the other beats are story only: "viewer" empty, kind "talk", "what" empty. Never a lecture.`;
+
+const VISUAL_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "what"],
+  properties: { kind: { type: "string", enum: [...VIEW_KINDS] }, what: { type: "string" } },
+} as const;
+
+function viewerPart(row: { viewer?: unknown; visual?: { kind?: unknown; what?: unknown } } | undefined): Pick<Beat, "viewer" | "visual"> {
+  const kind = (VIEW_KINDS as readonly string[]).includes(row?.visual?.kind as string) ? (row!.visual!.kind as ViewKind) : "talk";
+  return { viewer: line(row?.viewer, 500), visual: { kind, what: line(row?.visual?.what, 300) } };
+}
 
 const BEAT_TITLE = `3 to 6 words naming what happens in THIS beat of this video, like a chapter title; never the stage's name (not "The Call", "Doubt", "The Ordeal")`;
 
@@ -191,7 +209,7 @@ Choose the mix for THIS concept: when its events lend themselves to a metaphor, 
 export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null; notes?: string; keep?: (Beat | null)[] }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "logline" | "score" | "fit" | "beats">> {
   const answer = await askJson(
     {
-      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for the viewer runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. "keptBeats" (when given) are beats Tom shaped himself: return them exactly as given, in their places, and write the other beats around them. Each beat: "title" (${BEAT_TITLE}) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
+      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for the viewer runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. "keptBeats" (when given) are beats Tom shaped himself: return them exactly as given, in their places, and write the other beats around them. Each beat: "title" (${BEAT_TITLE}) and "idea" (one or two plain sentences: what Tom does and what happens in the story). ${VIEWER} ${
         input.kind === "client"
           ? `The angle is real client work Tom must supply: where the concept does not give the client details, write "(Tom: say what really happened)" in that beat instead of inventing them.`
           : `The angle is a metaphor: name the parallel plainly where it lands, and keep its far side on the viewer's bookkeeping, accounting or taxes (not property upkeep or investing strategy).`
@@ -212,17 +230,28 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
           fit: { type: "string" },
           beats: {
             type: "array",
-            items: { type: "object", additionalProperties: false, required: ["title", "idea"], properties: { title: { type: "string" }, idea: { type: "string" } } },
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["title", "idea", "viewer", "visual"],
+              properties: { title: { type: "string" }, idea: { type: "string" }, viewer: { type: "string" }, visual: VISUAL_SCHEMA },
+            },
           },
         },
       },
       name: "episode_beats",
-      maxTokens: 1800,
+      maxTokens: 3000,
     },
     fetcher,
   );
   try {
-    const json = JSON.parse(answer.raw) as { arc?: unknown; logline?: unknown; score?: unknown; fit?: unknown; beats?: { title?: unknown; idea?: unknown }[] };
+    const json = JSON.parse(answer.raw) as {
+      arc?: unknown;
+      logline?: unknown;
+      score?: unknown;
+      fit?: unknown;
+      beats?: { title?: unknown; idea?: unknown; viewer?: unknown; visual?: { kind?: unknown; what?: unknown } }[];
+    };
     const drafted = Array.isArray(json.beats) ? json.beats : [];
     if (drafted.filter((beat) => line(beat?.idea, 500)).length >= 6) {
       return {
@@ -231,7 +260,7 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
         score: score(json.score),
         fit: line(json.fit, 300),
         // Tom's own beats stay exactly as they were, whatever came back.
-        beats: STAGES.map((_, at) => input.keep?.[at] ?? { title: beatTitle(drafted[at]?.title, at), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null, script: "", shot: "" }),
+        beats: STAGES.map((_, at) => input.keep?.[at] ?? { title: beatTitle(drafted[at]?.title, at), idea: line(drafted[at]?.idea, 500), input: "", suggestion: null, script: "", shot: "", ...viewerPart(drafted[at]) }),
       };
     }
   } catch {
@@ -241,11 +270,11 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
 }
 
 /** Re-roll one beat, or rewrite it from Tom's direction (his words are fact). */
-export async function rewriteBeat(input: Context & { episode: Episode; index: number; note?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Beat, "title" | "idea">> {
+export async function rewriteBeat(input: Context & { episode: Episode; index: number; note?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Beat, "title" | "idea" | "viewer" | "visual">> {
   const stage = STAGES[input.index];
   const answer = await askJson(
     {
-      instructions: `${GOAL} Write a NEW version of beat ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the beats around it and keeps the video's "angle". If "tomsDirection" is given, the beat MUST follow it: it is Tom's own account, treat it as fact and build the beat from it.${twoPartRule(input.twoPart)} Give "title" (${BEAT_TITLE}) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${FACTS} 5th-grade words. Return only the requested JSON.`,
+      instructions: `${GOAL} Write a NEW version of beat ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the beats around it and keeps the video's "angle". If "tomsDirection" is given, the beat MUST follow it: it is Tom's own account, treat it as fact and build the beat from it.${twoPartRule(input.twoPart)} Give "title" (${BEAT_TITLE}) and "idea" (one or two plain sentences: what Tom does and what happens in the story), and for this beat "viewer" and "visual": ${VIEWER.replace("For each beat also give ", "")} ${FACTS} 5th-grade words. Return only the requested JSON.`,
       input: payload(input, {
         angle: input.episode.angle,
         tomsNotes: input.episode.angleNotes,
@@ -253,15 +282,20 @@ export async function rewriteBeat(input: Context & { episode: Episode; index: nu
         replacing: input.episode.beats[input.index]?.idea ?? "",
         tomsDirection: (input.note || input.episode.beats[input.index]?.input || "").slice(0, 2000),
       }),
-      schema: { type: "object", additionalProperties: false, required: ["title", "idea"], properties: { title: { type: "string" }, idea: { type: "string" } } },
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title", "idea", "viewer", "visual"],
+        properties: { title: { type: "string" }, idea: { type: "string" }, viewer: { type: "string" }, visual: VISUAL_SCHEMA },
+      },
       name: "episode_beat",
       maxTokens: 500,
     },
     fetcher,
   );
   try {
-    const json = JSON.parse(answer.raw) as { title?: unknown; idea?: unknown };
-    const out = { title: beatTitle(json.title, input.index), idea: line(json.idea, 500) };
+    const json = JSON.parse(answer.raw) as { title?: unknown; idea?: unknown; viewer?: unknown; visual?: { kind?: unknown; what?: unknown } };
+    const out = { title: beatTitle(json.title, input.index), idea: line(json.idea, 500), ...viewerPart(json) };
     if (out.idea) return out;
   } catch {
     // handled below
@@ -413,14 +447,23 @@ export async function writeScripts(input: Context & { episode: Episode; indices:
   const hook = pickedHook(input.episode);
   const answer = await askJson(
     {
-      instructions: `${GOAL} Tom is about to film this video one beat at a time on his phone. For each listed beat give "script": the exact words Tom says, first person, spoken and natural, short sentences, about 20 to 45 seconds out loud (60 to 110 words), flowing from the beat before; and "shot": one or two plain sentences on where to film, how to frame it, and what is on screen (Tom talking to the phone, a close-up, B-roll of the truck, or a screen recording such as QuickBooks). ${
+      instructions: `${GOAL} Tom is about to film this video one beat at a time on his phone. For each listed beat give "script": the exact words Tom says, first person, spoken and natural, short sentences, about 20 to 45 seconds out loud (60 to 110 words), flowing from the beat before; and "shot": one or two plain sentences on where to film, how to frame it, and what is on screen (Tom talking to the phone, a close-up, B-roll of the truck, or a screen recording such as QuickBooks). Where a beat has "forTheViewer", the script makes that point to the viewer, and the shot says when to cut to its "show" (for quickbooks, exactly which screen or report Tom records). ${
         hook ? `Beat 1's script opens with the picked hook's first line, word for word: "${hook.line}".` : ""
       } Where the point lands, Tom turns to the viewer once or twice in the whole video with "If you're a property owner who uses QuickBooks, ..."; never "Mr. Property Owner". Where a beat needs a real detail the concept does not give, write "(say what really happened)" instead of inventing it. ${FACTS} No money amounts the concept does not give. Return one entry per listed beat, in order. Return only the requested JSON.`,
       input: payload(input, {
         logline: input.episode.logline,
         angle: input.episode.angle,
         tomsNotes: input.episode.angleNotes,
-        beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea, tomsWords: beat.input, script: beat.script })),
+        beats: input.episode.beats.map((beat, at) => ({
+          beat: at + 1,
+          stage: STAGES[at].name,
+          title: beat.title,
+          idea: beat.idea,
+          forTheViewer: beat.viewer,
+          show: beat.visual,
+          tomsWords: beat.input,
+          script: beat.script,
+        })),
         write: input.indices.map((at) => at + 1),
       }),
       schema: {
@@ -452,4 +495,39 @@ export async function writeScripts(input: Context & { episode: Episode; indices:
   }
   if (!out.size) throw new Error("Johnny could not write the scripts. Try again.");
   return out;
+}
+
+/** "For the viewer" and the visual for every beat of an episode written before them (Tom, 2026-12-07). */
+export async function teachBeats(input: Context & { episode: Episode }, fetcher: typeof fetch = fetch): Promise<Pick<Beat, "viewer" | "visual">[]> {
+  const answer = await askJson(
+    {
+      instructions: `${GOAL} This video's eight beats are written. ${VIEWER} Keep to what each beat says. ${FACTS} 5th-grade words. Return exactly 8 entries, in order. Return only the requested JSON.`,
+      input: payload(input, {
+        angle: input.episode.angle,
+        tomsNotes: input.episode.angleNotes,
+        beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea })),
+      }),
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["beats"],
+        properties: {
+          beats: {
+            type: "array",
+            items: { type: "object", additionalProperties: false, required: ["viewer", "visual"], properties: { viewer: { type: "string" }, visual: VISUAL_SCHEMA } },
+          },
+        },
+      },
+      name: "episode_viewer",
+      maxTokens: 1500,
+    },
+    fetcher,
+  );
+  try {
+    const json = JSON.parse(answer.raw) as { beats?: { viewer?: unknown; visual?: { kind?: unknown; what?: unknown } }[] };
+    if (Array.isArray(json.beats) && json.beats.length >= 6) return STAGES.map((_, at) => viewerPart(json.beats?.[at]));
+  } catch {
+    // handled below
+  }
+  throw new Error("Johnny could not write the viewer parts. Try again.");
 }

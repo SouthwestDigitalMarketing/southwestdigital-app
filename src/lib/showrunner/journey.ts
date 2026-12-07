@@ -19,3 +19,17 @@ export function isStageName(title: string, index: number): boolean {
   const plain = (text: string) => text.toLowerCase().replace(/[^a-z]/g, "");
   return Boolean(title) && plain(title) === plain(STAGES[index]?.name ?? "");
 }
+
+/**
+ * What the viewer is shown in a stage (Tom, 2026-12-07: each stage has what Tom does, and what it means for the viewer
+ * with something to show). The same kinds as a plan beat's visual (plan.ts VISUAL_KINDS).
+ */
+export const VIEW_KINDS = ["quickbooks", "diagram", "chart", "number", "talk"] as const;
+export type ViewKind = (typeof VIEW_KINDS)[number];
+export const VIEW_LABELS: Record<ViewKind, string> = {
+  quickbooks: "QuickBooks",
+  diagram: "Animation",
+  chart: "Chart",
+  number: "Big number",
+  talk: "Just you",
+};

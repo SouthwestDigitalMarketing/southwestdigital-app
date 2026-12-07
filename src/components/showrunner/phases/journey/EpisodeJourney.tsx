@@ -6,7 +6,7 @@ import { ChevronDown, Dices, Mic, Square, Video } from "lucide-react";
 import { STAGES } from "@/lib/showrunner/journey";
 import type { Episode, EpisodeIdeas } from "@/lib/showrunner/beats";
 import { recognitionCtor, transcriptOf, type Recognition } from "@/components/showrunner/speech";
-import { acceptStages, fillLogline, pickAngle, previewStages, readyToFilm, rollEpisodeIdeas, saveBrainDump, saveOverview, type BeatsState, type StagesDraft } from "@/app/(app)/showrunner/video/beats-actions";
+import { acceptStages, fillLogline, fillViewer, pickAngle, previewStages, readyToFilm, rollEpisodeIdeas, saveBrainDump, saveOverview, type BeatsState, type StagesDraft } from "@/app/(app)/showrunner/video/beats-actions";
 import { BeatWheel } from "./BeatWheel";
 import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
 
@@ -49,6 +49,18 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
       live = false;
     };
   }, [needsLogline, planId]);
+  // An episode written before "For the viewer" gets it the first time it opens (Tom, 2026-12-07).
+  const needsViewer = episode.beats.length > 0 && episode.beats.some((beat) => !beat.visual);
+  useEffect(() => {
+    if (!needsViewer) return;
+    let live = true;
+    void fillViewer(planId).then((result) => {
+      if (live && result.episode) setEpisode(result.episode);
+    });
+    return () => {
+      live = false;
+    };
+  }, [needsViewer, planId]);
   const take = (result: BeatsState) => {
     if (result.error) setError(result.error);
     else if (result.episode) {
@@ -301,6 +313,7 @@ function StagesPreview({ draft, current, busy, onAccept, onCancel }: { draft: St
               {current.beats[at]?.input ? <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">Yours, kept</span> : null}
             </p>
             <p className="mt-0.5 text-slate-700">{beat.idea}</p>
+            {beat.viewer ? <p className="mt-0.5 text-blue-800">For the viewer: {beat.viewer}</p> : null}
           </li>
         ))}
       </ol>

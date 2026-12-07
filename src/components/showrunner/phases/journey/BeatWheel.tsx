@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Dices, MessageSquareText, Video } from "lucide-react";
-import { isStageName, STAGES } from "@/lib/showrunner/journey";
+import { isStageName, STAGES, VIEW_LABELS, type ViewKind } from "@/lib/showrunner/journey";
 import type { Beat, Episode } from "@/lib/showrunner/beats";
 import { acceptBeat, rerollBeat, settleBeats, writeBeatScripts } from "@/app/(app)/showrunner/video/beats-actions";
 import { PixelHero } from "@/app/(app)/showrunner/storylines/PixelHero";
@@ -160,6 +160,7 @@ export function BeatWheel({ planId, episode, onEpisode, focus, overview: overvie
               </p>
               <p className="mt-0.5 font-bold text-slate-900">{(isStageName(beat.title, shown) ? "" : beat.title) || STAGES[shown].plain}</p>
               <p className="mt-1 text-sm text-slate-700">{beat.idea}</p>
+              <ViewerPart beat={beat} />
             </div>
           )}
           {overview ? (
@@ -193,6 +194,36 @@ export function BeatWheel({ planId, episode, onEpisode, focus, overview: overvie
       </div>
     </div>
   );
+}
+
+/** For the viewer (Tom, 2026-12-07): what the stage means for a property owner who uses QuickBooks, and what is shown. */
+function ViewerPart({ beat }: { beat: Pick<Beat, "viewer" | "visual"> }) {
+  if (!beat.viewer && (!beat.visual || beat.visual.kind === "talk")) return null;
+  return (
+    <div className="mt-2 rounded-lg border border-blue-100 bg-blue-50 p-2">
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-blue-800">
+        For the viewer {beat.visual ? <ViewTag kind={beat.visual.kind} /> : null}
+      </p>
+      {beat.viewer ? <p className="mt-1 text-sm text-slate-800">{beat.viewer}</p> : null}
+      {beat.visual?.what ? (
+        <p className="mt-1 text-sm text-slate-600">
+          <span className="font-semibold">Show: </span>
+          {beat.visual.what}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ViewTag({ kind }: { kind: ViewKind }) {
+  const tone: Record<ViewKind, string> = {
+    quickbooks: "bg-emerald-50 text-emerald-800",
+    diagram: "bg-violet-50 text-violet-800",
+    chart: "bg-amber-50 text-amber-900",
+    number: "bg-amber-50 text-amber-900",
+    talk: "bg-slate-100 text-slate-600",
+  };
+  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal ${tone[kind]}`}>{VIEW_LABELS[kind]}</span>;
 }
 
 /** For filming (Tom, 2026-12-07): the shot and the script for this beat, in large text; written for every beat at once. */
@@ -249,7 +280,7 @@ function BeatEdit({ planId, index, beat, onEpisode }: { planId: string; index: n
   const [rolling, startRoll] = useTransition();
   const [accepting, startAccept] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [candidate, setCandidate] = useState<Pick<Beat, "title" | "idea"> | null>(null);
+  const [candidate, setCandidate] = useState<Pick<Beat, "title" | "idea" | "viewer" | "visual"> | null>(null);
   const [directing, setDirecting] = useState(false);
   const [used, setUsed] = useState("");
   const roll = (note = used) =>
@@ -284,6 +315,7 @@ function BeatEdit({ planId, index, beat, onEpisode }: { planId: string; index: n
           <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">New version</p>
           {candidate.title ? <p className="text-sm font-semibold text-slate-900">{candidate.title}</p> : null}
           <p className="text-sm text-slate-800">{candidate.idea}</p>
+          <ViewerPart beat={candidate} />
           <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
@@ -382,6 +414,12 @@ function Overview({ episode, onPick }: { episode: Episode; onPick: (index: numbe
               </span>
               {title ? <span className="mt-0.5 block font-semibold text-slate-900">{title}</span> : null}
               <span className="mt-0.5 line-clamp-2 block text-sm text-slate-700">{first}</span>
+              {beat.viewer ? (
+                <span className="mt-1 flex items-start gap-1.5 text-sm text-slate-700">
+                  <ViewTag kind={beat.visual?.kind ?? "talk"} />
+                  <span className="line-clamp-2">{beat.viewer}</span>
+                </span>
+              ) : null}
             </button>
           </li>
         );

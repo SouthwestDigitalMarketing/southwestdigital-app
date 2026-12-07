@@ -6,11 +6,11 @@ import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
-import { beatCohesion, draftBeats, parseEpisode, pickedHook, rewriteBeat, rollIdeas, scoreEpisode, writeHooks, writeLogline, writeScripts, type Beat, type Episode } from "@/lib/showrunner/beats";
+import { beatCohesion, draftBeats, parseEpisode, pickedHook, rewriteBeat, rollIdeas, scoreEpisode, teachBeats, writeHooks, writeLogline, writeScripts, type Beat, type Episode } from "@/lib/showrunner/beats";
 import { parseVersions, planSchema, type Plan, type PlanVersion } from "@/lib/showrunner/plan";
 import { DEFAULT_CTA, INTRO_LINE } from "@/lib/showrunner/plan-guidance";
 import { scriptSchema, type Script } from "@/lib/showrunner/script";
-import { isStageName, STAGES } from "@/lib/showrunner/journey";
+import { isStageName, STAGES, VIEW_KINDS, type ViewKind } from "@/lib/showrunner/journey";
 import type { Json } from "@/lib/showrunner/phases";
 
 /**
@@ -113,7 +113,7 @@ export async function pickAngle(planId: string, card: number, notes = ""): Promi
 }
 
 /** A new version of one beat, as a preview (not saved). note = Tom's direction (fact). */
-export async function rerollBeat(planId: string, index: number, note = ""): Promise<{ error: string | null; beat: Pick<Beat, "title" | "idea"> | null }> {
+export async function rerollBeat(planId: string, index: number, note = ""): Promise<{ error: string | null; beat: Pick<Beat, "title" | "idea" | "viewer" | "visual"> | null }> {
   if (!PLAN_ID.test(planId) || !Number.isInteger(index) || index < 0 || index > 7) return { error: "That beat was not found.", beat: null };
   try {
     const context = await beatsContext();
@@ -127,9 +127,19 @@ export async function rerollBeat(planId: string, index: number, note = ""): Prom
 }
 
 /** Accept a beat (with Tom's words, when he gave them): saved, then the other beats are checked and the video rescored. */
-export async function acceptBeat(planId: string, index: number, beat: Pick<Beat, "title" | "idea">, words = ""): Promise<BeatsState> {
+export async function acceptBeat(planId: string, index: number, beat: Pick<Beat, "title" | "idea"> & Partial<Pick<Beat, "viewer" | "visual">>, words = ""): Promise<BeatsState> {
   if (!PLAN_ID.test(planId) || !Number.isInteger(index) || index < 0 || index > 7) return { error: "That beat was not found.", episode: null };
-  const clean = { title: String(beat?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 100), idea: String(beat?.idea ?? "").replace(/\s+/g, " ").trim().slice(0, 500) };
+  const kind = (VIEW_KINDS as readonly string[]).includes(beat?.visual?.kind as string) ? (beat!.visual!.kind as ViewKind) : null;
+  const clean = {
+    title: String(beat?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
+    idea: String(beat?.idea ?? "").replace(/\s+/g, " ").trim().slice(0, 500),
+    ...(kind
+      ? {
+          viewer: String(beat?.viewer ?? "").replace(/\s+/g, " ").trim().slice(0, 500),
+          visual: { kind, what: String(beat?.visual?.what ?? "").replace(/\s+/g, " ").trim().slice(0, 300) },
+        }
+      : {}),
+  };
   if (!clean.idea) return { error: "That beat is empty.", episode: null };
   const input = String(words ?? "").replace(/\r\n/g, "\n").trim().slice(0, 2000);
   try {
@@ -300,6 +310,21 @@ export async function pickHook(planId: string, index: number | null): Promise<Be
   }
 }
 
+/** "For the viewer" and the visual for an episode written before them (opened once by the page). */
+export async function fillViewer(planId: string): Promise<BeatsState> {
+  if (!PLAN_ID.test(planId)) return { error: "That video was not found.", episode: null };
+  try {
+    const context = await beatsContext();
+    if (!allowed(context)) return { error: "Too many this hour. Try again later.", episode: null };
+    const { episode, input } = await load(context, planId);
+    if (!episode.beats.length || episode.beats.every((beat) => beat.visual)) return { error: null, episode };
+    const parts = await teachBeats({ ...input, episode });
+    return { error: null, episode: await save(context, planId, (now) => ({ ...now, beats: now.beats.map((beat, at) => (beat.visual ? beat : { ...beat, ...parts[at] })) })) };
+  } catch (error) {
+    return { error: message(error), episode: null };
+  }
+}
+
 /** Write the script and shot for every beat that has none (one call, so the words flow). */
 export async function writeBeatScripts(planId: string): Promise<BeatsState> {
   if (!PLAN_ID.test(planId)) return { error: "That video was not found.", episode: null };
@@ -355,7 +380,13 @@ export async function readyToFilm(planId: string): Promise<{ error: string | nul
       options: [hook, ...episode.hook.options.filter((one) => one !== hook)]
         .slice(0, 3)
         .map((one) => ({ title: cut(one.title, 90), thumbnail: cut(one.thumbnail || one.title, 60), firstLine: cut(one.line, 300) })),
-      beats: episode.beats.map((beat, at) => ({ name: name(at), say: cut(beat.script, 500), show: cut(beat.shot || beat.idea, 300) })),
+      beats: episode.beats.map((beat, at) => ({
+        name: name(at),
+        say: cut(beat.script, 500),
+        show: cut(beat.shot || beat.idea, 300),
+        // What the viewer is shown: ripley draws these panels (plan.ts VISUAL_KINDS share the kinds).
+        ...(beat.visual ? { visual: { kind: beat.visual.kind, what: cut(beat.visual.what || beat.viewer, 300), record: beat.visual.kind === "quickbooks" ? cut(beat.visual.what, 300) : "" } } : {}),
+      })),
       broll: episode.beats.flatMap((beat) => (beat.shot ? [cut(beat.shot, 200)] : [])).slice(0, 10).concat(episode.beats.some((beat) => beat.shot) ? [] : ["Tom on camera"]),
       lastLine: cut(lastSentence, 300),
       cta: DEFAULT_CTA,
