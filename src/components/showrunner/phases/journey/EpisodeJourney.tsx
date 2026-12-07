@@ -7,6 +7,7 @@ import type { Episode } from "@/lib/showrunner/beats";
 import { recognitionCtor, transcriptOf, type Recognition } from "@/components/showrunner/speech";
 import { clearBeats, pickAngle, planFromBeats, rollEpisodeIdeas, saveBrainDump, type BeatsState } from "@/app/(app)/showrunner/video/beats-actions";
 import { BeatWheel } from "./BeatWheel";
+import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
 
 /**
  * The video's Hero's journey (Tom, 2026-12-06): 1 brain dump the concept, 2 roll six angle cards (client work or
@@ -28,6 +29,8 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
   const [rolling, startRoll] = useTransition();
   const [picking, setPicking] = useState<number | null>(null);
   const [planning, startPlan] = useTransition();
+  // Tapping a card opens Tom's notes on that angle first (Tom, 2026-12-06: "add a couple details/comments").
+  const [noting, setNoting] = useState<number | null>(null);
   const take = (result: BeatsState) => {
     if (result.error) setError(result.error);
     else if (result.episode) {
@@ -46,6 +49,12 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
               {episode.angleKind === "client" ? "Client work" : "Metaphor"}
             </span>
             {episode.angle}
+            {episode.angleNotes ? (
+              <span className="mt-1 block whitespace-pre-wrap text-slate-600">
+                <span className="font-semibold">Your notes: </span>
+                {episode.angleNotes}
+              </span>
+            ) : null}
           </p>
           <button
             type="button"
@@ -107,13 +116,7 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
                 <button
                   type="button"
                   disabled={picking !== null}
-                  onClick={() => {
-                    setPicking(at);
-                    startRoll(async () => {
-                      take(await pickAngle(planId, at));
-                      setPicking(null);
-                    });
-                  }}
+                  onClick={() => setNoting(at)}
                   className="flex w-full flex-col rounded-xl border border-slate-300 bg-white p-4 text-left transition-colors hover:border-[#0f172a] disabled:opacity-60"
                 >
                   <span className="flex items-center justify-between gap-3">
@@ -132,6 +135,27 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
               </li>
             ))}
           </ul>
+          {noting !== null && ideas.cards[noting] ? (
+            <DirectionSheet
+              episode={`${ideas.cards[noting].kind === "client" ? "Client work" : "Metaphor"}${ideas.cards[noting].expected !== null ? ` · → ${ideas.cards[noting].expected}` : ""}`}
+              heading={ideas.cards[noting].label}
+              intro={`${ideas.cards[noting].change} Add details or comments if you like; Johnny takes them as fact.`}
+              placeholder="E.g. a detail from your own experience, what to stress, or what to leave out."
+              action="Write the beats"
+              optional
+              busy={picking !== null}
+              onClose={() => setNoting(null)}
+              onSubmit={(notes) => {
+                const at = noting;
+                setNoting(null);
+                setPicking(at);
+                startRoll(async () => {
+                  take(await pickAngle(planId, at, notes));
+                  setPicking(null);
+                });
+              }}
+            />
+          ) : null}
         </>
       ) : null}
     </div>

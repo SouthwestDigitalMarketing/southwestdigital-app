@@ -10,8 +10,12 @@ import { recognitionCtor, transcriptOf, type Recognition } from "@/components/sh
  * instead (his saved words for it fill the box); onSubmit hands it to Johnny (the slot then shows his rewrite as a
  * preview, and accepting it saves these words with the episode).
  */
-export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose, heading = "Change this episode", placeholder, action = "Rewrite this episode" }: {
+export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose, heading = "Change this episode", placeholder, action = "Rewrite this episode", optional = false, intro }: {
   episode: string;
+  /** The box may be left empty (Tom's notes on an angle are optional). */
+  optional?: boolean;
+  /** What the box is for, above it (default: the Change wording). */
+  intro?: string;
   heading?: string;
   placeholder?: string;
   action?: string;
@@ -80,7 +84,7 @@ export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose,
     >
       <div className="space-y-3 pb-2">
         <label htmlFor="direction-text" className="block text-sm text-slate-600">
-          What should it be instead? Johnny takes what you say as fact.
+          {intro ?? "What should it be instead? Johnny takes what you say as fact."}
         </label>
         <textarea
           id="direction-text"
@@ -107,7 +111,7 @@ export function DirectionSheet({ episode, initial = "", busy, onSubmit, onClose,
         {micNote ? <p className="text-sm text-amber-800">{micNote}</p> : null}
         <button
           type="button"
-          disabled={busy || text.trim().length < 5}
+          disabled={busy || (!optional && text.trim().length < 5)}
           onClick={() => {
             stop();
             onSubmit(text.trim());

@@ -44,6 +44,8 @@ const episodeSchema = z.object({
   /** The picked angle card, as "label: change". */
   angle: z.string().max(600).default(""),
   angleKind: z.enum(["client", "metaphor"]).nullable().default(null),
+  /** Tom's details and comments on the picked angle (facts for the beats). */
+  angleNotes: z.string().max(2000).default(""),
   /** Two-part episode: beats 1-4 are Part 1, 5-8 Part 2 (Tom switches it on the brain dump). */
   twoPart: z.boolean().default(false),
   arc: z.string().max(400).default(""),
@@ -55,7 +57,7 @@ const episodeSchema = z.object({
 export type Episode = z.infer<typeof episodeSchema>;
 
 export function emptyEpisode(): Episode {
-  return { ideas: null, angle: "", angleKind: null, twoPart: false, arc: "", score: null, fit: "", beats: [] };
+  return { ideas: null, angle: "", angleKind: null, angleNotes: "", twoPart: false, arc: "", score: null, fit: "", beats: [] };
 }
 
 export function parseEpisode(value: unknown): Episode {
@@ -151,15 +153,15 @@ Choose the mix for THIS concept: when its events lend themselves to a metaphor, 
 }
 
 /** The picked angle becomes the eight beats, with the arc and the episode's goal score. */
-export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "score" | "fit" | "beats">> {
+export async function draftBeats(input: Context & { angle: string; kind: "client" | "metaphor" | null; notes?: string }, fetcher: typeof fetch = fetch): Promise<Pick<Episode, "arc" | "score" | "fit" | "beats">> {
   const answer = await askJson(
     {
-      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for Mr. Property Owner runs through the whole video, not just the end. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
+      instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for Mr. Property Owner runs through the whole video, not just the end. "tomsNotes" (when given) are Tom's own details and comments on the angle: treat them as fact and work every one of them into the beats. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
         input.kind === "client"
           ? `The angle is real client work Tom must supply: where the concept does not give the client details, write "(Tom: say what really happened)" in that beat instead of inventing them.`
           : `The angle is a metaphor: name the parallel plainly where it lands, and keep its far side on Mr. Property Owner's bookkeeping, accounting or taxes (not property upkeep or investing strategy).`
       }${twoPartRule(input.twoPart)} Also give "arc": ONE sentence for the whole video, "score": ${SCORE} and "fit": ONE sentence on how the video serves the goal. Speak to the viewer as "Mr. Property Owner" in a beat or two where the point lands. ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
-      input: payload(input, { angle: input.angle }),
+      input: payload(input, { angle: input.angle, tomsNotes: (input.notes ?? "").slice(0, 2000) }),
       schema: {
         type: "object",
         additionalProperties: false,
@@ -204,6 +206,7 @@ export async function rewriteBeat(input: Context & { episode: Episode; index: nu
       instructions: `${GOAL} Write a NEW version of beat ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the beats around it and keeps the video's "angle". If "tomsDirection" is given, the beat MUST follow it: it is Tom's own account, treat it as fact and build the beat from it.${twoPartRule(input.twoPart)} Give "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${FACTS} 5th-grade words. Return only the requested JSON.`,
       input: payload(input, {
         angle: input.episode.angle,
+        tomsNotes: input.episode.angleNotes,
         beats: input.episode.beats.map((beat, at) => ({ beat: at + 1, stage: STAGES[at].name, title: beat.title, idea: beat.idea })),
         replacing: input.episode.beats[input.index]?.idea ?? "",
         tomsDirection: (input.note || input.episode.beats[input.index]?.input || "").slice(0, 2000),

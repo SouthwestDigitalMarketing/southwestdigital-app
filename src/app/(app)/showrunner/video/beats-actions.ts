@@ -91,7 +91,7 @@ export async function rollEpisodeIdeas(planId: string, concept: string, twoPart:
 }
 
 /** Pick an angle card: Johnny writes the eight beats around it. */
-export async function pickAngle(planId: string, card: number): Promise<BeatsState> {
+export async function pickAngle(planId: string, card: number, notes = ""): Promise<BeatsState> {
   if (!PLAN_ID.test(planId) || !Number.isInteger(card) || card < 0 || card > 5) return { error: "That card was not found.", episode: null };
   try {
     const context = await beatsContext();
@@ -100,8 +100,9 @@ export async function pickAngle(planId: string, card: number): Promise<BeatsStat
     const picked = episode.ideas?.cards[card];
     if (!picked) return { error: "Roll the ideas again.", episode: null };
     const angle = `${picked.label}: ${picked.change}`;
-    const drafted = await draftBeats({ ...input, angle, kind: picked.kind });
-    return { error: null, episode: await save(context, planId, (now) => ({ ...now, ...drafted, angle, angleKind: picked.kind })) };
+    const angleNotes = String(notes ?? "").replace(/\r\n/g, "\n").trim().slice(0, 2000);
+    const drafted = await draftBeats({ ...input, angle, kind: picked.kind, notes: angleNotes });
+    return { error: null, episode: await save(context, planId, (now) => ({ ...now, ...drafted, angle, angleKind: picked.kind, angleNotes })) };
   } catch (error) {
     return { error: message(error), episode: null };
   }
@@ -174,7 +175,7 @@ export async function clearBeats(planId: string): Promise<BeatsState> {
   if (!PLAN_ID.test(planId)) return { error: "That video was not found.", episode: null };
   try {
     const context = await beatsContext();
-    return { error: null, episode: await save(context, planId, (now) => ({ ...now, beats: [], angle: "", angleKind: null, arc: "", score: null, fit: "" })) };
+    return { error: null, episode: await save(context, planId, (now) => ({ ...now, beats: [], angle: "", angleKind: null, angleNotes: "", arc: "", score: null, fit: "" })) };
   } catch (error) {
     return { error: message(error), episode: null };
   }
@@ -190,7 +191,7 @@ export async function planFromBeats(planId: string): Promise<{ error: string | n
     if (!episode.beats.length) return { error: "Pick an angle first." };
     const brief = [
       concept.trim(),
-      `ANGLE: ${episode.angle}`,
+      `ANGLE: ${episode.angle}${episode.angleNotes ? `\nTOM'S NOTES ON THE ANGLE (fact): ${episode.angleNotes}` : ""}`,
       `BEATS (the video's hero's journey; keep these eight beats, in this order${episode.twoPart ? "; beats 1-4 are Part 1, 5-8 are Part 2" : ""}):\n${beatsText(episode)}`,
     ].join("\n\n");
     const result = await directPlan({ concept: brief });
