@@ -173,11 +173,11 @@ export type SlotRead = { title: string; idea: string; fit: string; threads: Thre
  * Re-roll one slot, or rewrite it from Tom's direction (note; Tom, 2026-12-06: "start at the beginning, when I bought
  * the vehicle"). Tom's direction is fact and wins over the old idea.
  */
-export async function rerollSlot(input: StoryInput & { journey: Journey; index: number; note?: string }, fetcher: typeof fetch = fetch): Promise<SlotRead> {
+export async function rerollSlot(input: StoryInput & { journey: Journey; index: number; note?: string; angle?: string }, fetcher: typeof fetch = fetch): Promise<SlotRead> {
   const stage = STAGES[input.index];
   const answer = await askJson(
     {
-      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Write a NEW, different video idea for stage ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the slots around it and moves toward "goingTo". If "tomsDirection" is given, the episode MUST follow it: it is Tom's own account and choice, treat what it states as fact, and build the episode from it (it may move the story's starting point; the other slots will be updated after). ${RULES} Also give "title" (a working YouTube title under 50 characters), ${FIT_RULE} "threads" (ids: "mission", "craft", "evolution") and "score": ${SCORE_RULE} The idea is ONE sentence. Return only the requested JSON.`,
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Write a NEW, different video idea for stage ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the slots around it and moves toward "goingTo". If "tomsDirection" is given, the episode MUST follow it: it is Tom's own account and choice, treat what it states as fact, and build the episode from it (it may move the story's starting point; the other slots will be updated after). If "improvement" is given, apply it: it is a change of angle or framing that raises the score, never new facts. ${RULES} Also give "title" (a working YouTube title under 50 characters), ${FIT_RULE} "threads" (ids: "mission", "craft", "evolution") and "score": ${SCORE_RULE} The idea is ONE sentence. Return only the requested JSON.`,
       input: JSON.stringify({
         storyline: input.title,
         question: input.question,
@@ -187,6 +187,7 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
         replacing: input.journey.slots[input.index]?.idea ?? "",
         // Tom's direction now, else what he said for this episode before: always his facts.
         tomsDirection: (input.note || input.journey.slots[input.index]?.input || "").slice(0, 2000),
+        improvement: (input.angle ?? "").slice(0, 600),
       }),
       schema: {
         type: "object",
@@ -208,6 +209,62 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
   }
   if (!read.idea) throw new Error("Johnny did not write a new idea. Try again.");
   return read;
+}
+
+/** Improve (Tom, 2026-12-06): what holds an episode's goal score back, three fixes, and what Tom could add. */
+export type SlotFix = { label: string; change: string; expected: number | null };
+export type SlotFixes = { holdsBack: string; fixes: SlotFix[]; ask: string };
+
+export async function suggestSlotFixes(input: StoryInput & { journey: Journey; index: number }, fetcher: typeof fetch = fetch): Promise<SlotFixes> {
+  const stage = STAGES[input.index];
+  const slot = input.journey.slots[input.index];
+  const answer = await askJson(
+    {
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is "Mr. Property Owner", a real estate investor. This episode (stage ${input.index + 1}, "${stage.name}": ${stage.plain}) scored ${slot?.score ?? "unscored"} out of 100 on how much it moves that goal. Give "holdsBack": ONE plain sentence on the biggest thing keeping the score down. Give "fixes": exactly 3 different changes that would raise the score, each with "label" (2 to 5 words), "change" (one or two plain sentences saying exactly how the episode changes: an angle, a framing, a lesson for Mr. Property Owner, a real estate bookkeeping parallel, what he learns or does after watching) and "expected" (the score you expect after it, 0-100, honest). Fixes change the angle, never the facts: never invent events, numbers, clients or outcomes, and never contradict "facts" or "tomsInput". Give "ask": ONE question to Tom about a real detail that would raise the score most if he told you, such as what a client or Mr. Property Owner faced, or what Tom did and noticed; never about the firm's own money, cash needs or revenue (empty string if none). 5th-grade words. Return only the requested JSON.`,
+      input: JSON.stringify({
+        storyline: input.title,
+        question: input.question,
+        goingTo: input.destination,
+        facts: input.background ?? "",
+        episode: { title: slot?.title ?? "", idea: slot?.idea ?? "", goalFit: slot?.fit ?? "", score: slot?.score ?? null },
+        tomsInput: slot?.input ?? "",
+        otherEpisodes: input.journey.slots.map((s, at) => (at === input.index ? null : { stage: STAGES[at].name, idea: s.idea })).filter(Boolean),
+      }),
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["holdsBack", "fixes", "ask"],
+        properties: {
+          holdsBack: { type: "string" },
+          fixes: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["label", "change", "expected"],
+              properties: { label: { type: "string" }, change: { type: "string" }, expected: { type: "integer" } },
+            },
+          },
+          ask: { type: "string" },
+        },
+      },
+      name: "journey_improve",
+      maxTokens: 700,
+    },
+    fetcher,
+  );
+  const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  try {
+    const json = JSON.parse(answer.raw) as { holdsBack?: unknown; fixes?: { label?: unknown; change?: unknown; expected?: unknown }[]; ask?: unknown };
+    const fixes = (Array.isArray(json.fixes) ? json.fixes : [])
+      .map((fix) => ({ label: line(fix?.label, 60), change: line(fix?.change, 400), expected: cleanScore(fix?.expected) }))
+      .filter((fix) => fix.label && fix.change)
+      .slice(0, 3);
+    if (fixes.length) return { holdsBack: line(json.holdsBack, 300), fixes, ask: line(json.ask, 300) };
+  } catch {
+    // handled below
+  }
+  throw new Error("Johnny could not suggest fixes. Try again.");
 }
 
 /** Threads and score for slots whose idea changed by hand or by an applied suggestion. Missing ones come back null. */

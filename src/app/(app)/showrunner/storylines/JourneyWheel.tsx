@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Dices, MessageSquareText, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageSquareText, Sparkles, TrendingUp } from "lucide-react";
 import { PendingButton } from "@/components/showrunner/phases/PendingButton";
 import { STAGES, type Journey } from "@/lib/showrunner/journey";
 import type { Thread } from "@/lib/showrunner/editorial";
@@ -11,6 +11,7 @@ import { acceptSlotIdea, draftStoryJourney, rerollStorySlot, settleSuggestions, 
 import type { SlotRead } from "@/lib/showrunner/journey";
 import { PixelHero } from "./PixelHero";
 import { DirectionSheet } from "./DirectionSheet";
+import { ImproveSheet } from "./ImproveSheet";
 
 
 /**
@@ -211,7 +212,7 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
                 </div>
               </div>
             ) : null}
-            <SlotIdea key={`${open}-${slot.idea}-${slot.input}`} storyId={storyId} index={open} input={slot.input} locked={Boolean(video?.filming)} />
+            <SlotIdea key={`${open}-${slot.idea}-${slot.input}`} storyId={storyId} index={open} input={slot.input} locked={Boolean(video?.filming)} score={video?.score ?? slot.score} />
             {video ? (
               <Link
                 href={`/showrunner/video/${encodeURIComponent(slot.planId as string)}`}
@@ -257,8 +258,8 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
   );
 }
 
-/** Tom's input, Re-roll and Change this episode; accepting a rewrite asks Johnny for cohesion updates to the others. */
-function SlotIdea({ storyId, index, input, locked }: { storyId: string; index: number; input: string; locked: boolean }) {
+/** Tom's input, Improve (fixes, or a plain re-roll) and Change this episode; accepting a rewrite asks Johnny for cohesion updates to the others. */
+function SlotIdea({ storyId, index, input, locked, score }: { storyId: string; index: number; input: string; locked: boolean; score: number | null }) {
   const saving = false;
   const [rolling, startRoll] = useTransition();
   const [rollError, setRollError] = useState<string | null>(null);
@@ -268,11 +269,15 @@ function SlotIdea({ storyId, index, input, locked }: { storyId: string; index: n
   // Change this episode (Tom, 2026-12-06): Tom tells Johnny what it should be instead; same preview as a re-roll.
   const [directing, setDirecting] = useState(false);
   const [usedDirection, setUsedDirection] = useState("");
-  const roll = (note = usedDirection) =>
+  // Improve (Tom, 2026-12-06: replaces Re-roll): a fix Tom picks is an angle for the rewrite, not his words.
+  const [improving, setImproving] = useState(false);
+  const [usedAngle, setUsedAngle] = useState("");
+  const roll = (note = usedDirection, angle = usedAngle) =>
     startRoll(async () => {
       setRollError(null);
       setUsedDirection(note);
-      const result = await rerollStorySlot(storyId, index, note);
+      setUsedAngle(angle);
+      const result = await rerollStorySlot(storyId, index, note, angle);
       if (result.error || !result.read) setRollError(result.error ?? "Johnny did not write a new idea.");
       else setCandidate(result.read);
     });
@@ -303,12 +308,33 @@ function SlotIdea({ storyId, index, input, locked }: { storyId: string; index: n
           <button
             type="button"
             disabled={rolling || saving}
-            onClick={() => roll("")}
+            onClick={() => setImproving(true)}
             className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
-            <Dices size={16} aria-hidden="true" /> {rolling && !usedDirection ? "Re-rolling…" : "Re-roll"}
+            <TrendingUp size={16} aria-hidden="true" /> {rolling && !usedDirection ? "Rewriting…" : "Improve"}
           </button>
         )}
+        {improving ? (
+          <ImproveSheet
+            storyId={storyId}
+            index={index}
+            episode={`${STAGES[index].name} · ${STAGES[index].plain}`}
+            score={score}
+            onClose={() => setImproving(false)}
+            onFix={(change) => {
+              setImproving(false);
+              roll("", change);
+            }}
+            onTell={() => {
+              setImproving(false);
+              setDirecting(true);
+            }}
+            onReroll={() => {
+              setImproving(false);
+              roll("", "");
+            }}
+          />
+        ) : null}
         {locked || candidate || input ? null : (
           <button
             type="button"
@@ -327,13 +353,13 @@ function SlotIdea({ storyId, index, input, locked }: { storyId: string; index: n
             onClose={() => setDirecting(false)}
             onSubmit={(next) => {
               setDirecting(false);
-              roll(next);
+              roll(next, "");
             }}
           />
         ) : null}
         {candidate ? (
           <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Re-rolled idea</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">New version</p>
             {candidate.title ? <p className="text-sm font-semibold text-slate-900">{candidate.title}</p> : null}
             <p className="text-sm text-slate-800">{candidate.idea}</p>
             <span className="flex flex-wrap items-center gap-1">

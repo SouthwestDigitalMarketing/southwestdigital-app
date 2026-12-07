@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { draftJourney, parseJourney, rateSlots, rerollSlot, STAGES, suggestCohesion, type Journey, type SlotRead } from "@/lib/showrunner/journey";
+import { draftJourney, parseJourney, rateSlots, rerollSlot, STAGES, suggestCohesion, suggestSlotFixes, type Journey, type SlotFixes, type SlotRead } from "@/lib/showrunner/journey";
 import { parseVersions } from "@/lib/showrunner/plan";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
@@ -203,8 +203,9 @@ export async function saveSlotIdea(storyId: string, index: number, _state: Journ
  * Re-roll one slot (Tom, 2026-12-06): Johnny writes a fresh idea, NOT saved. Tom then accepts it (acceptSlotIdea),
  * re-rolls again, or cancels.
  */
-export async function rerollStorySlot(storyId: string, index: number, note = ""): Promise<{ error: string | null; read: SlotRead | null }> {
+export async function rerollStorySlot(storyId: string, index: number, note = "", angle = ""): Promise<{ error: string | null; read: SlotRead | null }> {
   note = String(note ?? "").trim().slice(0, 2000);
+  angle = String(angle ?? "").trim().slice(0, 600);
   if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found.", read: null };
   try {
     const context = await storyContext();
@@ -213,10 +214,27 @@ export async function rerollStorySlot(storyId: string, index: number, note = "")
       tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { title: true, question: true, destination: true, background: true, journey: true } }),
     );
     if (!row) return { error: "That storyline is gone.", read: null };
-    const read = await rerollSlot({ title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey), index, note });
+    const read = await rerollSlot({ title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey), index, note, angle });
     return { error: null, read };
   } catch (error) {
     return { error: message(error), read: null };
+  }
+}
+
+/** Improve: what holds the episode's goal score back and three fixes (Tom, 2026-12-06). Read only. */
+export async function improveStorySlot(storyId: string, index: number): Promise<{ error: string | null; fixes: SlotFixes | null }> {
+  if (!isRowId(storyId) || !Number.isInteger(index) || index < 0 || index >= STAGES.length) return { error: "That slot was not found.", fixes: null };
+  try {
+    const context = await storyContext();
+    if (!checkRateLimit(`showrunner-story:${context.actorUserId}`, 60, 60 * 60_000).allowed) return { error: "Too many this hour. Try again later.", fixes: null };
+    const row = await withBrandDataTransaction(context, (tx) =>
+      tx.showrunnerStory.findFirst({ where: { id: storyId, brandId: context.brandId }, select: { title: true, question: true, destination: true, background: true, journey: true } }),
+    );
+    if (!row) return { error: "That storyline is gone.", fixes: null };
+    const fixes = await suggestSlotFixes({ title: row.title, question: row.question ?? "", destination: row.destination ?? "", background: row.background ?? "", journey: parseJourney(row.journey), index });
+    return { error: null, fixes };
+  } catch (error) {
+    return { error: message(error), fixes: null };
   }
 }
 
