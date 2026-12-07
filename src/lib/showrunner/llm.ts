@@ -82,14 +82,24 @@ export async function askJson(ask: JsonAsk, fetcher: typeof fetch = fetch): Prom
     }
   }
   const main = process.env.SHOWRUNNER_GEMINI_MODEL || GEMINI_DEFAULT;
-  try {
-    return await askGemini(ask, gemini!, fetcher, main, 40_000);
-  } catch (error) {
-    if (main === GEMINI_BACKUP) throw new Error(`Johnny could not be reached (${error instanceof Error ? error.message : "error"}). Try again.`);
+  // Both Gemini models, the set one first; when Google says it is busy (503/429), one more try after a short wait
+  // (2026-12-06: a free-tier 503 failed Roll ideas outright).
+  const models = [main, main === GEMINI_BACKUP ? GEMINI_DEFAULT : GEMINI_BACKUP];
+  let last: unknown = null;
+  for (const model of models) {
+    try {
+      return await askGemini(ask, gemini!, fetcher, model, 40_000);
+    } catch (error) {
+      last = error;
+    }
   }
-  try {
-    return await askGemini(ask, gemini!, fetcher, GEMINI_BACKUP, 40_000);
-  } catch (error) {
-    throw new Error(`Johnny could not be reached (${error instanceof Error ? error.message : "error"}). Try again.`);
+  if (last instanceof Error && /Gemini (503|429)/.test(last.message)) {
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    try {
+      return await askGemini(ask, gemini!, fetcher, models[0], 40_000);
+    } catch (error) {
+      last = error;
+    }
   }
+  throw new Error(`Johnny could not be reached (${last instanceof Error ? last.message : "error"}). Try again.`);
 }
