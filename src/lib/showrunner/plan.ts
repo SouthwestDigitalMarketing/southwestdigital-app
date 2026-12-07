@@ -53,7 +53,7 @@ export const planSchema = z.object({
       }),
     )
     .min(2)
-    .max(6),
+    .max(8), // eight when the plan comes straight from a hero's journey (Tom, 2026-12-07)
   broll: z.array(text(200)).min(1).max(10),
   lastLine: text(300),
   cta: text(300),

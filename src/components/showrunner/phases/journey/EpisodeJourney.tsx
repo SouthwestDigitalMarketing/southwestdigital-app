@@ -2,17 +2,17 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Dices, Mic, Square } from "lucide-react";
+import { ChevronDown, Dices, Mic, Square, Video } from "lucide-react";
 import { STAGES } from "@/lib/showrunner/journey";
 import type { Episode, EpisodeIdeas } from "@/lib/showrunner/beats";
 import { recognitionCtor, transcriptOf, type Recognition } from "@/components/showrunner/speech";
-import { acceptStages, fillLogline, pickAngle, planFromBeats, previewStages, rollEpisodeIdeas, saveBrainDump, saveOverview, type BeatsState, type StagesDraft } from "@/app/(app)/showrunner/video/beats-actions";
+import { acceptStages, fillLogline, pickAngle, previewStages, readyToFilm, rollEpisodeIdeas, saveBrainDump, saveOverview, type BeatsState, type StagesDraft } from "@/app/(app)/showrunner/video/beats-actions";
 import { BeatWheel } from "./BeatWheel";
 import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
 
 /**
  * The video's Hero's journey (Tom, 2026-12-06): 1 brain dump the concept, 2 roll six angle cards (client work or
- * metaphor) and pick one, 3 the eight beats on the wheel, 4 Plan this video (the plan follows the beats). Two levels
+ * metaphor) and pick one, 3 the eight beats on the wheel, 4 Ready to film (the stages become the plan and script). Two levels
  * (2026-12-07): the Overview (your input, the episode, the scorecard) drives the stages; editing it never wipes them,
  * it offers Rewrite stages from overview as a preview that keeps the stages Tom shaped himself.
  */
@@ -168,16 +168,16 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
           disabled={planning}
           onClick={() =>
             startPlan(async () => {
-              const result = await planFromBeats(planId);
+              // Ready to film (Tom, 2026-12-07): the stages become the plan and the script; Make > Beats opens to film.
+              const result = await readyToFilm(planId);
               if (result.error) setError(result.error);
-              else router.push(`/showrunner/video/${encodeURIComponent(planId)}?phase=hook`);
+              else router.push(`/showrunner/video/${encodeURIComponent(planId)}?phase=beats`);
             })
           }
-          className={`flex min-h-12 w-full items-center justify-center rounded-xl px-4 text-base font-semibold disabled:opacity-60 ${
-            planned ? "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50" : "bg-[#ff0000] text-white hover:bg-red-700"
-          }`}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 text-base font-semibold text-white hover:bg-red-700 disabled:opacity-60"
         >
-          {planning ? "Planning… about 20 seconds" : planned ? "Plan again from these beats" : "Plan this video"}
+          <Video size={18} aria-hidden="true" />
+          {planning ? "Getting it ready…" : planned ? "Ready to film (update)" : "Ready to film"}
         </button>
       </div>
     );

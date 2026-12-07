@@ -1,12 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { showChannelBrand } from "@/lib/showrunner/channel-brand";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { createBrandDataContext, withBrandDataTransaction, type BrandDataContext } from "@/lib/tenancy/context";
-import { beatCohesion, beatsText, draftBeats, parseEpisode, pickedHook, rewriteBeat, rollIdeas, scoreEpisode, writeHooks, writeLogline, writeScripts, type Beat, type Episode } from "@/lib/showrunner/beats";
-import { directPlan, parseVersions, type PlanVersion } from "@/lib/showrunner/plan";
+import { beatCohesion, draftBeats, parseEpisode, pickedHook, rewriteBeat, rollIdeas, scoreEpisode, writeHooks, writeLogline, writeScripts, type Beat, type Episode } from "@/lib/showrunner/beats";
+import { parseVersions, planSchema, type Plan, type PlanVersion } from "@/lib/showrunner/plan";
+import { DEFAULT_CTA, INTRO_LINE } from "@/lib/showrunner/plan-guidance";
+import { scriptSchema, type Script } from "@/lib/showrunner/script";
+import { isStageName, STAGES } from "@/lib/showrunner/journey";
 import type { Json } from "@/lib/showrunner/phases";
 
 /**
@@ -315,31 +319,72 @@ export async function writeBeatScripts(planId: string): Promise<BeatsState> {
   }
 }
 
-/** Plan this video from its beats: the planner gets the brain dump, the angle and the eight beats, in order. */
-export async function planFromBeats(planId: string): Promise<{ error: string | null }> {
+/**
+ * Ready to film (Tom, 2026-12-07): the hero's journey becomes the plan and the script directly, no second planner
+ * pass. Missing pieces are filled first: scripts for every stage, and a hook (the best one when none is picked). The
+ * plan: the picked hook as option 1 (the other hooks after it), the eight stages as beats (script, shot), the stage
+ * scripts as the filming script (open = stage 1, the fixed intro, stages 2-7, end = stage 8).
+ */
+export async function readyToFilm(planId: string): Promise<{ error: string | null }> {
   if (!PLAN_ID.test(planId)) return { error: "That video was not found." };
   try {
     const context = await beatsContext();
-    if (!checkRateLimit(`showrunner-plan:${context.actorUserId}`, 40, 60 * 60_000).allowed) return { error: "Too many plans this hour. Try again later." };
-    const { concept, episode } = await load(context, planId);
-    if (!episode.beats.length) return { error: "Pick an angle first." };
-    const brief = [
-      concept.trim(),
-      ...(episode.logline ? [`LOGLINE (the episode's teaser): ${episode.logline}`] : []),
-      ...(pickedHook(episode)
-        ? [
-            `TOM'S PICKED HOOK (make it the first title option word for word, with these thumbnail words, and open the video with this first line): title "${pickedHook(episode)?.title}"; thumbnail "${pickedHook(episode)?.thumbnail}"; first line "${pickedHook(episode)?.line}"`,
-          ]
-        : []),
-      `ANGLE: ${episode.angle}${episode.angleNotes ? `\nTOM'S NOTES ON THE ANGLE (fact): ${episode.angleNotes}` : ""}`,
-      `BEATS (the video's hero's journey; keep these eight beats, in this order${episode.twoPart ? "; beats 1-4 are Part 1, 5-8 are Part 2" : ""}):\n${beatsText(episode)}`,
-    ].join("\n\n");
-    const result = await directPlan({ concept: brief });
-    const version: PlanVersion = { at: new Date().toISOString(), ask: null, ...result };
+    if (!allowed(context)) return { error: "Too many this hour. Try again later." };
+    let { episode } = await load(context, planId);
+    const { input } = await load(context, planId);
+    if (!episode.beats.length) return { error: "Write the stages first." };
+    if (!pickedHook(episode)) {
+      const options = episode.hook.options.length ? episode.hook.options : await writeHooks({ ...input, episode });
+      episode = await save(context, planId, (now) => ({ ...now, hook: { options, picked: 0 } }));
+    }
+    const missing = episode.beats.flatMap((beat, at) => (beat.script ? [] : [at]));
+    if (missing.length) {
+      const written = await writeScripts({ ...input, episode, indices: missing });
+      episode = await save(context, planId, (now) => ({ ...now, beats: now.beats.map((beat, at) => (written.has(at) && !beat.script ? { ...beat, ...written.get(at) } : beat)) }));
+      if (episode.beats.some((beat) => !beat.script)) return { error: "Johnny could not write every stage's script. Try again." };
+    }
+    const hook = pickedHook(episode)!;
+    const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+    const name = (at: number) => cut((isStageName(episode.beats[at].title, at) ? "" : episode.beats[at].title) || STAGES[at].name, 80);
+    const words = episode.beats.reduce((sum, beat) => sum + beat.script.split(/\s+/).length, 0);
+    const lastSentence = episode.beats[7].script.match(/[^.!?]+[.!?]+["”]?\s*$/)?.[0]?.trim() || episode.beats[7].script;
+    const plan: Plan = planSchema.parse({
+      viewer: "landlord",
+      playlist: "Lessons",
+      length: `about ${Math.max(1, Math.round(words / 150))} minutes`,
+      options: [hook, ...episode.hook.options.filter((one) => one !== hook)]
+        .slice(0, 3)
+        .map((one) => ({ title: cut(one.title, 90), thumbnail: cut(one.thumbnail || one.title, 60), firstLine: cut(one.line, 300) })),
+      beats: episode.beats.map((beat, at) => ({ name: name(at), say: cut(beat.script, 500), show: cut(beat.shot || beat.idea, 300) })),
+      broll: episode.beats.flatMap((beat) => (beat.shot ? [cut(beat.shot, 200)] : [])).slice(0, 10).concat(episode.beats.some((beat) => beat.shot) ? [] : ["Tom on camera"]),
+      lastLine: cut(lastSentence, 300),
+      cta: DEFAULT_CTA,
+      why: [cut(episode.fit || episode.logline || "Built from the hero's journey.", 240)],
+      before: [],
+      changed: "",
+    });
+    const script: Script = scriptSchema.parse({
+      parts: [
+        { kind: "open", name: name(0), say: episode.beats[0].script, tip: cut(episode.beats[0].shot, 240) },
+        { kind: "intro", name: "Your intro", say: INTRO_LINE, tip: "Same words every video." },
+        ...episode.beats.slice(1, 7).map((beat, i) => ({ kind: "beat", name: name(i + 1), say: beat.script, tip: cut(beat.shot, 240) })),
+        { kind: "end", name: name(7), say: episode.beats[7].script, tip: cut(episode.beats[7].shot, 240) },
+      ],
+      at: new Date().toISOString(),
+      model: "hero's journey",
+      ask: null,
+    });
+    const version: PlanVersion = { at: new Date().toISOString(), ask: "Ready to film from the hero's journey", plan, model: "hero's journey", ms: 0 };
     await withBrandDataTransaction(context, async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "ShowrunnerPlan" WHERE "id" = ${planId} FOR UPDATE`;
-      const fresh = await tx.showrunnerPlan.findFirstOrThrow({ where: { id: planId, brandId: context.brandId }, select: { versions: true } });
-      await tx.showrunnerPlan.update({ where: { id: planId }, data: { versions: [...parseVersions(fresh.versions), version].slice(-30), picked: 0 } });
+      const fresh = await tx.showrunnerPlan.findFirstOrThrow({ where: { id: planId, brandId: context.brandId }, select: { versions: true, phases: true } });
+      const phases = fresh.phases && typeof fresh.phases === "object" && !Array.isArray(fresh.phases) ? { ...(fresh.phases as Record<string, Json>) } : {};
+      // The hook is picked (option 1), so the Hook step counts as done.
+      phases.hook = { ...(phases.hook && typeof phases.hook === "object" && !Array.isArray(phases.hook) ? (phases.hook as Record<string, Json>) : {}), picked: 0 };
+      await tx.showrunnerPlan.update({
+        where: { id: planId },
+        data: { versions: [...parseVersions(fresh.versions), version].slice(-30), picked: 0, script: script as unknown as Prisma.InputJsonValue, phases },
+      });
     });
     revalidatePath(`/showrunner/video/${planId}`);
     return { error: null };
