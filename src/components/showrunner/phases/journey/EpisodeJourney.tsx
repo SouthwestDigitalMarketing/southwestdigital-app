@@ -54,7 +54,13 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
   if (episode.beats.length) {
     return (
       <div className="space-y-4">
-        {/* The angle first, folded to one line until opened (Tom, 2026-12-07). */}
+        {/* Three cards (Tom, 2026-12-07): the logline, the angle (folded), the scores (folded). */}
+        <div className="rounded-xl border border-slate-200 bg-white px-3 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Logline</p>
+          <p className={`mt-1 text-base leading-snug ${episode.logline ? "text-slate-900" : "animate-pulse text-slate-400"}`}>
+            {episode.logline || "Johnny is writing the one-line teaser…"}
+          </p>
+        </div>
         <AngleCard episode={episode} busy={rolling} onChange={() => startRoll(async () => take(await clearBeats(planId)))} />
         <GoalBox fit={episode.fit} score={episode.score} actual={actual} />
         <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} />
@@ -162,18 +168,12 @@ function AngleCard({ episode, busy, onChange }: { episode: Episode; busy: boolea
   const client = episode.angleKind === "client";
   return (
     <details className="group rounded-xl border border-slate-200 bg-white">
-      <summary className="block cursor-pointer list-none px-3 py-3 [&::-webkit-details-marker]:hidden">
-        <span className="flex items-center gap-2">
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${client ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
-            {client ? "Client work" : "Metaphor"}
-          </span>
-          <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{name}</span>
-          <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${client ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
+          {client ? "Client work" : "Metaphor"}
         </span>
-        {/* The logline: one teasing sentence, like a streaming episode description (Tom, 2026-12-07). */}
-        <span className={`mt-1.5 block text-base leading-snug ${episode.logline ? "text-slate-700" : "animate-pulse text-slate-400"}`}>
-          {episode.logline || "Johnny is writing the one-line teaser…"}
-        </span>
+        <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{name}</span>
+        <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
       </summary>
       <div className="space-y-3 border-t border-slate-200 px-3 pb-3 pt-3">
         <p className="text-sm leading-relaxed text-slate-800">{change}</p>
