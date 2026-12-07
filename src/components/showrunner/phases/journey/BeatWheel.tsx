@@ -70,8 +70,10 @@ export function BeatWheel({ planId, episode, onEpisode, focus, overview: overvie
           </button>
         </div>
       ) : null}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div>
+      {/* minmax(0, 1fr): long one-line previews in the Overview cards must not widen the columns (2026-12-07: the wheel
+          was pushed off a phone screen). */}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
         {/* The arrows sit above the wheel, around the stop's name (Tom, 2026-12-07). */}
         <div className="mx-auto flex max-w-md items-center gap-2">
           <button
@@ -149,7 +151,7 @@ export function BeatWheel({ planId, episode, onEpisode, focus, overview: overvie
         </div>
         </div>
 
-        <section aria-label={overview ? "Overview" : `Beat ${shown + 1}`} className="space-y-3">
+        <section aria-label={overview ? "Overview" : `Beat ${shown + 1}`} className="min-w-0 space-y-3">
           {overview ? null : (
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
