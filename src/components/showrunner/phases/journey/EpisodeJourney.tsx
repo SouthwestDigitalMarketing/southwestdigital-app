@@ -69,10 +69,9 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
           setDraft(result.draft);
         }
       });
-    return (
-      <div className="space-y-4">
-        {/* Two levels (Tom, 2026-12-07): the overview drives the stages; each stage can then be changed on its own. */}
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Overview</h2>
+    // The Overview cards (Tom, 2026-12-07): shown on the wheel's Overview stop only; a picked stage shows just itself.
+    const overviewCards = (
+      <div className="space-y-3">
         <Fold label="Your input" preview={text || "Your brain dump"}>
           <div>
             <div className="flex items-center justify-between gap-2">
@@ -108,6 +107,12 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
           </button>
         </Fold>
         <GoalBox fit={episode.fit} score={episode.score} actual={actual} />
+      </div>
+    );
+    return (
+      <div className="space-y-4">
+        {/* Two levels (Tom, 2026-12-07): the Overview (on the wheel's Overview stop) drives the stages; each stage can
+            then be changed on its own. */}
         {editing ? (
           <DirectionSheet
             episode="Your input"
@@ -176,7 +181,7 @@ export function EpisodeJourney({ planId, concept, initial, planned, actual }: {
           />
         ) : null}
         {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
-        <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} focus={focus} />
+        <BeatWheel planId={planId} episode={episode} onEpisode={setEpisode} focus={focus} overview={overviewCards} />
         <button
           type="button"
           disabled={planning}

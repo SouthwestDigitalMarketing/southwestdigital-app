@@ -14,18 +14,20 @@ const STOPS = STAGES.length + 1;
 
 /**
  * The video's eight beats on the hero's journey wheel (Tom, 2026-12-06): the wheel left, the beat right. Hovering a
- * beat shows it; clicking (or the arrows) pins it; the hero opens All stages (the arc and every beat), where it starts. Each beat has
+ * beat shows it; clicking (or the arrows) pins it; the hero opens the Overview (its cards and every beat), where it starts. Each beat has
  * Re-roll and Change this beat (Tom's words are fact); accepting one asks Johnny which other beats should change
  * (amber numbers) and rescores the video.
  */
-export function BeatWheel({ planId, episode, onEpisode, focus }: {
+export function BeatWheel({ planId, episode, onEpisode, focus, overview: overviewCards }: {
   planId: string;
   episode: Episode;
   onEpisode: (episode: Episode) => void;
   /** Open this stage from outside (the Overview's Hook card opens stage 1); n changes on every request. */
   focus?: { index: number; n: number };
+  /** The Overview cards, shown on the Overview stop above the list of stages. */
+  overview?: React.ReactNode;
 }) {
-  // Opens on All stages, no stage selected, until Tom taps one (Tom, 2026-12-07).
+  // Opens on the Overview, no stage selected, until Tom taps one (Tom, 2026-12-07).
   const [shown, setShown] = useState<number>(OVERVIEW);
   const [pinned, setPinned] = useState<number>(OVERVIEW);
   const select = (index: number) => {
@@ -81,7 +83,7 @@ export function BeatWheel({ planId, episode, onEpisode, focus }: {
             <ChevronLeft size={26} strokeWidth={1.75} aria-hidden="true" />
           </button>
           <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-slate-700">
-            {overview ? "All stages" : `${shown + 1}. ${STAGES[shown].name}${part(shown) ? ` · ${part(shown)}` : ""}`}
+            {overview ? "Overview" : `${shown + 1}. ${STAGES[shown].name}${part(shown) ? ` · ${part(shown)}` : ""}`}
           </p>
           <button
             type="button"
@@ -101,7 +103,7 @@ export function BeatWheel({ planId, episode, onEpisode, focus }: {
           <button
             type="button"
             onClick={() => select(OVERVIEW)}
-            aria-label="All stages"
+            aria-label="Overview"
             aria-pressed={pinned === OVERVIEW}
             className="absolute left-1/2 top-1/2 w-[22%] -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-xl transition hover:scale-105"
           >
@@ -147,7 +149,7 @@ export function BeatWheel({ planId, episode, onEpisode, focus }: {
         </div>
         </div>
 
-        <section aria-label={overview ? "All stages" : `Beat ${shown + 1}`} className="space-y-3">
+        <section aria-label={overview ? "Overview" : `Beat ${shown + 1}`} className="space-y-3">
           {overview ? null : (
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -159,7 +161,10 @@ export function BeatWheel({ planId, episode, onEpisode, focus }: {
             </div>
           )}
           {overview ? (
-            <Overview episode={episode} onPick={select} />
+            <>
+              {overviewCards}
+              <Overview episode={episode} onPick={select} />
+            </>
           ) : (
             <>
               {beat.suggestion ? (
@@ -296,7 +301,7 @@ function BeatEdit({ planId, index, beat, onEpisode }: { planId: string; index: n
 }
 
 /**
- * All stages (Tom, 2026-12-07): one row per beat, the stage small, the beat's own title in bold and its first sentence;
+ * The list of stages (Tom, 2026-12-07): one row per beat, the stage small, the beat's own title in bold and its first sentence;
  * a row opens that beat. No arc line: the logline above covers it.
  */
 function Overview({ episode, onPick }: { episode: Episode; onPick: (index: number) => void }) {
