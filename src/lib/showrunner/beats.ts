@@ -109,7 +109,7 @@ export async function rollIdeas(input: Context, fetcher: typeof fetch = fetch): 
     {
       instructions: `${GOAL} Read Tom's brain dump ("concept") for a video. Give "score": ${SCORE} Give "fit": ONE sentence on how it serves the goal as it stands. Give "holdsBack": ONE plain sentence on the biggest thing keeping the score down. Then "cards": exactly 6 angles that would make it a stronger video, each with "kind", "label" (2 to 5 words), "change" (one or two plain sentences: the angle for the whole video) and "expected" (the score you expect with it, honest).
 A "client" card makes the video directly about Tom's real work for real estate investors, grown out of what the concept describes (the client work inside or right beside it: onboarding, fixing books, taxes, a month-end close, catching a costly mistake). Say it as something for Tom to confirm or supply, never as something that happened; no comparisons.
-A "metaphor" card keeps the concept's real events and uses them as a metaphor for something Mr. Property Owner deals with: his bookkeeping, taxes, cash flow, rental upkeep, working with a bookkeeper, or how Tom's firm works. Name the parallel in this story's own terms.
+A "metaphor" card keeps the concept's real events and uses them as a metaphor that lands on Mr. Property Owner's BOOKS: his bookkeeping, accounting, financial records, tax filing, or working with a bookkeeper (Tom's firm). Not property upkeep, investing strategy or general money advice: the far side of every parallel is something he does, skips or gets wrong in his books, and the card names that bookkeeping lesson in its own words. Name the parallel in this story's own terms.
 Choose the mix for THIS concept: when its events lend themselves to a metaphor, all 6 may be metaphors. ${FACTS} No money amounts. 5th-grade words. Return only the requested JSON.`,
       input: payload(input),
       schema: {
@@ -157,7 +157,7 @@ export async function draftBeats(input: Context & { angle: string; kind: "client
       instructions: `${GOAL} Write this video's eight beats from Tom's brain dump ("concept"), built around the chosen "angle" so its lesson for Mr. Property Owner runs through the whole video, not just the end. Each beat: "title" (a few words) and "idea" (one or two plain sentences: what happens, and what Tom says or shows). ${
         input.kind === "client"
           ? `The angle is real client work Tom must supply: where the concept does not give the client details, write "(Tom: say what really happened)" in that beat instead of inventing them.`
-          : `The angle is a metaphor: name the parallel plainly where it lands.`
+          : `The angle is a metaphor: name the parallel plainly where it lands, and keep its far side on Mr. Property Owner's bookkeeping, accounting or taxes (not property upkeep or investing strategy).`
       }${twoPartRule(input.twoPart)} Also give "arc": ONE sentence for the whole video, "score": ${SCORE} and "fit": ONE sentence on how the video serves the goal. Speak to the viewer as "Mr. Property Owner" in a beat or two where the point lands. ${FACTS} No money amounts the concept does not give. 5th-grade words. Return only the requested JSON.`,
       input: payload(input, { angle: input.angle }),
       schema: {
