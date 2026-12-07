@@ -42,10 +42,6 @@ export function ImproveSheet({ storyId, index, episode, score, onFix, onTell, on
   return (
     <Sheet id="improve-episode" kicker={episode} heading="Improve this episode" onClose={onClose} wide hideTitle>
       <div className="space-y-3 pb-2">
-        <div className="flex items-baseline justify-center gap-2 pt-2">
-          <span className={`text-3xl font-extrabold tabular-nums ${tone(score)}`}>{score ?? "–"}</span>
-          <span className="text-sm text-slate-600">goal score now</span>
-        </div>
         {error ? (
           <div className="space-y-2">
             <p role="alert" className="text-sm text-rose-700">{error}</p>
@@ -61,10 +57,10 @@ export function ImproveSheet({ storyId, index, episode, score, onFix, onTell, on
             </button>
           </div>
         ) : !fixes ? (
-          <p aria-live="polite" className="animate-pulse text-sm text-slate-500">Johnny is reading the episode…</p>
+          <p aria-live="polite" className="animate-pulse pr-10 text-sm text-slate-500">Johnny is reading the episode…</p>
         ) : (
           <>
-            {fixes.holdsBack ? <p className="text-sm text-slate-800">{fixes.holdsBack}</p> : null}
+            {fixes.holdsBack ? <p className="pr-10 text-sm text-slate-800">{fixes.holdsBack}</p> : null}
             {/* Six fixes in a two-column grid, each tagged Client work or Metaphor (Tom, 2026-12-06). */}
             <ul className="grid gap-2 sm:grid-cols-2">
               {fixes.fixes.map((fix) => (
@@ -82,7 +78,12 @@ export function ImproveSheet({ storyId, index, episode, score, onFix, onTell, on
                       <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${fix.kind === "client" ? "bg-blue-50 text-blue-800" : "bg-violet-50 text-violet-800"}`}>
                         {fix.kind === "client" ? "Client work" : "Metaphor"}
                       </span>
-                      {fix.expected !== null ? <span className={`shrink-0 text-sm font-bold tabular-nums ${tone(fix.expected)}`}>→ {fix.expected}</span> : null}
+                      {fix.expected !== null ? (
+                        <span className="shrink-0 text-sm font-bold tabular-nums">
+                          <span className={tone(score)}>{score ?? "–"}</span> <span className="text-slate-400">→</span>{" "}
+                          <span className={tone(fix.expected)}>{fix.expected}</span>
+                        </span>
+                      ) : null}
                     </span>
                     <span className="mt-2 font-semibold text-slate-900">{fix.label}</span>
                     <span className="mt-1 block text-sm text-slate-700">{fix.change}</span>

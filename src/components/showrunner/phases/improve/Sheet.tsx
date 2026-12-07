@@ -99,8 +99,8 @@ export function Sheet({
             data-autofocus
             onClick={onClose}
             aria-label="Close"
-            // No title: the close button floats at the sheet's top left (Tom, 2026-12-06).
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 ${hideTitle ? "absolute left-3 top-3 z-10" : ""}`}
+            // No title: the close button floats at the sheet's top right (Tom, 2026-12-06).
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 ${hideTitle ? "absolute right-3 top-3 z-10" : ""}`}
           >
             <X size={20} aria-hidden="true" />
           </button>
