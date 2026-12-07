@@ -12,6 +12,7 @@ import {
   ListOrdered,
   Magnet,
   MonitorPlay,
+  Route,
   Sparkles,
   Upload,
   Video,
@@ -21,6 +22,7 @@ import { groupOf, phaseLabel, type PhaseId } from "@/lib/showrunner/phases";
 
 // One icon per step (Tom, 2026-12-05: icons instead of "1 Map" to save space).
 const ICONS: Record<PhaseId, LucideIcon> = {
+  journey: Route,
   ideas: Sparkles,
   hook: Magnet,
   script: FileText,

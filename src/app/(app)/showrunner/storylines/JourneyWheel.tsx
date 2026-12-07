@@ -27,8 +27,10 @@ type VideoInfo = { title: string | null; line: string; score: number | null; act
 const OVERVIEW = STAGES.length;
 const STOPS = STAGES.length + 1;
 
-export function JourneyWheel({ storyId, journey, videos, question }: {
+export function JourneyWheel({ storyId, journey, videos, question, initial }: {
   storyId: string;
+  /** The slot to open first (the video page opens its own episode); else the first empty slot. */
+  initial?: number;
   /** The storyline's question: the Overview's sentence until Johnny has written the arc. */
   question: string;
   journey: Journey;
@@ -37,10 +39,11 @@ export function JourneyWheel({ storyId, journey, videos, question }: {
 }) {
   // Two columns (Tom, 2026-12-06): the wheel, and the slot's detail. Clicking selects a slot; hovering previews one.
   const firstEmpty = journey.slots.findIndex((one) => !one.planId);
-  const [selected, setShown] = useState(firstEmpty >= 0 ? firstEmpty : 0);
+  const start = initial ?? (firstEmpty >= 0 ? firstEmpty : 0);
+  const [selected, setShown] = useState(start);
   // The dark circle marks the slot Tom clicked (or reached with the arrows); hovering only outlines a slot, while the
   // panel follows the hover (Tom, 2026-12-06).
-  const [pinned, setPinned] = useState(firstEmpty >= 0 ? firstEmpty : 0);
+  const [pinned, setPinned] = useState(start);
   const setSelected = (index: number) => {
     setShown(index);
     setPinned(index);

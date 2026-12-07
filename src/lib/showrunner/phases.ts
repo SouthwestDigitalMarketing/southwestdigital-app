@@ -7,6 +7,7 @@ import { z } from "zod";
  * read them later; ripley's own progress stays in ShowrunnerVideoStatus.
  */
 export const PHASES = [
+  { id: "journey", label: "Hero’s journey" }, // the video's storyline wheel, its episode open; never a to-do (Tom, 2026-12-06)
   { id: "ideas", label: "Concept" }, // the What just happened? capture, the take and the brain dump; was Spark, and the Idea step folded in (Tom, 2026-12-06)
   { id: "hook", label: "Hook" },
   { id: "script", label: "Script" },
@@ -38,10 +39,11 @@ export function phaseNumber(id: PhaseId): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The groups (Tom, 2026-12-05; YouTube added 2026-12-06): 1 Plan, 2 Make, 3 Ship, 4 YouTube. Every step is in exactly one group, in PHASES order.
+// The groups (Tom, 2026-12-05; YouTube and Hero’s journey added 2026-12-06): Hero’s journey, Plan, Make, Ship, YouTube. Every step is in exactly one group, in PHASES order.
 // ---------------------------------------------------------------------------------------------------------------
 
 export const PHASE_GROUPS = [
+  { id: "journey", label: "Hero’s journey", steps: ["journey"] },
   { id: "plan", label: "Plan", steps: ["ideas", "hook", "script"] },
   { id: "make", label: "Make", steps: ["beats", "broll", "screens", "graphics", "animations"] },
   { id: "ship", label: "Ship", steps: ["build", "review"] },
@@ -338,6 +340,8 @@ export function phaseDone(id: PhaseId, plan: PhasePlanInput, status: PhaseStatus
   const out = online && (status?.visibility === "public" || status?.visibility === "scheduled");
   switch (id) {
     // Concept (id "ideas"; Tom, 2026-12-06: Spark renamed Concept, the Idea step folded into it): done once planned.
+    case "journey":
+      return false; // a view, not a step: currentPhase and donePhases skip it
     case "ideas":
       return planned || filmed;
     case "hook":
@@ -362,7 +366,7 @@ export function phaseDone(id: PhaseId, plan: PhasePlanInput, status: PhaseStatus
 
 /** The first phase that is not done (Map for a new video; Results once everything else is). */
 export function currentPhase(plan: PhasePlanInput, status: PhaseStatusInput): PhaseId {
-  return PHASE_IDS.find((id) => !phaseDone(id, plan, status)) ?? "results";
+  return PHASE_IDS.find((id) => id !== "journey" && !phaseDone(id, plan, status)) ?? "results";
 }
 
 /** Every phase that is done, for the slider's check marks. */

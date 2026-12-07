@@ -8,11 +8,7 @@ import { StoryForm } from "../StoryForm";
 import { StoryTitle } from "../StoryTitle";
 import { JourneyWheel } from "../JourneyWheel";
 import { parseJourney } from "@/lib/showrunner/journey";
-import { parseVersions } from "@/lib/showrunner/plan";
-import { parsePhaseState } from "@/lib/showrunner/phases";
-import { loadPlanStatus } from "@/lib/showrunner/phase-load";
-import { scoresFor } from "@/lib/showrunner/scores";
-import { cardDate } from "../../editor/VideoCard";
+import { WHEEL_PLAN_SELECT, wheelVideos } from "../wheel-data";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +33,7 @@ export default async function EditStoryPage({ params, searchParams }: {
         threads: true,
         state: true,
         journey: true,
-        plans: { select: { id: true, concept: true, versions: true, picked: true, createdAt: true, startedAt: true, phases: true } },
+        plans: { select: WHEEL_PLAN_SELECT },
       },
     }),
   );
@@ -46,24 +42,7 @@ export default async function EditStoryPage({ params, searchParams }: {
   const backTo = safeBack(query.back) ?? "/showrunner/journeys";
   const tab = query.tab === "journey" ? "journey" : "details";
   const journey = parseJourney(story.journey);
-  // The videos in slots, for the wheel's Open video links.
-  // The videos in slots: their real title (none until planned: the slot's title shows), status, provisional score (the
-  // plan's estimate), and actual score (the scorecard's real total once the finished video is reviewed).
-  const videos: Record<string, { title: string | null; line: string; score: number | null; actual: number | null; filming: boolean }> = {};
-  for (const plan of story.plans) {
-    const latest = parseVersions(plan.versions).at(-1)?.plan;
-    const title = latest?.options[Math.min(plan.picked, latest.options.length - 1)]?.title ?? null;
-    const phases = parsePhaseState(plan.phases);
-    const status = plan.startedAt ? await loadPlanStatus(context, plan.id).catch(() => null) : null;
-    const total = scoresFor({ status, phases }).total;
-    videos[plan.id] = {
-      title,
-      line: `${cardDate(plan.createdAt)} · ${status?.url ? "Published" : plan.startedAt ? "Filming" : latest ? "Planned" : "Draft"}`,
-      score: typeof phases.estimate.total === "number" ? Math.round(phases.estimate.total) : null,
-      actual: total.real ? total.value : null,
-      filming: Boolean(plan.startedAt || status),
-    };
-  }
+  const videos = await wheelVideos(context, story.plans);
   const tabHref = (one: string) => `/showrunner/storylines/${encodeURIComponent(id)}?tab=${one}${query.back ? `&back=${encodeURIComponent(backTo)}` : ""}`;
   return (
     <div className="px-4 py-5 sm:p-8">

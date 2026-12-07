@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { scoresFor } from "@/lib/showrunner/scores";
+import { groupOf } from "@/lib/showrunner/phases";
 import { JohnnyButton } from "./JohnnyButton";
 import { PhaseGroups } from "./PhaseGroups";
 import { PhaseSlider } from "./PhaseSlider";
@@ -51,8 +52,9 @@ export function PhaseShell({ ctx, children }: { ctx: VideoPhaseContext; children
       </div>
       {/* The panel the group tab opens onto: the steps and the phase sit inside it. */}
       <div className="rounded-b-2xl border border-t-0 border-slate-300 bg-white p-3 sm:p-4">
-        <PhaseSlider planId={ctx.planId} active={ctx.phase} done={ctx.done} />
-        <div className="mt-4">{children}</div>
+        {/* A one-step tab (Hero's journey) has no steps to show. */}
+        {groupOf(ctx.phase).steps.length > 1 ? <PhaseSlider planId={ctx.planId} active={ctx.phase} done={ctx.done} /> : null}
+        <div className={groupOf(ctx.phase).steps.length > 1 ? "mt-4" : ""}>{children}</div>
       </div>
       {ctx.batch ? (
         <p className="mt-6 text-center text-xs">
