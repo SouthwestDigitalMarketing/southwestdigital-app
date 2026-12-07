@@ -257,20 +257,22 @@ async function judgeRewrite(input: { old: Slot; next: SlotRead }, fetcher: typeo
 }
 
 /**
- * Improve (Tom, 2026-12-06): what holds an episode's goal score back, then two paths. "direct": make it real client
- * work for real estate investors (onboarding, fixing books, filing taxes), which needs Tom's real events. "metaphor":
- * keep the story and frame it as a parallel to investor bookkeeping, tax, working with a bookkeeper, or the firm.
+ * Improve (Tom, 2026-12-06): what holds an episode's goal score back, then six fixes, each tagged. "client": make it
+ * real client work for real estate investors (onboarding, fixing books, filing taxes), which needs Tom's real events.
+ * "metaphor": keep the story and frame it as a parallel to investor bookkeeping, tax, working with a bookkeeper, or the
+ * firm.
  */
-export type SlotFix = { label: string; change: string; expected: number | null };
-export type SlotFixes = { holdsBack: string; direct: SlotFix[]; metaphor: SlotFix[] };
+export type SlotFix = { kind: "client" | "metaphor"; label: string; change: string; expected: number | null };
+export type SlotFixes = { holdsBack: string; fixes: SlotFix[] };
 
+// Six fixes, each tagged; Johnny picks the mix, all metaphors when the episode suits it (Tom, 2026-12-06).
 const FIX_ITEMS = {
   type: "array",
   items: {
     type: "object",
     additionalProperties: false,
-    required: ["label", "change", "expected"],
-    properties: { label: { type: "string" }, change: { type: "string" }, expected: { type: "integer" } },
+    required: ["kind", "label", "change", "expected"],
+    properties: { kind: { type: "string", enum: ["client", "metaphor"] }, label: { type: "string" }, change: { type: "string" }, expected: { type: "integer" } },
   },
 };
 
@@ -279,9 +281,10 @@ export async function suggestSlotFixes(input: StoryInput & { journey: Journey; i
   const slot = input.journey.slots[input.index];
   const answer = await askJson(
     {
-      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is "Mr. Property Owner", a real estate investor. This episode (stage ${input.index + 1}, "${stage.name}": ${stage.plain}) scored ${slot?.score ?? "unscored"} out of 100 on how much it moves that goal. Give "holdsBack": ONE plain sentence on the biggest thing keeping the score down. Then two paths, 2 or 3 fixes each, each with "label" (2 to 5 words), "change" (one or two plain sentences saying exactly how the episode changes) and "expected" (the score you expect after it, 0-100, honest).
-"direct": make the episode directly about Tom's real work for real estate investors, grown out of THIS episode's own events and "tomsInput": find the client work inside or right beside what happens in it (the client he was on the way to, the client work that keeps the firm going while this happens, the client whose problem looks like this one, what he did for a client that day). Kinds of work: onboarding a client, fixing a client's books, a client's taxes, a month-end close, catching a costly mistake. Each "change" must name the link to this episode's events in plain words; client work that could sit in any episode is wrong. Direct fixes show real work, never a comparison ("like", "parallel", "just as"): comparisons belong in "metaphor". Say it as something for Tom to confirm or supply ("if a client's books were waiting when the truck died..."), never as something that happened: no invented clients, names, numbers or outcomes.
-"metaphor": keep THIS episode's real events and use them as a metaphor for something Mr. Property Owner deals with: his bookkeeping, taxes, cash flow, rental property upkeep, working with a bookkeeper, or how Tom's firm works. Name the parallel plainly, in this story's own terms (the shape, not words to copy: "a roof leak you put off is like an expense you never sorted: small now, costly at tax time").
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper. The business goal: 100 speaking engagements to real estate investors; the viewer is "Mr. Property Owner", a real estate investor. This episode (stage ${input.index + 1}, "${stage.name}": ${stage.plain}) scored ${slot?.score ?? "unscored"} out of 100 on how much it moves that goal. Give "holdsBack": ONE plain sentence on the biggest thing keeping the score down. Then "fixes": exactly 6, each with "kind" ("client" or "metaphor"), "label" (2 to 5 words), "change" (one or two plain sentences saying exactly how the episode changes) and "expected" (the score you expect after it, 0-100, honest).
+Choose the mix for THIS episode: when its events lend themselves to a metaphor, all 6 may be metaphors; use "client" only where real client work truly grows out of the episode. Best first.
+A "client" fix makes the episode directly about Tom's real work for real estate investors, grown out of THIS episode's own events and "tomsInput": find the client work inside or right beside what happens in it (the client he was on the way to, the client work that keeps the firm going while this happens, the client whose problem looks like this one, what he did for a client that day). Kinds of work: onboarding a client, fixing a client's books, a client's taxes, a month-end close, catching a costly mistake. Each "change" must name the link to this episode's events in plain words; client work that could sit in any episode is wrong. Direct fixes show real work, never a comparison ("like", "parallel", "just as"): comparisons are "metaphor" fixes. Say it as something for Tom to confirm or supply ("if a client's books were waiting when the truck died..."), never as something that happened: no invented clients, names, numbers or outcomes.
+A "metaphor" fix keeps THIS episode's real events and use them as a metaphor for something Mr. Property Owner deals with: his bookkeeping, taxes, cash flow, rental property upkeep, working with a bookkeeper, or how Tom's firm works. Name the parallel plainly, in this story's own terms (the shape, not words to copy: "a roof leak you put off is like an expense you never sorted: small now, costly at tax time").
 Use only what happens in THIS episode ("episode", "tomsInput"). "facts" covers the whole storyline, mostly later episodes: use it only to stay true, never to pull a later event (a breakdown, a repair) into this episode. Never contradict "facts" or "tomsInput". No money amounts. 5th-grade words. Return only the requested JSON.`,
       input: JSON.stringify({
         storyline: input.title,
@@ -294,24 +297,25 @@ Use only what happens in THIS episode ("episode", "tomsInput"). "facts" covers t
       schema: {
         type: "object",
         additionalProperties: false,
-        required: ["holdsBack", "direct", "metaphor"],
-        properties: { holdsBack: { type: "string" }, direct: FIX_ITEMS, metaphor: FIX_ITEMS },
+        required: ["holdsBack", "fixes"],
+        properties: { holdsBack: { type: "string" }, fixes: FIX_ITEMS },
       },
       name: "journey_improve",
-      maxTokens: 900,
+      maxTokens: 1400,
     },
     fetcher,
   );
   const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
   const list = (value: unknown): SlotFix[] =>
-    (Array.isArray(value) ? (value as { label?: unknown; change?: unknown; expected?: unknown }[]) : [])
-      .map((fix) => ({ label: line(fix?.label, 60), change: line(fix?.change, 400), expected: cleanScore(fix?.expected) }))
+    (Array.isArray(value) ? (value as { kind?: unknown; label?: unknown; change?: unknown; expected?: unknown }[]) : [])
+      .map((fix): SlotFix => ({ kind: fix?.kind === "client" ? "client" : "metaphor", label: line(fix?.label, 60), change: line(fix?.change, 400), expected: cleanScore(fix?.expected) }))
       .filter((fix) => fix.label && fix.change)
-      .slice(0, 3);
+      .slice(0, 6)
+      .sort((a, b) => (b.expected ?? -1) - (a.expected ?? -1)); // best first
   try {
-    const json = JSON.parse(answer.raw) as { holdsBack?: unknown; direct?: unknown; metaphor?: unknown };
-    const out = { holdsBack: line(json.holdsBack, 300), direct: list(json.direct), metaphor: list(json.metaphor) };
-    if (out.direct.length || out.metaphor.length) return out;
+    const json = JSON.parse(answer.raw) as { holdsBack?: unknown; fixes?: unknown };
+    const out = { holdsBack: line(json.holdsBack, 300), fixes: list(json.fixes) };
+    if (out.fixes.length) return out;
   } catch {
     // handled below
   }
