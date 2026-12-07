@@ -167,7 +167,15 @@ function cleanIdea(value: unknown): string {
 }
 
 /** Re-roll one slot (Tom, 2026-12-06): a fresh idea for that stage that fits the others. */
-export type SlotRead = { title: string; idea: string; fit: string; threads: Thread[]; score: number | null };
+export type SlotRead = {
+  title: string;
+  idea: string;
+  fit: string;
+  threads: Thread[];
+  score: number | null;
+  /** A rewrite only: how it answers what kept the old version's goal score down (Tom, 2026-12-06), or that it does not. */
+  why?: string;
+};
 
 /**
  * Re-roll one slot, or rewrite it from Tom's direction (note; Tom, 2026-12-06: "start at the beginning, when I bought
@@ -177,7 +185,7 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
   const stage = STAGES[input.index];
   const answer = await askJson(
     {
-      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Write a NEW, different video idea for stage ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the slots around it and moves toward "goingTo". If "tomsDirection" is given, the episode MUST follow it: it is Tom's own account and choice, treat what it states as fact, and build the episode from it (it may move the story's starting point; the other slots will be updated after). If "improvement" is given, apply it: it is a change of angle or framing that raises the score, never new facts. ${RULES} Also give "title" (a working YouTube title under 50 characters), ${FIT_RULE} "threads" (ids: "mission", "craft", "evolution") and "score": ${SCORE_RULE} The idea is ONE sentence. Return only the requested JSON.`,
+      instructions: `You are Johnny, the showrunner for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors). A storyline is told as a hero's journey of eight videos. Write a NEW, different video idea for stage ${input.index + 1}, "${stage.name}" (${stage.plain}), that fits between the slots around it and moves toward "goingTo". If "tomsDirection" is given, the episode MUST follow it: it is Tom's own account and choice, treat what it states as fact, and build the episode from it (it may move the story's starting point; the other slots will be updated after). If "improvement" is given, apply it: it is a change of angle or framing that raises the score, never new facts. "currentGoalFit" says why the current version scored "currentScore" on the business goal: the new version must fix that problem. Give "why": ONE plain sentence naming exactly how the new version fixes what currentGoalFit says is wrong; if it does not, say so honestly. Score the new version on the same scale; if the idea is about the same as "replacing", its score must stay within 5 points of currentScore. ${RULES} Also give "title" (a working YouTube title under 50 characters), ${FIT_RULE} "threads" (ids: "mission", "craft", "evolution") and "score": ${SCORE_RULE} The idea is ONE sentence. Return only the requested JSON.`,
       input: JSON.stringify({
         storyline: input.title,
         question: input.question,
@@ -185,6 +193,8 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
         facts: input.background ?? "",
         slots: input.journey.slots.map((slot, at) => ({ stage: STAGES[at].name, idea: slot.idea })),
         replacing: input.journey.slots[input.index]?.idea ?? "",
+        currentGoalFit: input.journey.slots[input.index]?.fit ?? "",
+        currentScore: input.journey.slots[input.index]?.score ?? null,
         // Tom's direction now, else what he said for this episode before: always his facts.
         tomsDirection: (input.note || input.journey.slots[input.index]?.input || "").slice(0, 2000),
         improvement: (input.angle ?? "").slice(0, 600),
@@ -192,23 +202,58 @@ export async function rerollSlot(input: StoryInput & { journey: Journey; index: 
       schema: {
         type: "object",
         additionalProperties: false,
-        required: ["title", "idea", "fit", "threads", "score"],
-        properties: { title: { type: "string" }, idea: { type: "string" }, fit: { type: "string" }, threads: THREADS_SCHEMA, score: { type: "integer" } },
+        required: ["title", "idea", "fit", "why", "threads", "score"],
+        properties: { title: { type: "string" }, idea: { type: "string" }, fit: { type: "string" }, why: { type: "string" }, threads: THREADS_SCHEMA, score: { type: "integer" } },
       },
       name: "journey_reroll",
-      maxTokens: 400,
+      maxTokens: 600,
     },
     fetcher,
   );
   let read: SlotRead = { title: "", idea: "", fit: "", threads: [], score: null };
   try {
-    const json = JSON.parse(answer.raw) as { title?: unknown; idea?: unknown; fit?: unknown; threads?: unknown; score?: unknown };
-    read = { title: cleanTitle(json.title), idea: cleanIdea(json.idea), fit: cleanFit(json.fit), threads: cleanThreads(json.threads), score: cleanScore(json.score) };
+    const json = JSON.parse(answer.raw) as { title?: unknown; idea?: unknown; fit?: unknown; why?: unknown; threads?: unknown; score?: unknown };
+    read = { title: cleanTitle(json.title), idea: cleanIdea(json.idea), fit: cleanFit(json.fit), why: cleanFit(json.why), threads: cleanThreads(json.threads), score: cleanScore(json.score) };
   } catch {
     // handled below
   }
   if (!read.idea) throw new Error("Johnny did not write a new idea. Try again.");
+  const slot = input.journey.slots[input.index];
+  if (slot?.idea && slot.fit && slot.score !== null) return { ...read, ...(await judgeRewrite({ old: slot, next: read }, fetcher)) };
   return read;
+}
+
+/**
+ * A separate check on a rewrite (Tom, 2026-12-06: "explain how this new version addresses the rationale of the low
+ * score"): does it fix what kept the old version's goal score down? The writer grades itself up, so this call does
+ * the scoring, and the code holds it to its answer: "no" keeps the old score, "partly" adds at most 20.
+ */
+async function judgeRewrite(input: { old: Slot; next: SlotRead }, fetcher: typeof fetch): Promise<Pick<SlotRead, "why" | "score">> {
+  const old = input.old.score ?? 0;
+  try {
+    const answer = await askJson(
+      {
+        instructions: `You check rewrites for Tom's YouTube channel The Real Estate Bookkeeper (goal: 100 speaking engagements to real estate investors; viewer: Mr. Property Owner, a real estate investor). The old episode scored ${old}/100 on that goal for the reason in "oldReason". Decide whether the new episode fixes that reason: "fixes" is "yes" (the reason no longer applies), "partly", or "no" (same problem, even if reworded). Be strict: new wording of the same events with no lesson for Mr. Property Owner is "no". Give "why": ONE plain sentence naming what in the new episode fixes the reason, or what still does not. Give "score": the new episode's goal score, 0-100, on the same scale. Return only the requested JSON.`,
+        input: JSON.stringify({ oldEpisode: input.old.idea, oldReason: input.old.fit, oldScore: old, newEpisode: input.next.idea, newTitle: input.next.title }),
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          required: ["fixes", "why", "score"],
+          properties: { fixes: { type: "string", enum: ["yes", "partly", "no"] }, why: { type: "string" }, score: { type: "integer" } },
+        },
+        name: "journey_judge",
+        maxTokens: 300,
+      },
+      fetcher,
+    );
+    const json = JSON.parse(answer.raw) as { fixes?: unknown; why?: unknown; score?: unknown };
+    const said = cleanScore(json.score) ?? old;
+    const score = json.fixes === "yes" ? said : json.fixes === "partly" ? Math.min(said, old + 20) : Math.min(said, old + 5);
+    return { why: cleanFit(json.why) || input.next.why, score: Math.max(0, Math.min(100, score)) };
+  } catch {
+    // The check failed: no claim of a better score.
+    return { why: input.next.why, score: Math.min(input.next.score ?? old, old) };
+  }
 }
 
 /** Improve (Tom, 2026-12-06): what holds an episode's goal score back, three fixes, and what Tom could add. */

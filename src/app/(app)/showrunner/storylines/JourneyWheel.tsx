@@ -362,8 +362,23 @@ function SlotIdea({ storyId, index, input, locked, score }: { storyId: string; i
             <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">New version</p>
             {candidate.title ? <p className="text-sm font-semibold text-slate-900">{candidate.title}</p> : null}
             <p className="text-sm text-slate-800">{candidate.idea}</p>
+            {/* How it answers the low-score reason, and its own goal sentence (Tom, 2026-12-06). */}
+            {candidate.why ? (
+              <p className="text-sm text-slate-800">
+                <span className="font-semibold">What changed: </span>
+                {candidate.why}
+              </p>
+            ) : null}
+            {candidate.fit ? (
+              <p className="text-sm text-slate-800">
+                <span className="font-semibold">Business goal: </span>
+                {candidate.fit}
+              </p>
+            ) : null}
             <span className="flex flex-wrap items-center gap-1">
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(candidate.score)}`}>Score {candidate.score ?? "–"}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${scorePill(candidate.score)}`}>
+                Score {score ?? "–"} → {candidate.score ?? "–"}
+              </span>
               <ThreadPills threads={candidate.threads} />
             </span>
             <div className="grid grid-cols-3 gap-2">
