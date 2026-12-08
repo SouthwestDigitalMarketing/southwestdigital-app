@@ -545,9 +545,12 @@ function periodMonthCount(period: HistoricalCleanupPeriod) {
   return Math.max(0, period.endMonth - period.startMonth + 1);
 }
 
+const SHORT_MONTH_NAMES = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "Jun.", "Jul.", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."];
+
 function periodRange(period: HistoricalCleanupPeriod) {
-  const start = MONTH_NAMES[period.startMonth - 1] ?? "Unknown";
-  const end   = MONTH_NAMES[period.endMonth   - 1] ?? "Unknown";
+  // Short month names on the catch-up row: "Jan.–Dec." (Tom, 2026-12-07).
+  const start = SHORT_MONTH_NAMES[period.startMonth - 1] ?? "Unknown";
+  const end   = SHORT_MONTH_NAMES[period.endMonth   - 1] ?? "Unknown";
   return start === end ? start : `${start}–${end}`;
 }
 
