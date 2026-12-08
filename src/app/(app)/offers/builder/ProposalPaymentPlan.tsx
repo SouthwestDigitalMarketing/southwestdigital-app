@@ -244,7 +244,7 @@ export default function ProposalPaymentPlan({
         <dl className="mt-3 space-y-2">
           <div className="flex justify-between gap-3">
             <dt>Monthly service</dt>
-            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{discountFactor < 1 ? <strong className="font-bold">{fmt(recurringMonthlyTotal)}/month</strong> : `${fmt(recurringMonthlyTotal)}/month`}</dd>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
           </div>
           {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
           <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
@@ -262,10 +262,10 @@ export default function ProposalPaymentPlan({
           {onboardingFee > 0 ? (
             <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
           ) : (
-            // Plain row like the others (Tom, 2026-12-08): red struck fee, bold "Waived".
+            // Plain row like the others (Tom, 2026-12-08): red struck fee, then "Waived".
             <div className="flex justify-between gap-3">
               <dt>Onboarding</dt>
-              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}<strong className="font-bold">Waived</strong></dd>
+              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
             </div>
           )}
           {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(row.price)}</dd></div>)}
@@ -282,7 +282,7 @@ export default function ProposalPaymentPlan({
                     <dt>{name}</dt>
                     <dd className="text-right">
                       {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
-                      {activeCleanupDiscount ? <strong className="font-bold">{fmt(cleanupDueNow)}</strong> : fmt(cleanupDueNow)}
+                      {fmt(cleanupDueNow)}
                     </dd>
                   </div>
                   {period ? <p className="text-xs text-slate-500">{period}</p> : null}
@@ -291,9 +291,9 @@ export default function ProposalPaymentPlan({
             })()
           ) : null}
           {selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(selectedOneTimeTotal)}</dd></div> : null}
-          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd className="font-bold">{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
-          {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
-          {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
+          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
+          {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
+          {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
           <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
