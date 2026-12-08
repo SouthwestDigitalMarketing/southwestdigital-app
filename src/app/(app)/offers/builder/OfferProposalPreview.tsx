@@ -773,16 +773,6 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
     );
     return (
       <li>
-        {/* The tag gets its own line, free to run to the end of the row. */}
-        {tagLabel ? (
-          <div className="mb-1 flex items-center gap-1.5">
-            <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
-              {onToggle ? <span className="h-4 w-4 shrink-0" /> : null}
-              <span className="inline-flex w-3.5 shrink-0" />
-            </span>
-            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span>
-          </div>
-        ) : null}
         <div className="flex items-start justify-between gap-3">
           <span className="inline-flex items-start gap-1.5">
             <span className="inline-flex h-6 items-center gap-1.5">{controls}</span>
@@ -809,6 +799,16 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
             </span>
           <span className="text-xs text-slate-500">{row.periodLabel ?? period}</span>
         </div>
+        {/* The tag goes under the period (Tom, 2026-12-08), on its own line, free to run to the end of the row. */}
+        {tagLabel ? (
+          <div className="mt-1 flex items-center gap-1.5">
+            <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
+              {onToggle ? <span className="h-4 w-4 shrink-0" /> : null}
+              <span className="inline-flex w-3.5 shrink-0" />
+            </span>
+            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span>
+          </div>
+        ) : null}
       </li>
     );
   }
