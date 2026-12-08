@@ -2754,7 +2754,7 @@ function OfferProposalPreviewView({
                       )}
                                             {stagedServices && chosenPlanId === id && optionalCleanup.length > 0 && servicesStage !== "plan" && catchUpSlot
                         ? createPortal(
-                          <div className="mx-auto mt-10 max-w-2xl">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-2xl flex-col justify-center py-10">
                             <button
                               type="button"
                               onClick={() => goToServicesStage("plan")}
@@ -2821,7 +2821,7 @@ function OfferProposalPreviewView({
                         : null}
 {stagedServices && chosenPlanId === id && (servicesStage === "addons" || servicesStage === "total") && addOnsSlot
                         ? createPortal(
-                          <div className="mx-auto mt-10 max-w-2xl">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-2xl flex-col justify-center py-10">
                             <button
                               type="button"
                               onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "plan")}
@@ -2896,7 +2896,7 @@ function OfferProposalPreviewView({
                         : null}
                       {stagedServices && chosenPlanId === id && servicesStage === "total" && totalSlot
                         ? createPortal(
-                          <div className="mx-auto mt-8 max-w-2xl">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-2xl flex-col justify-center py-10">
                             <button
                               type="button"
                               onClick={() => goToServicesStage("addons")}
@@ -2961,11 +2961,12 @@ function OfferProposalPreviewView({
                   );
                 })}
               </div>
+              {/* Each step fills the screen so the next one does not peek in (Tom, 2026-12-08). */}
               {stagedServices ? (
                 <>
-                  <div ref={catchUpSlotRef} className="scroll-mt-6" />
-                  <div ref={addOnsSlotRef} className="scroll-mt-6" />
-                  <div ref={totalSlotRef} className="scroll-mt-6" />
+                  <div ref={catchUpSlotRef} />
+                  <div ref={addOnsSlotRef} />
+                  <div ref={totalSlotRef} />
                 </>
               ) : null}
 
