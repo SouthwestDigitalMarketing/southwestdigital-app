@@ -246,9 +246,10 @@ export default function ProposalPaymentPlan({
           {onboardingFee > 0 ? (
             <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
           ) : (
-            <div className="flex items-center justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800">
-              <dt>{"Onboarding"}</dt>
-              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 font-normal text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
+            // Plain row like the others (Tom, 2026-12-08): red struck fee, bold "Waived".
+            <div className="flex justify-between gap-3">
+              <dt>Onboarding</dt>
+              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}<strong className="font-bold">Waived</strong></dd>
             </div>
           )}
           {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(row.price)}</dd></div>)}
