@@ -43,6 +43,7 @@ import {
   ChevronRight,
   CircleHelp,
   Clock,
+  TriangleAlert,
   LineChart,
   Pencil,
   Play,
@@ -773,13 +774,8 @@ const PACKAGE_CARD_SHADOW = "0 10px 30px -8px rgba(15, 23, 42, 0.18), 0 2px 6px 
 
 // The catch-up as one selectable tile (Tom, 2026-12-08: "what would Apple do?"):
 // a plain-English title and period, one big price, the math as a short receipt,
-// and the deadline on its own line. The whole tile is the checkbox.
-function CatchUpTile({ row, selected, onToggle, accent }: {
-  row: ServiceRow;
-  selected: boolean;
-  onToggle: (checked: boolean) => void;
-  accent: TierColor;
-}) {
+// and the deadline on its own line. The yes/no choice sits under it.
+function CatchUpTile({ row, accent }: { row: ServiceRow; accent: TierColor }) {
   const math = row.catchUpMath;
   const gross = math ? math.months * math.monthlyRate : (row.originalPrice ?? row.price);
   const net = row.price * row.quantity;
@@ -787,24 +783,13 @@ function CatchUpTile({ row, selected, onToggle, accent }: {
   const year = /^(\d{4})/.exec(row.serviceName)?.[1];
   const summary = row.note?.split(". ")[0];
   return (
-    <li className="pb-2">
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={selected}
-        onClick={() => onToggle(!selected)}
-        className={`w-full rounded-2xl border-2 p-5 text-left transition ${selected ? "" : "border-slate-200 bg-white hover:border-slate-300"}`}
-        style={selected ? { borderColor: accent.background, backgroundColor: `color-mix(in srgb, ${accent.background} 6%, white)` } : undefined}
+    <li>
+      <div
+        className="rounded-2xl border-2 p-5"
+        style={{ borderColor: accent.background, backgroundColor: `color-mix(in srgb, ${accent.background} 6%, white)` }}
       >
-        <div className="flex items-start gap-4">
-          <span
-            aria-hidden="true"
-            className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${selected ? "" : "border-slate-300 bg-white"}`}
-            style={selected ? { backgroundColor: accent.background, borderColor: accent.background, color: accent.foreground } : undefined}
-          >
-            {selected ? <Check strokeWidth={3} className="h-4 w-4" /> : null}
-          </span>
-          <div className="min-w-0 flex-1">
+        <div>
+          <div className="min-w-0">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xl font-bold text-slate-900">{year ? `Catch up ${year}` : row.serviceName}</p>
@@ -842,7 +827,7 @@ function CatchUpTile({ row, selected, onToggle, accent }: {
             ) : null}
           </div>
         </div>
-      </button>
+      </div>
     </li>
   );
 }
@@ -2739,16 +2724,46 @@ function OfferProposalPreviewView({
                             </div>
                             <div className="p-5">
                               <ul className="space-y-3 text-base text-slate-700">
-                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} />)}
+                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} />)}
                               </ul>
-                              <button
-                                type="button"
-                                onClick={() => goToServicesStage("addons")}
-                                className="mt-4 w-full rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95"
-                                style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
-                              >
-                                Continue
-                              </button>
+                              {/* Two big answers instead of a checkbox (Tom, 2026-12-08); "No" names the cost of skipping. */}
+                              {(() => {
+                                const answer = (yes: boolean) => {
+                                  setCleanupSelections((prev) => ({
+                                    ...prev,
+                                    ...Object.fromEntries(optionalCleanup.map((row) => [cleanupKey(id, row.cleanupPeriodKey!), yes])),
+                                  }));
+                                  goToServicesStage("addons");
+                                };
+                                const catchUpTotal = optionalCleanup.reduce((sum, row) => sum + row.price * row.quantity, 0);
+                                const coveredUntil = nextMonthAfterCleanup(cleanupPeriods) ?? "my start date";
+                                return (
+                                  <div className="mt-5 space-y-3">
+                                    <button
+                                      type="button"
+                                      onClick={() => answer(true)}
+                                      className="w-full rounded-xl border px-5 py-4 text-left transition hover:brightness-105 active:translate-y-px active:brightness-95"
+                                      style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                                    >
+                                      <span className="block text-2xl font-bold leading-8">Yes, catch up my books</span>
+                                      <span className="block text-base opacity-90">{fmt(catchUpTotal)} today · accurate books before tax season</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => answer(false)}
+                                      className="flex w-full items-start gap-3 rounded-xl border border-slate-300 bg-white px-5 py-4 text-left text-slate-600 transition hover:border-slate-400 hover:bg-slate-50"
+                                    >
+                                      <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                                      <span>
+                                        <span className="block text-lg font-semibold text-slate-700">No, I&apos;ll take responsibility for any errors before {coveredUntil}</span>
+                                        <span className="block text-base">
+                                          My books stay as they are{optionalCleanup[0]?.catchUpDiscount ? `, and I give up the ${optionalCleanup[0].catchUpDiscount.percentLabel} catch-up price` : ""}.
+                                        </span>
+                                      </span>
+                                    </button>
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </section>
                           </div>,
