@@ -823,13 +823,13 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
   return (
     <li>
       <div
-        className="overflow-hidden rounded-2xl border-2 p-5"
+        className="overflow-hidden rounded-2xl border-2 px-5 py-[clamp(0.75rem,2vh,1.25rem)]"
         style={{ borderColor: accent.background, backgroundColor: `color-mix(in srgb, ${accent.background} 6%, white)` }}
       >
         {/* Deadline as a centered banner across the top of the tile, with a live
             countdown (Tom, 2026-12-08). */}
         {deal?.endsLabel ? (
-          <div className="-mx-5 -mt-5 mb-4 border-b border-amber-200 bg-amber-100 px-5 py-3 text-center text-amber-900">
+          <div className="-mx-5 -mt-[clamp(0.75rem,2vh,1.25rem)] mb-[clamp(0.5rem,1.6vh,1rem)] border-b border-amber-200 bg-amber-100 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-center text-amber-900">
             {/* Say what the offer is, then when it ends (Tom, 2026-12-08). */}
             <p className="text-lg font-bold">{deal.name}: {deal.percentLabel} your {year ? `${year} ` : ""}catch-up</p>
             <p className="mt-0.5 text-base">
@@ -854,7 +854,7 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
                 <p className="mt-0.5 text-base text-slate-600">{row.periodLabel}{math ? ` · ${math.months} ${math.months === 1 ? "month" : "months"}` : ""}</p>
               </div>
             </div>
-            <dl className="mt-4 space-y-1.5 border-t border-slate-200 pt-4 text-base">
+            <dl className="mt-[clamp(0.5rem,1.6vh,1rem)] space-y-1.5 border-t border-slate-200 pt-[clamp(0.5rem,1.6vh,1rem)] text-base">
               {math ? (
                 <div className="flex justify-between gap-3 text-slate-700">
                   <dt>{math.months} months × {fmt(math.monthlyRate)}</dt>
@@ -2403,7 +2403,7 @@ function OfferProposalPreviewView({
                 />
               ) : null}
               {/* "Go back" sits on the heading's line, at the left (Tom, 2026-12-08). */}
-              <div className="relative mb-5 text-center">
+              <div className="relative mb-[clamp(0.75rem,2vh,1.25rem)] text-center">
                 <button
                   type="button"
                   onClick={() => setStep(0)}
@@ -2423,7 +2423,7 @@ function OfferProposalPreviewView({
               ) : null}
 
               {/* Billing: two tabs (all screen sizes) */}
-              <div className="relative mx-auto mb-3 max-w-2xl">
+              <div className="relative mx-auto mb-[clamp(0.5rem,1.6vh,0.75rem)] max-w-2xl">
                 {editMode && onEdit ? (
                   <PreviewEditButton
                     label="Edit annual pricing discount"
@@ -2442,7 +2442,7 @@ function OfferProposalPreviewView({
                         aria-selected={active}
                         onClick={() => setHasTwelveMonthAgreement(annual)}
                         // Annual is green so the saving stands out (Tom, 2026-12-08).
-                        className={`rounded-xl px-3 py-2.5 transition ${
+                        className={`rounded-xl px-3 py-[clamp(0.375rem,1.2vh,0.625rem)] transition ${
                           annual
                             ? (active ? "bg-emerald-600 text-white shadow-sm" : "text-emerald-700 hover:bg-emerald-50")
                             : (active ? "bg-white shadow-sm" : "text-slate-500")
@@ -2552,7 +2552,7 @@ function OfferProposalPreviewView({
                       <button
                         type="button"
                         onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
-                        className={`-mx-2 flex w-[calc(100%+1rem)] items-start gap-1.5 rounded-md px-2 py-1 text-left transition hover:bg-emerald-100 hover:text-emerald-900 hover:underline hover:decoration-emerald-600 hover:underline-offset-4 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600"}`}
+                        className={`-mx-2 flex w-[calc(100%+1rem)] items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 hover:underline hover:decoration-emerald-600 hover:underline-offset-4 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600"}`}
                       >
                         <CircleHelp aria-hidden="true" className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${emphasized ? "text-emerald-600" : "text-slate-400"}`} />
                         <span>
@@ -2571,7 +2571,7 @@ function OfferProposalPreviewView({
                       {/* Card header + service level (one grid row so the cards stay aligned) */}
                       <div>
                         {/* Header in the package color (Tom, 2026-12-08). */}
-                        <div className="p-5" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                        <div className="px-5 py-[clamp(0.75rem,2vh,1.25rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                         <div className="flex items-start justify-between gap-4">
                           <div>
                             <div className="flex items-center gap-2">
@@ -2604,7 +2604,7 @@ function OfferProposalPreviewView({
                         </div>
                         </div>
                         <section className="border-t border-slate-200">
-                          <div className="space-y-3 px-5 py-4">
+                          <div className="space-y-[clamp(0.375rem,1.2vh,0.75rem)] px-5 py-[clamp(0.5rem,1.8vh,1rem)]">
                             {supportRows.length > 0 ? supportRows.map((row) => (
                               <div key={row.id} aria-label={`${option.name} support level`} className="pl-3">
                                 <p className="flex items-center gap-2 text-base font-semibold text-slate-900">
@@ -2621,7 +2621,7 @@ function OfferProposalPreviewView({
                                 })()}</p> : null}
                                 {/* Response promise, not a guarantee: no remedy to define (Tom, 2026-12-08). */}
                                 {SERVICE_LEVEL_COPY[row.serviceName] ? (
-                                  <p className="mt-2 inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-1.5 text-base text-emerald-900">
+                                  <p className="mt-[clamp(0.25rem,1vh,0.5rem)] inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-[clamp(0.25rem,0.8vh,0.375rem)] text-base text-emerald-900">
                                     <ShieldCheck aria-hidden="true" className="h-5 w-5 shrink-0 text-emerald-700" />
                                     <span><span className="font-semibold">Our response promise:</span> {SERVICE_LEVEL_COPY[row.serviceName].emphasis}</span>
                                   </p>
@@ -2691,19 +2691,23 @@ function OfferProposalPreviewView({
                       ) : null}
 
                       {/* All included services */}
-                      <section className="mx-3 my-3 overflow-hidden rounded-lg border-2 border-emerald-800 lg:flex-1">
-                        <p className="bg-emerald-100 px-5 py-3 text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
-                        <ul className="space-y-2 pl-8 pr-5 pt-4 pb-3 text-base text-slate-700">
-                          {allIncludedRows.map((row) => renderIncludedRow(row, newAtThisTier.has(row.id)))}
+                      <section className="mx-3 my-[clamp(0.5rem,1.4vh,0.75rem)] overflow-hidden rounded-lg border-2 border-emerald-800 lg:flex-1">
+                        <p className="bg-emerald-100 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
+                        {/* Higher plans name the plan below and list only what they add (Tom, 2026-12-08). */}
+                        {lowerTierId ? (
+                          <p className="px-5 pt-[clamp(0.5rem,1.6vh,1rem)] text-base font-semibold text-slate-800">Everything in {options[lowerTierId].name}, plus:</p>
+                        ) : null}
+                        <ul className={`space-y-[clamp(0.125rem,0.8vh,0.5rem)] pl-8 pr-5 pb-[clamp(0.5rem,1.2vh,0.75rem)] text-base text-slate-700 ${lowerTierId ? "pt-[clamp(0.25rem,0.8vh,0.5rem)]" : "pt-[clamp(0.5rem,1.6vh,1rem)]"}`}>
+                          {(lowerTierId ? allIncludedRows.filter((row) => newAtThisTier.has(row.id)) : allIncludedRows).map((row) => renderIncludedRow(row, newAtThisTier.has(row.id)))}
                         </ul>
                       </section>
 
                       {stagedServices ? (
-                        <div className="border-t border-slate-200 p-5">
+                        <div className="border-t border-slate-200 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
                           <button
                             type="button"
                             onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "addons", id)}
-                            className="w-full rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95"
+                            className="w-full rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95"
                             style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                           >
                             {chosenPlanId === id && servicesStage !== "plan" ? `${option.name} chosen ✓` : `Choose ${option.name}`}
@@ -2761,7 +2765,7 @@ function OfferProposalPreviewView({
                       )}
                                             {stagedServices && chosenPlanId === id && optionalCleanup.length > 0 && servicesStage !== "plan" && catchUpSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-2xl flex-col justify-center py-10">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
                               type="button"
                               onClick={() => goToServicesStage("plan")}
@@ -2772,11 +2776,11 @@ function OfferProposalPreviewView({
                               Back to plans
                             </button>
                           <section aria-label="Catch-up" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of 4</p>
                               <h2 className="text-2xl font-bold">Catch up your books</h2>
                             </div>
-                            <div className="p-5">
+                            <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               <ul className="space-y-3 text-base text-slate-700">
                                 {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} onDetails={() => setServiceDetail({ name: catchUpTitle(row), description: getTooltip(row) })} />)}
                               </ul>
@@ -2794,11 +2798,11 @@ function OfferProposalPreviewView({
                                 // "December 2026" -> "December 1, 2026": the takeover date for opening balances.
                                 const takeoverDate = coveredUntil.replace(/^([A-Za-z]+) (\d{4})$/, "$1 1, $2");
                                 return (
-                                  <div className="mt-5 space-y-3">
+                                  <div className="mt-[clamp(0.5rem,1.6vh,1.25rem)] space-y-[clamp(0.5rem,1.2vh,0.75rem)]">
                                     <button
                                       type="button"
                                       onClick={() => answer(true)}
-                                      className="w-full rounded-xl border px-5 py-4 text-left transition hover:brightness-105 active:translate-y-px active:brightness-95"
+                                      className="w-full rounded-xl border px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left transition hover:brightness-105 active:translate-y-px active:brightness-95"
                                       style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                     >
                                       <span className="block text-2xl font-bold leading-8">Yes, catch up my books</span>
@@ -2807,7 +2811,7 @@ function OfferProposalPreviewView({
                                     <button
                                       type="button"
                                       onClick={() => answer(false)}
-                                      className="flex w-full items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50/60 px-5 py-4 text-left text-slate-600 transition hover:border-red-300 hover:border-l-red-600 hover:bg-red-50"
+                                      className="flex w-full items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50/60 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left text-slate-600 transition hover:border-red-300 hover:border-l-red-600 hover:bg-red-50"
                                     >
                                       <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
                                       <span>
@@ -2828,7 +2832,7 @@ function OfferProposalPreviewView({
                         : null}
 {stagedServices && chosenPlanId === id && (servicesStage === "addons" || servicesStage === "total") && addOnsSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-2xl flex-col justify-center py-10">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
                               type="button"
                               onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "plan")}
@@ -2839,11 +2843,11 @@ function OfferProposalPreviewView({
                               {optionalCleanup.length ? "Back to catch-up" : "Back to plans"}
                             </button>
                           <section aria-label="Add-ons" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 3 : 2} of {optionalCleanup.length ? 4 : 3}</p>
                               <h2 className="text-2xl font-bold">Add-ons for {option.name}</h2>
                             </div>
-                            <div className="p-5">
+                            <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               {optionalOneTimeRows.length ? (
                                 <>
                                 <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
@@ -2903,7 +2907,7 @@ function OfferProposalPreviewView({
                         : null}
                       {stagedServices && chosenPlanId === id && servicesStage === "total" && totalSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-2xl flex-col justify-center py-10">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
                               type="button"
                               onClick={() => goToServicesStage("addons")}
@@ -2914,11 +2918,11 @@ function OfferProposalPreviewView({
                               Back to add-ons
                             </button>
                           <section aria-label="Your total" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 4 : 3} of {optionalCleanup.length ? 4 : 3}</p>
                               <h2 className="text-2xl font-bold">Your pricing · {option.name}</h2>
                             </div>
-                            <div className="p-5">
+                            <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               <ProposalPaymentPlan totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
