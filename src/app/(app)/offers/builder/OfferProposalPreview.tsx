@@ -2198,7 +2198,7 @@ function OfferProposalPreviewView({
 
           {/* Step 1 — Services */}
           {step === 1 && (
-            <div className={`relative ${embedded ? "" : "pb-40"}`}>
+            <div className={`relative ${embedded ? "" : "pb-40 lg:pb-12"}`}>
               {editMode && onEdit ? (
                 <PreviewEditButton
                   label="Edit package services and options"
@@ -2250,14 +2250,15 @@ function OfferProposalPreviewView({
               </div>
 
               {/* Mobile package tabs above the cards; a slim copy also rides in the bottom bar */}
-              <MobilePackageTabs className="mx-auto mb-4 max-w-2xl" options={options} activeId={activePackageId} discountMultiplier={recurringDiscountMultiplier}
+              <MobilePackageTabs className="mx-auto mb-4 max-w-2xl lg:hidden" options={options} activeId={activePackageId} discountMultiplier={recurringDiscountMultiplier}
                 tierColors={tierColors} inkColor={inkColor} onSelect={showPackage} />
 
-              {/* Package cards: one in view at a time, swipeable, driven by the package tabs */}
+              {/* Package cards: one in view at a time, swipeable, driven by the package tabs.
+                  Desktop shows all three side by side (Tom, 2026-12-08: tabs went unnoticed). */}
               <div
                 ref={packageCarouselRef}
                 onScroll={syncActivePackageFromSwipe}
-                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-2 [scrollbar-width:none]">
+                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-2 [scrollbar-width:none] lg:grid lg:max-w-7xl lg:grid-cols-3 lg:overflow-visible lg:snap-none">
                 {optionMeta.map(({ id, serviceLevel }) => {
                   const option = options[id];
                   const selected = selectedOptionId === id;
@@ -2500,7 +2501,7 @@ function OfferProposalPreviewView({
                             paymentStatus === "succeeded" && !selected
                               ? "mt-4 w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-400 transition disabled:cursor-not-allowed"
                               : "mt-4 w-full rounded-lg border px-4 py-3 text-base font-bold transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
-                          }${showMobileSelectBar ? " hidden" : ""}`}
+                          }${showMobileSelectBar ? " hidden lg:block" : ""}`}
                           style={paymentStatus === "succeeded" && !selected ? undefined : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground }}
                         >
                           {paymentStatus === "succeeded"
@@ -2508,7 +2509,7 @@ function OfferProposalPreviewView({
                             : selectionSubmittingId === id ? "Saving selection…" : `Select ${option.name}`}
                         </button>
                         {urgencyOffer.active ? (
-                          <p className={`mt-2 text-center text-xs font-medium text-slate-500${showMobileSelectBar ? " hidden" : ""}`}>{urgencyOffer.ctaHint}</p>
+                          <p className={`mt-2 text-center text-xs font-medium text-slate-500${showMobileSelectBar ? " hidden lg:block" : ""}`}>{urgencyOffer.ctaHint}</p>
                         ) : null}
                       </div>
                     </section>
@@ -2535,7 +2536,7 @@ function OfferProposalPreviewView({
 
               {/* Mobile checkout bar: what's due today for the package in view, and its Select button */}
               {showMobileSelectBar ? (
-                <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur">
+                <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden border-t border-slate-200 bg-white/95 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur">
                   <MobilePackageTabs compact className="mx-auto mb-2 max-w-2xl" options={options} activeId={activePackageId} discountMultiplier={recurringDiscountMultiplier}
                     tierColors={tierColors} inkColor={inkColor} onSelect={showPackage} />
                   <div className="mx-auto flex max-w-2xl items-center gap-3">
