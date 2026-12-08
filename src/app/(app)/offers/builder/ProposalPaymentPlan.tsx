@@ -242,7 +242,7 @@ export default function ProposalPaymentPlan({
               <dt>{cleanupLabel?.trim() || "Catch-up"}</dt>
               <dd>
                 {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
-                {fmt(cleanupDueNow)}
+                {activeCleanupDiscount ? <strong className="font-bold">{fmt(cleanupDueNow)}</strong> : fmt(cleanupDueNow)}
                 {activeCleanupDiscount ? <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span> : null}
               </dd>
             </div>
@@ -294,7 +294,7 @@ export default function ProposalPaymentPlan({
         <dl className="mt-3 space-y-2">
           <div className="flex justify-between gap-3">
             <dt>Monthly service</dt>
-            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{discountFactor < 1 ? <strong className="font-bold">{fmt(recurringMonthlyTotal)}/month</strong> : `${fmt(recurringMonthlyTotal)}/month`}</dd>
           </div>
           {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
           <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
