@@ -853,10 +853,6 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
                 </button>
                 <p className="mt-0.5 text-base text-slate-600">{row.periodLabel}{math ? ` · ${math.months} ${math.months === 1 ? "month" : "months"}` : ""}</p>
               </div>
-              <div className="shrink-0 text-right">
-                <p className="text-2xl font-bold leading-8 text-slate-900">{fmt(net)}</p>
-                {deal ? <p className="text-sm font-semibold text-emerald-700">{deal.percentLabel}</p> : null}
-              </div>
             </div>
             <dl className="mt-4 space-y-1.5 border-t border-slate-200 pt-4 text-base">
               {math ? (
