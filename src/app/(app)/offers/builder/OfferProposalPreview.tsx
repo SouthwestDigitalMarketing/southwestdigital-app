@@ -42,6 +42,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Clock,
   LineChart,
   Pencil,
   Play,
@@ -120,7 +121,7 @@ import type {
 import { type PublicPerTransactionWhy } from "@/lib/quotes/packagePricing";
 import { resolveProposalPackageName } from "./proposalPackageNames";
 import { includedServicePackages, proposalServiceAddOns, serviceIsApplicable } from "@/lib/quotes/proposalServices";
-import { applyCleanupDiscount, cleanupDiscountTag, readCleanupDiscount, type CleanupDiscount } from "@/lib/quotes/cleanupDiscount";
+import { applyCleanupDiscount, cleanupDiscountTag, formatCleanupDiscountPercent, readCleanupDiscount, type CleanupDiscount } from "@/lib/quotes/cleanupDiscount";
 
 type CloudflareStreamEvent = "play" | "pause" | "ended" | "loadeddata" | "canplay";
 
@@ -236,6 +237,8 @@ type ServiceRow = {
   periodLabel?: string;
   /** Catch-up rows: the math behind the price, shown under the period (Tom, 2026-12-08). */
   catchUpMath?: { months: number; monthlyRate: number };
+  /** Catch-up rows with a discount: its parts, for the catch-up tile. */
+  catchUpDiscount?: { name: string; percentLabel: string; endsLabel: string | null };
   platformTag?: "QBO" | "Stessa" | "Sage";
   required?: boolean;
   /**
@@ -622,6 +625,14 @@ function buildCleanupRows(
               price: applyCleanupDiscount(maintainMonthly * periodMonthCount(period), discount).net,
               originalPrice: maintainMonthly * periodMonthCount(period),
               discountTag: cleanupDiscountTag(discount),
+              catchUpDiscount: {
+                // "Pre-holiday special: start monthly bookkeeping in December" -> "Pre-holiday special".
+                name: discount.label.split(":")[0].trim(),
+                percentLabel: `${formatCleanupDiscountPercent(discount.percent)}% off`,
+                endsLabel: discount.expires
+                  ? new Date(`${discount.expires}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })
+                  : null,
+              },
             }
           : {}),
         note: isPrior
@@ -759,6 +770,82 @@ const SELECT_BUTTON_DEPTH = {
 
 // No border on the package cards, just a soft shadow (Tom, 2026-12-08); a selected card adds a 2px ring.
 const PACKAGE_CARD_SHADOW = "0 10px 30px -8px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.06)";
+
+// The catch-up as one selectable tile (Tom, 2026-12-08: "what would Apple do?"):
+// a plain-English title and period, one big price, the math as a short receipt,
+// and the deadline on its own line. The whole tile is the checkbox.
+function CatchUpTile({ row, selected, onToggle, accent }: {
+  row: ServiceRow;
+  selected: boolean;
+  onToggle: (checked: boolean) => void;
+  accent: TierColor;
+}) {
+  const math = row.catchUpMath;
+  const gross = math ? math.months * math.monthlyRate : (row.originalPrice ?? row.price);
+  const net = row.price * row.quantity;
+  const deal = row.catchUpDiscount;
+  const year = /^(\d{4})/.exec(row.serviceName)?.[1];
+  const summary = row.note?.split(". ")[0];
+  return (
+    <li className="pb-2">
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={selected}
+        onClick={() => onToggle(!selected)}
+        className={`w-full rounded-2xl border-2 p-5 text-left transition ${selected ? "" : "border-slate-200 bg-white hover:border-slate-300"}`}
+        style={selected ? { borderColor: accent.background, backgroundColor: `color-mix(in srgb, ${accent.background} 6%, white)` } : undefined}
+      >
+        <div className="flex items-start gap-4">
+          <span
+            aria-hidden="true"
+            className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${selected ? "" : "border-slate-300 bg-white"}`}
+            style={selected ? { backgroundColor: accent.background, borderColor: accent.background, color: accent.foreground } : undefined}
+          >
+            {selected ? <Check strokeWidth={3} className="h-4 w-4" /> : null}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xl font-bold text-slate-900">{year ? `Catch up ${year}` : row.serviceName}</p>
+                <p className="mt-0.5 text-base text-slate-600">{row.periodLabel}{math ? ` · ${math.months} ${math.months === 1 ? "month" : "months"}` : ""}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-2xl font-bold leading-8 text-slate-900">{fmt(net)}</p>
+                {deal ? <p className="text-sm font-semibold text-emerald-700">{deal.percentLabel}</p> : null}
+              </div>
+            </div>
+            {summary ? <p className="mt-3 text-base leading-7 text-slate-600">{summary}.</p> : null}
+            <dl className="mt-4 space-y-1.5 border-t border-slate-200 pt-4 text-base">
+              {math ? (
+                <div className="flex justify-between gap-3 text-slate-700">
+                  <dt>{math.months} months × {fmt(math.monthlyRate)}</dt>
+                  <dd>{fmt(gross)}</dd>
+                </div>
+              ) : null}
+              {deal && gross > net ? (
+                <div className="flex justify-between gap-3 text-emerald-700">
+                  <dt>{deal.name} · {deal.percentLabel}</dt>
+                  <dd>−{fmt(gross - net)}</dd>
+                </div>
+              ) : null}
+              <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold text-slate-900">
+                <dt>Your price</dt>
+                <dd>{fmt(net)}</dd>
+              </div>
+            </dl>
+            {deal?.endsLabel ? (
+              <p className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+                <Clock aria-hidden="true" className="h-4 w-4" />
+                Offer ends {deal.endsLabel}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </button>
+    </li>
+  );
+}
 
 function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected = false, priceSuffix = "", originalPrice, waivedLabel }: {
   row: ServiceRow;
@@ -2649,7 +2736,7 @@ function OfferProposalPreviewView({
                                 <>
                                 <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
                                 <ul className="space-y-3 pl-3 text-base text-slate-700">
-                                {optionalCleanup.map((row) => <ServiceLine key={row.id} row={row} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} showPriceWhenUnselected />)}
+                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} />)}
                                 {optionalOneTimeRows.map((row) => (
                                   <ServiceLine
                                     key={row.id}
