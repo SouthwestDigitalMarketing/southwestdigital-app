@@ -2584,9 +2584,6 @@ function OfferProposalPreviewView({
                             ? (selected ? "Selected & Paid" : "Not selected")
                             : selectionSubmittingId === id ? "Saving selection…" : `Select ${option.name}`}
                         </button>
-                        {urgencyOffer.active ? (
-                          <p className={`mt-2 text-center text-xs font-medium text-slate-500${showMobileSelectBar ? " hidden lg:block" : ""}`}>{urgencyOffer.ctaHint}</p>
-                        ) : null}
                       </div>
                     </section>
                   );
