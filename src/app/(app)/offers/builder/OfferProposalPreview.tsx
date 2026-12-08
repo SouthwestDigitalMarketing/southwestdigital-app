@@ -760,21 +760,33 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
   const stacked = row.cleanupPeriodKey ? /^(.*?) \(([^)]+)\)$/.exec(row.serviceName) : null;
   if (stacked) {
     const [, name, period] = stacked;
+    const controls = (
+      <>
+        {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-4 w-4 shrink-0 accent-brandnavy" /> : null}
+        <TooltipIcon row={row} />
+      </>
+    );
     return (
       <li>
-        <div className="flex items-end justify-between gap-3">
-          <span className="inline-flex items-end gap-1.5">
-            <span className="inline-flex items-center gap-1.5 pb-4">
-              {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-4 w-4 shrink-0 accent-brandnavy" /> : null}
-              <TooltipIcon row={row} />
+        {/* The tag gets its own line, free to run to the end of the row. */}
+        {tagLabel ? (
+          <div className="mb-1 flex items-center gap-1.5">
+            <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
+              {onToggle ? <span className="h-4 w-4 shrink-0" /> : null}
+              <span className="inline-flex w-3.5 shrink-0" />
             </span>
+            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span>
+          </div>
+        ) : null}
+        <div className="flex items-start justify-between gap-3">
+          <span className="inline-flex items-start gap-1.5">
+            <span className="inline-flex h-6 items-center gap-1.5">{controls}</span>
             <span className="flex flex-col items-start">
-              {tagLabel ? <span className="mb-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span> : null}
-              <span className="text-slate-900">{name}</span>
+              <span className="leading-6 text-slate-900">{name}</span>
               <span className="text-xs text-slate-500">{period}</span>
             </span>
           </span>
-          <span className={`shrink-0 pb-4 text-right font-medium ${selected ? "text-slate-900" : "text-slate-400"}`}>
+          <span className={`shrink-0 text-right font-medium leading-6 ${selected ? "text-slate-900" : "text-slate-400"}`}>
             {selected || showPriceWhenUnselected ? (
               showWaivedPrice ? (
                 <>
