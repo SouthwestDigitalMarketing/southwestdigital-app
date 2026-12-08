@@ -2480,7 +2480,9 @@ function OfferProposalPreviewView({
                         </section>
                       </div>
 
-                      {/* Required, one-time and monthly add-ons in one bordered group, like Included (Tom, 2026-12-08). */}
+                      {/* Required, one-time and monthly add-ons in one bordered group, like Included (Tom, 2026-12-08).
+                          The staged flow leaves all of it to steps 2 and 3, so the plan cards skip it. */}
+                      {!stagedServices ? (
                       <div className="mx-3 mt-3 overflow-hidden rounded-lg border-2 border-slate-300">
                       {/* One-time services */}
                       <section className="bg-slate-100">
@@ -2534,6 +2536,7 @@ function OfferProposalPreviewView({
                         </section>
                       ) : null}
                       </div>
+                      ) : null}
 
                       {/* All included services */}
                       <section className="mx-3 my-3 overflow-hidden rounded-lg border-2 border-emerald-800 lg:flex-1">
