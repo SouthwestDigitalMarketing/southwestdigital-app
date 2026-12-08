@@ -36,7 +36,6 @@ import { resolvePreviewCleanupDisplay } from "./previewCleanupPlan";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal, preconnect, preload } from "react-dom";
-import { planSummaryLine } from "./planSummary";
 import {
   BadgeCheck,
   Check,
@@ -3032,13 +3031,6 @@ function OfferProposalPreviewView({
                             <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 4 : 3} of {optionalCleanup.length ? 4 : 3}</p>
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
-                              <p className="mt-0.5 text-base opacity-90">
-                                {planSummaryLine(
-                                  option.name,
-                                  optionalCleanup.filter((row) => cleanupIsSelected(id, row.cleanupPeriodKey!)).map((row) => Number(row.cleanupPeriodKey!.split("-")[0])),
-                                  packageAdditionalOptionRows.filter((row) => !row.required && additionalOptionSelections[id][row.id]).map((row) => row.serviceName),
-                                )}
-                              </p>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               <ProposalPaymentPlan selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
