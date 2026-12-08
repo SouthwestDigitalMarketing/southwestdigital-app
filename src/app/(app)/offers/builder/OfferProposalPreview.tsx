@@ -2800,8 +2800,9 @@ function OfferProposalPreviewView({
                                     <button
                                       type="button"
                                       onClick={() => answer(true)}
-                                      className="w-full rounded-xl border px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left transition hover:brightness-105 active:translate-y-px active:brightness-95"
-                                      style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                                      // Success green, not the plan color (Tom, 2026-12-08): emerald-600, as on the Save pill.
+                                      className="w-full rounded-xl border border-emerald-600 bg-emerald-600 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left text-white transition hover:brightness-105 active:translate-y-px active:brightness-95"
+                                      style={SELECT_BUTTON_DEPTH}
                                     >
                                       <span className="block text-2xl font-bold leading-8">Yes, catch up my books</span>
                                       <span className="block text-base opacity-90">{fmt(catchUpTotal)} today · accurate books before tax season</span>
