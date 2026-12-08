@@ -1,7 +1,6 @@
 "use client";
 
 import { pricingCardServices } from "./pricingCardServices";
-import { orderOptionalAddOns } from "./optionalAddOnOrder";
 import ProposalPaymentPlan from "./ProposalPaymentPlan";
 import HowWeSizedThis from "./HowWeSizedThis";
 import CompanyBundleSummary from "./CompanyBundleSummary";
@@ -2325,7 +2324,7 @@ function OfferProposalPreviewView({
                   const paidOneTime      = effectiveOneTimeRows.filter((r) => r.price > 0);
                   const optionalCleanup  = paidOneTime.filter((r) => r.cleanupPeriodKey);
                   const requiredAddOnRows = packageAdditionalOptionRows.filter((r) => r.required);
-                  const optionalAdditionalRows = orderOptionalAddOns(packageAdditionalOptionRows.filter((r) => !r.required));
+                  const optionalAdditionalRows = packageAdditionalOptionRows.filter((r) => !r.required);
                   const requiredOnboard  = effectiveOneTimeRows.filter((r) => !r.cleanupPeriodKey && isOnboarding(r) && (r.price > 0 || onboardingWaived));
                   const additionalSetup  = paidOneTime.filter((r) => !r.cleanupPeriodKey && !isOnboarding(r) && !packageAdditionalOptionRows.some((addOn) => addOn.id === r.id));
 
