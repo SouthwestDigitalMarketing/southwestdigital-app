@@ -1260,28 +1260,34 @@ function OfferProposalPreviewView({
   // Services step in three stages (Tom, 2026-12-08): choose a plan, then pick
   // one-time add-ons, then see the total and select. Each stage can go back.
   // Object state (never a bare null initial): the staff-preview tests count useState(null) calls.
-  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "addons" | "total"; planId: OptionId | null }>({ stage: "plan", planId: null });
-  const [stageSlots, setStageSlots] = useState<{ addOns: HTMLDivElement | null; total: HTMLDivElement | null }>({ addOns: null, total: null });
+  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null }>({ stage: "plan", planId: null });
+  const [stageSlots, setStageSlots] = useState<{ catchUp: HTMLDivElement | null; addOns: HTMLDivElement | null; total: HTMLDivElement | null }>({ catchUp: null, addOns: null, total: null });
   const { stage: servicesStage, planId: chosenPlanId } = servicesFlow;
-  const { addOns: addOnsSlot, total: totalSlot } = stageSlots;
+  const { catchUp: catchUpSlot, addOns: addOnsSlot, total: totalSlot } = stageSlots;
   const stageScrollPendingRef = useRef(false);
   // Stable ref callbacks: inline ones re-run every render and loop on setState.
+  const catchUpSlotRef = useCallback((el: HTMLDivElement | null) => {
+    setStageSlots((previous) => (previous.catchUp === el ? previous : { ...previous, catchUp: el }));
+  }, []);
   const addOnsSlotRef = useCallback((el: HTMLDivElement | null) => {
     setStageSlots((previous) => (previous.addOns === el ? previous : { ...previous, addOns: el }));
   }, []);
   const totalSlotRef = useCallback((el: HTMLDivElement | null) => {
     setStageSlots((previous) => (previous.total === el ? previous : { ...previous, total: el }));
   }, []);
-  function goToServicesStage(stage: "plan" | "addons" | "total", planId?: OptionId) {
+  function goToServicesStage(stage: "plan" | "catchup" | "addons" | "total", planId?: OptionId) {
     setServicesFlow((previous) => ({ stage, planId: planId ?? previous.planId }));
     stageScrollPendingRef.current = true;
   }
   useEffect(() => {
     if (!stageScrollPendingRef.current) return;
     stageScrollPendingRef.current = false;
-    const target = servicesStage === "addons" ? addOnsSlot : servicesStage === "total" ? totalSlot : packageCarouselRef.current;
+    const target = servicesStage === "catchup" ? catchUpSlot
+      : servicesStage === "addons" ? addOnsSlot
+        : servicesStage === "total" ? totalSlot
+          : packageCarouselRef.current;
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [servicesStage, chosenPlanId, addOnsSlot, totalSlot]);
+  }, [servicesStage, chosenPlanId, catchUpSlot, addOnsSlot, totalSlot]);
   const trackEvent = useProposalTracking({
     enabled: live && livePublic && !isSimulation && !embedded,
     token: proposalToken,
@@ -2657,7 +2663,7 @@ function OfferProposalPreviewView({
                         <div className="border-t border-slate-200 p-5">
                           <button
                             type="button"
-                            onClick={() => goToServicesStage("addons", id)}
+                            onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "addons", id)}
                             className="w-full rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95"
                             style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                           >
@@ -2714,7 +2720,7 @@ function OfferProposalPreviewView({
                         </button>
                       </div>
                       )}
-                      {stagedServices && chosenPlanId === id && servicesStage !== "plan" && addOnsSlot
+                                            {stagedServices && chosenPlanId === id && optionalCleanup.length > 0 && servicesStage !== "plan" && catchUpSlot
                         ? createPortal(
                           <div className="mx-auto mt-10 max-w-2xl">
                             <button
@@ -2726,17 +2732,51 @@ function OfferProposalPreviewView({
                               <ChevronLeft strokeWidth={3} className="h-4 w-4" />
                               Back to plans
                             </button>
+                          <section aria-label="Catch-up" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                            <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of 4</p>
+                              <h2 className="text-2xl font-bold">Catch up your books</h2>
+                            </div>
+                            <div className="p-5">
+                              <ul className="space-y-3 text-base text-slate-700">
+                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} />)}
+                              </ul>
+                              <button
+                                type="button"
+                                onClick={() => goToServicesStage("addons")}
+                                className="mt-4 w-full rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95"
+                                style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                              >
+                                Continue
+                              </button>
+                            </div>
+                          </section>
+                          </div>,
+                          catchUpSlot,
+                        )
+                        : null}
+{stagedServices && chosenPlanId === id && (servicesStage === "addons" || servicesStage === "total") && addOnsSlot
+                        ? createPortal(
+                          <div className="mx-auto mt-10 max-w-2xl">
+                            <button
+                              type="button"
+                              onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "plan")}
+                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                              style={{ color: inkColor }}
+                            >
+                              <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                              {optionalCleanup.length ? "Back to catch-up" : "Back to plans"}
+                            </button>
                           <section aria-label="Add-ons" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
-                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of 3</p>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 3 : 2} of {optionalCleanup.length ? 4 : 3}</p>
                               <h2 className="text-2xl font-bold">Add-ons for {option.name}</h2>
                             </div>
                             <div className="p-5">
-                              {optionalCleanup.length || optionalOneTimeRows.length ? (
+                              {optionalOneTimeRows.length ? (
                                 <>
                                 <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
                                 <ul className="space-y-3 pl-3 text-base text-slate-700">
-                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} />)}
                                 {optionalOneTimeRows.map((row) => (
                                   <ServiceLine
                                     key={row.id}
@@ -2754,7 +2794,7 @@ function OfferProposalPreviewView({
                                 </>
                               ) : null}
                               {optionalMonthlyRows.length > 0 ? (
-                                <div className={optionalCleanup.length || optionalOneTimeRows.length ? "mt-6 border-t border-slate-200 pt-5" : ""}>
+                                <div className={optionalOneTimeRows.length ? "mt-6 border-t border-slate-200 pt-5" : ""}>
                                 <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
                                 <ul className="space-y-3 pl-3 text-base text-slate-700">
                                   {optionalMonthlyRows.map((row) => (
@@ -2773,7 +2813,7 @@ function OfferProposalPreviewView({
                                 </ul>
                                 </div>
                               ) : null}
-                              {!optionalCleanup.length && !optionalOneTimeRows.length && !optionalMonthlyRows.length ? <p className="text-sm text-slate-600">No add-ons for this plan.</p> : null}
+                              {!optionalOneTimeRows.length && !optionalMonthlyRows.length ? <p className="text-base text-slate-600">No add-ons for this plan.</p> : null}
                               <div className="mt-6 flex gap-3">
                                 <button
                                   type="button"
@@ -2804,7 +2844,7 @@ function OfferProposalPreviewView({
                             </button>
                           <section aria-label="Your total" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
-                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 3 of 3</p>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 4 : 3} of {optionalCleanup.length ? 4 : 3}</p>
                               <h2 className="text-2xl font-bold">Your pricing · {option.name}</h2>
                             </div>
                             <div className="p-5">
@@ -2859,6 +2899,7 @@ function OfferProposalPreviewView({
               </div>
               {stagedServices ? (
                 <>
+                  <div ref={catchUpSlotRef} className="scroll-mt-6" />
                   <div ref={addOnsSlotRef} className="scroll-mt-6" />
                   <div ref={totalSlotRef} className="scroll-mt-6" />
                 </>
