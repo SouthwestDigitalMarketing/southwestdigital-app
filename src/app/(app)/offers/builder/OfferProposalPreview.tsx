@@ -879,8 +879,10 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
   );
 }
 
-function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected = false, priceSuffix = "", originalPrice, waivedLabel }: {
+function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected = false, priceSuffix = "", originalPrice, waivedLabel, onDetails }: {
   row: ServiceRow;
+  /** When set, the ? icon and name are one button that opens the detail modal (Tom, 2026-12-08). */
+  onDetails?: () => void;
   selected?: boolean;
   onToggle?: (checked: boolean) => void;
   showPriceWhenUnselected?: boolean;
@@ -960,8 +962,21 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
       <div className="flex justify-between gap-3">
         <span className="inline-flex items-center gap-1.5">
           {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-5 w-5 shrink-0 accent-brandnavy" /> : null}
-          <TooltipIcon row={row} />
-          <span className="text-slate-900">{row.serviceName}</span>
+          {onDetails ? (
+            <button
+              type="button"
+              onClick={onDetails}
+              className="-mx-1 inline-flex items-center gap-1.5 rounded-md px-1 text-left text-slate-900 transition hover:bg-slate-100 hover:underline hover:underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            >
+              <CircleHelp aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
+              {row.serviceName}
+            </button>
+          ) : (
+            <>
+              <TooltipIcon row={row} />
+              <span className="text-slate-900">{row.serviceName}</span>
+            </>
+          )}
           {tagLabel ? <span className="shrink-0 rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span> : null}
           {row.platformTag && !row.cleanupPeriodKey ? <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brandnavy">{row.platformTag}</span> : null}
         </span>
@@ -2864,6 +2879,7 @@ function OfferProposalPreviewView({
                                     }))}
                                     showPriceWhenUnselected={row.price > 0}
                                     priceSuffix={row.price > 0 ? " one time" : undefined}
+                                      onDetails={() => setServiceDetail({ name: row.serviceName, description: getTooltip(row) })}
                                   />
                                 ))}
                               </ul>
@@ -2884,6 +2900,7 @@ function OfferProposalPreviewView({
                                       }))}
                                       showPriceWhenUnselected={row.price > 0}
                                       priceSuffix={row.price > 0 ? "/mo" : undefined}
+                                      onDetails={() => setServiceDetail({ name: row.serviceName, description: getTooltip(row) })}
                                     />
                                   ))}
                                 </ul>
