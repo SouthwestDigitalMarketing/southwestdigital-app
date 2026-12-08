@@ -846,7 +846,7 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
                 <button
                   type="button"
                   onClick={onDetails}
-                  className="-mx-2 inline-flex items-center gap-2 rounded-md px-2 py-0.5 text-left text-xl font-bold text-slate-900 transition hover:bg-white hover:underline hover:underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                  className="-mx-2 inline-flex items-center gap-2 rounded-md px-2 py-0.5 text-left text-xl font-bold text-slate-900 transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                 >
                   <CircleHelp aria-hidden="true" className="h-5 w-5 text-slate-400" />
                   {title}
@@ -968,7 +968,7 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
           onClick={onDetails}
           className="group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-1.5 py-1 text-left transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
         >
-          <span className="inline-flex items-center gap-1.5 text-slate-900 group-hover:underline group-hover:underline-offset-4">
+          <span className="inline-flex items-center gap-1.5 text-slate-900">
             <CircleHelp aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
             {row.serviceName}
           </span>
@@ -2574,7 +2574,7 @@ function OfferProposalPreviewView({
                       <button
                         type="button"
                         onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
-                        className={`-mx-2 flex w-[calc(100%+1rem)] items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 hover:underline hover:decoration-emerald-600 hover:underline-offset-4 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600"}`}
+                        className={`-mx-2 flex w-[calc(100%+1rem)] items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600"}`}
                       >
                         <CircleHelp aria-hidden="true" className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${emphasized ? "text-emerald-600" : "text-slate-400"}`} />
                         <span>
