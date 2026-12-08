@@ -611,7 +611,7 @@ function buildCleanupRows(
         serviceName: `${period.year} Catch-Up (${range})`,
         periodLabel: period.startMonth === period.endMonth
           ? `${MONTH_NAMES[period.startMonth - 1]} ${period.year}`
-          : `${MONTH_NAMES[period.startMonth - 1]} through ${MONTH_NAMES[period.endMonth - 1]} ${period.year}`,
+          : `${MONTH_NAMES[period.startMonth - 1]} ${period.year} through ${MONTH_NAMES[period.endMonth - 1]} ${period.year}`,
         billStart: "On Acceptance",
         billEnd: "-",
         invoiceType: "Automatic",
@@ -775,13 +775,12 @@ const PACKAGE_CARD_SHADOW = "0 10px 30px -8px rgba(15, 23, 42, 0.18), 0 2px 6px 
 // The catch-up as one selectable tile (Tom, 2026-12-08: "what would Apple do?"):
 // a plain-English title and period, one big price, the math as a short receipt,
 // and the deadline on its own line. The yes/no choice sits under it.
-function CatchUpTile({ row, accent }: { row: ServiceRow; accent: TierColor }) {
+function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: TierColor; onDetails: () => void }) {
   const math = row.catchUpMath;
   const gross = math ? math.months * math.monthlyRate : (row.originalPrice ?? row.price);
   const net = row.price * row.quantity;
   const deal = row.catchUpDiscount;
   const year = /^(\d{4})/.exec(row.serviceName)?.[1];
-  const summary = row.note?.split(". ")[0];
   return (
     <li>
       <div
@@ -792,7 +791,15 @@ function CatchUpTile({ row, accent }: { row: ServiceRow; accent: TierColor }) {
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xl font-bold text-slate-900">{year ? `Catch up ${year}` : row.serviceName}</p>
+                {/* Title opens the service detail modal, like the Included rows (Tom, 2026-12-08). */}
+                <button
+                  type="button"
+                  onClick={onDetails}
+                  className="-mx-2 inline-flex items-center gap-2 rounded-md px-2 py-0.5 text-left text-xl font-bold text-slate-900 transition hover:bg-white hover:underline hover:underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
+                  {year ? `Catch up ${year}` : row.serviceName}
+                  <CircleHelp aria-hidden="true" className="h-5 w-5 text-slate-400" />
+                </button>
                 <p className="mt-0.5 text-base text-slate-600">{row.periodLabel}{math ? ` · ${math.months} ${math.months === 1 ? "month" : "months"}` : ""}</p>
               </div>
               <div className="shrink-0 text-right">
@@ -800,7 +807,6 @@ function CatchUpTile({ row, accent }: { row: ServiceRow; accent: TierColor }) {
                 {deal ? <p className="text-sm font-semibold text-emerald-700">{deal.percentLabel}</p> : null}
               </div>
             </div>
-            {summary ? <p className="mt-3 text-base leading-7 text-slate-600">{summary}.</p> : null}
             <dl className="mt-4 space-y-1.5 border-t border-slate-200 pt-4 text-base">
               {math ? (
                 <div className="flex justify-between gap-3 text-slate-700">
@@ -2724,7 +2730,7 @@ function OfferProposalPreviewView({
                             </div>
                             <div className="p-5">
                               <ul className="space-y-3 text-base text-slate-700">
-                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} />)}
+                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} onDetails={() => setServiceDetail({ name: row.serviceName.replace(/^(\d{4}) Catch-Up.*$/, "Catch up $1"), description: getTooltip(row) })} />)}
                               </ul>
                               {/* Two big answers instead of a checkbox (Tom, 2026-12-08); "No" names the cost of skipping. */}
                               {(() => {
