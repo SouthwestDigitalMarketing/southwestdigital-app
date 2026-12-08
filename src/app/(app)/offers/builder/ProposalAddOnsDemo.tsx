@@ -604,7 +604,7 @@ export default function ProposalAddOnsDemo({
                         Add-on order on the proposal
                       </h3>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        The client sees the optional add-ons in this order, monthly and one-time together.
+                        The client sees the optional add-ons in this order: monthly ones under Recurring services, one-time ones under One-time services.
                       </p>
                     </div>
                     <ol className="divide-y divide-slate-100">
