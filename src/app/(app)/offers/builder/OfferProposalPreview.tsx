@@ -957,26 +957,33 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
       </li>
     );
   }
+  const priceText = selected || showPriceWhenUnselected ? `${fmt(currentPrice)}${priceSuffix}` : "Not added";
+  // With onDetails the whole row (all but the checkbox) is one link to the detail modal (Tom, 2026-12-08).
+  if (onDetails) {
+    return (
+      <li className="flex items-center gap-1.5">
+        {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-5 w-5 shrink-0 accent-brandnavy" /> : null}
+        <button
+          type="button"
+          onClick={onDetails}
+          className="group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-1.5 py-1 text-left transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+        >
+          <span className="inline-flex items-center gap-1.5 text-slate-900 group-hover:underline group-hover:underline-offset-4">
+            <CircleHelp aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
+            {row.serviceName}
+          </span>
+          <span className={`shrink-0 font-medium ${selected ? "text-slate-900" : "text-slate-400"}`}>{priceText}</span>
+        </button>
+      </li>
+    );
+  }
   return (
     <li>
       <div className="flex justify-between gap-3">
         <span className="inline-flex items-center gap-1.5">
           {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-5 w-5 shrink-0 accent-brandnavy" /> : null}
-          {onDetails ? (
-            <button
-              type="button"
-              onClick={onDetails}
-              className="-mx-1 inline-flex items-center gap-1.5 rounded-md px-1 text-left text-slate-900 transition hover:bg-slate-100 hover:underline hover:underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-            >
-              <CircleHelp aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
-              {row.serviceName}
-            </button>
-          ) : (
-            <>
-              <TooltipIcon row={row} />
-              <span className="text-slate-900">{row.serviceName}</span>
-            </>
-          )}
+          <TooltipIcon row={row} />
+          <span className="text-slate-900">{row.serviceName}</span>
           {tagLabel ? <span className="shrink-0 rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span> : null}
           {row.platformTag && !row.cleanupPeriodKey ? <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brandnavy">{row.platformTag}</span> : null}
         </span>
