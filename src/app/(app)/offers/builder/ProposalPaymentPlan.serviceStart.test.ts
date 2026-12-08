@@ -19,6 +19,7 @@ const base = {
   recurringMonthlyTotal: 450,
   additionalOneTimeTotal: 0,
   annual: false,
+  showStages: true,
 };
 
 const plan = {
@@ -37,14 +38,14 @@ describe("spec 06 proposal payment plan", () => {
   it("replaces the onboarding-confirmation rule and adds the full-first-month line", () => {
     const html = render({ serviceStartMonth: "2026-12" });
     expect(html).toContain(serviceStartText("2026-12"));
-    expect(html).toContain(firstMonthFullText());
+    expect(html).not.toContain(firstMonthFullText());
     expect(html).not.toContain(NO_CLEANUP_MONTHLY_START_TEXT);
   });
 
   it("uses the annual start text on a 12-month term", () => {
     const html = render({ serviceStartMonth: "2026-12", annual: true });
     expect(html).toContain(annualServiceStartText("2026-12"));
-    expect(html).toContain(firstMonthFullText());
+    expect(html).not.toContain(firstMonthFullText());
     expect(html).not.toContain(ANNUAL_PREPAID_START_TEXT);
   });
 
@@ -62,8 +63,8 @@ describe("spec 06 proposal payment plan", () => {
       cleanupMonths: 5, serviceStartMonth: "2026-05", cleanupPlan: plan,
     });
     expect(html).toContain("Monthly service and billing begin on May 14, 2026");
-    expect(html).toContain(serviceStartText("2026-05"));
-    expect(html).toContain(firstMonthFullText());
+    expect(html).not.toContain(serviceStartText("2026-05"));
+    expect(html).not.toContain(firstMonthFullText());
   });
 
   it("uses the annual start text on cleanup with a 12-month term", () => {
@@ -71,8 +72,8 @@ describe("spec 06 proposal payment plan", () => {
       cleanupMonths: 5, serviceStartMonth: "2026-05", cleanupPlan: plan, annual: true,
     });
     expect(html).toContain("Your 12 months of service begin on May 14, 2026");
-    expect(html).toContain(annualServiceStartText("2026-05"));
-    expect(html).toContain(firstMonthFullText());
+    expect(html).not.toContain(annualServiceStartText("2026-05"));
+    expect(html).not.toContain(firstMonthFullText());
     expect(html).not.toContain("Billing is on the 1st of each month after.");
   });
 
@@ -80,7 +81,6 @@ describe("spec 06 proposal payment plan", () => {
     const html = render({
       cleanupMonths: 5, serviceStartMonth: "2026-09", cleanupPlan: plan,
     });
-    expect(html).toContain(serviceStartText("2026-05"));
     expect(html).not.toContain("September");
   });
 

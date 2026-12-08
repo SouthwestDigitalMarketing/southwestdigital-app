@@ -12,7 +12,6 @@ import {
 } from "@/lib/quotes/cleanupPlan";
 import {
   annualServiceStartText,
-  firstMonthFullText,
   isServiceStartMonth,
   monthlyAlongsideStartText,
   serviceStartMonthForPlan,
@@ -305,9 +304,6 @@ export default function ProposalPaymentPlan({
         </dl>
         {annual && chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
         {annual && !chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-        <p className="mt-2 text-xs leading-5 text-slate-600">{monthlyStartRule}</p>
-        {monthLine !== null && withCleanupPlan ? <p className="mt-2 text-xs leading-5 text-slate-600">{monthLine}</p> : null}
-        {showMonthLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{firstMonthFullText()}</p> : null}
       </div>
       {showStages ? (
         <div className="rounded-xl border border-slate-200 p-4">
