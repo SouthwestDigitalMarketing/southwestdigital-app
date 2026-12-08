@@ -2407,11 +2407,12 @@ function OfferProposalPreviewView({
                     <section key={id} ref={(el) => { packageCardRefs.current[id] = el; }} data-track-package={id} data-track-position={optionMeta.findIndex((meta) => meta.id === id)} className="w-full shrink-0 snap-start overflow-hidden rounded-xl border border-t-4 bg-white shadow-sm transition-colors" style={{ borderColor: selected ? brandDark : "#e2e8f0", borderTopColor: tierColors[id].background }}>
                       {/* Card header + service level (one grid row so the cards stay aligned) */}
                       <div>
-                        <div className="p-5">
+                        {/* Header in the package color (Tom, 2026-12-08). */}
+                        <div className="p-5" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                         <div className="flex items-start justify-between gap-4">
                           <div>
                             <div className="flex items-center gap-2">
-                              <h2 className="text-2xl font-bold" style={{ color: tierColors[id].background }}>{option.name}</h2>
+                              <h2 className="text-2xl font-bold">{option.name}</h2>
                               {editMode && onEdit ? (
                                 <PreviewEditButton
                                   label={`Edit ${option.name} package name and services`}
@@ -2425,9 +2426,9 @@ function OfferProposalPreviewView({
                           </div>
                           <div className="flex items-start gap-2">
                             {/* Monthly price beside the package name (Tom, 2026-12-08), same figure as the tabs. */}
-                            <p className="text-right text-2xl font-bold leading-8" style={{ color: tierColors[id].background }}>
+                            <p className="text-right text-2xl font-bold leading-8">
                               {fmt(Math.round(option.monthlyPrice * recurringDiscountMultiplier * 100) / 100)}
-                              <span className="text-sm font-medium text-slate-500">/mo</span>
+                              <span className="text-sm font-medium opacity-80">/mo</span>
                             </p>
                             {editMode && onEdit ? (
                               <PreviewEditButton
