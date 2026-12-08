@@ -273,7 +273,7 @@ export default function ProposalPaymentPlan({
           {cleanupDueNow !== null ? (
             (() => {
               // Laid out like the card's catch-up row (Tom, 2026-12-08): name and prices,
-              // then the spelled-out period, then the tag, each on its own line.
+              // then the spelled-out period. The discount tag shows on the card only.
               const label = cleanupLabel?.trim() || "Catch-up";
               const { name, period } = splitCatchUpLabel(label);
               return (
@@ -286,7 +286,6 @@ export default function ProposalPaymentPlan({
                     </dd>
                   </div>
                   {period ? <p className="text-xs text-slate-500">{period}</p> : null}
-                  {activeCleanupDiscount ? <p className="mt-1"><span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span></p> : null}
                 </div>
               );
             })()
