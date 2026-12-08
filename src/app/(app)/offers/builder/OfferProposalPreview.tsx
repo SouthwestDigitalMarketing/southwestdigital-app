@@ -2633,7 +2633,7 @@ function OfferProposalPreviewView({
                             <button
                               type="button"
                               onClick={() => goToServicesStage("plan")}
-                              className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
+                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
                               style={{ color: inkColor }}
                             >
                               <ChevronLeft strokeWidth={3} className="h-4 w-4" />
@@ -2709,7 +2709,7 @@ function OfferProposalPreviewView({
                             <button
                               type="button"
                               onClick={() => goToServicesStage("addons")}
-                              className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
+                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
                               style={{ color: inkColor }}
                             >
                               <ChevronLeft strokeWidth={3} className="h-4 w-4" />
