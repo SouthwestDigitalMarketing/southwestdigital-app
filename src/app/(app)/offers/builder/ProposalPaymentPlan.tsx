@@ -262,7 +262,7 @@ export default function ProposalPaymentPlan({
       </div>
       <div className="rounded-xl bg-slate-50 p-4">
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-xs font-bold uppercase tracking-wide text-slate-700">Due today</p>
-        <dl className="mt-3 space-y-2">
+        <dl className="mt-3 space-y-3">
           {/* Same order as the card above (Tom, 2026-12-08): onboarding, catch-up and one-time add-ons, then service. */}
           {onboardingFee > 0 ? (
             <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
