@@ -232,6 +232,8 @@ type ServiceRow = {
   price: number;
   note?: string;
   cleanupPeriodKey?: string;
+  /** Catch-up rows: the spelled-out period shown under the name ("January through November 2026"). */
+  periodLabel?: string;
   platformTag?: "QBO" | "Stessa" | "Sage";
   required?: boolean;
   /**
@@ -601,6 +603,9 @@ function buildCleanupRows(
       return {
         id: `${optionId}-cleanup-${period.year}-${period.startMonth}-${period.endMonth}`,
         serviceName: `${period.year} Catch-Up (${range})`,
+        periodLabel: period.startMonth === period.endMonth
+          ? `${MONTH_NAMES[period.startMonth - 1]} ${period.year}`
+          : `${MONTH_NAMES[period.startMonth - 1]} through ${MONTH_NAMES[period.endMonth - 1]} ${period.year}`,
         billStart: "On Acceptance",
         billEnd: "-",
         invoiceType: "Automatic",
@@ -781,10 +786,7 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
         <div className="flex items-start justify-between gap-3">
           <span className="inline-flex items-start gap-1.5">
             <span className="inline-flex h-6 items-center gap-1.5">{controls}</span>
-            <span className="flex flex-col items-start">
-              <span className="leading-6 text-slate-900">{name}</span>
-              <span className="text-xs text-slate-500">{period}</span>
-            </span>
+            <span className="leading-6 text-slate-900">{name}</span>
           </span>
           <span className={`shrink-0 text-right font-medium leading-6 ${selected ? "text-slate-900" : "text-slate-400"}`}>
             {selected || showPriceWhenUnselected ? (
@@ -798,6 +800,14 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
               )
             ) : "Not added"}
           </span>
+        </div>
+        {/* The period gets its own line too, free to run to the end of the row. */}
+        <div className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
+              {onToggle ? <span className="h-4 w-4 shrink-0" /> : null}
+              <span className="inline-flex w-3.5 shrink-0" />
+            </span>
+          <span className="text-xs text-slate-500">{row.periodLabel ?? period}</span>
         </div>
       </li>
     );
