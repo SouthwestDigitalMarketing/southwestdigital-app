@@ -2460,7 +2460,6 @@ function OfferProposalPreviewView({
                         </div>
                         <section className="border-t border-slate-200">
                           <div className="space-y-3 px-5 py-4">
-                            <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Service level</p>
                             {supportRows.length > 0 ? supportRows.map((row) => (
                               <div key={row.id} aria-label={`${option.name} support level`} className="pl-3">
                                 <p className="flex items-center gap-2 text-base font-semibold text-slate-900">
