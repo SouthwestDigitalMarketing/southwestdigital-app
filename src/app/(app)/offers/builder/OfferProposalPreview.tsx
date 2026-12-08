@@ -330,8 +330,11 @@ const MONTH_NAMES = [
 // Mobile package colors (tabs, checkout-bar underline and Select button). Improve uses the
 // brand's own dark color; Grow and Maintain are fixed gold and teal (Tom, 2026-11-10).
 type TierColor = { background: string; foreground: string };
-const GROW_TIER_COLOR = "#D4A017";
-const MAINTAIN_TIER_COLOR = "#0F766E";
+// Plan colors (Tom, 2026-12-08): blue to purple, each dark enough for white text and clear of
+// success green (#059669), warning red and the amber offer banner.
+const GROW_TIER_COLOR = "#7E22CE";
+const IMPROVE_TIER_COLOR = "#4338CA";
+const MAINTAIN_TIER_COLOR = "#2563EB";
 
 const optionMeta: Array<{ id: OptionId; icon: typeof Sparkles; accentClass: string; serviceLevel: string }> = [
   { id: "grow",     icon: Sparkles,    accentClass: "text-emerald-600", serviceLevel: "Concierge" },
@@ -1252,7 +1255,7 @@ function OfferProposalPreviewView({
   const brandDarkForeground = readableForegroundColor(brandDark);
   const tierColors: Record<OptionId, TierColor> = {
     grow: { background: GROW_TIER_COLOR, foreground: readableForegroundColor(GROW_TIER_COLOR) },
-    improve: { background: brandDark, foreground: brandDarkForeground },
+    improve: { background: IMPROVE_TIER_COLOR, foreground: readableForegroundColor(IMPROVE_TIER_COLOR) },
     maintain: { background: MAINTAIN_TIER_COLOR, foreground: readableForegroundColor(MAINTAIN_TIER_COLOR) },
   };
   const actionColor = accentColor;
