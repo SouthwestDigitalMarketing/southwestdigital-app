@@ -7,7 +7,6 @@ import {
   buildProposalCheckoutSummary,
   parseStoredProposalCheckout,
 } from "@/lib/engagements/proposalCheckout";
-import { buildCleanupInstallments } from "./cleanupPlan";
 import {
   applyCleanupDiscount,
   cleanupDiscountedTotalText,
@@ -88,7 +87,7 @@ describe("cleanup discount helpers", () => {
 });
 
 describe("checkout with a cleanup discount (Kevin Moore)", () => {
-  it.each(["maintain", "improve", "grow"] as const)("%s: cleanup 13,398 -> 6,699, installments split the net", (tier) => {
+  it.each(["maintain", "improve", "grow"] as const)("%s: cleanup 13,398 -> 6,699, charged at signing", (tier) => {
     const result = buildProposalCheckoutSummary(
       kevinSnapshot({ cleanupDiscountPercent: 50 }),
       selection(tier),
@@ -100,12 +99,13 @@ describe("checkout with a cleanup discount (Kevin Moore)", () => {
     expect(result.cleanupTotalBeforeDiscount).toBe(13398);
     expect(result.cleanupDiscountPercent).toBe(50);
     expect(result.cleanupDiscountLabel).toBe("Catch-up discount");
-    const sum = (result.cleanupInstallments ?? []).reduce((total, item) => total + item.amountCents, 0);
-    expect(sum).toBe(669900);
-    expect(result.cleanupInstallments).toEqual(buildCleanupInstallments(669900, result.cleanupPlan!));
-    // Onboarding (500 + 11 × 20) and today's charge are unaffected.
+    // Tom, 2026-12-07: the net cleanup is paid at signing; no installments.
+    expect(result).not.toHaveProperty("cleanupInstallments");
+    expect(result.cleanupPaidAtSigning).toBe(true);
+    expect(result.chargeKind).toBe("onboarding_and_cleanup");
+    // Onboarding (500 + 11 × 20) is unaffected; today adds the net cleanup.
     expect(result.onboardingFee).toBe(720);
-    expect(result.amountDueNow).toBe(720);
+    expect(result.amountDueNow).toBe(720 + 6699);
     // Round-trips through the stored-checkout parser.
     expect(parseStoredProposalCheckout(JSON.parse(JSON.stringify(result)))).toMatchObject({
       cleanupTotal: 6699,
@@ -115,19 +115,16 @@ describe("checkout with a cleanup discount (Kevin Moore)", () => {
     });
   });
 
-  it("splits the net on the 50-50 and pay-in-full plans", () => {
-    const split = buildProposalCheckoutSummary(
-      kevinSnapshot({ cleanupDiscountPercent: 50 }, { ...kevinPlan, paymentPlan: "split_50_50" }),
-      selection("maintain"),
-      { todayISO: "2026-12-05" },
-    );
-    expect(split.cleanupInstallments?.map((item) => item.amountCents)).toEqual([334950, 334950]);
-    const full = buildProposalCheckoutSummary(
-      kevinSnapshot({ cleanupDiscountPercent: 50 }, { ...kevinPlan, paymentPlan: "full" }),
-      selection("maintain"),
-      { todayISO: "2026-12-05" },
-    );
-    expect(full.cleanupInstallments?.map((item) => item.amountCents)).toEqual([669900]);
+  it("charges the same net at signing whatever payment plan the snapshot names", () => {
+    for (const paymentPlan of ["split_50_50", "full"] as const) {
+      const result = buildProposalCheckoutSummary(
+        kevinSnapshot({ cleanupDiscountPercent: 50 }, { ...kevinPlan, paymentPlan }),
+        selection("maintain"),
+        { todayISO: "2026-12-05" },
+      );
+      expect(result).not.toHaveProperty("cleanupInstallments");
+      expect(result.amountDueNow).toBe(720 + 6699);
+    }
   });
 
   it("0% is byte-identical to an offer without the field", () => {
@@ -152,7 +149,8 @@ describe("checkout with a cleanup discount (Kevin Moore)", () => {
     );
     expect(result.cleanupTotal).toBe(0);
     expect(result.cleanupTotalBeforeDiscount).toBe(13398);
-    expect((result.cleanupInstallments ?? []).every((item) => item.amountCents === 0)).toBe(true);
+    expect(result).not.toHaveProperty("cleanupInstallments");
+    expect(result.amountDueNow).toBe(720);
   });
 
   it("discounts the complexity cleanup add with the rest of the estimate", () => {
@@ -165,6 +163,7 @@ describe("checkout with a cleanup discount (Kevin Moore)", () => {
     expect(result.complexityCleanupAdd).toBe(440);
     expect(result.cleanupTotalBeforeDiscount).toBe(13838);
     expect(result.cleanupTotal).toBe(6919);
+    expect(result.amountDueNow).toBe(720 + 6919);
   });
 
   it("leaves stored (accepted) checkouts without the keys untouched", () => {

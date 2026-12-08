@@ -177,7 +177,11 @@ describe("public proposal HTML", () => {
     expect(html).toContain("12 months × $500.00/month");
     expect(html).toContain("caught up through December 2025");
     expect(html).toContain("Estimate \u2014");
-    expect(html).toContain("installment");
+    // Tom, 2026-12-07: the catch-up is paid today, never in installments.
+    expect(html).toContain("Catch-up, paid today");
+    expect(html).not.toContain("Cleanup installment");
+    expect(html).not.toContain("Cleanup is paid in");
+    expect(html).not.toContain("Not charged today");
     // Pre-selection reads the cleanup length, never the wrap-up calendar date.
     expect(html).toContain("about 13 weeks after you accept");
     expect(html).not.toContain("caught up through December 2025 by");
@@ -278,7 +282,7 @@ describe("public proposal HTML", () => {
     );
     // 12 months × $500 base + $780 complexity add = $6,780 schedule.
     expect(html).toContain("Complexity adjustment: $780.00");
-    expect(html).toContain("Estimated cleanup total:");
+    expect(html).toContain("Catch-up total:");
     expect(html).toContain("$6,780.00");
     expect(html).toContain("Estimate \u2014");
   });

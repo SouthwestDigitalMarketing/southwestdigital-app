@@ -2,6 +2,7 @@
 // service on a chosen month WHILE the historical cleanup runs. Kevin Moore's
 // offer is the worked example: Maintain $1,218 / Improve $1,525 / Grow $1,830,
 // 11 cleanup months (onboarding $720, cleanup $13,398), start 2026-12-01.
+// Since Tom's 2026-12-07 rule the cleanup is also charged at signing.
 import { describe, expect, it } from "vitest";
 import { renderAgreementTemplate, DEFAULT_BOOKKEEPING_AGREEMENT_TEMPLATE } from "@/lib/agreements/template";
 import { cleanupExtensionClauseText } from "@/lib/quotes/cleanupPlan";
@@ -78,28 +79,29 @@ describe("monthly alongside cleanup: due today (shared schedule)", () => {
   const base = { cleanupMonths: 11, cleanupMonthlyRate: 1218, onboardingFee: 720, additionalOneTimeTotal: 0, cleanupPlan: kevinPlan };
 
   it.each([
-    ["maintain", 1218, 1938],
-    ["improve", 1525, 2245],
-    ["grow", 1830, 2550],
-  ])("%s: onboarding + first month due today", (_tier, monthly, due) => {
+    ["maintain", 1218, 15336],
+    ["improve", 1525, 15643],
+    ["grow", 1830, 15948],
+  ])("%s: onboarding + first month + cleanup due today", (_tier, monthly, due) => {
     const result = proposalPaymentSchedule({ ...base, recurringMonthlyTotal: monthly, ...alongside });
     expect(result.recurringDueNow).toBe(monthly);
     expect(result.amountDueNow).toBe(due);
     expect(result.cleanupTotal).toBe(13398);
+    expect(result.cleanupDueNow).toBe(13398);
     expect(result.monthlyAlongsideCleanup).toBe(true);
     expect("monthlyStartText" in result && result.monthlyStartText).toBe(
       "Monthly service starts December 1, 2026; your first month is due today. Cleanup runs alongside and is billed as shown.",
     );
   });
 
-  it("default (option off) is unchanged: onboarding only, wrap-up rule", () => {
+  it("default (option off): onboarding + cleanup, no service today", () => {
     const off = proposalPaymentSchedule({ ...base, recurringMonthlyTotal: 1218 });
-    expect(off.amountDueNow).toBe(720);
+    expect(off.amountDueNow).toBe(720 + 13398);
     expect(off.recurringDueNow).toBe(0);
     expect(off).not.toHaveProperty("monthlyAlongsideCleanup");
     // A month without the flag, or the flag without a month, changes nothing.
-    expect(proposalPaymentSchedule({ ...base, recurringMonthlyTotal: 1218, serviceStartMonth: "2026-12" }).amountDueNow).toBe(720);
-    expect(proposalPaymentSchedule({ ...base, recurringMonthlyTotal: 1218, monthlyAlongsideCleanup: true }).amountDueNow).toBe(720);
+    expect(proposalPaymentSchedule({ ...base, recurringMonthlyTotal: 1218, serviceStartMonth: "2026-12" }).amountDueNow).toBe(14118);
+    expect(proposalPaymentSchedule({ ...base, recurringMonthlyTotal: 1218, monthlyAlongsideCleanup: true }).amountDueNow).toBe(14118);
   });
 
   it("is ignored without cleanup (no-cleanup already charges the first month)", () => {
@@ -112,33 +114,33 @@ describe("monthly alongside cleanup: due today (shared schedule)", () => {
   it("annual term prepays the year alongside cleanup", () => {
     const annual = proposalPaymentSchedule({ ...base, recurringMonthlyTotal: 974.4, annualPrepay: true, ...alongside });
     expect(annual.recurringDueNow).toBe(11692.8);
-    expect(annual.amountDueNow).toBe(12412.8);
+    // 720 onboarding + 11,692.80 prepaid year + 13,398 cleanup.
+    expect(annual.amountDueNow).toBe(25810.8);
   });
 });
 
 describe("monthly alongside cleanup: checkout (what Stripe charges)", () => {
-  it("Kevin Maintain: $1,938 due today, cleanup unchanged, start frozen at 2026-12", () => {
+  it("Kevin Maintain: $15,336 due today (cleanup included), start frozen at 2026-12", () => {
     const on = buildProposalCheckoutSummary(kevinSnapshot(alongside), select("maintain"), { todayISO: TODAY });
     const off = buildProposalCheckoutSummary(kevinSnapshot(), select("maintain"), { todayISO: TODAY });
     expect(on.onboardingFee).toBe(720);
     expect(on.cleanupTotal).toBe(13398);
-    expect(on.amountDueNow).toBe(1938);
+    expect(on.amountDueNow).toBe(15336);
     expect(on.serviceStartMonth).toBe("2026-12");
     expect(on.monthlyAlongsideCleanup).toBe(true);
-    // Cleanup installments are identical with and without the option.
+    // The plan is identical with and without the option; no installments.
     expect(on.cleanupPlan).toEqual(off.cleanupPlan);
-    expect(on.cleanupInstallments).toEqual(off.cleanupInstallments);
-    expect(on.cleanupInstallments).toHaveLength(4);
-    expect(on.cleanupInstallments?.map((i) => i.amountCents)).toEqual([334950, 334950, 334950, 334950]);
-    // Default unchanged.
-    expect(off.amountDueNow).toBe(720);
+    expect(on).not.toHaveProperty("cleanupInstallments");
+    expect(off).not.toHaveProperty("cleanupInstallments");
+    // Option off: onboarding + cleanup, no service today.
+    expect(off.amountDueNow).toBe(14118);
     expect(off.serviceStartMonth).toBe("2027-04");
     expect(off).not.toHaveProperty("monthlyAlongsideCleanup");
   });
 
   it.each([
-    ["improve", 2245],
-    ["grow", 2550],
+    ["improve", 15643],
+    ["grow", 15948],
   ] as const)("Kevin %s: due today includes that package's first month", (tier, due) => {
     expect(buildProposalCheckoutSummary(kevinSnapshot(alongside), select(tier), { todayISO: TODAY }).amountDueNow).toBe(due);
   });
@@ -150,7 +152,7 @@ describe("monthly alongside cleanup: checkout (what Stripe charges)", () => {
       { todayISO: TODAY },
     );
     expect(past.serviceStartMonth).toBe("2026-10");
-    expect(past.amountDueNow).toBe(1938);
+    expect(past.amountDueNow).toBe(15336);
   });
 
   it("no cleanup selected: the option is inert and nothing is stored", () => {
@@ -175,13 +177,14 @@ describe("monthly alongside cleanup: checkout (what Stripe charges)", () => {
     expect(stored?.amountDueNow).toBe(displayed);
     // Stripe amount is frozen from the stored checkout at signing.
     expect(buildAcceptedPayment(checkout, false)?.amountInCents).toBe(Math.round(displayed * 100));
-    expect(buildAcceptedPayment(checkout, false)?.amountInCents).toBe(193800);
+    expect(buildAcceptedPayment(checkout, false)?.amountInCents).toBe(1533600);
   });
 
-  it("an onboarding waiver leaves the first month due", () => {
+  it("an onboarding waiver leaves the first month and the cleanup due", () => {
     const checkout = buildProposalCheckoutSummary(kevinSnapshot(alongside), select("maintain"), { todayISO: TODAY });
     const waived = applyOnboardingWaiver(checkout);
-    expect(waived.amountDueNow).toBe(1218);
+    expect(waived.amountDueNow).toBe(1218 + 13398);
+    expect(waived.chargeKind).toBe("onboarding_and_cleanup");
     expect(waived.monthlyAlongsideCleanup).toBe(true);
   });
 
@@ -217,6 +220,7 @@ describe("monthly alongside cleanup: agreement text", () => {
       monthlyRate: checkout.recurringMonthlyTotal,
       serviceStartMonth: checkout.serviceStartMonth,
       monthlyAlongsideCleanup: checkout.monthlyAlongsideCleanup === true,
+      cleanupPaidAtSigning: checkout.cleanupPaidAtSigning === true,
       date: new Date("2026-12-05T18:00:00Z"),
     });
   }
@@ -225,8 +229,10 @@ describe("monthly alongside cleanup: agreement text", () => {
     const text = agreement({ monthlyAlongsideCleanup: true });
     expect(text).toContain(monthlyAlongsideStartText("2026-12"));
     expect(text).toContain("First Month (due today): $1,218.00");
-    expect(text).toContain("Total Due Upon Signing: $1,938.00");
-    expect(text).toContain("Estimated Cleanup (not due today): 11 months × $1,218.00 = $13,398.00");
+    expect(text).toContain("Total Due Upon Signing: $15,336.00");
+    expect(text).toContain("Cleanup (paid at signing): 11 months × $1,218.00 = $13,398.00");
+    expect(text).not.toContain("not due today): 11 months");
+    expect(text).not.toContain("Cleanup is paid in");
     expect(text).toContain("your first month of monthly service");
     expect(text).toContain(cleanupExtensionClauseText({ monthlyRate: 1218, brandName: "Bookkeeping Conroe", monthlyAlongside: true }));
     expect(text).toContain("nothing extra is billed beyond your running monthly service");
@@ -245,7 +251,7 @@ describe("monthly alongside cleanup: agreement text", () => {
 
   it("default (option off) keeps the wrap-up wording", () => {
     const text = agreement({});
-    expect(text).toContain("Total Due Upon Signing: $720.00");
+    expect(text).toContain("Total Due Upon Signing: $14,118.00");
     expect(text).toContain("whichever comes first");
     expect(text).toContain("each month past the wrap-up date is billed at the monthly service rate");
     expect(text).not.toContain("First Month (due today)");

@@ -6,7 +6,6 @@ import {
   resolveCompanyBundleForTier,
 } from "@/lib/quotes/companyBundle";
 import {
-  buildCleanupInstallments,
   cleanupMonthsFromSelectedPeriods,
   readCleanupInstallments as readStoredCleanupInstallments,
   readCleanupPlan as readStoredCleanupPlan,
@@ -76,9 +75,17 @@ export type ProposalCheckoutSummary = ProposalCheckoutSelection & {
   /**
    * Installment schedule for the stored cleanup total (sums to
    * `cleanupTotal`, complexity add included). Frozen at selection time —
-   * never recomputed on read, so signed terms cannot drift.
+   * never recomputed on read, so signed terms cannot drift. Only on
+   * checkouts stored before the cleanup was charged at signing.
    */
   cleanupInstallments?: CleanupInstallment[];
+  /**
+   * Tom, 2026-12-07: the net cleanup (`cleanupTotal`) is inside
+   * `amountDueNow` and charged in the same payment; no installments are
+   * stored. Present only with cleanup months; absent on checkouts stored
+   * before the rule, whose frozen terms keep the cleanup out of today.
+   */
+  cleanupPaidAtSigning?: true;
   /** Credit for money already paid, deducted from amountDueNow. Absent when there is none. */
   creditApplied?: number;
   amountDueBeforeCredit?: number;
@@ -254,9 +261,14 @@ export function parseStoredProposalCheckout(value: unknown): ProposalCheckoutSum
         .map((item) => ({ name: item.name as string, description: item.description as string })) : [],
       // Spec 04 wrap-up plan + frozen installments: only on checkouts stored
       // with a plan and cleanup months. Anything malformed reads as legacy.
+      // Paid-at-signing checkouts (Tom, 2026-12-07) store the plan alone.
       ...(() => {
         if (typeof value.cleanupMonths !== "number" || value.cleanupMonths <= 0) return {};
+        const paidAtSigning = value.cleanupPaidAtSigning === true;
         const cleanupPlan = parseStoredCleanupPlan(value.cleanupPlan);
+        if (paidAtSigning) {
+          return { ...(cleanupPlan ? { cleanupPlan } : {}), cleanupPaidAtSigning: true as const };
+        }
         const cleanupInstallments = parseStoredCleanupInstallments(value.cleanupInstallments);
         if (!cleanupPlan || !cleanupInstallments) return {};
         return { cleanupPlan, cleanupInstallments };
@@ -440,10 +452,10 @@ export function buildProposalCheckoutSummary(
           : 500 + selectedCleanupMonths * 20,
       );
   // Spec 03: the complexity cleanup weight (commingling + loans/MCA) rides
-  // the checkout cleanup estimate as its own add, read from the published
+  // the checkout cleanup total as its own add, read from the published
   // snapshot's maintain-tier lines — never recomputed. Only when the client
-  // selected cleanup months; amountDueNow semantics are unchanged (the
-  // estimate is never charged today).
+  // selected cleanup months; it is charged today with the cleanup
+  // (Tom, 2026-12-07).
   const publishedMaintain = isRecord(pricing.maintain) ? pricing.maintain : {};
   const publishedComplexity = isRecord(publishedMaintain.complexity) ? publishedMaintain.complexity : {};
   const complexityCleanupPerMonth = finiteNumber(publishedComplexity.cleanupPerMonthTotal);
@@ -452,26 +464,29 @@ export function buildProposalCheckoutSummary(
   // the offer option on, today's payment adds the first month (or prepaid
   // year) from the staff start month. Off (the default) prices as before.
   const alongsideStartMonth = selectedCleanupMonths > 0 ? readMonthlyAlongsideCleanup(assessment) : null;
-  const { cleanupTotal, oneTimeTotal, amountDueNow, amountDueBeforeCredit, creditApplied, prepaidMonths } = proposalPaymentSchedule({
+  // Per-offer cleanup discount (Tom, 2026-12-05): applies to the whole
+  // cleanup total (complexity add included) and nothing else. The net is
+  // the stored cleanupTotal.
+  const cleanupDiscount = selectedCleanupMonths > 0 ? readCleanupDiscount(assessment) : null;
+  // Tom, 2026-12-07: the net cleanup is charged today. The shared schedule
+  // adds it to amountDueNow (credit cap included) from the same complexity
+  // add and discount the client display passes.
+  const { cleanupTotal, oneTimeTotal, amountDueNow, amountDueBeforeCredit, creditApplied, prepaidMonths, cleanupDueNow } = proposalPaymentSchedule({
     cleanupMonths: selectedCleanupMonths, cleanupMonthlyRate: maintainMonthly,
     onboardingFee, additionalOneTimeTotal, recurringMonthlyTotal,
     annualPrepay: selection.hasTwelveMonthAgreement,
     creditApplied: money(finiteNumber(assessment.firstPaymentCredit)),
     ...(alongsideStartMonth ? { monthlyAlongsideCleanup: true, serviceStartMonth: alongsideStartMonth } : {}),
+    ...(selectedCleanupMonths > 0 ? { cleanupComplexityAdd: complexityCleanupAdd, cleanupDiscount } : {}),
   });
-  // Per-offer cleanup discount (Tom, 2026-12-05): applies to the whole
-  // cleanup estimate (complexity add included) and nothing else. The net is
-  // the stored cleanupTotal, so installments and every reader use it.
-  const cleanupDiscount = selectedCleanupMonths > 0 ? readCleanupDiscount(assessment) : null;
   const discountedCleanup = applyCleanupDiscount(money(cleanupTotal + complexityCleanupAdd), cleanupDiscount);
-  const cleanupTotalWithComplexity = discountedCleanup.net;
-  // Spec 04: store the wrap-up plan + frozen installments only when the
-  // snapshot had a plan and months were selected. The plan is refreshed for
-  // the selection date (M1 caught-up-through from the selected periods, M3
-  // start = selection + 14 days with stale overrides reset and flagged)
-  // and installments are cut from the stored cleanup total, complexity add
-  // included. amountDueNow semantics are untouched — nothing for cleanup
-  // is charged today.
+  const cleanupTotalWithComplexity = cleanupDueNow ?? discountedCleanup.net;
+  // Spec 04: store the wrap-up plan only when the snapshot had a plan and
+  // months were selected. The plan is refreshed for the selection date (M1
+  // caught-up-through from the selected periods, M3 start = selection + 14
+  // days with stale overrides reset and flagged); it still sets the wrap-up
+  // date, the service start month and the extension clause. No cleanup
+  // installments are stored: the cleanup is paid at signing.
   // Firm-Chicago calendar date anchors both the plan refresh and the Spec 06
   // start-month default, so the two can never disagree within one selection.
   const todayISO = opts?.todayISO ?? staffDateKey(new Date());
@@ -482,11 +497,8 @@ export function buildProposalCheckoutSummary(
         todayISO,
       })
     : null;
-  const storedCleanupInstallments = normalizedCleanupPlan
-    ? buildCleanupInstallments(Math.round(cleanupTotalWithComplexity * 100), normalizedCleanupPlan)
-    : null;
   const chargeKind: ProposalCheckoutSummary["chargeKind"] = selectedCleanupMonths > 0
-    ? "onboarding_and_discovery"
+    ? "onboarding_and_cleanup"
     : onboardingFee > 0 ? "onboarding_and_first_month" : "first_month";
 
   // Spec 06 carry-over: the capped deduction stays today's payment (math
@@ -555,10 +567,10 @@ export function buildProposalCheckoutSummary(
       cleanupTotalBeforeDiscount: discountedCleanup.gross,
     } : {}),
     // Only present when the snapshot had a cleanupPlan and months were
-    // selected (legacy: absent, so stored terms hash exactly as before).
-    ...(normalizedCleanupPlan && storedCleanupInstallments
-      ? { cleanupPlan: normalizedCleanupPlan, cleanupInstallments: storedCleanupInstallments }
-      : {}),
+    // selected (no cleanup: absent, so stored terms hash exactly as before).
+    ...(normalizedCleanupPlan ? { cleanupPlan: normalizedCleanupPlan } : {}),
+    // Only with cleanup months: the cleanup is inside amountDueNow.
+    ...(selectedCleanupMonths > 0 ? { cleanupPaidAtSigning: true as const } : {}),
     paymentScheduleVersion: 2 as const,
     cleanupMonths: selectedCleanupMonths,
     cleanupMonthlyRate: maintainMonthly,
@@ -615,7 +627,11 @@ export function applyOnboardingWaiver(checkout: ProposalCheckoutSummary): Propos
           : {}),
       } : {}),
     } : {}),
-    chargeKind: (checkout.paymentScheduleVersion === 2 && (checkout.cleanupMonths ?? 0) > 0
+    // The cleanup stays inside amountDueNow (only onboarding is removed), so
+    // a paid-at-signing checkout keeps the same chargeKind as at selection.
+    chargeKind: (checkout.cleanupPaidAtSigning === true
+      ? "onboarding_and_cleanup"
+      : checkout.paymentScheduleVersion === 2 && (checkout.cleanupMonths ?? 0) > 0
       ? "onboarding_and_discovery"
       : checkout.cleanupTotal > 0 ? "cleanup" : "first_month") as ProposalCheckoutSummary["chargeKind"],
   };

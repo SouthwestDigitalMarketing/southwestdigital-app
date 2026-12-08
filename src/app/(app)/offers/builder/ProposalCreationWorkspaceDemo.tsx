@@ -2073,13 +2073,13 @@ export function getProposalPricingSnapshotCleanupCard(
 
   if (grossOneTime <= 0) return undefined;
 
-  // This total is the one-time value of the deal, not the signing charge. The
-  // client pays onboarding/discovery at signing; cleanup is an estimate they
-  // approve after discovery. Label the rows so staff read the same split.
+  // This total is the one-time value of the deal. Since Tom's 2026-12-07
+  // rule the client pays onboarding/discovery and the net cleanup at
+  // signing. Label the rows so staff read the same split.
   const detailRows: string[] = [];
   if (staged) {
     detailRows.push(
-      `Cleanup estimate (not charged at signing): ${formatCurrency(maintainPricing.monthly)} x ${cleanupMonths} ${
+      `Cleanup (charged at signing): ${formatCurrency(maintainPricing.monthly)} x ${cleanupMonths} ${
         cleanupMonths === 1 ? "month" : "months"
       } = ${formatCurrency(maintainPricing.catchUpBase)}`,
     );
@@ -2090,7 +2090,7 @@ export function getProposalPricingSnapshotCleanupCard(
       .map((line) => line.label)
       .join(", ");
     detailRows.push(
-      `Complexity cleanup add (${drivers}, not charged at signing): ${formatCurrency(complexityCleanupPerMonth)} x ${cleanupMonths} ${
+      `Complexity cleanup add (${drivers}, charged at signing): ${formatCurrency(complexityCleanupPerMonth)} x ${cleanupMonths} ${
         cleanupMonths === 1 ? "month" : "months"
       } = ${formatCurrency(complexityCleanupTotal)}`,
     );
@@ -3674,7 +3674,7 @@ export default function ProposalCreationWorkspaceDemo({
                                       }}
                                       className="h-4 w-4 rounded border-slate-300 text-brandnavy focus:ring-brandnavy"
                                     />
-                                    <span><span className="block">Start monthly service now, alongside the cleanup</span><span className="block text-base font-normal text-slate-500">The first month is due at signing with onboarding. Cleanup pricing and installments do not change.</span></span>
+                                    <span><span className="block">Start monthly service now, alongside the cleanup</span><span className="block text-base font-normal text-slate-500">The first month is due at signing with onboarding and the cleanup. Cleanup pricing does not change.</span></span>
                                   </label>
                                 );
                                 if (alongside) {

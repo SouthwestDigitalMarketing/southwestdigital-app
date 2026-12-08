@@ -1,6 +1,6 @@
 import {
   ANNUAL_PREPAID_CLEANUP_START_TEXT, ANNUAL_PREPAID_START_TEXT,
-  CLEANUP_APPROVAL_TEXT, CLEANUP_MONTHLY_START_TEXT, NO_CLEANUP_MONTHLY_START_TEXT,
+  CLEANUP_APPROVAL_TEXT, CLEANUP_MONTHLY_START_TEXT, CLEANUP_PAID_AT_SIGNING_TEXT, NO_CLEANUP_MONTHLY_START_TEXT,
 } from "@/lib/quotes/paymentSchedule";
 import {
   buildCleanupInstallments,
@@ -278,6 +278,13 @@ export type AgreementRenderInput = {
    * byte-identical to today.
    */
   monthlyAlongsideCleanup?: boolean | null;
+  /**
+   * The net cleanup is inside `amountDueNow` (stored checkout
+   * `cleanupPaidAtSigning`, Tom 2026-12-07). On a staged cleanup agreement
+   * the cleanup line says it is paid at signing and no installment plan is
+   * printed. Absent renders the older "not due today" terms.
+   */
+  cleanupPaidAtSigning?: boolean | null;
   /** Client-readable reason for the applied credit; the default label when absent. */
   firstPaymentCreditReason?: string | null;
   /**
@@ -383,7 +390,11 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
   // above — never again through the Selected One-Time Add-ons line.
   const companyOneTimeTotal = companyOneTimeLines.reduce((total, line) => total + line.amount, 0);
   const selectedOneTimeTotal = Math.max(0, Math.round(((input.additionalOneTimeTotal ?? 0) - requiredOneTimeTotal - companyOneTimeTotal) * 100) / 100);
-  const engagementType = staged && input.hasCleanup
+  // Tom, 2026-12-07: the selected cleanup is charged with today's payment.
+  const cleanupPaidAtSigning = staged && input.hasCleanup && input.cleanupPaidAtSigning === true;
+  const engagementType = cleanupPaidAtSigning
+    ? "Onboarding + Discovery; Cleanup and Monthly Bookkeeping"
+    : staged && input.hasCleanup
     ? "Onboarding + Discovery; Estimated Cleanup and Monthly Bookkeeping"
     : input.hasCleanup
     ? "Historical Cleanup + Monthly Bookkeeping"
@@ -420,7 +431,11 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
         : (input.hasCleanup ? CLEANUP_MONTHLY_START_TEXT : NO_CLEANUP_MONTHLY_START_TEXT);
   const scopeLines = [
     `${input.brandName} will provide the ${packageName} for ${input.clientName}.`,
-    staged && input.hasCleanup && alongsideStartMonth
+    cleanupPaidAtSigning && alongsideStartMonth
+      ? `This initial payment covers onboarding and discovery, the selected historical cleanup in full, ${input.agreementTerm === "12-month" ? "your first 12 months" : "your first month"} of monthly service, plus any separately selected one-time add-ons.`
+      : cleanupPaidAtSigning
+      ? "This initial payment covers onboarding and discovery and the selected historical cleanup in full, plus any separately selected one-time add-ons."
+      : staged && input.hasCleanup && alongsideStartMonth
       ? `This initial payment covers onboarding and discovery, ${input.agreementTerm === "12-month" ? "your first 12 months" : "your first month"} of monthly service, plus any separately selected one-time add-ons. Historical cleanup is estimated only and is not authorized for performance or charged by this payment.`
       : staged && input.hasCleanup
       ? "This initial payment covers onboarding and discovery, plus any separately selected one-time add-ons. Historical cleanup is estimated only and is not authorized for performance or charged by this payment."
@@ -437,7 +452,9 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
     staged && input.includedServices?.length
       ? `Included package services:\n${input.includedServices.map((item) => `  • ${item.name}${item.description ? `: ${item.description}` : ""}`).join("\n")}` : null,
     staged ? "Stage 1 — Onboarding: provide account access and required records. We confirm receipt and readiness before service work begins." : null,
-    staged && input.hasCleanup ? `Stage 2 — Discovery and cleanup approval: ${CLEANUP_APPROVAL_TEXT}` : null,
+    cleanupPaidAtSigning
+      ? `Stage 2 — Discovery and cleanup: ${CLEANUP_PAID_AT_SIGNING_TEXT}`
+      : staged && input.hasCleanup ? `Stage 2 — Discovery and cleanup approval: ${CLEANUP_APPROVAL_TEXT}` : null,
     staged ? `${input.hasCleanup ? "Stage 3" : "Stage 2"} — Ongoing bookkeeping: ${ongoingStartText}` : null,
     staged && showStartMonth ? firstMonthFullText() : null,
   ].filter((line): line is string => Boolean(line));
@@ -473,13 +490,17 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
     ...companyMonthlyLines.map((line) => `${line.label}: ${formatCurrency(line.amount)} per month`),
     `Ongoing Monthly Services: ${formatCurrency(companyMonthlyLines.length > 0 ? companyMonthlyTotal : (input.recurringMonthlyTotal ?? 0))} per month`,
     `Agreement Term:           ${input.agreementTerm === "12-month" ? "12 months" : "Month-to-month"}`,
-    staged && input.hasCleanup
+    cleanupPaidAtSigning
+      ? `Cleanup (paid at signing): ${input.cleanupMonths ?? 0} months × ${formatCurrency(input.cleanupMonthlyRate ?? 0)} = ${cleanupDiscountText && complexityAdd <= 0 ? cleanupDiscountText : formatCurrency(cleanupBaseTotal)}`
+      : staged && input.hasCleanup
       ? `Estimated Cleanup (not due today): ${input.cleanupMonths ?? 0} months × ${formatCurrency(input.cleanupMonthlyRate ?? 0)} = ${cleanupDiscountText && complexityAdd <= 0 ? cleanupDiscountText : formatCurrency(cleanupBaseTotal)}${cleanupPlan && cleanupInstallments ? `. ${cleanupPaymentPlanText(cleanupPlan, cleanupInstallments)}` : ""}`
       : (input.cleanupTotal ?? 0) > 0
       ? `Selected Cleanup Work:  ${formatCurrency(input.cleanupTotal ?? 0)}`
       : null,
     staged && input.hasCleanup && complexityAdd > 0 ? `Complexity adjustment: ${formatCurrency(complexityAdd)}` : null,
-    staged && input.hasCleanup && complexityAdd > 0 ? `Estimated Cleanup Total: ${cleanupDiscountText ?? formatCurrency(input.cleanupTotal ?? 0)}` : null,
+    staged && input.hasCleanup && complexityAdd > 0
+      ? `${cleanupPaidAtSigning ? "Cleanup Total (paid at signing)" : "Estimated Cleanup Total"}: ${cleanupDiscountText ?? formatCurrency(input.cleanupTotal ?? 0)}`
+      : null,
     (input.onboardingFee ?? 0) > 0
       ? `${staged && input.hasCleanup ? "Onboarding + Discovery" : "Onboarding Fee"}:         ${formatCurrency(input.onboardingFee ?? 0)}`
       : `${staged && input.hasCleanup ? "Onboarding + Discovery" : "Onboarding Fee"}:         Waived`,

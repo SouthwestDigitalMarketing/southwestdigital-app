@@ -317,7 +317,7 @@ describe("select API with a company bundle", () => {
     expect(body.checkout).not.toHaveProperty("cleanupInstallments");
   });
 
-  it("stores the whitelisted plan + installments through the real reconstruction", async () => {
+  it("stores the whitelisted plan through the real reconstruction, cleanup charged at signing", async () => {
     const { addDaysIso, defaultWrapUpDate } = await import("@/lib/quotes/cleanupPlan");
     const { staffDateKey } = await import("@/lib/quotes/staffDates");
     const today = staffDateKey(new Date());
@@ -386,15 +386,17 @@ describe("select API with a company bundle", () => {
     expect(plan.startDate).toBe(start);
     expect(plan.wrapUpSource).toBe("default");
     expect(plan.wrapUpDate).toBe(defaultWrapUpDate(start, 5));
-    const installments = body.checkout?.cleanupInstallments as Array<{ amountCents: number; dueDate?: string }>;
-    expect(Array.isArray(installments) && installments.length).toBeGreaterThan(0);
-    expect(installments.reduce((sum, item) => sum + item.amountCents, 0))
-      .toBe(Math.round((body.checkout?.cleanupTotal as number) * 100));
-    expect(installments[0]?.dueDate).toBe(start);
+    // Tom, 2026-12-07: the cleanup is charged at signing; no installments.
+    expect(body.checkout).not.toHaveProperty("cleanupInstallments");
+    expect(body.checkout?.cleanupPaidAtSigning).toBe(true);
+    expect(body.checkout?.amountDueNow).toBe(
+      Math.round(((body.checkout?.onboardingFee as number) + (body.checkout?.cleanupTotal as number)) * 100) / 100,
+    );
     // The route persists the checkout verbatim: the new keys land in stored services.
     const stored = mocks.update.mock.calls[0][0].data.onboardingData.proposalBuilderState.services as Record<string, unknown>;
     expect(stored.cleanupPlan).toEqual(body.checkout?.cleanupPlan);
-    expect(stored.cleanupInstallments).toEqual(body.checkout?.cleanupInstallments);
+    expect(stored).not.toHaveProperty("cleanupInstallments");
+    expect(stored.cleanupPaidAtSigning).toBe(true);
     expect(stored.complexityCleanupAdd).toBe(65 * 5);
   });
 

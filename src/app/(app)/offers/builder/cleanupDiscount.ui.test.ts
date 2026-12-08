@@ -55,14 +55,22 @@ function assessmentWith(overrides: Partial<AssessmentState>): AssessmentState {
 }
 
 describe("proposal payment plan with a cleanup discount", () => {
-  it("strikes the original, shows the net with a tag, and splits the net", () => {
+  it("strikes the original, shows the net with a tag, and charges the net today (Tom, 2026-12-07)", () => {
     const html = renderPlan({ cleanupPlan: plan, cleanupDiscount: { percent: 50, label: "Catch-up discount" } });
     expect(html).toContain("11 months × $1,218.00/month = <strong>$13,398.00</strong>");
     expect(html).toContain("Catch-up discount (50% off): -$6,699.00");
-    expect(html).toContain('line-through">$13,398.00</span><strong>$6,699.00</strong>');
+    expect(html).toContain('line-through">$13,398.00</span>$6,699.00');
     expect(html).toContain(">50% off</span>");
+    expect(html).toContain("Catch-up total: <strong>$6,699.00</strong>");
+    expect(html).not.toContain("due at approval");
+    // Today: onboarding 720 + net cleanup 6,699.
+    expect(html).toContain("Total due today</dt><dd>$7,419.00</dd>");
+  });
+
+  it("frozen pre-2026-12-07 checkouts keep the later estimate and split the net", () => {
+    const html = renderPlan({ cleanupPlan: plan, cleanupDiscount: { percent: 50, label: "Catch-up discount" }, cleanupPaidAtSigning: false });
+    expect(html).toContain('line-through">$13,398.00</span><strong>$6,699.00</strong>');
     expect(html).toContain("$3,349.50 due at approval and $3,349.50 due when cleanup is complete");
-    // Today's charge is onboarding only, unchanged.
     expect(html).toContain("Total due today</dt><dd>$720.00</dd>");
   });
 

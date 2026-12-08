@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   CLEANUP_APPROVAL_TEXT,
   CLEANUP_MONTHLY_START_TEXT,
+  CLEANUP_PAID_AT_SIGNING_TEXT,
 } from "@/lib/quotes/paymentSchedule";
 import ProposalPaymentPlan from "./ProposalPaymentPlan";
 
@@ -30,8 +31,9 @@ function render(props: Record<string, unknown>) {
 }
 
 describe("spec 04 proposal payment plan", () => {
+  // Frozen pre-2026-12-07 checkouts keep the "later" estimate and installments.
   it("renders the legacy block without a plan", () => {
-    const html = render({});
+    const html = render({ cleanupPaidAtSigning: false });
     expect(html).toContain("Estimated cleanup — later");
     expect(html).toContain(CLEANUP_MONTHLY_START_TEXT);
     expect(html).toContain(CLEANUP_APPROVAL_TEXT);
@@ -51,7 +53,7 @@ describe("spec 04 proposal payment plan", () => {
   });
 
   it("renders wrap-up, start rule, payment plan, and installments with a plan", () => {
-    const html = render({ cleanupPlan: plan, brandName: "Southwest" });
+    const html = render({ cleanupPlan: plan, brandName: "Southwest", cleanupPaidAtSigning: false });
     expect(html).toContain("We will have your books caught up through March 2026 by May 14, 2026.");
     expect(html).toContain("Monthly service and billing begin on May 14, 2026 or when cleanup is complete, whichever comes first.");
     expect(html).toContain("Cleanup is paid in 3 monthly installments of $500.00.");
@@ -64,6 +66,7 @@ describe("spec 04 proposal payment plan", () => {
   it("uses frozen installments when the stored checkout passes them", () => {
     const html = render({
       cleanupPlan: plan,
+      cleanupPaidAtSigning: false,
       cleanupInstallments: [
         { label: "Cleanup payment 1 of 2 — due at approval", amountCents: 75000, due: "at-approval" },
         { label: "Cleanup payment 2 of 2 — due at completion", amountCents: 75000, due: "at-completion" },
@@ -82,6 +85,7 @@ describe("spec 04 proposal payment plan", () => {
   it("itemizes the complexity add so the equation adds up to the installments", () => {
     const html = render({
       cleanupPlan: plan,
+      cleanupPaidAtSigning: false,
       cleanupInstallments: [
         { label: "Cleanup installment 1 of 3", amountCents: 60833, due: "monthly" },
         { label: "Cleanup installment 2 of 3", amountCents: 60833, due: "monthly" },
@@ -105,7 +109,7 @@ describe("spec 04 proposal payment plan", () => {
   it("cuts fallback installments from the estimate plus the complexity add", () => {
     // No frozen installments passed: the fallback covers the whole displayed
     // estimate (5 × $300 base + $325 add = $1,825), not the base alone.
-    const html = render({ cleanupPlan: plan, complexityCleanupAdd: 325 });
+    const html = render({ cleanupPlan: plan, complexityCleanupAdd: 325, cleanupPaidAtSigning: false });
     expect(html).toContain("5 months × $300.00/month = <strong>$1,500.00</strong>");
     expect(html).toContain("Complexity adjustment: $325.00");
     expect(html).toContain("Estimated cleanup total: <strong>$1,825.00</strong>");
@@ -135,12 +139,12 @@ describe("spec 04 proposal payment plan", () => {
   });
 
   it("renders pay-in-full copy with a full plan", () => {
-    const html = render({ cleanupPlan: { ...plan, paymentPlan: "full" } });
+    const html = render({ cleanupPlan: { ...plan, paymentPlan: "full" }, cleanupPaidAtSigning: false });
     expect(html).toContain("Cleanup is paid in full at approval");
   });
 
   it("shows the cleanup length instead of the calendar date in length mode", () => {
-    const html = render({ cleanupPlan: plan, brandName: "Southwest", cleanupLengthWeeks: 13 });
+    const html = render({ cleanupPlan: plan, brandName: "Southwest", cleanupLengthWeeks: 13, cleanupPaidAtSigning: false });
     expect(html).toContain("We will have your books caught up through March 2026 about 13 weeks after you accept.");
     expect(html).toContain("Monthly service and billing begin about 13 weeks after you accept, or when cleanup is complete, whichever comes first.");
     expect(html).toContain("Cleanup is paid in 3 monthly installments of $500.00.");
@@ -167,5 +171,50 @@ describe("spec 04 proposal payment plan", () => {
     const html = render({ cleanupPlan: plan, brandName: "Southwest" });
     expect(html).toContain("We will have your books caught up through March 2026 by May 14, 2026.");
     expect(html).not.toContain("after you accept");
+  });
+});
+
+describe("cleanup paid at signing (Tom, 2026-12-07)", () => {
+  it("adds the catch-up to Due today and drops the later-estimate copy", () => {
+    const html = render({ cleanupLabel: "2026 Catch-Up (Jan–May)" });
+    expect(html).toContain("<dt>2026 Catch-Up (Jan–May)</dt><dd>$1,500.00</dd>");
+    // 600 onboarding + 1,500 cleanup.
+    expect(html).toContain("Total due today</dt><dd>$2,100.00");
+    expect(html).toContain("Catch-up, paid today");
+    expect(html).toContain("Included in the total due today.");
+    // Static markup escapes the apostrophe, so match up to it.
+    expect(html).toContain(CLEANUP_PAID_AT_SIGNING_TEXT.slice(0, CLEANUP_PAID_AT_SIGNING_TEXT.indexOf("today")));
+    expect(html).not.toContain(CLEANUP_APPROVAL_TEXT);
+    expect(html).not.toContain("later");
+    expect(html).not.toContain("Not charged today");
+    expect(html).not.toContain("payment milestones");
+    expect(html).not.toContain("installment");
+  });
+
+  it("labels the line Catch-up without a row name", () => {
+    expect(render({})).toContain("<dt>Catch-up</dt><dd>$1,500.00</dd>");
+  });
+
+  it("keeps the wrap-up terms but prints no payment plan or installments with a plan", () => {
+    const html = render({ cleanupPlan: plan, brandName: "Southwest" });
+    expect(html).toContain("We will have your books caught up through March 2026 by May 14, 2026.");
+    expect(html).toContain("If cleanup runs past the wrap-up date");
+    expect(html).not.toContain("Cleanup is paid in");
+    expect(html).not.toContain("Cleanup installment");
+    expect(html).toContain("Total due today</dt><dd>$2,100.00");
+  });
+
+  it("charges the complexity add with the cleanup", () => {
+    const html = render({ cleanupPlan: plan, complexityCleanupAdd: 325 });
+    expect(html).toContain("Complexity adjustment: $325.00");
+    expect(html).toContain("Catch-up total: <strong>$1,825.00</strong>");
+    expect(html).toContain("<dt>Catch-up</dt><dd>$1,825.00</dd>");
+    expect(html).toContain("Total due today</dt><dd>$2,425.00");
+  });
+
+  it("caps the credit line at the total including the cleanup", () => {
+    const html = render({ creditApplied: 5000 });
+    expect(html).toContain("-$2,100.00");
+    expect(html).toContain("Total due today</dt><dd>$0.00");
   });
 });
