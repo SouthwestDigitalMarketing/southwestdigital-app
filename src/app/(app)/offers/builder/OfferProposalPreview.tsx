@@ -1087,12 +1087,6 @@ function OfferProposalPreviewView({
     "--action-primary-foreground": readableForegroundColor(lightSurfaceInk),
     "--action-primary-border": lightSurfaceInk,
   } as React.CSSProperties;
-  const stepperSecondaryVariables = {
-    "--action-secondary-background": `color-mix(in srgb, ${lightSurfaceInk} 10%, white)`,
-    "--action-secondary-hover-background": `color-mix(in srgb, ${lightSurfaceInk} 16%, white)`,
-    "--action-secondary-foreground": lightSurfaceInk,
-    "--action-secondary-border": `color-mix(in srgb, ${lightSurfaceInk} 36%, white)`,
-  } as React.CSSProperties;
   const logoUrl =
     proposalMode === "dark"
       ? brand.theme?.logoDarkUrl ?? brand.theme?.logoUrl ?? null
@@ -1893,12 +1887,6 @@ function OfferProposalPreviewView({
     : chargeIsFirstMonth
       ? `Prepays your first month. ${serviceStartSentence ?? "We confirm your service start date during onboarding."}`
       : "Covers onboarding, document collection, and discovery. Earned upon signing and non-refundable.";
-  const clientSteps = [
-    "Cover",
-    "Services",
-    "Agreement",
-    "Payment",
-  ] as const;
   const agreementTitle =
     agreementTemplate?.name
     ?? assessment.agreementTemplateName
@@ -2083,46 +2071,18 @@ function OfferProposalPreviewView({
 
       <section className={`relative z-10 mx-auto flex max-w-[1180px] flex-col gap-6 ${embedded ? "" : "min-h-[calc(100vh-3rem)]"}`}>
 
-        {/* Nav bar — always a white floating bar, even under dark themes */}
-        <nav
-          aria-label="Proposal navigation"
-          data-theme="light"
-          data-appearance="standard"
-          className="rounded-2xl border border-slate-200 bg-white px-3 py-4 shadow-sm sm:px-5"
-        >
-          {/* On a phone the side spacers are dropped, Back shows as an icon, and the connecting lines stretch to fit. */}
-          <div className="flex items-center gap-2 sm:grid sm:grid-cols-[auto_1fr_auto] sm:gap-4">
-            {step === 0 ? <span className="hidden w-[74px] sm:block" /> : (
-              <button
-                type="button"
-                aria-label="Back"
-                onClick={() => setStep((s) => Math.max(0, s - 1))}
-                className="ui-action-secondary inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition sm:px-5"
-                style={stepperSecondaryVariables}
-              >
-                <ChevronLeft strokeWidth={3} className="h-4 w-4" />
-                <span className="hidden sm:inline">Back</span>
-              </button>
-            )}
-            <ol className="flex min-w-0 flex-1 items-start sm:justify-center">
-              {clientSteps.map((label, index) => (
-                <li key={label} className={`flex items-start ${index > 0 ? "flex-1 sm:flex-none" : "shrink-0"}`}>
-                  {index > 0 && <span className="mt-4 h-0.5 min-w-1 flex-1 sm:w-10 sm:flex-none" style={{ backgroundColor: index <= step ? brandDark : "#cbd5e1" }} />}
-                  <div className="w-14 shrink-0 text-center sm:w-20">
-                    <span
-                      className={`mx-auto grid h-8 w-8 place-items-center rounded-full border text-sm font-bold ${index <= step ? "" : "border-slate-300 bg-white text-slate-500"}`}
-                      style={index <= step ? { backgroundColor: lightSurfaceInk, borderColor: lightSurfaceInk, color: readableForegroundColor(lightSurfaceInk) } : undefined}
-                    >
-                      {index < step ? "✓" : index + 1}
-                    </span>
-                    <span className="mt-1 block text-[11px] text-slate-500 sm:text-xs">{label}</span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <span className="hidden w-[74px] sm:block" />
-          </div>
-        </nav>
+        {/* No stepper (Tom, 2026-12-08): past the cover, a plain "Go back" link above the step heading. */}
+        {step > 0 ? (
+          <button
+            type="button"
+            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            className="inline-flex items-center gap-1.5 self-start text-sm font-semibold underline-offset-4 transition hover:underline"
+            style={{ color: inkColor }}
+          >
+            <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+            Go back
+          </button>
+        ) : null}
 
         {isTestProposal ? (
           <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-950 shadow-sm">
