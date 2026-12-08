@@ -2619,6 +2619,13 @@ function OfferProposalPreviewView({
                                   const parts = copy ? splitServiceLevelMeaning(copy.meaning, copy.emphasis) : null;
                                   return parts ? <>{parts.before}<strong className="font-bold text-slate-800">{parts.emphasis}</strong>{parts.after}</> : (copy?.meaning ?? row.note);
                                 })()}</p> : null}
+                                {/* Response promise, not a guarantee: no remedy to define (Tom, 2026-12-08). */}
+                                {SERVICE_LEVEL_COPY[row.serviceName] ? (
+                                  <p className="mt-2 inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-1.5 text-base text-emerald-900">
+                                    <ShieldCheck aria-hidden="true" className="h-5 w-5 shrink-0 text-emerald-700" />
+                                    <span><span className="font-semibold">Our response promise:</span> {SERVICE_LEVEL_COPY[row.serviceName].emphasis}</span>
+                                  </p>
+                                ) : null}
                               </div>
                             )) : <p className="text-sm font-semibold text-slate-900">{serviceLevel}</p>}
                           </div>
