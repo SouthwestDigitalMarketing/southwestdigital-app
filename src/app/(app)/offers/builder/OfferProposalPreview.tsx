@@ -99,7 +99,7 @@ import {
 import { resolveCoverMedia, resolveVideoPosterUrl } from "./coverMedia";
 import { useProposalTracking } from "./useProposalTracking";
 import { DEFAULT_URGENCY_OFFER, getUrgencyOfferDisplay } from "./urgencyOffer";
-import { ProposalUrgencyBanner, ProposalUrgencyNote } from "./ProposalUrgencyBanner";
+import { ProposalUrgencyNote } from "./ProposalUrgencyBanner";
 import {
   DEFAULT_AGREEMENT_TEMPLATE_NAME,
   DEFAULT_BOOKKEEPING_AGREEMENT_TEMPLATE,
@@ -780,6 +780,25 @@ function catchUpTitle(row: ServiceRow) {
   const year = /^(\d{4})/.exec(row.serviceName)?.[1];
   const platform = row.platformTag === "Stessa" ? "Stessa" : row.platformTag === "Sage" ? "Sage" : "QuickBooks";
   return year ? `${year} ${platform} Catch-Up` : row.serviceName;
+}
+
+// The offer countdown banner on its own, for the agreement step (Tom, 2026-12-08).
+function OfferCountdownBanner({ discount, year }: { discount: CleanupDiscount; year: string | null }) {
+  const name = discount.label.split(":")[0].trim();
+  const endsLabel = discount.expires
+    ? new Date(`${discount.expires}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })
+    : null;
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-100 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-center text-amber-900">
+      <p className="text-lg font-bold">{name}: {formatCleanupDiscountPercent(discount.percent)}% off your {year ? `${year} ` : ""}catch-up</p>
+      {endsLabel ? (
+        <p className="mt-0.5 text-base">
+          Ends {endsLabel}
+          {discount.expires ? <> · <OfferCountdown endsOn={discount.expires} /></> : null}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 // Live countdown to the end of the offer day, Conroe time (Tom, 2026-12-08).
@@ -2399,7 +2418,7 @@ function OfferProposalPreviewView({
       <section className={`relative z-10 mx-auto flex max-w-[1180px] flex-col gap-6 ${embedded ? "" : "min-h-[calc(100vh-3rem)]"}`}>
 
         {/* No stepper (Tom, 2026-12-08): a plain "Go back" link; the plans step puts it on its heading line. */}
-        {step > 1 ? (
+        {step > 2 ? (
           <button
             type="button"
             onClick={() => setStep((s) => Math.max(0, s - 1))}
@@ -2420,7 +2439,7 @@ function OfferProposalPreviewView({
         <article className="space-y-8 bg-transparent">
 
           {/* Header (cover + deposit only) */}
-          {(step === 0 || step === 2) ? (
+          {step === 0 ? (
             <header className="relative flex flex-wrap items-center justify-between gap-4">
               {editMode && onEdit ? (
                 <PreviewEditButton
@@ -2975,7 +2994,7 @@ function OfferProposalPreviewView({
                             </button>
                           <section aria-label="Catch-up" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
-                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of 4</p>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of 5</p>
                               <h2 className="text-2xl font-bold">Catch up your books</h2>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
@@ -3066,7 +3085,7 @@ function OfferProposalPreviewView({
                             </button>
                           <section aria-label="Add-ons" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
-                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 3 : 2} of {optionalCleanup.length ? 4 : 3}</p>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 3 : 2} of {optionalCleanup.length ? 5 : 4}</p>
                               {/* Speak to the lead's load, not our plan name (Tom, 2026-12-08). */}
                               <h2 className="text-2xl font-bold">Take more off your plate</h2>
                               <p className="mt-0.5 text-base opacity-90">Optional extras that save you time and headaches.</p>
@@ -3154,7 +3173,7 @@ function OfferProposalPreviewView({
                             </button>
                           <section aria-label="Your total" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
-                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 4 : 3} of {optionalCleanup.length ? 4 : 3}</p>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 4 : 3} of {optionalCleanup.length ? 5 : 4}</p>
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
@@ -3284,7 +3303,7 @@ function OfferProposalPreviewView({
 
           {/* Step 2 — Deposit / Contract */}
           {step === 2 && !alreadySigned && agreementIsOpen && (
-            <div className="relative py-6">
+            <div className="relative mx-auto max-w-3xl py-[clamp(0.5rem,2vh,1.5rem)]">
               {editMode && onEdit ? (
                 <PreviewEditButton
                   label="Edit agreement"
@@ -3292,15 +3311,48 @@ function OfferProposalPreviewView({
                   className="absolute right-0 top-0 z-20"
                 />
               ) : null}
-              {!alreadySigned ? (
-                <div className="space-y-5">
-                  {urgencyOffer.active ? (
-                    <ProposalUrgencyBanner offer={urgencyOffer} accentColor={actionColor} inkColor={inkColor} compact />
-                  ) : null}
+              {!alreadySigned ? (() => {
+                // Step 5 of the same flow as the pricing steps (Tom, 2026-12-08): plan-color header,
+                // the current offer banner, a short price summary, then the agreement and signing.
+                const tier = selectedOptionId ?? "maintain";
+                const offerDiscount = readCleanupDiscount(assessment);
+                const catchUpYear = cleanupPeriods.length ? String(Math.max(...cleanupPeriods.map((period) => period.year))) : null;
+                const showOffer = Boolean(offerDiscount?.expires) && (checkoutSummary?.selectedCleanupPeriodKeys.length ?? cleanupPeriods.length) > 0;
+                const totalSteps = cleanupPeriods.length ? 5 : 4;
+                return (
+                <div className="space-y-4">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="mx-auto flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                    style={{ color: inkColor }}
+                  >
+                    <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                    Back to your pricing
+                  </button>
+                  <section aria-label="Review and sign" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                  <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                    <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalSteps} of {totalSteps}</p>
+                    <h2 className="text-2xl font-bold">Review and sign</h2>
+                  </div>
+                  <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
+                  {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
+                  {/* Short summary; the full breakdown is one click back. */}
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                      <span className="text-base">Total due today</span>
+                      <span className="text-2xl leading-8">{fmt(chargeAmount)}</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-base text-slate-700">
+                      <span>Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan</span>
+                      <button type="button" onClick={() => setStep(1)} className="font-semibold underline underline-offset-4" style={{ color: inkColor }}>
+                        Change your choices
+                      </button>
+                    </div>
+                  </div>
                   <div>
-                    {selectedPaymentPlan ? <div className="mb-6 rounded-xl border border-slate-200 p-5">{selectedPaymentPlan}</div> : null}
-                    <h2 className="text-sm font-bold text-slate-900">{agreementTitle}</h2>
-                    <p className="mt-1 text-sm font-semibold" style={{ color: inkColor }}>
+                    <h3 className="text-lg font-bold text-slate-900">{agreementTitle}</h3>
+                    <p className="mt-1 text-base font-semibold" style={{ color: inkColor }}>
                       {isSimulation
                         ? "Complete the fields below to preview signing and payment. Nothing will be recorded."
                         : engagementId
@@ -3318,7 +3370,7 @@ function OfferProposalPreviewView({
                       style={{ "--proposal-light-surface-ink": lightSurfaceInk } as React.CSSProperties}
                     >
                       {agreementLoading ? (
-                        <p className="text-sm text-slate-500">Loading your agreement…</p>
+                        <p className="text-base text-slate-500">Loading your agreement…</p>
                       ) : displayedAgreementText ? (
                         <AgreementTextView text={displayedAgreementText} />
                       ) : (
@@ -3331,19 +3383,19 @@ function OfferProposalPreviewView({
                     </div>
                     {!agreementLoading && engagementId ? (
                       hasScrolledToEnd ? (
-                        <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
-                          <Check className="h-4 w-4" /> You&apos;ve reached the end of the agreement.
+                        <p className="mt-2 flex items-center gap-1.5 text-base font-semibold text-emerald-700">
+                          <Check className="h-5 w-5" /> You&apos;ve reached the end of the agreement.
                         </p>
                       ) : (
-                        <p className="mt-2 flex items-center gap-1.5 text-sm font-bold text-amber-700">
-                          <ChevronRight className="h-4 w-4 rotate-90" /> Keep reading — scroll to the end to unlock signing.
+                        <p className="mt-2 flex items-center gap-1.5 text-base font-semibold text-slate-700">
+                          <ChevronRight className="h-5 w-5 rotate-90" /> Keep reading. Scroll to the end of the agreement to sign.
                         </p>
                       )
                     ) : null}
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="signerName">
+                    <label className="mb-1 block text-base font-semibold text-slate-700" htmlFor="signerName">
                       Type your full legal name to sign
                     </label>
                     <input
@@ -3355,11 +3407,11 @@ function OfferProposalPreviewView({
                       value={signerName}
                       onChange={(e) => setSignerName(e.target.value)}
                       placeholder="Your full name"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-base text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="signerTitle">
+                    <label className="mb-1 block text-base font-semibold text-slate-700" htmlFor="signerTitle">
                       Title / Role <span className="font-normal text-slate-400">(optional)</span>
                     </label>
                     <input
@@ -3369,11 +3421,11 @@ function OfferProposalPreviewView({
                       value={signerTitle}
                       onChange={(e) => setSignerTitle(e.target.value)}
                       placeholder="e.g. Owner, CFO, Authorized Representative"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-base text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="signerEmail">Email</label>
+                    <label className="mb-1 block text-base font-semibold text-slate-700" htmlFor="signerEmail">Email</label>
                     <input
                       id="signerEmail"
                       data-clarity-mask="true"
@@ -3382,9 +3434,9 @@ function OfferProposalPreviewView({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@yourcompany.com"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-base text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
                     />
-                    <p className="mt-1 text-xs text-slate-500">We&apos;ll send your payment receipt here.</p>
+                    <p className="mt-1 text-sm text-slate-500">We&apos;ll send your payment receipt here.</p>
                   </div>
 
                   <div className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
@@ -3393,9 +3445,9 @@ function OfferProposalPreviewView({
                       id="readAndAgreed"
                       checked={readAndAgreedChecked}
                       onChange={(e) => setReadAndAgreedChecked(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 shrink-0"
+                      className="mt-0.5 h-5 w-5 shrink-0"
                     />
-                    <label htmlFor="readAndAgreed" className="text-xs leading-5 text-slate-600">
+                    <label htmlFor="readAndAgreed" className="text-base leading-6 text-slate-700">
                       I have read this Agreement in its entirety and agree to be bound by all of its terms and conditions.
                     </label>
                   </div>
@@ -3405,18 +3457,21 @@ function OfferProposalPreviewView({
                       id="consentElectronic"
                       checked={consentChecked}
                       onChange={(e) => setConsentChecked(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 shrink-0"
+                      className="mt-0.5 h-5 w-5 shrink-0"
                     />
-                    <label htmlFor="consentElectronic" className="text-xs leading-5 text-slate-600">
+                    <label htmlFor="consentElectronic" className="text-base leading-6 text-slate-700">
                       I consent to sign this document electronically and understand that my electronic signature has the same legal effect as a handwritten signature.
                     </label>
                   </div>
-                  {signError ? <p className="text-xs text-red-600">{signError}</p> : null}
+                  {signError ? <p className="text-sm text-red-600">{signError}</p> : null}
                   <button
                     type="button"
                     disabled={!canSignAgreement || signSubmitting}
                     onClick={() => void submitSignatureAndContinue()}
-                    className="ui-action-primary inline-flex w-full items-center justify-center gap-2 rounded-lg border-2 px-5 py-3 text-sm font-bold transition-all hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(15,23,42,0.22)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+                    style={signSubmitting
+                      ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
+                      : { backgroundColor: tierColors[selectedOptionId ?? "maintain"].background, borderColor: tierColors[selectedOptionId ?? "maintain"].background, color: tierColors[selectedOptionId ?? "maintain"].foreground, ...SELECT_BUTTON_DEPTH }}
                   >
                     {isSimulation
                       ? <>
@@ -3429,11 +3484,14 @@ function OfferProposalPreviewView({
                         ? "Submitting…"
                         : <>
                             {requiresOnboardingPayment ? "Sign & Continue to Payment" : "I Agree — Sign & Continue"}
-                            <ChevronRight strokeWidth={3} className="h-4 w-4" />
+                            <ChevronRight strokeWidth={3} className="h-5 w-5" />
                           </>}
                   </button>
+                  </div>
+                  </section>
                 </div>
-              ) : (
+                );
+              })() : (
                 <div className="space-y-4">
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
                     Signed by <span className="font-semibold">{signedSignerName}</span>
