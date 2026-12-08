@@ -253,32 +253,8 @@ export default function ProposalPaymentPlan({
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
       </div>
-      {cleanupDueNow !== null ? (
-        <div className="rounded-xl border border-slate-200 p-4">
-          <p className="font-semibold">Catch-up, paid today</p>
-          <p className="mt-2">{cleanupMonths} {cleanupMonths === 1 ? "month" : "months"} × {fmt(cleanupMonthlyRate)}/month = <strong>{fmt(schedule.cleanupTotal)}</strong></p>
-          {cleanupComplexityAdd > 0 ? <p className="mt-1">Complexity adjustment: {fmt(cleanupComplexityAdd)}</p> : null}
-          {activeCleanupDiscount ? <p className="mt-1">{`${activeCleanupDiscount.label} (${formatCleanupDiscountPercent(activeCleanupDiscount.percent)}% off): -${fmt(discountedCleanup.discount)}`}</p> : null}
-          {cleanupComplexityAdd > 0 || activeCleanupDiscount ? <p className="mt-1">Catch-up total: <strong>{fmt(cleanupDueNow)}</strong></p> : null}
-          <p className="mt-2 text-xs leading-5 text-slate-600">Included in the total due today.</p>
-          {withCleanupPlan && wordingPlan ? (
-            <div className="mt-3 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-600">
-              <CleanupTermsBlock
-                plan={wordingPlan}
-                installments={[]}
-                monthlyRate={recurringMonthlyTotal}
-                brandName={brandName}
-                annual={annual}
-                isEstimate={cleanupIsEstimate}
-                dateWording={showLengthWording ? "length" : "exact"}
-                mentionFileFee={mentionFileFee}
-                alongsideStartMonth={alongsideMonth}
-                showPaymentPlan={false}
-              />
-            </div>
-          ) : null}
-        </div>
-      ) : schedule.hasCleanup ? (
+      {/* Tom, 2026-12-07: a catch-up paid at signing shows only on the Due today list. */}
+      {cleanupDueNow === null && schedule.hasCleanup ? (
         <div className="rounded-xl border border-slate-200 p-4">
           <p className="font-semibold">Estimated cleanup — later</p>
           <p className="mt-2">{cleanupMonths} {cleanupMonths === 1 ? "month" : "months"} × {fmt(cleanupMonthlyRate)}/month = <strong>{fmt(schedule.cleanupTotal)}</strong></p>

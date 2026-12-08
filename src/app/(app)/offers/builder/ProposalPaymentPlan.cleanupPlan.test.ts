@@ -100,7 +100,7 @@ describe("spec 04 proposal payment plan", () => {
   });
 
   it("renders the base-only equation unchanged without an add", () => {
-    const html = render({ cleanupPlan: plan });
+    const html = render({ cleanupPlan: plan, cleanupPaidAtSigning: false });
     expect(html).toContain("5 months × $300.00/month = <strong>$1,500.00</strong>");
     expect(html).not.toContain("Complexity adjustment");
     expect(html).not.toContain("Estimated cleanup total");
@@ -119,12 +119,12 @@ describe("spec 04 proposal payment plan", () => {
   });
 
   it("names the $150 fee in the extension clause by default", () => {
-    const html = render({ cleanupPlan: plan, brandName: "Southwest" });
+    const html = render({ cleanupPlan: plan, brandName: "Southwest", cleanupPaidAtSigning: false });
     expect(html).toContain("replaces the $150 file-maintenance fee");
   });
 
   it("uses generic fee wording when the agreement charges no $150 fee", () => {
-    const html = render({ cleanupPlan: plan, brandName: "Southwest", mentionFileFee: false });
+    const html = render({ cleanupPlan: plan, brandName: "Southwest", mentionFileFee: false, cleanupPaidAtSigning: false });
     expect(html).not.toContain("$150 file-maintenance fee");
     expect(html).toContain("replaces any file-maintenance fee");
     expect(html).toContain("the two are never charged together for the same month");
@@ -156,6 +156,7 @@ describe("spec 04 proposal payment plan", () => {
       cleanupPlan: { ...plan, startDate: plan.wrapUpDate },
       brandName: "Southwest",
       cleanupLengthWeeks: 13,
+      cleanupPaidAtSigning: false,
     });
     expect(html).toContain("We will have your books caught up through March 2026 about 13 weeks after you accept.");
     expect(html).not.toContain("May 14, 2026");
@@ -168,7 +169,7 @@ describe("spec 04 proposal payment plan", () => {
   });
 
   it("keeps the exact stored dates without the length prop", () => {
-    const html = render({ cleanupPlan: plan, brandName: "Southwest" });
+    const html = render({ cleanupPlan: plan, brandName: "Southwest", cleanupPaidAtSigning: false });
     expect(html).toContain("We will have your books caught up through March 2026 by May 14, 2026.");
     expect(html).not.toContain("after you accept");
   });
@@ -180,8 +181,8 @@ describe("cleanup paid at signing (Tom, 2026-12-07)", () => {
     expect(html).toContain("<dt>2026 Catch-Up (Jan–May)</dt><dd>$1,500.00</dd>");
     // 600 onboarding + 1,500 cleanup.
     expect(html).toContain("Total due today</dt><dd>$2,100.00");
-    expect(html).toContain("Catch-up, paid today");
-    expect(html).toContain("Included in the total due today.");
+    expect(html).not.toContain("Catch-up, paid today");
+    expect(html).not.toContain("Included in the total due today.");
     // Static markup escapes the apostrophe, so match up to it.
     expect(html).toContain(CLEANUP_PAID_AT_SIGNING_TEXT.slice(0, CLEANUP_PAID_AT_SIGNING_TEXT.indexOf("today")));
     expect(html).not.toContain(CLEANUP_APPROVAL_TEXT);
@@ -195,10 +196,10 @@ describe("cleanup paid at signing (Tom, 2026-12-07)", () => {
     expect(render({})).toContain("<dt>Catch-up</dt><dd>$1,500.00</dd>");
   });
 
-  it("keeps the wrap-up terms but prints no payment plan or installments with a plan", () => {
+  it("prints no catch-up box, wrap-up terms, payment plan or installments with a plan", () => {
     const html = render({ cleanupPlan: plan, brandName: "Southwest" });
-    expect(html).toContain("We will have your books caught up through March 2026 by May 14, 2026.");
-    expect(html).toContain("If cleanup runs past the wrap-up date");
+    expect(html).not.toContain("We will have your books caught up");
+    expect(html).not.toContain("runs past the wrap-up date");
     expect(html).not.toContain("Cleanup is paid in");
     expect(html).not.toContain("Cleanup installment");
     expect(html).toContain("Total due today</dt><dd>$2,100.00");
@@ -206,8 +207,6 @@ describe("cleanup paid at signing (Tom, 2026-12-07)", () => {
 
   it("charges the complexity add with the cleanup", () => {
     const html = render({ cleanupPlan: plan, complexityCleanupAdd: 325 });
-    expect(html).toContain("Complexity adjustment: $325.00");
-    expect(html).toContain("Catch-up total: <strong>$1,825.00</strong>");
     expect(html).toContain("<dt>Catch-up</dt><dd>$1,825.00</dd>");
     expect(html).toContain("Total due today</dt><dd>$2,425.00");
   });

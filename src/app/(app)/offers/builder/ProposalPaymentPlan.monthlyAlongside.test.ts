@@ -38,7 +38,8 @@ describe("payment plan: monthly alongside cleanup", () => {
     expect(html).toContain("Monthly service starts December 1, 2026; your first month is due today. Cleanup runs alongside and is billed as shown.");
     expect(html).not.toContain("18 weeks after you accept, or when cleanup is complete");
     expect(html).not.toContain("whichever comes first");
-    expect(html).toContain("nothing extra is billed beyond your running monthly service");
+    // A catch-up paid at signing prints no wrap-up terms box (Tom, 2026-12-07).
+    expect(html).not.toContain("nothing extra is billed beyond your running monthly service");
     expect(html).not.toContain("each month past the wrap-up date is billed");
     // The cleanup is paid today: no installments.
     expect(html).toContain("<dt>Catch-up</dt><dd>$13,398.00</dd>");
@@ -50,7 +51,7 @@ describe("payment plan: monthly alongside cleanup", () => {
     expect(html).not.toContain("First month of service");
     expect(html).toContain("Total due today</dt><dd>$14,118.00");
     expect(html).toContain("Monthly service and billing begin about 18 weeks after you accept, or when cleanup is complete, whichever comes first.");
-    expect(html).toContain("each month past the wrap-up date is billed at the monthly service rate");
+    expect(html).not.toContain("each month past the wrap-up date is billed");
   });
 
   it("the flag without a month is off", () => {
