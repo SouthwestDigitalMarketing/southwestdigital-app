@@ -178,7 +178,7 @@ describe("spec 04 proposal payment plan", () => {
 describe("cleanup paid at signing (Tom, 2026-12-07)", () => {
   it("adds the catch-up to Due today and drops the later-estimate copy", () => {
     const html = render({ cleanupLabel: "2026 Catch-Up (Jan–May)" });
-    expect(html).toContain('<dt>2026 Catch-Up</dt><dd class="text-right">$1,500.00</dd></div><p class="text-xs text-slate-500">January through May 2026</p>');
+    expect(html).toContain('<dt>2026 Catch-Up</dt><dd class="text-right">$1,500.00</dd></div><p class="text-sm text-slate-500">January through May 2026</p>');
     // 600 onboarding + 1,500 cleanup.
     expect(html).toContain("Total due today</dt><dd>$2,100.00");
     expect(html).not.toContain("Catch-up, paid today");

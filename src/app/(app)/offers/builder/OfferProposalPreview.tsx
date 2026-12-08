@@ -780,7 +780,7 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
     const [, name, period] = stacked;
     const controls = (
       <>
-        {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-4 w-4 shrink-0 accent-brandnavy" /> : null}
+        {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-5 w-5 shrink-0 accent-brandnavy" /> : null}
         <TooltipIcon row={row} />
       </>
     );
@@ -807,18 +807,18 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
         {/* The period gets its own line too, free to run to the end of the row. */}
         <div className="flex items-center gap-1.5">
             <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
-              {onToggle ? <span className="h-4 w-4 shrink-0" /> : null}
+              {onToggle ? <span className="h-5 w-5 shrink-0" /> : null}
               <span className="inline-flex w-3.5 shrink-0" />
             </span>
-          <span className="text-xs text-slate-500">{row.periodLabel ?? period}</span>
+          <span className="text-sm text-slate-500">{row.periodLabel ?? period}</span>
         </div>
         {row.catchUpMath ? (
           <div className="flex items-center gap-1.5">
             <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
-              {onToggle ? <span className="h-4 w-4 shrink-0" /> : null}
+              {onToggle ? <span className="h-5 w-5 shrink-0" /> : null}
               <span className="inline-flex w-3.5 shrink-0" />
             </span>
-            <span className="text-xs text-slate-500">
+            <span className="text-sm text-slate-500">
               {row.catchUpMath.months} {row.catchUpMath.months === 1 ? "month" : "months"} × {fmt(row.catchUpMath.monthlyRate)}/mo = {fmt(row.catchUpMath.months * row.catchUpMath.monthlyRate)}
             </span>
           </div>
@@ -827,10 +827,10 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
         {tagLabel ? (
           <div className="mb-6 mt-1 flex items-center gap-1.5">
             <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
-              {onToggle ? <span className="h-4 w-4 shrink-0" /> : null}
+              {onToggle ? <span className="h-5 w-5 shrink-0" /> : null}
               <span className="inline-flex w-3.5 shrink-0" />
             </span>
-            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span>
+            <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span>
           </div>
         ) : null}
       </li>
@@ -840,10 +840,10 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
     <li>
       <div className="flex justify-between gap-3">
         <span className="inline-flex items-center gap-1.5">
-          {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-4 w-4 shrink-0 accent-brandnavy" /> : null}
+          {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-5 w-5 shrink-0 accent-brandnavy" /> : null}
           <TooltipIcon row={row} />
           <span className="text-slate-900">{row.serviceName}</span>
-          {tagLabel ? <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span> : null}
+          {tagLabel ? <span className="shrink-0 rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span> : null}
           {row.platformTag && !row.cleanupPeriodKey ? <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brandnavy">{row.platformTag}</span> : null}
         </span>
         <span className={`shrink-0 text-right font-medium ${selected ? "text-slate-900" : "text-slate-400"}`}>
@@ -2093,7 +2093,7 @@ function OfferProposalPreviewView({
           <button
             type="button"
             onClick={() => setStep((s) => Math.max(0, s - 1))}
-            className="inline-flex items-center gap-1.5 self-start text-sm font-semibold underline-offset-4 transition hover:underline"
+            className="inline-flex items-center gap-1.5 self-start text-base font-semibold underline-offset-4 transition hover:underline"
             style={{ color: inkColor }}
           >
             <ChevronLeft strokeWidth={3} className="h-4 w-4" />
@@ -2282,7 +2282,7 @@ function OfferProposalPreviewView({
                 <button
                   type="button"
                   onClick={() => setStep(0)}
-                  className="absolute left-0 top-1/2 inline-flex -translate-y-1/2 items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
+                  className="absolute left-0 top-1/2 inline-flex -translate-y-1/2 items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
                   style={{ color: inkColor }}
                 >
                   <ChevronLeft strokeWidth={3} className="h-4 w-4" />
@@ -2306,7 +2306,7 @@ function OfferProposalPreviewView({
                     className="absolute -right-10 top-1/2 z-20 -translate-y-1/2"
                   />
                 ) : null}
-                <div role="tablist" aria-label="Billing" className="grid grid-cols-2 rounded-2xl bg-slate-100 p-1 text-sm font-bold">
+                <div role="tablist" aria-label="Billing" className="grid grid-cols-2 rounded-2xl bg-slate-100 p-1 text-base font-bold">
                   {([false, true] as const).map((annual) => {
                     const active = hasTwelveMonthAgreement === annual;
                     return (
@@ -2489,7 +2489,7 @@ function OfferProposalPreviewView({
                                   {SERVICE_LEVEL_COPY[row.serviceName]?.title ?? row.serviceName}
                                 </p>
                                 {/* Only real copy earns this space; the tooltip fallback is filler. */}
-                                {(SERVICE_LEVEL_COPY[row.serviceName]?.meaning ?? row.note) ? <p className="mt-1 text-sm leading-6 text-slate-600">{(() => {
+                                {(SERVICE_LEVEL_COPY[row.serviceName]?.meaning ?? row.note) ? <p className="mt-1 text-base leading-7 text-slate-700">{(() => {
                                   const copy = SERVICE_LEVEL_COPY[row.serviceName];
                                   const parts = copy ? splitServiceLevelMeaning(copy.meaning, copy.emphasis) : null;
                                   return parts ? <>{parts.before}<strong className="font-bold text-slate-800">{parts.emphasis}</strong>{parts.after}</> : (copy?.meaning ?? row.note);
@@ -2507,12 +2507,12 @@ function OfferProposalPreviewView({
                       {/* One-time services */}
                       <section className="bg-slate-100">
                         <div className="px-5 py-4">
-                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started · one time</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
-                          {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
+                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started · one time</p><ul className="mt-2 space-y-3 pl-3 text-base text-slate-700">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
+                          {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-3 pl-3 text-base text-slate-700">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
                           {!stagedServices && (optionalCleanup.length || optionalOneTimeRows.length) ? (
                             <div className="-mx-5 -mb-4 mt-5 border-t border-slate-200 bg-white px-5 pb-4 pt-5">
                               <p className="text-xs font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
-                              <ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">
+                              <ul className="mt-2 space-y-3 pl-3 text-base text-slate-700">
                                 {optionalCleanup.map((row) => <ServiceLine key={row.id} row={row} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} showPriceWhenUnselected />)}
                                 {optionalOneTimeRows.map((row) => (
                                   <ServiceLine
@@ -2536,8 +2536,8 @@ function OfferProposalPreviewView({
                       {!stagedServices && optionalMonthlyRows.length > 0 ? (
                         <section className="border-t border-slate-200 bg-slate-100">
                           <div className="px-5 py-4">
-                            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
-                            <ul className="space-y-2 pl-3 text-sm text-slate-600">
+                            <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
+                            <ul className="space-y-3 pl-3 text-base text-slate-700">
                               {optionalMonthlyRows.map((row) => (
                                 <ServiceLine
                                   key={row.id}
@@ -2560,8 +2560,8 @@ function OfferProposalPreviewView({
 
                       {/* All included services */}
                       <section className="mx-3 my-3 overflow-hidden rounded-lg border-2 border-emerald-800 lg:flex-1">
-                        <p className="bg-emerald-100 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
-                        <ul className="space-y-2 pl-8 pr-5 pt-4 pb-3 text-sm text-slate-600">
+                        <p className="bg-emerald-100 px-5 py-3 text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
+                        <ul className="space-y-2 pl-8 pr-5 pt-4 pb-3 text-base text-slate-700">
                           {allIncludedRows.map((row) => renderIncludedRow(row, newAtThisTier.has(row.id)))}
                         </ul>
                       </section>
@@ -2633,7 +2633,7 @@ function OfferProposalPreviewView({
                             <button
                               type="button"
                               onClick={() => goToServicesStage("plan")}
-                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
+                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
                               style={{ color: inkColor }}
                             >
                               <ChevronLeft strokeWidth={3} className="h-4 w-4" />
@@ -2641,14 +2641,14 @@ function OfferProposalPreviewView({
                             </button>
                           <section aria-label="Add-ons" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
-                              <p className="text-xs font-bold uppercase tracking-wide opacity-80">Step 2 of 3</p>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of 3</p>
                               <h2 className="text-2xl font-bold">Add-ons for {option.name}</h2>
                             </div>
                             <div className="p-5">
                               {optionalCleanup.length || optionalOneTimeRows.length ? (
                                 <>
-                                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
-                                <ul className="space-y-2 pl-3 text-sm text-slate-600">
+                                <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
+                                <ul className="space-y-3 pl-3 text-base text-slate-700">
                                 {optionalCleanup.map((row) => <ServiceLine key={row.id} row={row} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} showPriceWhenUnselected />)}
                                 {optionalOneTimeRows.map((row) => (
                                   <ServiceLine
@@ -2668,8 +2668,8 @@ function OfferProposalPreviewView({
                               ) : null}
                               {optionalMonthlyRows.length > 0 ? (
                                 <div className={optionalCleanup.length || optionalOneTimeRows.length ? "mt-6 border-t border-slate-200 pt-5" : ""}>
-                                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
-                                <ul className="space-y-2 pl-3 text-sm text-slate-600">
+                                <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
+                                <ul className="space-y-3 pl-3 text-base text-slate-700">
                                   {optionalMonthlyRows.map((row) => (
                                     <ServiceLine
                                       key={row.id}
@@ -2709,7 +2709,7 @@ function OfferProposalPreviewView({
                             <button
                               type="button"
                               onClick={() => goToServicesStage("addons")}
-                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
+                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
                               style={{ color: inkColor }}
                             >
                               <ChevronLeft strokeWidth={3} className="h-4 w-4" />
@@ -2717,7 +2717,7 @@ function OfferProposalPreviewView({
                             </button>
                           <section aria-label="Your total" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
-                              <p className="text-xs font-bold uppercase tracking-wide opacity-80">Step 3 of 3</p>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 3 of 3</p>
                               <h2 className="text-2xl font-bold">Your pricing · {option.name}</h2>
                             </div>
                             <div className="p-5">
