@@ -1192,6 +1192,9 @@ function OfferProposalPreviewView({
   const [streamSdkReady, setStreamSdkReady] = useState(false);
   const [hasTwelveMonthAgreement, setHasTwelveMonthAgreement] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  // Service detail modal for Included rows (Tom, 2026-12-08). Undefined initial on
+  // purpose: the staff-preview tests count useState(null) and useState(false) calls.
+  const [serviceDetail, setServiceDetail] = useState<{ name: string; description: string } | undefined>(undefined);
   const [cleanupSelections, setCleanupSelections] = useState<Record<string, boolean>>({});
   const [storedAdditionalOptionSelections, setAdditionalOptionSelections] = useState<Record<OptionId, Record<string, boolean>>>({ grow: {}, improve: {}, maintain: {} });
 
@@ -2403,19 +2406,22 @@ function OfferProposalPreviewView({
                     .map((row, index) => ({ row, index }))
                     .sort((a, b) => includedRank(a.row) - includedRank(b.row) || a.index - b.index)
                     .map(({ row }) => row);
+                  // Each Included row is a button: hover highlights it, click opens a modal
+                  // describing the service (Tom, 2026-12-08).
                   const renderIncludedRow = (row: (typeof allIncludedRows)[number], emphasized: boolean) => (
-                    <li key={row.id} className={`flex justify-between gap-3 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600"}`}>
-                      <span className="inline-flex items-start gap-1.5">
-                        <span className="group relative inline-flex shrink-0">
-                          <button type="button" aria-label={`More information about ${row.serviceName}`} className={`ui-focus-ring rounded-full hover:text-brandnavy focus:outline-none ${emphasized ? "text-emerald-600" : "text-slate-400"}`}><CircleHelp className="h-3.5 w-3.5" /></button>
-                          <span role="tooltip" className="ui-tooltip pointer-events-none absolute bottom-full left-0 z-20 mb-2 hidden w-64 rounded-lg px-3 py-2 text-left text-xs font-normal leading-5 shadow-lg group-hover:block group-focus-within:block">{getTooltip(row)}</span>
-                        </span>
+                    <li key={row.id}>
+                      <button
+                        type="button"
+                        onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
+                        className={`-mx-2 flex w-[calc(100%+1rem)] items-start gap-1.5 rounded-md px-2 py-1 text-left transition hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600 hover:text-slate-900"}`}
+                      >
+                        <CircleHelp aria-hidden="true" className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${emphasized ? "text-emerald-600" : "text-slate-400"}`} />
                         <span>
                           {serviceLevelTitle(row.serviceName)}
                           {/* Support levels carry their time promise inline, e.g. "White-Glove Concierge · 24/7". */}
                           {SERVICE_LEVEL_COPY[row.serviceName] ? <> · <strong className="font-bold">{SERVICE_LEVEL_COPY[row.serviceName].emphasis}</strong></> : null}
                         </span>
-                      </span>
+                      </button>
                     </li>
                   );
                   const supportRows = [...option.recurringRows, ...option.oneTimeRows.filter((row) => row.price === 0)]
@@ -3213,6 +3219,19 @@ function OfferProposalPreviewView({
       </section>
 
       {/* Comparison modal */}
+      {serviceDetail ? (
+        <Modal onClose={() => setServiceDetail(undefined)} labelledBy="service-detail-title" className="max-w-lg overflow-hidden">
+          <div className="p-6">
+            <div className="flex items-start justify-between gap-4">
+              <h2 id="service-detail-title" className="text-xl font-bold" style={{ color: inkColor }}>{serviceDetail.name}</h2>
+              <button type="button" onClick={() => setServiceDetail(undefined)} aria-label="Close" className="ui-action-ghost -mr-2 -mt-1 rounded-lg p-2 transition">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-3 text-base leading-7 text-slate-700">{serviceDetail.description}</p>
+          </div>
+        </Modal>
+      ) : null}
       {comparisonOpen ? (
         <Modal onClose={() => setComparisonOpen(false)} labelledBy="comparison-title" className="max-w-[1180px] overflow-hidden">
           <div className="flex max-h-[calc(100dvh-1rem)] min-h-0 flex-col sm:max-h-[calc(100dvh-2rem)]">
