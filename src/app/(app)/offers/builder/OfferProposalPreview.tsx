@@ -2995,11 +2995,12 @@ function OfferProposalPreviewView({
                                     }, 1200);
                                   }}
                                   className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95"
-                                  style={addOnsContinuing
+                                  style={addOnsContinuing || servicesStage === "total"
                                     ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
                                     : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                 >
-                                  {addOnsContinuing ? (
+                                  {/* Stays "saved" once they have moved on, like the plan and catch-up answers. */}
+                                  {addOnsContinuing || servicesStage === "total" ? (
                                     <span className="inline-flex items-center justify-center gap-2.5">
                                       Add-ons saved
                                       <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
