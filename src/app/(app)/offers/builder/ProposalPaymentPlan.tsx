@@ -241,7 +241,7 @@ export default function ProposalPaymentPlan({
       <div className="rounded-xl bg-slate-50 p-4">
         <p className="text-xs font-bold uppercase tracking-wide">Due today</p>
         <dl className="mt-3 space-y-2">
-          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
+          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd className="font-bold">{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
           {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {onboardingFee > 0 ? (
             <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
