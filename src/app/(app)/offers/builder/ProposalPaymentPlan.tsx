@@ -12,7 +12,6 @@ import {
 } from "@/lib/quotes/cleanupPlan";
 import {
   annualServiceStartText,
-  firstMonthFullText,
   isServiceStartMonth,
   monthlyAlongsideStartText,
   serviceStartMonthForPlan,
@@ -232,7 +231,7 @@ export default function ProposalPaymentPlan({
           ) : (
             <div className="flex items-center justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800">
               <dt>{schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding"}</dt>
-              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 font-normal text-emerald-700/70 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
+              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 font-normal text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
             </div>
           )}
           {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(row.price)}</dd></div>)}
@@ -242,8 +241,8 @@ export default function ProposalPaymentPlan({
             <div className="flex justify-between gap-3">
               <dt>{cleanupLabel?.trim() || "Catch-up"}</dt>
               <dd>
-                {activeCleanupDiscount ? <span className="mr-1.5 text-slate-400 line-through">{fmt(discountedCleanup.gross)}</span> : null}
-                {fmt(cleanupDueNow)}
+                {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
+                {activeCleanupDiscount ? <strong className="font-bold">{fmt(cleanupDueNow)}</strong> : fmt(cleanupDueNow)}
                 {activeCleanupDiscount ? <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span> : null}
               </dd>
             </div>
@@ -253,32 +252,8 @@ export default function ProposalPaymentPlan({
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
       </div>
-      {cleanupDueNow !== null ? (
-        <div className="rounded-xl border border-slate-200 p-4">
-          <p className="font-semibold">Catch-up, paid today</p>
-          <p className="mt-2">{cleanupMonths} {cleanupMonths === 1 ? "month" : "months"} × {fmt(cleanupMonthlyRate)}/month = <strong>{fmt(schedule.cleanupTotal)}</strong></p>
-          {cleanupComplexityAdd > 0 ? <p className="mt-1">Complexity adjustment: {fmt(cleanupComplexityAdd)}</p> : null}
-          {activeCleanupDiscount ? <p className="mt-1">{`${activeCleanupDiscount.label} (${formatCleanupDiscountPercent(activeCleanupDiscount.percent)}% off): -${fmt(discountedCleanup.discount)}`}</p> : null}
-          {cleanupComplexityAdd > 0 || activeCleanupDiscount ? <p className="mt-1">Catch-up total: <strong>{fmt(cleanupDueNow)}</strong></p> : null}
-          <p className="mt-2 text-xs leading-5 text-slate-600">Included in the total due today.</p>
-          {withCleanupPlan && wordingPlan ? (
-            <div className="mt-3 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-600">
-              <CleanupTermsBlock
-                plan={wordingPlan}
-                installments={[]}
-                monthlyRate={recurringMonthlyTotal}
-                brandName={brandName}
-                annual={annual}
-                isEstimate={cleanupIsEstimate}
-                dateWording={showLengthWording ? "length" : "exact"}
-                mentionFileFee={mentionFileFee}
-                alongsideStartMonth={alongsideMonth}
-                showPaymentPlan={false}
-              />
-            </div>
-          ) : null}
-        </div>
-      ) : schedule.hasCleanup ? (
+      {/* Tom, 2026-12-07: a catch-up paid at signing shows only on the Due today list. */}
+      {cleanupDueNow === null && schedule.hasCleanup ? (
         <div className="rounded-xl border border-slate-200 p-4">
           <p className="font-semibold">Estimated cleanup — later</p>
           <p className="mt-2">{cleanupMonths} {cleanupMonths === 1 ? "month" : "months"} × {fmt(cleanupMonthlyRate)}/month = <strong>{fmt(schedule.cleanupTotal)}</strong></p>
@@ -289,7 +264,7 @@ export default function ProposalPaymentPlan({
               <p className="mt-1">{`${activeCleanupDiscount.label} (${formatCleanupDiscountPercent(activeCleanupDiscount.percent)}% off): -${fmt(discountedCleanup.discount)}`}</p>
               <p className="mt-1">
                 Estimated cleanup total:{" "}
-                <span className="mr-1 text-slate-400 line-through">{fmt(discountedCleanup.gross)}</span>
+                <span className="mr-1 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span>
                 <strong>{fmt(discountedCleanup.net)}</strong>
                 <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span>
               </p>
@@ -313,14 +288,22 @@ export default function ProposalPaymentPlan({
           ) : null}
         </div>
       ) : null}
-      <div>
-        <p className="font-semibold">Ongoing service: {discountFactor < 1 ? <span className="mr-1 font-normal text-slate-400 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</p>
-        {annual ? <p className="mt-1">{fmt(recurringMonthlyTotal)} × 12 months = <strong>{fmt(schedule.annualTotal)}</strong></p> : null}
-        {annual && chargesServiceToday ? <p className="mt-1 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-        {annual && !chargesServiceToday ? <p className="mt-1 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-        <p className="mt-2 text-xs leading-5 text-slate-600">{monthlyStartRule}</p>
-        {monthLine !== null && withCleanupPlan ? <p className="mt-2 text-xs leading-5 text-slate-600">{monthLine}</p> : null}
-        {showMonthLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{firstMonthFullText()}</p> : null}
+      {/* Same box as Due today (Tom, 2026-12-07). */}
+      <div className="rounded-xl bg-slate-50 p-4">
+        <p className="text-xs font-bold uppercase tracking-wide">Ongoing service</p>
+        <dl className="mt-3 space-y-2">
+          <div className="flex justify-between gap-3">
+            <dt>Monthly service</dt>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{discountFactor < 1 ? <strong className="font-bold">{fmt(recurringMonthlyTotal)}/month</strong> : `${fmt(recurringMonthlyTotal)}/month`}</dd>
+          </div>
+          {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
+          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+            <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
+            <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
+          </div>
+        </dl>
+        {annual && chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+        {annual && !chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
       </div>
       {showStages ? (
         <div className="rounded-xl border border-slate-200 p-4">

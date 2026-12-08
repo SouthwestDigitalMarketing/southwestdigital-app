@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ESTIMATE_NOTICE_TEXT, toPublicAccountInventory } from "@/lib/quotes/accountInventory";
+import { toPublicAccountInventory } from "@/lib/quotes/accountInventory";
 import { BrandStatus } from "@prisma/client";
 import { BrandProvider, type BrandContextValue } from "@/lib/brands/context";
 import {
@@ -36,7 +36,7 @@ vi.mock("@/app/(app)/offers/who/actions", () => ({
 }));
 
 import OfferProposalPreview from "@/app/(app)/offers/builder/OfferProposalPreview";
-import { firstMonthFullText, serviceStartText } from "@/lib/quotes/serviceStart";
+import { firstMonthFullText } from "@/lib/quotes/serviceStart";
 import { HourlyPublicView } from "./HourlyPublicView";
 
 const brandValue: BrandContextValue = {
@@ -100,7 +100,7 @@ function renderLiveBookkeeping(publicProposal: ReturnType<typeof publicBookkeepi
 }
 
 describe("public proposal HTML", () => {
-  it("renders sizing and terms from the explicit public inventory field", () => {
+  it("no longer shows the sizing card, even with a public inventory (Tom, 2026-12-07)", () => {
     viewState.pricingStep = true;
     const publicProposal = {
       ...publicBookkeeping(),
@@ -110,11 +110,8 @@ describe("public proposal HTML", () => {
       ]),
     };
     const html = renderLiveBookkeeping(publicProposal);
-    expect(html).toContain("How we sized this");
-    expect(html).toContain("Public checking ••1234");
-    expect(html).toContain("150");
-    expect(html).toContain(ESTIMATE_NOTICE_TEXT);
-    expect(html).toContain("we may update the fee");
+    expect(html).not.toContain("How we sized this");
+    expect(html).not.toContain("Public checking ••1234");
     expect(html).not.toContain("Closed hidden bank");
     expect(html).not.toContain(PRIVATE_SENTINEL);
   });
@@ -173,17 +170,14 @@ describe("public proposal HTML", () => {
     const html = renderLiveBookkeeping(
       toPublicBookkeepingProposal(withPlan, catalogCopyFromRows(sentinelCatalogRows)),
     );
-    // The per-tier cards carry the plan terms before any selection.
-    expect(html).toContain("12 months × $500.00/month");
-    expect(html).toContain("caught up through December 2025");
-    expect(html).toContain("Estimate \u2014");
-    // Tom, 2026-12-07: the catch-up is paid today, never in installments.
-    expect(html).toContain("Catch-up, paid today");
+    // Tom, 2026-12-07: the catch-up is paid today, never in installments, and
+    // shows only as its Due today line (no breakdown or terms box).
+    expect(html).not.toContain("12 months × $500.00/month");
+    expect(html).not.toContain("caught up through December 2025");
+    expect(html).not.toContain("Catch-up, paid today");
     expect(html).not.toContain("Cleanup installment");
     expect(html).not.toContain("Cleanup is paid in");
     expect(html).not.toContain("Not charged today");
-    // Pre-selection reads the cleanup length, never the wrap-up calendar date.
-    expect(html).toContain("about 13 weeks after you accept");
     expect(html).not.toContain("caught up through December 2025 by");
     // Staff-only fields never reach the live view.
     expect(html).not.toContain("2026-02-14");
@@ -206,8 +200,8 @@ describe("public proposal HTML", () => {
     const html = renderLiveBookkeeping(
       toPublicBookkeepingProposal(withStart, catalogCopyFromRows(sentinelCatalogRows)),
     );
-    expect(html).toContain(serviceStartText("2026-12"));
-    expect(html).toContain(firstMonthFullText());
+    // The start and full-first-month notes left the Ongoing service box (Tom, 2026-12-07).
+    expect(html).not.toContain(firstMonthFullText());
     expect(html).toContain("Credit for October work already paid");
     expect(html).toContain("will be applied to your next invoice.");
     // Static markup escapes the apostrophe, so match the apostrophe-free tail.
@@ -238,7 +232,6 @@ describe("public proposal HTML", () => {
     const html = renderLiveBookkeeping(
       toPublicBookkeepingProposal(withPlan, catalogCopyFromRows(sentinelCatalogRows)),
     );
-    expect(html).toContain("about 13 weeks after you accept");
     expect(html).not.toContain("Service starts");
     expect(html).not.toContain(firstMonthFullText());
   });
@@ -248,7 +241,6 @@ describe("public proposal HTML", () => {
     const html = renderLiveBookkeeping(publicBookkeeping());
     expect(html).not.toContain("Service starts");
     expect(html).not.toContain("Remaining credit");
-    expect(html).toContain("includes your first month");
   });
 
   it("pre-selection public estimate itemizes the complexity add and always adds up", () => {
@@ -281,10 +273,9 @@ describe("public proposal HTML", () => {
       toPublicBookkeepingProposal(withComplexity, catalogCopyFromRows(sentinelCatalogRows)),
     );
     // 12 months × $500 base + $780 complexity add = $6,780 schedule.
-    expect(html).toContain("Complexity adjustment: $780.00");
-    expect(html).toContain("Catch-up total:");
+    // Paid at signing: the Due today line carries the full $6,780; no breakdown box.
     expect(html).toContain("$6,780.00");
-    expect(html).toContain("Estimate \u2014");
+    expect(html).not.toContain("Complexity adjustment");
   });
 
   it("hourly public HTML omits sentinel internals", () => {

@@ -502,7 +502,11 @@ export function toPublicBookkeepingProposal(
       ...(firstPaymentCreditReason !== null ? { firstPaymentCreditReason } : {}),
       ...(monthlyAlongsideCleanup ? { monthlyAlongsideCleanup: true as const } : {}),
       ...(cleanupDiscount
-        ? { cleanupDiscountPercent: cleanupDiscount.percent, cleanupDiscountLabel: cleanupDiscount.label }
+        ? {
+            cleanupDiscountPercent: cleanupDiscount.percent,
+            cleanupDiscountLabel: cleanupDiscount.label,
+            ...(cleanupDiscount.expires ? { cleanupDiscountExpires: cleanupDiscount.expires } : {}),
+          }
         : {}),
       additionalOptions: remapPublicDescription(assessment.additionalOptions, catalogCopy),
       bonuses: remapPublicDescription(assessment.bonuses, catalogCopy),

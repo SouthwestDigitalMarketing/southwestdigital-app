@@ -463,6 +463,8 @@ export type AssessmentState = {
   cleanupDiscountPercent?: number;
   /** Client-facing label for the discount; "" / absent = "Catch-up discount". */
   cleanupDiscountLabel?: string;
+  /** Optional "YYYY-MM-DD"; the client tag reads "50% off · expires Dec 15th". */
+  cleanupDiscountExpires?: string;
   showOriginalOneTimePrices: boolean;
   annualSavingsPercent: number;
   packageNames: ProposalPackageNames;
@@ -3621,6 +3623,16 @@ export default function ProposalCreationWorkspaceDemo({
                                   value={assessment.cleanupDiscountLabel ?? ""}
                                   onChange={(event) => {
                                     updateAssessment("cleanupDiscountLabel", event.target.value);
+                                  }}
+                                  className={INPUT_CLASS_NAME}
+                                />
+                              </FieldLabel>
+                              <FieldLabel label="Discount expires (shown on the tag)">
+                                <input
+                                  type="date"
+                                  value={assessment.cleanupDiscountExpires ?? ""}
+                                  onChange={(event) => {
+                                    updateAssessment("cleanupDiscountExpires", event.target.value);
                                   }}
                                   className={INPUT_CLASS_NAME}
                                 />

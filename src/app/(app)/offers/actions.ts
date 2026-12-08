@@ -416,6 +416,7 @@ export async function duplicateQuoteAction(formData: FormData) {
     // A per-offer cleanup discount is a promotion for this client only.
     delete freshAssessment.cleanupDiscountPercent;
     delete freshAssessment.cleanupDiscountLabel;
+    delete freshAssessment.cleanupDiscountExpires;
   }
   const snapshot = {
     ...sourceSnapshot,

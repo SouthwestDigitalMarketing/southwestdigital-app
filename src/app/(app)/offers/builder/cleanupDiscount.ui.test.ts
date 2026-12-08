@@ -57,11 +57,10 @@ function assessmentWith(overrides: Partial<AssessmentState>): AssessmentState {
 describe("proposal payment plan with a cleanup discount", () => {
   it("strikes the original, shows the net with a tag, and charges the net today (Tom, 2026-12-07)", () => {
     const html = renderPlan({ cleanupPlan: plan, cleanupDiscount: { percent: 50, label: "Catch-up discount" } });
-    expect(html).toContain("11 months × $1,218.00/month = <strong>$13,398.00</strong>");
-    expect(html).toContain("Catch-up discount (50% off): -$6,699.00");
-    expect(html).toContain('line-through">$13,398.00</span>$6,699.00');
+    expect(html).toContain('line-through">$13,398.00</span><strong class="font-bold">$6,699.00</strong>');
     expect(html).toContain(">50% off</span>");
-    expect(html).toContain("Catch-up total: <strong>$6,699.00</strong>");
+    // Paid at signing: no catch-up breakdown box (Tom, 2026-12-07).
+    expect(html).not.toContain("Catch-up total");
     expect(html).not.toContain("due at approval");
     // Today: onboarding 720 + net cleanup 6,699.
     expect(html).toContain("Total due today</dt><dd>$7,419.00</dd>");

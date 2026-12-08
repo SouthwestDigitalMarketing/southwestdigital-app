@@ -2,9 +2,7 @@
 
 import { pricingCardServices } from "./pricingCardServices";
 import ProposalPaymentPlan from "./ProposalPaymentPlan";
-import HowWeSizedThis from "./HowWeSizedThis";
 import CompanyBundleSummary from "./CompanyBundleSummary";
-import ComplexityWhyList from "./ComplexityWhyList";
 import DesktopMigrationSummary from "./DesktopMigrationSummary";
 import {
   desktopMigrationChoiceLabel,
@@ -12,13 +10,7 @@ import {
   resolveDesktopMigrationPrice,
   withSizedMigrationFeeLines,
 } from "@/lib/quotes/desktopMigrationWiring";
-import {
-  hasComplexitySelection,
-  normalizeComplexitySelection,
-  priceComplexityDrivers,
-  toPublicComplexityWhy,
-  type ComplexityPublicWhy,
-} from "@/lib/quotes/complexityDrivers";
+import { type ComplexityPublicWhy } from "@/lib/quotes/complexityDrivers";
 import {
   asPublicCompanyBundleMap,
   companyBundleFeeLines,
@@ -85,7 +77,6 @@ import {
   type ContactInfoState,
 } from "./ProposalContactInfoState";
 import {
-  complexityExistingPresence,
   getAnnualSavingsPercent,
   getListedOnboardingFee,
   getProposalAdditionalOptions,
@@ -126,11 +117,7 @@ import type {
   PublicDesktopMigration,
   PublicProposalPricing,
 } from "@/lib/quotes/publicProposal";
-import {
-  perTransactionWhyText,
-  toPublicPerTransactionWhy,
-  type PublicPerTransactionWhy,
-} from "@/lib/quotes/packagePricing";
+import { type PublicPerTransactionWhy } from "@/lib/quotes/packagePricing";
 import { resolveProposalPackageName } from "./proposalPackageNames";
 import { includedServicePackages, proposalServiceAddOns, serviceIsApplicable } from "@/lib/quotes/proposalServices";
 import { applyCleanupDiscount, cleanupDiscountTag, readCleanupDiscount, type CleanupDiscount } from "@/lib/quotes/cleanupDiscount";
@@ -292,6 +279,7 @@ type CheckoutSummary = {
   /** Per-offer cleanup discount frozen on the stored checkout (cleanupTotal is net). */
   cleanupDiscountPercent?: number;
   cleanupDiscountLabel?: string;
+  cleanupDiscountExpires?: string;
   cleanupTotalBeforeDiscount?: number;
   /** Spec 06 frozen start month + carry-over (stored checkout, post-selection). */
   serviceStartMonth?: string;
@@ -434,7 +422,7 @@ function MobilePackageTabs({
               {active ? null : <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tierColors[id].background }} />}
               {option.name}
             </span>
-            <span className={`mt-0.5 block text-xs font-medium ${active ? "opacity-90" : "text-slate-500"}`}>{fmt(monthly)}/mo</span>
+            <span className={`mt-0.5 block text-lg font-bold leading-6 ${active ? "" : "text-slate-700"}`}>{fmt(monthly)}<span className={`text-xs font-medium ${active ? "opacity-90" : "text-slate-500"}`}>/mo</span></span>
           </button>
         );
       })}
@@ -557,9 +545,12 @@ function periodMonthCount(period: HistoricalCleanupPeriod) {
   return Math.max(0, period.endMonth - period.startMonth + 1);
 }
 
+const SHORT_MONTH_NAMES = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "Jun.", "Jul.", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."];
+
 function periodRange(period: HistoricalCleanupPeriod) {
-  const start = MONTH_NAMES[period.startMonth - 1] ?? "Unknown";
-  const end   = MONTH_NAMES[period.endMonth   - 1] ?? "Unknown";
+  // Short month names on the catch-up row: "Jan.–Dec." (Tom, 2026-12-07).
+  const start = SHORT_MONTH_NAMES[period.startMonth - 1] ?? "Unknown";
+  const end   = SHORT_MONTH_NAMES[period.endMonth   - 1] ?? "Unknown";
   return start === end ? start : `${start}–${end}`;
 }
 
@@ -779,8 +770,8 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
           {selected || showPriceWhenUnselected ? (
             showWaivedPrice ? (
               <>
-                <span className="mr-1.5 text-slate-400 line-through">{fmt(struckPrice)}{priceSuffix}</span>
-                {fmt(currentPrice)}{priceSuffix}
+                <span className="mr-1.5 text-red-600 line-through">{fmt(struckPrice)}{priceSuffix}</span>
+                <span className={selected ? "font-bold" : undefined}>{fmt(currentPrice)}{priceSuffix}</span>
               </>
             ) : (
               `${fmt(currentPrice)}${priceSuffix}`
@@ -921,9 +912,6 @@ function OfferProposalPreviewView({
   livePublic = false,
   publicAccountInventory,
   publicCompanyBundle = null,
-  publicComplexityWhyByTier = null,
-  publicComplexityWhy: legacyPublicComplexityWhy = null,
-  publicPerTransactionWhy = null,
   publicCleanupPlan = null,
   publicDesktopMigration = null,
 }: Omit<OfferProposalPreviewProps, "assessment" | "initialAssessment" | "initialContactInfo" | "publicProposal"> & {
@@ -972,9 +960,6 @@ function OfferProposalPreviewView({
   const staffBundleCompanies = !livePublic && hasCompanyBundle(assessment as { companies?: unknown })
     ? normalizeCompanyBundle((assessment as AssessmentState).companies)
     : [];
-  const companyInventories = staffBundleCompanies.length > 0
-    ? staffBundleCompanies.map((company) => ({ name: company.name, inventory: toPublicAccountInventory(company.accounts) }))
-    : null;
   const searchParams = useSearchParams();
   const contractFollowsPayment = (assessment as { contractFollowsPayment?: boolean }).contractFollowsPayment === true;
   const isSimulation = isProposalPreviewSimulation({ live, embedded, isStaffPreview });
@@ -1509,7 +1494,6 @@ function OfferProposalPreviewView({
     : 1;
 
   // Card section labels: a quiet label with a hairline.
-  const sectionLabelClass = "flex items-center gap-3 px-5 pb-1 pt-5 text-xs font-bold uppercase tracking-[0.12em] text-slate-500 after:h-px after:flex-1 after:bg-slate-200";
 
   function showPackage(id: OptionId) {
     const carousel = packageCarouselRef.current;
@@ -1551,41 +1535,6 @@ function OfferProposalPreviewView({
       .filter((p) => periodMonthCount(p) > 0)
       .sort((a, b) => (a.year * 12 + a.startMonth) - (b.year * 12 + b.startMonth))
     : [];
-
-  // Spec 03 "Why this price": staff preview prices the full assessment for
-  // the selected tier; the public page renders the whitelisted per-tier field
-  // for the selected tier tab (no recompute). Either side with no selection
-  // renders nothing (legacy unchanged).
-  // Per-transaction rule (Tom, 2026-12-05): staff preview prices the live
-  // assessment; the public page reads the whitelisted stored basis. When it
-  // is present the Why list shows only the price math, never driver lines.
-  const perTransactionWhy: PublicPerTransactionWhy | null = livePublic
-    ? (publicPerTransactionWhy ?? null)
-    : toPublicPerTransactionWhy(getProposalPricingSnapshotData(assessment as AssessmentState).packagePricing);
-  const perTransactionLine = perTransactionWhy
-    ? perTransactionWhyText({
-        why: perTransactionWhy,
-        tier: bundleTier,
-        maintainName: options.maintain.name,
-        tierName: options[bundleTier].name,
-        mainCompanyOnly: staffBundleCompanies.length > 0 || publicBundleMap !== null,
-      })
-    : null;
-  const staffComplexityAssessment = livePublic || perTransactionWhy ? null : (assessment as AssessmentState);
-  const staffComplexityWhy =
-    staffComplexityAssessment !== null && hasComplexitySelection(staffComplexityAssessment.complexity)
-      ? toPublicComplexityWhy(
-          priceComplexityDrivers(normalizeComplexitySelection(staffComplexityAssessment.complexity), {
-            packageId: bundleTier,
-            defaults: staffComplexityAssessment.complexityDriverDefaults,
-            cleanupMonths: cleanupPeriods.reduce((total, period) => total + periodMonthCount(period), 0),
-            existing: complexityExistingPresence(staffComplexityAssessment),
-          }).lines,
-        )
-      : null;
-  const publicComplexityWhy = livePublic && !perTransactionWhy
-    ? (publicComplexityWhyByTier?.[bundleTier] ?? legacyPublicComplexityWhy)
-    : null;
 
   // Spec 05 sized migration: the staff preview prices the live assessment
   // (the same source the snapshot builder reads); the public page renders
@@ -2428,10 +2377,10 @@ function OfferProposalPreviewView({
                         </div>
                         </div>
                         <section className="border-t border-slate-200">
-                          <p className={sectionLabelClass}>Service level</p>
                           <div className="space-y-3 px-5 py-4">
+                            <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Service level</p>
                             {supportRows.length > 0 ? supportRows.map((row) => (
-                              <div key={row.id} aria-label={`${option.name} support level`}>
+                              <div key={row.id} aria-label={`${option.name} support level`} className="pl-3">
                                 <p className="flex items-center gap-2 text-base font-semibold text-slate-900">
                                   <span role="img" aria-label={`${SERVICE_LEVEL_STARS[id]} of 3 stars`} className="inline-flex shrink-0 gap-0.5" style={{ color: "#f4b422" }}>
                                     {Array.from({ length: SERVICE_LEVEL_STARS[id] }, (_, i) => <Star key={i} aria-hidden="true" className="h-4 w-4 fill-current" />)}
@@ -2451,15 +2400,14 @@ function OfferProposalPreviewView({
                       </div>
 
                       {/* One-time services */}
-                      <section className="border-t border-slate-200">
-                        <p className={sectionLabelClass}>One-time services</p>
+                      <section className="border-t border-slate-200 bg-slate-100">
                         <div className="px-5 py-4">
-                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div className="mt-3"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started</p><ul className="mt-2 space-y-2 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
-                          {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-2 text-sm text-slate-600">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
+                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started · one time</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
+                          {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
                           {optionalCleanup.length || optionalOneTimeRows.length ? (
-                            <div className="mt-5 border-t border-slate-200 pt-5">
-                              <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Optional add-ons</p>
-                              <ul className="mt-2 space-y-2 text-sm text-slate-600">
+                            <div className="-mx-5 -mb-4 mt-5 border-t border-slate-200 bg-white px-5 pb-4 pt-5">
+                              <p className="text-xs font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
+                              <ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">
                                 {optionalCleanup.map((row) => <ServiceLine key={row.id} row={row} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} showPriceWhenUnselected />)}
                                 {optionalOneTimeRows.map((row) => (
                                   <ServiceLine
@@ -2480,16 +2428,11 @@ function OfferProposalPreviewView({
                         </div>
                       </section>
 
-                      {/* Recurring services */}
-                      <section>
-                        <p className={sectionLabelClass}>Recurring services</p>
-                      </section>
-
                       {optionalMonthlyRows.length > 0 ? (
-                        <section>
-                          <p className="bg-accent-100 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em]" style={{ color: inkColor }}>Optional add-ons</p>
+                        <section className="border-t border-slate-200 bg-slate-100">
                           <div className="px-5 py-4">
-                            <ul className="space-y-2 text-sm text-slate-600">
+                            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
+                            <ul className="space-y-2 pl-3 text-sm text-slate-600">
                               {optionalMonthlyRows.map((row) => (
                                 <ServiceLine
                                   key={row.id}
@@ -2509,9 +2452,9 @@ function OfferProposalPreviewView({
                       ) : <div />}
 
                       {/* All included services */}
-                      <section>
+                      <section className="mx-3 my-3 overflow-hidden rounded-lg border-2 border-emerald-800">
                         <p className="bg-emerald-100 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
-                        <ul className="space-y-2 pl-8 pr-5 pt-4 pb-2 text-sm text-slate-600">
+                        <ul className="space-y-2 pl-8 pr-5 pt-4 pb-3 text-sm text-slate-600">
                           {allIncludedRows.map((row) => renderIncludedRow(row, newAtThisTier.has(row.id)))}
                         </ul>
                       </section>
@@ -2588,15 +2531,7 @@ function OfferProposalPreviewView({
                 />
               ) : null}
 
-              <ComplexityWhyList
-                lines={livePublic ? publicComplexityWhy : staffComplexityWhy}
-                tierName={options[bundleTier].name}
-                perTransactionLine={perTransactionLine}
-              />
-
               <DesktopMigrationSummary migration={desktopMigrationBlock} />
-
-              <HowWeSizedThis inventory={accountInventory} brandName={brand.name} companies={companyInventories} />
 
               {/* Mobile checkout bar: what's due today for the package in view, and its Select button */}
               {showMobileSelectBar ? (
