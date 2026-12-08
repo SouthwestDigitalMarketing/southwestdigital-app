@@ -239,11 +239,20 @@ export default function ProposalPaymentPlan({
           {selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(selectedOneTimeTotal)}</dd></div> : null}
           {cleanupDueNow !== null ? (
             <div className="flex justify-between gap-3">
-              <dt>{cleanupLabel?.trim() || "Catch-up"}</dt>
-              <dd>
-                {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
-                {activeCleanupDiscount ? <strong className="font-bold">{fmt(cleanupDueNow)}</strong> : fmt(cleanupDueNow)}
-                {activeCleanupDiscount ? <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span> : null}
+              {/* Stacked so the label, prices and tag never run together (Tom, 2026-12-08). */}
+              <dt className="flex flex-col">
+                {(() => {
+                  const label = cleanupLabel?.trim() || "Catch-up";
+                  const parts = /^(.*?) \(([^)]+)\)$/.exec(label);
+                  return parts ? <><span>{parts[1]}</span><span className="text-xs text-slate-500">{parts[2]}</span></> : <span>{label}</span>;
+                })()}
+              </dt>
+              <dd className="flex flex-col items-end text-right">
+                <span>
+                  {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
+                  {activeCleanupDiscount ? <strong className="font-bold">{fmt(cleanupDueNow)}</strong> : fmt(cleanupDueNow)}
+                </span>
+                {activeCleanupDiscount ? <span className="mt-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span> : null}
               </dd>
             </div>
           ) : null}

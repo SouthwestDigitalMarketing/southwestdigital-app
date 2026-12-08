@@ -178,7 +178,7 @@ describe("spec 04 proposal payment plan", () => {
 describe("cleanup paid at signing (Tom, 2026-12-07)", () => {
   it("adds the catch-up to Due today and drops the later-estimate copy", () => {
     const html = render({ cleanupLabel: "2026 Catch-Up (Jan–May)" });
-    expect(html).toContain("<dt>2026 Catch-Up (Jan–May)</dt><dd>$1,500.00</dd>");
+    expect(html).toContain('<dt class="flex flex-col"><span>2026 Catch-Up</span><span class="text-xs text-slate-500">Jan–May</span></dt><dd class="flex flex-col items-end text-right"><span>$1,500.00</span></dd>');
     // 600 onboarding + 1,500 cleanup.
     expect(html).toContain("Total due today</dt><dd>$2,100.00");
     expect(html).not.toContain("Catch-up, paid today");
@@ -193,7 +193,7 @@ describe("cleanup paid at signing (Tom, 2026-12-07)", () => {
   });
 
   it("labels the line Catch-up without a row name", () => {
-    expect(render({})).toContain("<dt>Catch-up</dt><dd>$1,500.00</dd>");
+    expect(render({})).toContain('<dt class="flex flex-col"><span>Catch-up</span></dt><dd class="flex flex-col items-end text-right"><span>$1,500.00</span></dd>');
   });
 
   it("prints no catch-up box, wrap-up terms, payment plan or installments with a plan", () => {
@@ -207,7 +207,7 @@ describe("cleanup paid at signing (Tom, 2026-12-07)", () => {
 
   it("charges the complexity add with the cleanup", () => {
     const html = render({ cleanupPlan: plan, complexityCleanupAdd: 325 });
-    expect(html).toContain("<dt>Catch-up</dt><dd>$1,825.00</dd>");
+    expect(html).toContain('<dt class="flex flex-col"><span>Catch-up</span></dt><dd class="flex flex-col items-end text-right"><span>$1,825.00</span></dd>');
     expect(html).toContain("Total due today</dt><dd>$2,425.00");
   });
 
