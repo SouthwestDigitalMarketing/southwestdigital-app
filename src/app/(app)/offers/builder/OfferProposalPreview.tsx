@@ -812,12 +812,11 @@ function OfferCountdown({ endsOn }: { endsOn: string }) {
 
 // Add-on as a wide tile (Tom, 2026-12-08): the description is always visible, so no
 // modal, and the whole tile is the checkbox, an easy target for every client.
-function AddOnTile({ row, selected, onToggle, priceSuffix, accent }: {
+function AddOnTile({ row, selected, onToggle, priceSuffix }: {
   row: ServiceRow;
   selected: boolean;
   onToggle: (checked: boolean) => void;
   priceSuffix: string;
-  accent: TierColor;
 }) {
   return (
     <li>
@@ -826,13 +825,12 @@ function AddOnTile({ row, selected, onToggle, priceSuffix, accent }: {
         role="checkbox"
         aria-checked={selected}
         onClick={() => onToggle(!selected)}
-        className={`flex h-full w-full items-start gap-4 rounded-xl border-2 px-4 py-[clamp(0.5rem,1.4vh,0.875rem)] text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${selected ? "" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"}`}
-        style={selected ? { borderColor: accent.background, backgroundColor: `color-mix(in srgb, ${accent.background} 7%, white)` } : undefined}
+        // Ticked = success green (emerald-600, as on the Yes button), whatever the plan color (Tom, 2026-12-08).
+        className={`flex h-full w-full items-start gap-4 rounded-xl border-2 px-4 py-[clamp(0.5rem,1.4vh,0.875rem)] text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${selected ? "border-emerald-600 bg-emerald-50" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"}`}
       >
         <span
           aria-hidden="true"
-          className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ${selected ? "" : "border-slate-400 bg-white"}`}
-          style={selected ? { backgroundColor: accent.background, borderColor: accent.background, color: accent.foreground } : undefined}
+          className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ${selected ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-400 bg-white"}`}
         >
           {selected ? <Check strokeWidth={3} className="h-4 w-4" /> : null}
         </span>
@@ -2916,7 +2914,6 @@ function OfferProposalPreviewView({
                                   <AddOnTile
                                     key={row.id}
                                     row={{ ...row, id: `${id}-${row.id}` }}
-                                    accent={tierColors[id]}
                                     selected={additionalOptionSelections[id][row.id] ?? false}
                                     onToggle={(checked) => setAdditionalOptionSelections((previous) => ({
                                       ...previous,
