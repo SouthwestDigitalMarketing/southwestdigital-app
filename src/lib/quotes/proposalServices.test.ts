@@ -99,7 +99,7 @@ describe("shared service rules", () => {
       expect(included.amountDueNow).toBe(360 * 12);
     },
   );
-  it("charges one-time add-ons with cleanup without advancing the recurring bill", () => {
+  it("charges one-time add-ons and the cleanup without advancing the recurring bill", () => {
     const checkout = buildProposalCheckoutSummary(
       {
         ...snapshot,
@@ -118,7 +118,8 @@ describe("shared service rules", () => {
       },
     );
     expect(checkout.cleanupTotal).toBe(600);
-    expect(checkout.amountDueNow).toBe(65);
+    // Add-on 65 + cleanup 600, paid at signing (Tom, 2026-12-07).
+    expect(checkout.amountDueNow).toBe(665);
     expect(checkout.recurringMonthlyTotal).toBe(300);
   });
   it("rejects unavailable optional tiers even when the browser submits their IDs", () => {

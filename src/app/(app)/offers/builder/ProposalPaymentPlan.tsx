@@ -1,6 +1,6 @@
 import {
   ANNUAL_PREPAID_CLEANUP_START_TEXT, ANNUAL_PREPAID_START_TEXT,
-  CLEANUP_APPROVAL_TEXT, CLEANUP_MONTHLY_START_TEXT, NO_CLEANUP_MONTHLY_START_TEXT,
+  CLEANUP_APPROVAL_TEXT, CLEANUP_MONTHLY_START_TEXT, CLEANUP_PAID_AT_SIGNING_TEXT, NO_CLEANUP_MONTHLY_START_TEXT,
   proposalPaymentSchedule,
 } from "@/lib/quotes/paymentSchedule";
 import {
@@ -36,6 +36,7 @@ export default function ProposalPaymentPlan({
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
   monthlyAlongsideCleanup = false, cleanupDiscount = null,
+  cleanupPaidAtSigning = true, cleanupLabel = null,
 }: {
   cleanupMonths: number;
   cleanupMonthlyRate: number;
@@ -130,24 +131,39 @@ export default function ProposalPaymentPlan({
    * already be net. Null (default) renders exactly as today.
    */
   cleanupDiscount?: CleanupDiscount | null;
+  /**
+   * Tom, 2026-12-07: the net cleanup is charged today (default). False only
+   * for a checkout frozen before the rule, which renders its old terms.
+   */
+  cleanupPaidAtSigning?: boolean;
+  /** Due-today line label for the cleanup (the cleanup row's name); "Catch-up" when absent. */
+  cleanupLabel?: string | null;
 }) {
   const alongsideMonth = monthlyAlongsideCleanup && cleanupMonths > 0 && isServiceStartMonth(serviceStartMonth)
     ? serviceStartMonth
     : null;
+  // Validated Spec 03 complexity add for the displayed cleanup.
+  const cleanupComplexityAdd = typeof complexityCleanupAdd === "number" && Number.isFinite(complexityCleanupAdd) && complexityCleanupAdd > 0
+    ? Math.round(complexityCleanupAdd * 100) / 100
+    : 0;
+  // Tom, 2026-12-07: the same shared schedule the checkout charges adds the
+  // net cleanup to Due today, so the shown total matches the charge.
   const schedule = proposalPaymentSchedule({
     cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal, additionalOneTimeTotal, annualPrepay: annual, creditApplied,
     ...(cleanupPlan ? { cleanupPlan } : {}),
     ...(alongsideMonth ? { monthlyAlongsideCleanup: true, serviceStartMonth: alongsideMonth } : {}),
+    ...(cleanupMonths > 0
+      ? cleanupPaidAtSigning
+        ? { cleanupComplexityAdd, cleanupDiscount }
+        : { legacyCleanupNotDueToday: true }
+      : {}),
   });
+  const cleanupDueNow = schedule.cleanupDueNow ?? null;
   // Recurring service is charged today without cleanup, or alongside it.
   const chargesServiceToday = !schedule.hasCleanup || alongsideMonth !== null;
   // The plan only takes effect alongside cleanup; a stray plan with zero
   // months renders the legacy block (the schedule has no installments then).
   const withCleanupPlan = Boolean(cleanupPlan) && schedule.hasCleanup && "cleanupInstallments" in schedule;
-  // Validated Spec 03 complexity add for the displayed estimate.
-  const cleanupComplexityAdd = typeof complexityCleanupAdd === "number" && Number.isFinite(complexityCleanupAdd) && complexityCleanupAdd > 0
-    ? Math.round(complexityCleanupAdd * 100) / 100
-    : 0;
   // The fallback cut covers the whole displayed estimate: the schedule total
   // is months × rate only, so the complexity add joins it here. Frozen
   // post-selection installments already include the add and pass through.
@@ -222,12 +238,47 @@ export default function ProposalPaymentPlan({
           {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(row.price)}</dd></div>)}
           {migrationOneTimeTotal > 0 && migrationOneTime ? <div className="flex justify-between gap-3"><dt>{migrationOneTime.name}</dt><dd>{fmt(migrationOneTime.price)}</dd></div> : null}
           {selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(selectedOneTimeTotal)}</dd></div> : null}
+          {cleanupDueNow !== null ? (
+            <div className="flex justify-between gap-3">
+              <dt>{cleanupLabel?.trim() || "Catch-up"}</dt>
+              <dd>
+                {activeCleanupDiscount ? <span className="mr-1.5 text-slate-400 line-through">{fmt(discountedCleanup.gross)}</span> : null}
+                {fmt(cleanupDueNow)}
+                {activeCleanupDiscount ? <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span> : null}
+              </dd>
+            </div>
+          ) : null}
           {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
           <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
       </div>
-      {schedule.hasCleanup ? (
+      {cleanupDueNow !== null ? (
+        <div className="rounded-xl border border-slate-200 p-4">
+          <p className="font-semibold">Catch-up, paid today</p>
+          <p className="mt-2">{cleanupMonths} {cleanupMonths === 1 ? "month" : "months"} × {fmt(cleanupMonthlyRate)}/month = <strong>{fmt(schedule.cleanupTotal)}</strong></p>
+          {cleanupComplexityAdd > 0 ? <p className="mt-1">Complexity adjustment: {fmt(cleanupComplexityAdd)}</p> : null}
+          {activeCleanupDiscount ? <p className="mt-1">{`${activeCleanupDiscount.label} (${formatCleanupDiscountPercent(activeCleanupDiscount.percent)}% off): -${fmt(discountedCleanup.discount)}`}</p> : null}
+          {cleanupComplexityAdd > 0 || activeCleanupDiscount ? <p className="mt-1">Catch-up total: <strong>{fmt(cleanupDueNow)}</strong></p> : null}
+          <p className="mt-2 text-xs leading-5 text-slate-600">Included in the total due today.</p>
+          {withCleanupPlan && wordingPlan ? (
+            <div className="mt-3 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-600">
+              <CleanupTermsBlock
+                plan={wordingPlan}
+                installments={[]}
+                monthlyRate={recurringMonthlyTotal}
+                brandName={brandName}
+                annual={annual}
+                isEstimate={cleanupIsEstimate}
+                dateWording={showLengthWording ? "length" : "exact"}
+                mentionFileFee={mentionFileFee}
+                alongsideStartMonth={alongsideMonth}
+                showPaymentPlan={false}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : schedule.hasCleanup ? (
         <div className="rounded-xl border border-slate-200 p-4">
           <p className="font-semibold">Estimated cleanup — later</p>
           <p className="mt-2">{cleanupMonths} {cleanupMonths === 1 ? "month" : "months"} × {fmt(cleanupMonthlyRate)}/month = <strong>{fmt(schedule.cleanupTotal)}</strong></p>
@@ -276,7 +327,9 @@ export default function ProposalPaymentPlan({
           <h3 className="font-semibold">What happens next</h3>
           <ol className="mt-3 list-decimal space-y-3 pl-5 text-sm leading-6">
             <li><strong>Onboarding{schedule.hasCleanup ? " + Discovery" : ""}.</strong> After payment clears (or is waived), provide account access and required records. We confirm readiness and the service schedule.</li>
-            {schedule.hasCleanup ? <li><strong>Cleanup approval and delivery.</strong> {CLEANUP_APPROVAL_TEXT}</li> : null}
+            {cleanupDueNow !== null
+              ? <li><strong>Cleanup delivery.</strong> {CLEANUP_PAID_AT_SIGNING_TEXT}</li>
+              : schedule.hasCleanup ? <li><strong>Cleanup approval and delivery.</strong> {CLEANUP_APPROVAL_TEXT}</li> : null}
             <li><strong>Monthly bookkeeping.</strong> {monthlyStartRule}</li>
           </ol>
         </div>

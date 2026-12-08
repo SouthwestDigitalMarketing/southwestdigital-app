@@ -33,26 +33,28 @@ describe("payment plan: monthly alongside cleanup", () => {
     const html = render({ serviceStartMonth: "2026-12", monthlyAlongsideCleanup: true, cleanupLengthWeeks: 18 });
     expect(html).toContain("First month of service");
     expect(html).toContain("$1,218.00");
-    expect(html).toContain("Total due today</dt><dd>$1,938.00");
+    // 720 onboarding + 1,218 first month + 13,398 cleanup (Tom, 2026-12-07).
+    expect(html).toContain("Total due today</dt><dd>$15,336.00");
     expect(html).toContain("Monthly service starts December 1, 2026; your first month is due today. Cleanup runs alongside and is billed as shown.");
     expect(html).not.toContain("18 weeks after you accept, or when cleanup is complete");
     expect(html).not.toContain("whichever comes first");
     expect(html).toContain("nothing extra is billed beyond your running monthly service");
     expect(html).not.toContain("each month past the wrap-up date is billed");
-    // Cleanup installments are untouched: $13,398 over 4 monthly installments.
-    expect(html).toContain("Cleanup is paid in 4 monthly installments of $3,349.50.");
+    // The cleanup is paid today: no installments.
+    expect(html).toContain("<dt>Catch-up</dt><dd>$13,398.00</dd>");
+    expect(html).not.toContain("Cleanup is paid in");
   });
 
   it("default (option off) renders as before", () => {
     const html = render({ serviceStartMonth: "2026-12", cleanupLengthWeeks: 18 });
     expect(html).not.toContain("First month of service");
-    expect(html).toContain("Total due today</dt><dd>$720.00");
+    expect(html).toContain("Total due today</dt><dd>$14,118.00");
     expect(html).toContain("Monthly service and billing begin about 18 weeks after you accept, or when cleanup is complete, whichever comes first.");
     expect(html).toContain("each month past the wrap-up date is billed at the monthly service rate");
   });
 
   it("the flag without a month is off", () => {
     const html = render({ monthlyAlongsideCleanup: true });
-    expect(html).toContain("Total due today</dt><dd>$720.00");
+    expect(html).toContain("Total due today</dt><dd>$14,118.00");
   });
 });

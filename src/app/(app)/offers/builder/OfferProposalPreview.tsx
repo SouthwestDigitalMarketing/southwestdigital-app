@@ -285,6 +285,8 @@ type CheckoutSummary = {
   /** Spec 04 frozen wrap-up plan + installments (stored checkout, post-selection). */
   cleanupPlan?: CleanupPlan;
   cleanupInstallments?: CleanupInstallment[];
+  /** The net cleanup is inside amountDueNow (Tom, 2026-12-07); absent on older checkouts. */
+  cleanupPaidAtSigning?: true;
   /** Spec 03 complexity cleanup weight inside cleanupTotal (stored checkout). */
   complexityCleanupAdd?: number;
   /** Per-offer cleanup discount frozen on the stored checkout (cleanupTotal is net). */
@@ -1703,14 +1705,24 @@ function OfferProposalPreviewView({
     selectedOptionId && cleanupIsSelected(selectedOptionId, `${period.year}-${period.startMonth}-${period.endMonth}`) ? periodMonthCount(period) : 0
   ), 0);
   const hasCleanup = selectedCleanupMonths > 0;
-  const currentSchedule = proposalPaymentSchedule({
-    cleanupMonths: selectedCleanupMonths, cleanupMonthlyRate: options.maintain.monthlyPrice,
-    onboardingFee: selectedOnboardingFee ?? 0, recurringMonthlyTotal: selectedMonthlyCharge,
-    additionalOneTimeTotal: selectedAdditionalOneTimeTotal,
-    annualPrepay: hasTwelveMonthAgreement,
-    creditApplied: firstPaymentCredit,
-    ...alongsideScheduleInput,
-  });
+  // Tom, 2026-12-07: the net cleanup is charged at signing. Post-selection
+  // the frozen checkout decides (older checkouts kept it out of today);
+  // before selection it always is.
+  const cleanupPaidAtSigning = checkoutSummary ? checkoutSummary.cleanupPaidAtSigning === true : true;
+  // The schedule input every Due-today total reads: the same complexity add
+  // and discount the payment plan shows, so the bar, cards and charge agree.
+  const cleanupScheduleInput = (months: number, complexityAdd: number) => (
+    months <= 0
+      ? {}
+      : cleanupPaidAtSigning
+        ? { cleanupComplexityAdd: complexityAdd, cleanupDiscount }
+        : { legacyCleanupNotDueToday: true }
+  );
+  // Due-today line label: the one selected cleanup row's name, else "Catch-up".
+  const cleanupLabelFor = (optionId: OptionId) => {
+    const rows = options[optionId].oneTimeRows.filter((row) => row.cleanupPeriodKey && cleanupIsSelected(optionId, row.cleanupPeriodKey));
+    return rows.length === 1 ? rows[0].serviceName : "Catch-up";
+  };
   // Spec 04 wrap-up plan for the payment plan display (priority + legacy
   // gating live in resolvePreviewCleanupDisplay, unit-tested beside it).
   const { plan: displayCleanupPlan, installments: displayCleanupInstallments, isEstimate: displayIsEstimate } = resolvePreviewCleanupDisplay({
@@ -1771,6 +1783,15 @@ function OfferProposalPreviewView({
     };
   };
   const sectionLiveSchedule = liveEstimateSchedule(checkoutSummary?.cleanupMonths ?? selectedCleanupMonths);
+  const currentSchedule = proposalPaymentSchedule({
+    cleanupMonths: selectedCleanupMonths, cleanupMonthlyRate: options.maintain.monthlyPrice,
+    onboardingFee: selectedOnboardingFee ?? 0, recurringMonthlyTotal: selectedMonthlyCharge,
+    additionalOneTimeTotal: selectedAdditionalOneTimeTotal,
+    annualPrepay: hasTwelveMonthAgreement,
+    creditApplied: firstPaymentCredit,
+    ...alongsideScheduleInput,
+    ...cleanupScheduleInput(selectedCleanupMonths, sectionLiveSchedule?.add ?? displayComplexityAdd),
+  });
   // M3: staff-only flag when the stored override was reset at selection time.
   const storedPlanAdjustedAtSelection = !livePublic && checkoutSummary?.cleanupPlan?.wrapUpAdjustedAtSelection === true;
   const chargeFirstMonth = currentSchedule.firstMonthDueNow;
@@ -1793,6 +1814,10 @@ function OfferProposalPreviewView({
   const requiresOnboardingPayment = chargeAmount > 0;
   const chargeLabel = isTestProposal
     ? "$1 Test Payment"
+    : stagedPayment && hasCleanup && cleanupPaidAtSigning && monthlyAlongsideCleanup
+      ? (hasTwelveMonthAgreement ? "Onboarding + Catch-up + 12 Months" : "Onboarding + Catch-up + First Month")
+    : stagedPayment && hasCleanup && cleanupPaidAtSigning
+      ? "Onboarding + Discovery + Catch-up"
     : stagedPayment && hasCleanup && monthlyAlongsideCleanup
       ? (hasTwelveMonthAgreement ? "Onboarding + Discovery + 12 Months" : "Onboarding + Discovery + First Month")
     : stagedPayment && hasCleanup
@@ -1813,6 +1838,10 @@ function OfferProposalPreviewView({
       : serviceStartText(displayServiceStartMonth);
   const chargeDescription = isTestProposal
     ? "This proposal is explicitly marked for testing. It exercises the real payment flow with a $1 total."
+    : stagedPayment && hasCleanup && cleanupPaidAtSigning && monthlyAlongsideCleanup
+      ? `Covers onboarding and discovery, the selected catch-up in full, ${hasTwelveMonthAgreement ? "your first 12 months" : "your first month"} of service, plus any selected one-time add-ons. ${serviceStartSentence ?? ""} Cleanup runs alongside monthly service.`.replace(/  +/g, " ")
+    : stagedPayment && hasCleanup && cleanupPaidAtSigning
+      ? "Covers onboarding and discovery, the selected catch-up in full, plus any selected one-time add-ons."
     : stagedPayment && hasCleanup && monthlyAlongsideCleanup
       ? `Covers onboarding and discovery, ${hasTwelveMonthAgreement ? "your first 12 months" : "your first month"} of service, plus any selected one-time add-ons. ${serviceStartSentence ?? ""} Cleanup runs alongside, is estimated separately, and requires your approval after discovery.`.replace(/  +/g, " ")
     : stagedPayment && hasCleanup
@@ -1881,6 +1910,7 @@ function OfferProposalPreviewView({
       cleanupPlan: agreementCleanupPlan,
       wrapUpDateWording: showLengthWording ? "length" : undefined,
       cleanupInstallments: displayCleanupInstallments,
+      cleanupPaidAtSigning: hasCleanup && cleanupPaidAtSigning,
       complexityCleanupAdd: sectionLiveSchedule?.add ?? displayComplexityAdd,
       cleanupDiscountPercent: cleanupDiscount?.percent ?? null,
       cleanupDiscountLabel: cleanupDiscount?.label ?? null,
@@ -1918,6 +1948,8 @@ function OfferProposalPreviewView({
       cleanupInstallments={sectionLiveSchedule?.installments ?? displayCleanupInstallments}
       complexityCleanupAdd={sectionLiveSchedule?.add ?? displayComplexityAdd}
       cleanupDiscount={cleanupDiscount}
+      cleanupPaidAtSigning={cleanupPaidAtSigning}
+      cleanupLabel={cleanupLabelFor(selectedOptionId)}
       cleanupIsEstimate={displayIsEstimate}
       cleanupLengthWeeks={lengthWeeks}
       mentionFileFee={agreementMentionsMaintenanceFee}
@@ -2313,12 +2345,15 @@ function OfferProposalPreviewView({
                   // Spec 05: the sized migration total is due today on every
                   // package card, like the flat option was.
                   const additionalOneTimeTotal = sectionTotal(selectedOneTimeAdditionalRows) + desktopMigrationTotal;
+                  const cardLiveSchedule = liveEstimateSchedule(selectedCleanupMonths);
+                  const cardComplexityAdd = cardLiveSchedule?.add ?? checkoutSummary?.complexityCleanupAdd ?? 0;
                   const schedule = proposalPaymentSchedule({
                     cleanupMonths: selectedCleanupMonths, cleanupMonthlyRate: options.maintain.monthlyPrice,
                     onboardingFee, recurringMonthlyTotal: recurringTotal, additionalOneTimeTotal,
                     annualPrepay: hasTwelveMonthAgreement,
                     creditApplied: firstPaymentCredit,
                     ...alongsideScheduleInput,
+                    ...cleanupScheduleInput(selectedCleanupMonths, cardComplexityAdd),
                   });
                   mobileDueToday[id] = isTestProposal ? 1 : schedule.amountDueNow;
                   const paidOneTime      = effectiveOneTimeRows.filter((r) => r.price > 0);
@@ -2333,7 +2368,6 @@ function OfferProposalPreviewView({
                   const additionalSetup  = paidOneTime.filter((r) => !r.cleanupPeriodKey && !isOnboarding(r) && !packageAdditionalOptionRows.some((addOn) => addOn.id === r.id));
 
                   const lowerTierId: OptionId | null = id === "grow" ? "improve" : id === "improve" ? "maintain" : null;
-                  const cardLiveSchedule = liveEstimateSchedule(selectedCleanupMonths);
                   const { includedRows } = pricingCardServices(option, lowerTierId ? options[lowerTierId] : undefined);
                   // One package is in view at a time, so each card lists everything; rows new at this tier stay highlighted.
                   const newAtThisTier = new Set(includedRows.map((row) => row.id));
@@ -2420,7 +2454,7 @@ function OfferProposalPreviewView({
                       <section className="border-t border-slate-200">
                         <p className={sectionLabelClass}>One-time services</p>
                         <div className="px-5 py-4">
-                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div className="mt-3"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started</p><ul className="mt-2 space-y-2 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding", note: schedule.hasCleanup ? "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward." : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
+                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div className="mt-3"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started</p><ul className="mt-2 space-y-2 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
                           {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-2 text-sm text-slate-600">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
                           {optionalCleanup.length || optionalOneTimeRows.length ? (
                             <div className="mt-5 border-t border-slate-200 pt-5">
@@ -2507,9 +2541,10 @@ function OfferProposalPreviewView({
                                 : displayCleanupPlan
                                   ? buildCleanupInstallments(Math.round(applyCleanupDiscount(selectedCleanupMonths * options.maintain.monthlyPrice, cleanupDiscount).net * 100), displayCleanupPlan)
                                   : [])}
-                            complexityCleanupAdd={cardLiveSchedule?.add
-                              ?? checkoutSummary?.complexityCleanupAdd ?? 0}
+                            complexityCleanupAdd={cardComplexityAdd}
                             cleanupDiscount={cleanupDiscount}
+                            cleanupPaidAtSigning={cleanupPaidAtSigning}
+                            cleanupLabel={cleanupLabelFor(id)}
                             cleanupIsEstimate={displayIsEstimate}
                             cleanupLengthWeeks={lengthWeeks}
                             mentionFileFee={agreementMentionsMaintenanceFee} />
@@ -3008,13 +3043,13 @@ function OfferProposalPreviewView({
                     {isSimulation
                       ? "Preview complete — nothing was signed, charged, or recorded."
                       : engagementId
-                      ? `${contractFollowsPayment ? "Your proposal is accepted" : "Your agreement is signed"} and ${paymentWaived ? "no initial payment is due" : stagedPayment && hasCleanup ? "your onboarding and discovery payment is complete" : chargeIsFirstMonth ? "your first month is paid" : "your initial payment is complete"}. ${contractFollowsPayment ? `Within 24 hours you'll receive your service agreement from ${brand.name} through QuickBooks. Please sign it as soon as you can — we start work once it's signed.` : "We'll be in touch shortly to kick off onboarding."}`
+                      ? `${contractFollowsPayment ? "Your proposal is accepted" : "Your agreement is signed"} and ${paymentWaived ? "no initial payment is due" : stagedPayment && hasCleanup ? (cleanupPaidAtSigning ? "your onboarding, discovery, and catch-up payment is complete" : "your onboarding and discovery payment is complete") : chargeIsFirstMonth ? "your first month is paid" : "your initial payment is complete"}. ${contractFollowsPayment ? `Within 24 hours you'll receive your service agreement from ${brand.name} through QuickBooks. Please sign it as soon as you can — we start work once it's signed.` : "We'll be in touch shortly to kick off onboarding."}`
                       : "We have your selection and will be in touch to kick off onboarding. Reach out any time if you have questions."}
                   </p>
                 </>
               )}
               <p className="mt-4 text-sm font-semibold text-slate-700">{brand.name}</p>
-              {stagedPayment && hasCleanup ? <p className="mt-4 text-sm leading-6 text-slate-600">Next, provide access and records for discovery. We will confirm the cleanup scope, price, and payment milestones for your approval before starting cleanup.</p> : null}
+              {stagedPayment && hasCleanup ? <p className="mt-4 text-sm leading-6 text-slate-600">{cleanupPaidAtSigning ? "Next, provide access and records for discovery. We will confirm the cleanup schedule with you before starting cleanup." : "Next, provide access and records for discovery. We will confirm the cleanup scope, price, and payment milestones for your approval before starting cleanup."}</p> : null}
             </div>
           )}
 

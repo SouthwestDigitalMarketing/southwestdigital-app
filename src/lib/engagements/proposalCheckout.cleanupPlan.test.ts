@@ -58,7 +58,7 @@ describe("spec 04 checkout cleanup plan", () => {
     expect(result).not.toHaveProperty("cleanupInstallments");
   });
 
-  it("stores the plan and installments summing to the cleanup total", () => {
+  it("stores the plan, no installments, and charges the cleanup today (Tom, 2026-12-07)", () => {
     const result = buildProposalCheckoutSummary(snapshotWithPlan(), selection, { todayISO: "2026-02-01" });
     expect(result.cleanupMonths).toBe(5);
     expect(result.cleanupTotal).toBe(1500);
@@ -69,13 +69,11 @@ describe("spec 04 checkout cleanup plan", () => {
       wrapUpSource: "default",
       paymentPlan: "monthly",
     });
-    expect(result.cleanupInstallments).toEqual(
-      buildCleanupInstallments(150000, result.cleanupPlan!),
-    );
-    const sum = (result.cleanupInstallments ?? []).reduce((total, item) => total + item.amountCents, 0);
-    expect(sum).toBe(150000);
-    // Installment due dates follow the refreshed start, not the stale builder start.
-    expect(result.cleanupInstallments?.[0]).toMatchObject({ dueDate: "2026-02-15" });
+    expect(result).not.toHaveProperty("cleanupInstallments");
+    expect(result.cleanupPaidAtSigning).toBe(true);
+    expect(result.chargeKind).toBe("onboarding_and_cleanup");
+    // Onboarding 500 + 5 x 20 = 600, plus the 1,500 cleanup.
+    expect(result.amountDueNow).toBe(2100);
   });
 
   it("recomputes caught-up-through from a partial selection", () => {
@@ -161,23 +159,19 @@ describe("spec 04 checkout cleanup plan", () => {
     });
     expect(result.cleanupMonths).toBe(2);
     expect(result.cleanupTotal).toBe(600);
-    const sum = (result.cleanupInstallments ?? []).reduce((total, item) => total + item.amountCents, 0);
-    expect(sum).toBe(60000);
+    // Onboarding 500 + 2 x 20 = 540, plus the 600 cleanup.
+    expect(result.amountDueNow).toBe(1140);
   });
 
-  it("cuts pay-in-full and 50-50 schedules from the same total", () => {
-    const full = buildProposalCheckoutSummary(snapshotWithPlan("full"), selection);
-    expect(full.cleanupInstallments).toHaveLength(1);
-    expect(full.cleanupInstallments?.[0]).toMatchObject({ amountCents: 150000, due: "at-approval" });
-
-    const split = buildProposalCheckoutSummary(snapshotWithPlan("split_50_50"), selection);
-    expect(split.cleanupInstallments).toHaveLength(2);
-    const sum = (split.cleanupInstallments ?? []).reduce((total, item) => total + item.amountCents, 0);
-    expect(sum).toBe(150000);
-    expect(split.cleanupInstallments?.[1].due).toBe("at-completion");
+  it("cuts no installments on the pay-in-full or 50-50 plans either", () => {
+    for (const paymentPlan of ["full", "split_50_50"]) {
+      const result = buildProposalCheckoutSummary(snapshotWithPlan(paymentPlan), selection);
+      expect(result).not.toHaveProperty("cleanupInstallments");
+      expect(result.amountDueNow).toBe(2100);
+    }
   });
 
-  it("folds the complexity cleanup add into the stored installments", () => {
+  it("charges the complexity cleanup add with the cleanup", () => {
     const complex = {
       ...snapshotWithPlan(),
       assessment: { ...snapshotWithPlan().assessment },
@@ -195,8 +189,9 @@ describe("spec 04 checkout cleanup plan", () => {
       selectedCleanupPeriodKeys: ["2026-1-3"],
     });
     expect(result.cleanupTotal).toBe(900 + 195);
-    const sum = (result.cleanupInstallments ?? []).reduce((total, item) => total + item.amountCents, 0);
-    expect(sum).toBe(109500);
+    expect(result).not.toHaveProperty("cleanupInstallments");
+    // Onboarding 500 + 3 x 20 = 560, plus the 1,095 cleanup.
+    expect(result.amountDueNow).toBe(560 + 1095);
   });
 
   it("round-trips the stored plan through parseStoredProposalCheckout", () => {
@@ -221,6 +216,23 @@ describe("spec 04 checkout cleanup plan", () => {
     const parsed = parseStoredProposalCheckout(stored);
     expect(parsed?.cleanupTotal).toBe(1500);
     expect(parsed).not.toHaveProperty("cleanupInstallments");
+  });
+
+  it("keeps a pre-2026-12-07 stored checkout with plan + installments byte-identical", () => {
+    const saved = {
+      tier: "improve", tierLabel: "Improve", hasTwelveMonthAgreement: false,
+      selectedCleanupPeriodKeys: ["2026-1-3"], selectedAdditionalOptionIds: [],
+      baseMonthlyTotal: 450, recurringMonthlyTotal: 450, cleanupTotal: 900,
+      onboardingFee: 560, oneTimeTotal: 560, amountDueNow: 560,
+      chargeKind: "onboarding_and_discovery", selectionHash: "legacy-hash",
+      paymentScheduleVersion: 2, cleanupMonths: 3, cleanupMonthlyRate: 300,
+      additionalOneTimeTotal: 0, prepaidMonths: 1, includedServices: [],
+      cleanupPlan: { ...storedPlan, startDate: "2026-02-15", wrapUpDate: "2026-04-15" },
+      cleanupInstallments: buildCleanupInstallments(90000, { ...storedPlan, startDate: "2026-02-15", wrapUpDate: "2026-04-15" }),
+    };
+    const parsed = parseStoredProposalCheckout(JSON.parse(JSON.stringify(saved)));
+    expect(parsed).toEqual(JSON.parse(JSON.stringify(saved)));
+    expect(parsed).not.toHaveProperty("cleanupPaidAtSigning");
   });
 
   it("leaves legacy stored checkouts without plan keys untouched", () => {
