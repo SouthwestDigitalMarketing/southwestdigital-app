@@ -801,7 +801,7 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
         </div>
         {/* The tag goes under the period (Tom, 2026-12-08), on its own line, free to run to the end of the row. */}
         {tagLabel ? (
-          <div className="mb-3 mt-1 flex items-center gap-1.5">
+          <div className="mb-6 mt-1 flex items-center gap-1.5">
             <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
               {onToggle ? <span className="h-4 w-4 shrink-0" /> : null}
               <span className="inline-flex w-3.5 shrink-0" />
