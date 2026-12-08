@@ -756,6 +756,40 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
   const struckPrice = originalPrice ?? row.originalPrice;
   const tagLabel = waivedLabel ?? row.discountTag;
   const showWaivedPrice = struckPrice != null && struckPrice > currentPrice;
+  // Catch-up rows stack: tag above the name, period below it (Tom, 2026-12-08).
+  const stacked = row.cleanupPeriodKey ? /^(.*?) \(([^)]+)\)$/.exec(row.serviceName) : null;
+  if (stacked) {
+    const [, name, period] = stacked;
+    return (
+      <li>
+        <div className="flex items-end justify-between gap-3">
+          <span className="inline-flex items-end gap-1.5">
+            <span className="inline-flex items-center gap-1.5 pb-4">
+              {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-4 w-4 shrink-0 accent-brandnavy" /> : null}
+              <TooltipIcon row={row} />
+            </span>
+            <span className="flex flex-col items-start">
+              {tagLabel ? <span className="mb-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span> : null}
+              <span className="text-slate-900">{name}</span>
+              <span className="text-xs text-slate-500">{period}</span>
+            </span>
+          </span>
+          <span className={`shrink-0 pb-4 text-right font-medium ${selected ? "text-slate-900" : "text-slate-400"}`}>
+            {selected || showPriceWhenUnselected ? (
+              showWaivedPrice ? (
+                <>
+                  <span className="mr-1.5 text-red-600 line-through">{fmt(struckPrice)}{priceSuffix}</span>
+                  <span className={selected ? "font-bold" : undefined}>{fmt(currentPrice)}{priceSuffix}</span>
+                </>
+              ) : (
+                `${fmt(currentPrice)}${priceSuffix}`
+              )
+            ) : "Not added"}
+          </span>
+        </div>
+      </li>
+    );
+  }
   return (
     <li>
       <div className="flex justify-between gap-3">
