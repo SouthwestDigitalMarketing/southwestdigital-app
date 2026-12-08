@@ -767,6 +767,11 @@ function TooltipIcon({ row }: { row: ServiceRow }) {
 
 // Select buttons read slightly 3D (Tom, 2026-12-08): a light top sheen, a darker
 // bottom edge and a small drop shadow over the package color.
+// Buttons that move to the next step are success green (Tom, 2026-12-08); plan buttons keep
+// their plan color. Clicked/done shifts to a darker green so the change is visible.
+const NEXT_STEP_BUTTON = { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff" } as const;
+const NEXT_STEP_BUTTON_DONE = { backgroundColor: "#047857", borderColor: "#047857", color: "#ffffff" } as const;
+
 const SELECT_BUTTON_DEPTH = {
   backgroundImage: "linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.08))",
   boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 4px 10px -2px rgba(15, 23, 42, 0.25)",
@@ -3034,11 +3039,9 @@ function OfferProposalPreviewView({
                                     <button
                                       type="button"
                                       onClick={() => answer(true)}
-                                      // Plan color until chosen, then success green with a check, like the plan buttons (Tom, 2026-12-08).
+                                      // Success green; a darker green with a check once chosen (Tom, 2026-12-08).
                                       className={`w-full rounded-xl border px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 ${catchUpAnswer === "no" ? "opacity-40" : ""}`}
-                                      style={catchUpAnswer === "yes"
-                                        ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
-                                        : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                                      style={catchUpAnswer === "yes" ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
                                     >
                                       <span className="flex items-center justify-between gap-3">
                                         <span>
@@ -3131,9 +3134,7 @@ function OfferProposalPreviewView({
                                     }, 1200);
                                   }}
                                   className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95"
-                                  style={addOnsContinuing || addOnsConfirmed
-                                    ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
-                                    : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                                  style={addOnsContinuing || addOnsConfirmed ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
                                 >
                                   {/* Stays "saved" once they have moved on, like the plan and catch-up answers.
                                       The label says how many they picked, or that they picked none (Tom, 2026-12-08). */}
@@ -3217,9 +3218,7 @@ function OfferProposalPreviewView({
                                     }, 900);
                                   }}
                                   className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed"
-                                  style={finalizing || selectionSubmittingId === id || selectedOptionId === id
-                                    ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
-                                    : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                                  style={finalizing || selectionSubmittingId === id || selectedOptionId === id ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
                                 >
                                   {finalizing || selectionSubmittingId === id || selectedOptionId === id ? (
                                     <span className="inline-flex items-center justify-center gap-2.5">
@@ -3469,9 +3468,7 @@ function OfferProposalPreviewView({
                     disabled={!canSignAgreement || signSubmitting}
                     onClick={() => void submitSignatureAndContinue()}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-lg border px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-                    style={signSubmitting
-                      ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
-                      : { backgroundColor: tierColors[selectedOptionId ?? "maintain"].background, borderColor: tierColors[selectedOptionId ?? "maintain"].background, color: tierColors[selectedOptionId ?? "maintain"].foreground, ...SELECT_BUTTON_DEPTH }}
+                    style={signSubmitting ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
                   >
                     {isSimulation
                       ? <>

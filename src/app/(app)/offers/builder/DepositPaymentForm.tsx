@@ -39,11 +39,12 @@ function CheckoutForm({ onPaid }: { onPaid: (status: "succeeded" | "processing")
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <PaymentElement options={{ layout: { type: "tabs" } }} />
-      {error ? <p className="text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="text-sm text-red-600">{error}</p> : null}
       <button
         type="submit"
         disabled={!stripe || submitting}
-        className="ui-action-primary w-full rounded-lg border-2 px-5 py-3 text-sm font-bold transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
+        // Success green like every other next-step button (Tom, 2026-12-08).
+        className="w-full rounded-lg border border-emerald-600 bg-emerald-600 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] text-white transition-colors hover:brightness-105 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
       >
         {submitting ? "Processing…" : "Pay now"}
       </button>
