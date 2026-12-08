@@ -28,6 +28,23 @@ import CleanupTermsBlock from "./CleanupTermsBlock";
 
 const fmt = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
+const FULL_MONTHS: Record<string, string> = {
+  Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June",
+  Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December",
+};
+
+/** "2026 Catch-Up (Jan.–Nov.)" -> { name: "2026 Catch-Up", period: "January through November 2026" }. */
+export function splitCatchUpLabel(label: string): { name: string; period: string | null } {
+  const parts = /^(.*?) \(([^)]+)\)$/.exec(label);
+  if (!parts) return { name: label, period: null };
+  const [, name, range] = parts;
+  const year = /\b(\d{4})\b/.exec(name)?.[1];
+  const full = (month: string) => FULL_MONTHS[month.replace(/\.$/, "").slice(0, 3)] ?? month;
+  const [start, end] = range.split("–").map((month) => full(month.trim()));
+  const spelled = end ? `${start} through ${end}` : start;
+  return { name, period: year ? `${spelled} ${year}` : spelled };
+}
+
 export default function ProposalPaymentPlan({
   cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal,
   additionalOneTimeTotal, requiredOneTime = [], migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
@@ -238,23 +255,25 @@ export default function ProposalPaymentPlan({
           {migrationOneTimeTotal > 0 && migrationOneTime ? <div className="flex justify-between gap-3"><dt>{migrationOneTime.name}</dt><dd>{fmt(migrationOneTime.price)}</dd></div> : null}
           {selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(selectedOneTimeTotal)}</dd></div> : null}
           {cleanupDueNow !== null ? (
-            <div className="flex justify-between gap-3">
-              {/* Stacked so the label, prices and tag never run together (Tom, 2026-12-08). */}
-              <dt className="flex flex-col">
-                {(() => {
-                  const label = cleanupLabel?.trim() || "Catch-up";
-                  const parts = /^(.*?) \(([^)]+)\)$/.exec(label);
-                  return parts ? <><span>{parts[1]}</span><span className="text-xs text-slate-500">{parts[2]}</span></> : <span>{label}</span>;
-                })()}
-              </dt>
-              <dd className="flex flex-col items-end text-right">
-                <span>
-                  {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
-                  {activeCleanupDiscount ? <strong className="font-bold">{fmt(cleanupDueNow)}</strong> : fmt(cleanupDueNow)}
-                </span>
-                {activeCleanupDiscount ? <span className="mt-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span> : null}
-              </dd>
-            </div>
+            (() => {
+              // Laid out like the card's catch-up row (Tom, 2026-12-08): name and prices,
+              // then the spelled-out period, then the tag, each on its own line.
+              const label = cleanupLabel?.trim() || "Catch-up";
+              const { name, period } = splitCatchUpLabel(label);
+              return (
+                <div>
+                  <div className="flex justify-between gap-3">
+                    <dt>{name}</dt>
+                    <dd className="text-right">
+                      {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
+                      {activeCleanupDiscount ? <strong className="font-bold">{fmt(cleanupDueNow)}</strong> : fmt(cleanupDueNow)}
+                    </dd>
+                  </div>
+                  {period ? <p className="text-xs text-slate-500">{period}</p> : null}
+                  {activeCleanupDiscount ? <p className="mt-1"><span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span></p> : null}
+                </div>
+              );
+            })()
           ) : null}
           {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
           <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
