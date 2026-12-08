@@ -772,6 +772,13 @@ const SELECT_BUTTON_DEPTH = {
 // No border on the package cards, just a soft shadow (Tom, 2026-12-08); a selected card adds a 2px ring.
 const PACKAGE_CARD_SHADOW = "0 10px 30px -8px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.06)";
 
+/** "2026 QuickBooks Catch-Up" (Tom, 2026-12-08); the platform follows the row. */
+function catchUpTitle(row: ServiceRow) {
+  const year = /^(\d{4})/.exec(row.serviceName)?.[1];
+  const platform = row.platformTag === "Stessa" ? "Stessa" : row.platformTag === "Sage" ? "Sage" : "QuickBooks";
+  return year ? `${year} ${platform} Catch-Up` : row.serviceName;
+}
+
 // The catch-up as one selectable tile (Tom, 2026-12-08: "what would Apple do?"):
 // a plain-English title and period, one big price, the math as a short receipt,
 // and the deadline on its own line. The yes/no choice sits under it.
@@ -780,7 +787,7 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
   const gross = math ? math.months * math.monthlyRate : (row.originalPrice ?? row.price);
   const net = row.price * row.quantity;
   const deal = row.catchUpDiscount;
-  const year = /^(\d{4})/.exec(row.serviceName)?.[1];
+  const title = catchUpTitle(row);
   return (
     <li>
       <div
@@ -805,7 +812,7 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
                   className="-mx-2 inline-flex items-center gap-2 rounded-md px-2 py-0.5 text-left text-xl font-bold text-slate-900 transition hover:bg-white hover:underline hover:underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                 >
                   <CircleHelp aria-hidden="true" className="h-5 w-5 text-slate-400" />
-                  {year ? `Catch up ${year}` : row.serviceName}
+                  {title}
                 </button>
                 <p className="mt-0.5 text-base text-slate-600">{row.periodLabel}{math ? ` · ${math.months} ${math.months === 1 ? "month" : "months"}` : ""}</p>
               </div>
@@ -2731,7 +2738,7 @@ function OfferProposalPreviewView({
                             </div>
                             <div className="p-5">
                               <ul className="space-y-3 text-base text-slate-700">
-                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} onDetails={() => setServiceDetail({ name: row.serviceName.replace(/^(\d{4}) Catch-Up.*$/, "Catch up $1"), description: getTooltip(row) })} />)}
+                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} onDetails={() => setServiceDetail({ name: catchUpTitle(row), description: getTooltip(row) })} />)}
                               </ul>
                               {/* Two big answers instead of a checkbox (Tom, 2026-12-08); "No" names the cost of skipping. */}
                               {(() => {
