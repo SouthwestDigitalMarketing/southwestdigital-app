@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import ProposalAppDemoHeader from "./ProposalAppDemoHeader";
 import OptionsTemplatesToolbar from "./OptionsTemplatesToolbar";
+import { swapAddOnOrder } from "./addOnOrderList";
 import ServiceOfferEditor from "./ServiceOfferEditor";
 export { TierRangeControl } from "./ServiceOfferEditor";
 import {
@@ -159,6 +160,9 @@ export default function ProposalAddOnsDemo({
   const paidChoices = new Map(
     proposalServiceAddOns(current).map((item) => [item.id, item]),
   );
+  const proposalAddOnList = [...paidChoices.values()].filter(
+    (item) => item.packageIds.length > 0 && !item.required,
+  );
   function applicable(row: ServiceRow) {
     const catalogItem = catalogById.get(row.id);
     return catalogItem
@@ -230,7 +234,16 @@ export default function ProposalAddOnsDemo({
       const to = order.indexOf(neighborId);
       if (from < 0 || to < 0) return saved;
       [order[from], order[to]] = [order[to], order[from]];
-      return { ...saved, optionsCatalogOrder: order, addOnOrder: order };
+      return { ...saved, optionsCatalogOrder: order };
+    });
+  }
+  // The proposal lists optional add-ons (monthly and one-time together) in
+  // addOnOrder, set per proposal from the "Add-on order on the proposal" list.
+  function moveAddOn(id: string, neighborId: string) {
+    change((saved) => {
+      const ids = proposalServiceAddOns(saved).map((item) => item.id);
+      const addOnOrder = swapAddOnOrder(ids, id, neighborId, saved.addOnOrder);
+      return addOnOrder ? { ...saved, addOnOrder } : saved;
     });
   }
   function openEditor(id: string) {
@@ -581,6 +594,59 @@ export default function ProposalAddOnsDemo({
                     </section>
                   );
                 })}
+                {proposalAddOnList.length > 1 ? (
+                  <section
+                    aria-labelledby="proposal-add-on-order"
+                    className="rounded-xl border border-slate-200 bg-white"
+                  >
+                    <div className="border-b border-slate-100 px-4 py-3">
+                      <h3 id="proposal-add-on-order" className="text-sm font-semibold text-slate-900">
+                        Add-on order on the proposal
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        The client sees the optional add-ons in this order, monthly and one-time together.
+                      </p>
+                    </div>
+                    <ol className="divide-y divide-slate-100">
+                      {proposalAddOnList.map((item, index) => {
+                        const previous = proposalAddOnList[index - 1];
+                        const next = proposalAddOnList[index + 1];
+                        return (
+                          <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                            <span className="text-slate-800">
+                              {index + 1}. {item.name}
+                              <span className="ml-2 text-xs text-slate-500">
+                                {item.billingCadence === "monthly" ? "monthly" : "one time"}
+                              </span>
+                            </span>
+                            <span className="flex gap-1">
+                              <button
+                                type="button"
+                                disabled={!previous}
+                                onClick={() => previous && moveAddOn(item.id, previous.id)}
+                                aria-label={`Move ${item.name} up in the proposal add-ons`}
+                                title="Move up"
+                                className="ui-focus-ring rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!next}
+                                onClick={() => next && moveAddOn(item.id, next.id)}
+                                aria-label={`Move ${item.name} down in the proposal add-ons`}
+                                title="Move down"
+                                className="ui-focus-ring rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </section>
+                ) : null}
                 {visibleRows.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
                     {query
