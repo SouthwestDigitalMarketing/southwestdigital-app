@@ -2314,7 +2314,7 @@ function OfferProposalPreviewView({
               <div
                 ref={packageCarouselRef}
                 onScroll={syncActivePackageFromSwipe}
-                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-2 [scrollbar-width:none] lg:grid lg:max-w-7xl lg:grid-cols-3 lg:overflow-visible lg:snap-none">
+                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-2 [scrollbar-width:none] lg:grid lg:max-w-7xl lg:grid-cols-3 lg:items-stretch lg:overflow-visible lg:snap-none">
                 {optionMeta.map(({ id, serviceLevel }) => {
                   const option = options[id];
                   const selected = selectedOptionId === id;
@@ -2404,7 +2404,7 @@ function OfferProposalPreviewView({
                     .filter((row) => row.serviceName.endsWith("Client Support"));
 
                   return (
-                    <section key={id} ref={(el) => { packageCardRefs.current[id] = el; }} data-track-package={id} data-track-position={optionMeta.findIndex((meta) => meta.id === id)} className="w-full shrink-0 snap-start overflow-hidden rounded-xl border border-t-4 bg-white shadow-sm transition-colors" style={{ borderColor: selected ? brandDark : "#e2e8f0", borderTopColor: tierColors[id].background }}>
+                    <section key={id} ref={(el) => { packageCardRefs.current[id] = el; }} data-track-package={id} data-track-position={optionMeta.findIndex((meta) => meta.id === id)} className="w-full shrink-0 snap-start overflow-hidden rounded-xl border border-t-4 bg-white shadow-sm transition-colors lg:flex lg:flex-col" style={{ borderColor: selected ? brandDark : "#e2e8f0", borderTopColor: tierColors[id].background }}>
                       {/* Card header + service level (one grid row so the cards stay aligned) */}
                       <div>
                         {/* Header in the package color (Tom, 2026-12-08). */}
@@ -2516,7 +2516,7 @@ function OfferProposalPreviewView({
                       ) : <div />}
 
                       {/* All included services */}
-                      <section className="mx-3 my-3 overflow-hidden rounded-lg border-2 border-emerald-800">
+                      <section className="mx-3 my-3 overflow-hidden rounded-lg border-2 border-emerald-800 lg:flex-1">
                         <p className="bg-emerald-100 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
                         <ul className="space-y-2 pl-8 pr-5 pt-4 pb-3 text-sm text-slate-600">
                           {allIncludedRows.map((row) => renderIncludedRow(row, newAtThisTier.has(row.id)))}
