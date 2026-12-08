@@ -2976,7 +2976,8 @@ function OfferProposalPreviewView({
                               {/* One fluid grid: two tiles per row when there is room, one when not;
                                   "one time" / "/mo" on each price replaces the section headings (Tom, 2026-12-08). */}
                               <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-[clamp(0.375rem,1vh,0.75rem)]">
-                                {[...optionalOneTimeRows.map((row) => ({ row, suffix: " one time" })), ...optionalMonthlyRows.map((row) => ({ row, suffix: "/mo" }))].map(({ row, suffix }) => (
+                                {/* The proposal's own add-on order (set per offer in the builder), one-time and monthly mixed (Tom, 2026-12-08). */}
+                                {optionalAdditionalRows.map((row) => ({ row, suffix: row.billEvery ? "/mo" : " one time" })).map(({ row, suffix }) => (
                                   <AddOnTile
                                     key={row.id}
                                     row={{ ...row, id: `${id}-${row.id}` }}
