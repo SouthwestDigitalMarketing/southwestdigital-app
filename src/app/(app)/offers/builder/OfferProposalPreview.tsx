@@ -2301,10 +2301,24 @@ function OfferProposalPreviewView({
                         role="tab"
                         aria-selected={active}
                         onClick={() => setHasTwelveMonthAgreement(annual)}
-                        className={`rounded-xl px-3 py-2.5 transition ${active ? "bg-white shadow-sm" : "text-slate-500"}`}
-                        style={active ? { color: inkColor } : undefined}
+                        // Annual is green so the saving stands out (Tom, 2026-12-08).
+                        className={`rounded-xl px-3 py-2.5 transition ${
+                          annual
+                            ? (active ? "bg-emerald-600 text-white shadow-sm" : "text-emerald-700 hover:bg-emerald-50")
+                            : (active ? "bg-white shadow-sm" : "text-slate-500")
+                        }`}
+                        style={active && !annual ? { color: inkColor } : undefined}
                       >
-                        {annual ? (annualSavingsPercent > 0 ? `Annual · Save ${annualSavingsPercent}%` : "Annual") : "Month-to-month"}
+                        {annual ? (
+                          <span className="inline-flex items-center justify-center gap-2">
+                            Annual
+                            {annualSavingsPercent > 0 ? (
+                              <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${active ? "bg-white text-emerald-700" : "bg-emerald-600 text-white"}`}>
+                                Save {annualSavingsPercent}%
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : "Month-to-month"}
                       </button>
                     );
                   })}
