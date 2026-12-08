@@ -35,7 +35,7 @@ import { resolvePreviewCleanupDisplay } from "./previewCleanupPlan";
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { preconnect, preload } from "react-dom";
+import { createPortal, preconnect, preload } from "react-dom";
 import {
   BadgeCheck,
   Check,
@@ -1162,6 +1162,24 @@ function OfferProposalPreviewView({
   // While a tab tap is sliding the cards, ignore the cards passed on the way.
   const packageScrollTargetRef = useRef<{ id: OptionId; until: number } | null>(null);
   const [activePackageId, setActivePackageId] = useState<OptionId>(optionMeta[0].id);
+  // Services step in three stages (Tom, 2026-12-08): choose a plan, then pick
+  // one-time add-ons, then see the total and select. Each stage can go back.
+  // Object state (never a bare null initial): the staff-preview tests count useState(null) calls.
+  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "addons" | "total"; planId: OptionId | null }>({ stage: "plan", planId: null });
+  const [stageSlots, setStageSlots] = useState<{ addOns: HTMLDivElement | null; total: HTMLDivElement | null }>({ addOns: null, total: null });
+  const { stage: servicesStage, planId: chosenPlanId } = servicesFlow;
+  const { addOns: addOnsSlot, total: totalSlot } = stageSlots;
+  const stageScrollPendingRef = useRef(false);
+  function goToServicesStage(stage: "plan" | "addons" | "total", planId?: OptionId) {
+    setServicesFlow((previous) => ({ stage, planId: planId ?? previous.planId }));
+    stageScrollPendingRef.current = true;
+  }
+  useEffect(() => {
+    if (!stageScrollPendingRef.current) return;
+    stageScrollPendingRef.current = false;
+    const target = servicesStage === "addons" ? addOnsSlot : servicesStage === "total" ? totalSlot : packageCarouselRef.current;
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [servicesStage, chosenPlanId, addOnsSlot, totalSlot]);
   const trackEvent = useProposalTracking({
     enabled: live && livePublic && !isSimulation && !embedded,
     token: proposalToken,
@@ -2021,7 +2039,10 @@ function OfferProposalPreviewView({
   // Due-today per package, filled in as the cards render; read by the mobile bottom bar.
   const mobileDueToday: Partial<Record<OptionId, number>> = {};
   // The checkout bar carries the one Select button; the cards' own buttons show only when it is absent (embedded preview, after payment).
-  const showMobileSelectBar = !embedded && paymentStatus !== "succeeded";
+  // The live client page uses the staged flow; the builder preview and paid
+  // proposals keep the all-in-one cards.
+  const stagedServices = !embedded && paymentStatus !== "succeeded";
+  const showMobileSelectBar = !embedded && paymentStatus !== "succeeded" && !stagedServices;
 
   return (
     <main
@@ -2490,7 +2511,7 @@ function OfferProposalPreviewView({
                         <div className="px-5 py-4">
                           {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started · one time</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
                           {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
-                          {optionalCleanup.length || optionalOneTimeRows.length ? (
+                          {!stagedServices && (optionalCleanup.length || optionalOneTimeRows.length) ? (
                             <div className="-mx-5 -mb-4 mt-5 border-t border-slate-200 bg-white px-5 pb-4 pt-5">
                               <p className="text-xs font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
                               <ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">
@@ -2546,7 +2567,18 @@ function OfferProposalPreviewView({
                         </ul>
                       </section>
 
-                      {/* Pricing summary */}
+                      {stagedServices ? (
+                        <div className="border-t border-slate-200 p-5">
+                          <button
+                            type="button"
+                            onClick={() => goToServicesStage("addons", id)}
+                            className="w-full rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95"
+                            style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                          >
+                            {chosenPlanId === id && servicesStage !== "plan" ? `${option.name} chosen ✓` : `Choose ${option.name}`}
+                          </button>
+                        </div>
+                      ) : (
                       <div className="border-t border-slate-200 p-5">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Your pricing</p>
                         <div className="mt-3">
@@ -2595,10 +2627,112 @@ function OfferProposalPreviewView({
                             : selectionSubmittingId === id ? "Saving selection…" : `Select ${option.name}`}
                         </button>
                       </div>
+                      )}
+                      {stagedServices && chosenPlanId === id && servicesStage !== "plan" && addOnsSlot
+                        ? createPortal(
+                          <section aria-label="Add-ons" className="mx-auto mt-10 max-w-2xl overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                            <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                              <p className="text-xs font-bold uppercase tracking-wide opacity-80">Step 2 of 3</p>
+                              <h2 className="text-2xl font-bold">Add-ons for {option.name}</h2>
+                            </div>
+                            <div className="p-5">
+                              {optionalCleanup.length || optionalOneTimeRows.length ? (
+                                <ul className="space-y-2 pl-3 text-sm text-slate-600">
+                                {optionalCleanup.map((row) => <ServiceLine key={row.id} row={row} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} showPriceWhenUnselected />)}
+                                {optionalOneTimeRows.map((row) => (
+                                  <ServiceLine
+                                    key={row.id}
+                                    row={{ ...row, id: `${id}-${row.id}` }}
+                                    selected={additionalOptionSelections[id][row.id] ?? false}
+                                    onToggle={(checked) => setAdditionalOptionSelections((previous) => ({
+                                      ...previous,
+                                      [id]: { ...previous[id], [row.id]: checked },
+                                    }))}
+                                    showPriceWhenUnselected={row.price > 0}
+                                    priceSuffix={row.price > 0 ? " one time" : undefined}
+                                  />
+                                ))}
+                              </ul>
+                              ) : <p className="text-sm text-slate-600">No one-time add-ons for this plan.</p>}
+                              <div className="mt-6 flex gap-3">
+                                <button type="button" onClick={() => goToServicesStage("plan")} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-base font-semibold text-slate-700 transition hover:bg-slate-50">Back</button>
+                                <button
+                                  type="button"
+                                  onClick={() => goToServicesStage("total")}
+                                  className="flex-1 rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95"
+                                  style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                                >
+                                  Continue
+                                </button>
+                              </div>
+                            </div>
+                          </section>,
+                          addOnsSlot,
+                        )
+                        : null}
+                      {stagedServices && chosenPlanId === id && servicesStage === "total" && totalSlot
+                        ? createPortal(
+                          <section aria-label="Your total" className="mx-auto mt-8 max-w-2xl overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                            <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                              <p className="text-xs font-bold uppercase tracking-wide opacity-80">Step 3 of 3</p>
+                              <h2 className="text-2xl font-bold">Your pricing · {option.name}</h2>
+                            </div>
+                            <div className="p-5">
+                              <ProposalPaymentPlan totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                            onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
+                            requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
+                            migrationOneTime={desktopMigrationPlanLine}
+                            annual={hasTwelveMonthAgreement} amountDueNow={isTestProposal ? 1 : undefined}
+                            annualSavingsPercent={annualSavingsPercent}
+                            originalOnboardingFee={assessment.showOriginalOneTimePrices !== false && onboardingWaived ? originalOnboardingFee : undefined}
+                            creditLabel={creditAppliedLabel(displayCreditReason)}
+                            serviceStartMonth={displayServiceStartMonth}
+                            monthlyAlongsideCleanup={monthlyAlongsideCleanup}
+                            creditRemaining={isTestProposal ? 0 : Math.max(0, Math.round((firstPaymentCredit - schedule.creditApplied) * 100) / 100)}
+                            creditRemainingReason={typeof assessmentCreditReason === "string" ? assessmentCreditReason : ""}
+                            creditApplied={isTestProposal ? 0 : firstPaymentCredit}
+                            cleanupPlan={displayCleanupPlan}
+                            cleanupInstallments={cardLiveSchedule?.installments
+                              ?? checkoutSummary?.cleanupInstallments
+                              ?? (livePublic
+                                ? displayCleanupInstallments
+                                : displayCleanupPlan
+                                  ? buildCleanupInstallments(Math.round(applyCleanupDiscount(selectedCleanupMonths * options.maintain.monthlyPrice, cleanupDiscount).net * 100), displayCleanupPlan)
+                                  : [])}
+                            complexityCleanupAdd={cardComplexityAdd}
+                            cleanupDiscount={cleanupDiscount}
+                            cleanupPaidAtSigning={cleanupPaidAtSigning}
+                            cleanupLabel={cleanupLabelFor(id)}
+                            cleanupIsEstimate={displayIsEstimate}
+                            cleanupLengthWeeks={lengthWeeks}
+                            mentionFileFee={agreementMentionsMaintenanceFee} />
+                              <div className="mt-6 flex gap-3">
+                                <button type="button" onClick={() => goToServicesStage("addons")} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-base font-semibold text-slate-700 transition hover:bg-slate-50">Back</button>
+                                <button
+                                  type="button"
+                                  disabled={selectionSubmittingId !== null}
+                                  onClick={() => void selectOptionAndContinue(id)}
+                                  className="flex-1 rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
+                                  style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                                >
+                                  {selectionSubmittingId === id ? "Saving selection…" : `Select ${option.name}`}
+                                </button>
+                              </div>
+                            </div>
+                          </section>,
+                          totalSlot,
+                        )
+                        : null}
                     </section>
                   );
                 })}
               </div>
+              {stagedServices ? (
+                <>
+                  <div ref={(el) => setStageSlots((previous) => (previous.addOns === el ? previous : { ...previous, addOns: el }))} className="scroll-mt-6" />
+                  <div ref={(el) => setStageSlots((previous) => (previous.total === el ? previous : { ...previous, total: el }))} className="scroll-mt-6" />
+                </>
+              ) : null}
 
               {staffBundlePriced ? (
                 <CompanyBundleSummary

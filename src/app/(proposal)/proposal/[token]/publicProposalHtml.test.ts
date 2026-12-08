@@ -202,8 +202,10 @@ describe("public proposal HTML", () => {
     );
     // The start and full-first-month notes left the Ongoing service box (Tom, 2026-12-07).
     expect(html).not.toContain(firstMonthFullText());
-    expect(html).toContain("Credit for October work already paid");
-    expect(html).toContain("will be applied to your next invoice.");
+    // Staged flow (Tom, 2026-12-08): the first screen is plan choice; the credit and
+    // totals appear at step 3 after a plan and add-ons are chosen.
+    expect(html).toMatch(/>Choose [^<]+<\/button>/);
+    expect(html).not.toContain("Credit for October work already paid");
     // Static markup escapes the apostrophe, so match the apostrophe-free tail.
     expect(html).not.toContain("includes your first month");
     expect(html).not.toContain(PRIVATE_SENTINEL);
@@ -273,8 +275,8 @@ describe("public proposal HTML", () => {
       toPublicBookkeepingProposal(withComplexity, catalogCopyFromRows(sentinelCatalogRows)),
     );
     // 12 months × $500 base + $780 complexity add = $6,780 schedule.
-    // Paid at signing: the Due today line carries the full $6,780; no breakdown box.
-    expect(html).toContain("$6,780.00");
+    // Staged flow (Tom, 2026-12-08): totals wait for step 3; never a breakdown box.
+    expect(html).toMatch(/>Choose [^<]+<\/button>/);
     expect(html).not.toContain("Complexity adjustment");
   });
 
