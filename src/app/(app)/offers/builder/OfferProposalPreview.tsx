@@ -2320,11 +2320,12 @@ function OfferProposalPreviewView({
                 tierColors={tierColors} inkColor={inkColor} onSelect={showPackage} />
 
               {/* Package cards: one in view at a time, swipeable, driven by the package tabs.
-                  Desktop shows all three side by side (Tom, 2026-12-08: tabs went unnoticed). */}
+                  Desktop shows all three side by side (Tom, 2026-12-08: tabs went unnoticed), breaking
+                  out of the 1180px page column to the full window width less a 2rem gutter. */}
               <div
                 ref={packageCarouselRef}
                 onScroll={syncActivePackageFromSwipe}
-                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto px-1 pb-6 pt-1 [scrollbar-width:none] lg:grid lg:max-w-7xl lg:grid-cols-3 lg:items-stretch lg:overflow-visible lg:snap-none">
+                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto px-1 pb-6 pt-1 [scrollbar-width:none] lg:mx-[calc(50%-50vw+2rem)] lg:grid lg:max-w-none lg:grid-cols-3 lg:gap-6 lg:items-stretch lg:overflow-visible lg:snap-none">
                 {optionMeta.map(({ id, serviceLevel }) => {
                   const option = options[id];
                   const selected = selectedOptionId === id;
