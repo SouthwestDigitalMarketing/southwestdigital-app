@@ -2511,7 +2511,7 @@ function OfferProposalPreviewView({
                         </div>
                       </section>
 
-                      {optionalMonthlyRows.length > 0 ? (
+                      {!stagedServices && optionalMonthlyRows.length > 0 ? (
                         <section className="border-t border-slate-200 bg-slate-100">
                           <div className="px-5 py-4">
                             <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
@@ -2613,6 +2613,8 @@ function OfferProposalPreviewView({
                             </div>
                             <div className="p-5">
                               {optionalCleanup.length || optionalOneTimeRows.length ? (
+                                <>
+                                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
                                 <ul className="space-y-2 pl-3 text-sm text-slate-600">
                                 {optionalCleanup.map((row) => <ServiceLine key={row.id} row={row} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} showPriceWhenUnselected />)}
                                 {optionalOneTimeRows.map((row) => (
@@ -2629,7 +2631,29 @@ function OfferProposalPreviewView({
                                   />
                                 ))}
                               </ul>
-                              ) : <p className="text-sm text-slate-600">No one-time add-ons for this plan.</p>}
+                                </>
+                              ) : null}
+                              {optionalMonthlyRows.length > 0 ? (
+                                <div className={optionalCleanup.length || optionalOneTimeRows.length ? "mt-6 border-t border-slate-200 pt-5" : ""}>
+                                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
+                                <ul className="space-y-2 pl-3 text-sm text-slate-600">
+                                  {optionalMonthlyRows.map((row) => (
+                                    <ServiceLine
+                                      key={row.id}
+                                      row={{ ...row, id: `${id}-${row.id}` }}
+                                      selected={additionalOptionSelections[id][row.id] ?? false}
+                                      onToggle={(checked) => setAdditionalOptionSelections((previous) => ({
+                                        ...previous,
+                                        [id]: { ...previous[id], [row.id]: checked },
+                                      }))}
+                                      showPriceWhenUnselected={row.price > 0}
+                                      priceSuffix={row.price > 0 ? "/mo" : undefined}
+                                    />
+                                  ))}
+                                </ul>
+                                </div>
+                              ) : null}
+                              {!optionalCleanup.length && !optionalOneTimeRows.length && !optionalMonthlyRows.length ? <p className="text-sm text-slate-600">No add-ons for this plan.</p> : null}
                               <div className="mt-6 flex gap-3">
                                 <button type="button" onClick={() => goToServicesStage("plan")} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-base font-semibold text-slate-700 transition hover:bg-slate-50">Back</button>
                                 <button
