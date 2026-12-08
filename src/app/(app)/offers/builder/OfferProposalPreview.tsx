@@ -34,7 +34,7 @@ import type { CleanupInstallment, CleanupPlan } from "@/lib/quotes/cleanupPlan";
 import { resolvePreviewCleanupDisplay } from "./previewCleanupPlan";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal, preconnect, preload } from "react-dom";
 import {
   BadgeCheck,
@@ -1170,6 +1170,13 @@ function OfferProposalPreviewView({
   const { stage: servicesStage, planId: chosenPlanId } = servicesFlow;
   const { addOns: addOnsSlot, total: totalSlot } = stageSlots;
   const stageScrollPendingRef = useRef(false);
+  // Stable ref callbacks: inline ones re-run every render and loop on setState.
+  const addOnsSlotRef = useCallback((el: HTMLDivElement | null) => {
+    setStageSlots((previous) => (previous.addOns === el ? previous : { ...previous, addOns: el }));
+  }, []);
+  const totalSlotRef = useCallback((el: HTMLDivElement | null) => {
+    setStageSlots((previous) => (previous.total === el ? previous : { ...previous, total: el }));
+  }, []);
   function goToServicesStage(stage: "plan" | "addons" | "total", planId?: OptionId) {
     setServicesFlow((previous) => ({ stage, planId: planId ?? previous.planId }));
     stageScrollPendingRef.current = true;
@@ -2729,8 +2736,8 @@ function OfferProposalPreviewView({
               </div>
               {stagedServices ? (
                 <>
-                  <div ref={(el) => setStageSlots((previous) => (previous.addOns === el ? previous : { ...previous, addOns: el }))} className="scroll-mt-6" />
-                  <div ref={(el) => setStageSlots((previous) => (previous.total === el ? previous : { ...previous, total: el }))} className="scroll-mt-6" />
+                  <div ref={addOnsSlotRef} className="scroll-mt-6" />
+                  <div ref={totalSlotRef} className="scroll-mt-6" />
                 </>
               ) : null}
 
