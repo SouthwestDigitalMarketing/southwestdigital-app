@@ -240,7 +240,7 @@ export default function ProposalPaymentPlan({
     <section aria-label="Payment plan" className="space-y-4 text-sm text-slate-700">
       {/* Same box as Due today (Tom, 2026-12-07), placed before it (Tom, 2026-12-08). */}
       <div className="rounded-xl bg-slate-50 p-4">
-        <p className="text-xs font-bold uppercase tracking-wide">Ongoing service</p>
+        <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-xs font-bold uppercase tracking-wide text-slate-700">Ongoing service</p>
         <dl className="mt-3 space-y-2">
           <div className="flex justify-between gap-3">
             <dt>Monthly service</dt>
@@ -256,7 +256,7 @@ export default function ProposalPaymentPlan({
         {annual && !chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
       </div>
       <div className="rounded-xl bg-slate-50 p-4">
-        <p className="text-xs font-bold uppercase tracking-wide">Due today</p>
+        <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-xs font-bold uppercase tracking-wide text-slate-700">Due today</p>
         <dl className="mt-3 space-y-2">
           {/* Same order as the card above (Tom, 2026-12-08): onboarding, catch-up and one-time add-ons, then service. */}
           {onboardingFee > 0 ? (
