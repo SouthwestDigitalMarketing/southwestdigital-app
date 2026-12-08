@@ -768,7 +768,7 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
             showWaivedPrice ? (
               <>
                 <span className="mr-1.5 text-red-600 line-through">{fmt(struckPrice)}{priceSuffix}</span>
-                <strong className="font-bold">{fmt(currentPrice)}{priceSuffix}</strong>
+                <span className={selected ? "font-bold" : undefined}>{fmt(currentPrice)}{priceSuffix}</span>
               </>
             ) : (
               `${fmt(currentPrice)}${priceSuffix}`
