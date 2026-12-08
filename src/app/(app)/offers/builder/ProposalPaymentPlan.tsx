@@ -231,7 +231,7 @@ export default function ProposalPaymentPlan({
           ) : (
             <div className="flex items-center justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800">
               <dt>{schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding"}</dt>
-              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 font-normal text-emerald-700/70 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
+              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 font-normal text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
             </div>
           )}
           {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(row.price)}</dd></div>)}
@@ -241,7 +241,7 @@ export default function ProposalPaymentPlan({
             <div className="flex justify-between gap-3">
               <dt>{cleanupLabel?.trim() || "Catch-up"}</dt>
               <dd>
-                {activeCleanupDiscount ? <span className="mr-1.5 text-slate-400 line-through">{fmt(discountedCleanup.gross)}</span> : null}
+                {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
                 {fmt(cleanupDueNow)}
                 {activeCleanupDiscount ? <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span> : null}
               </dd>
@@ -264,7 +264,7 @@ export default function ProposalPaymentPlan({
               <p className="mt-1">{`${activeCleanupDiscount.label} (${formatCleanupDiscountPercent(activeCleanupDiscount.percent)}% off): -${fmt(discountedCleanup.discount)}`}</p>
               <p className="mt-1">
                 Estimated cleanup total:{" "}
-                <span className="mr-1 text-slate-400 line-through">{fmt(discountedCleanup.gross)}</span>
+                <span className="mr-1 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span>
                 <strong>{fmt(discountedCleanup.net)}</strong>
                 <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span>
               </p>
@@ -294,7 +294,7 @@ export default function ProposalPaymentPlan({
         <dl className="mt-3 space-y-2">
           <div className="flex justify-between gap-3">
             <dt>Monthly service</dt>
-            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-slate-400 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
           </div>
           {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
           <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
