@@ -1852,6 +1852,23 @@ function OfferProposalPreviewView({
 
   const cleanupKey = (optionId: OptionId, periodKey: string) => `${optionId}:${periodKey}`;
   const cleanupIsSelected = (optionId: OptionId, periodKey: string) => cleanupSelections[cleanupKey(optionId, periodKey)] !== false;
+  // Switching plans in the staged flow carries the catch-up answer and ticked add-ons
+  // to the new plan (Tom, 2026-12-08: a 1099 ticked on Maintain vanished on Improve).
+  function choosePlan(planId: OptionId, firstStage: "catchup" | "addons") {
+    const from = chosenPlanId;
+    if (from && from !== planId) {
+      setAdditionalOptionSelections((previous) => ({ ...previous, [planId]: { ...previous[from] } }));
+      setCleanupSelections((previous) => {
+        const next = { ...previous };
+        for (const period of cleanupPeriods) {
+          const periodKey = `${period.year}-${period.startMonth}-${period.endMonth}`;
+          next[cleanupKey(planId, periodKey)] = previous[cleanupKey(from, periodKey)] !== false;
+        }
+        return next;
+      });
+    }
+    goToServicesStage(firstStage, planId);
+  }
 
   const addOns = proposalServiceAddOns({
     ...assessment,
@@ -2762,7 +2779,7 @@ function OfferProposalPreviewView({
                         <div className="border-t border-slate-200 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
                           <button
                             type="button"
-                            onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "addons", id)}
+                            onClick={() => choosePlan(id, optionalCleanup.length ? "catchup" : "addons")}
                             className="w-full rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold transition hover:brightness-105 active:translate-y-px active:brightness-95"
                             style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                           >
