@@ -810,6 +810,44 @@ function OfferCountdown({ endsOn }: { endsOn: string }) {
   );
 }
 
+// Add-on as a wide tile (Tom, 2026-12-08): the description is always visible, so no
+// modal, and the whole tile is the checkbox, an easy target for every client.
+function AddOnTile({ row, selected, onToggle, priceSuffix, accent }: {
+  row: ServiceRow;
+  selected: boolean;
+  onToggle: (checked: boolean) => void;
+  priceSuffix: string;
+  accent: TierColor;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={selected}
+        onClick={() => onToggle(!selected)}
+        className={`flex h-full w-full items-start gap-4 rounded-xl border-2 px-4 py-[clamp(0.5rem,1.4vh,0.875rem)] text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${selected ? "" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"}`}
+        style={selected ? { borderColor: accent.background, backgroundColor: `color-mix(in srgb, ${accent.background} 7%, white)` } : undefined}
+      >
+        <span
+          aria-hidden="true"
+          className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ${selected ? "" : "border-slate-400 bg-white"}`}
+          style={selected ? { backgroundColor: accent.background, borderColor: accent.background, color: accent.foreground } : undefined}
+        >
+          {selected ? <Check strokeWidth={3} className="h-4 w-4" /> : null}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug text-slate-900">{row.serviceName}</span>
+          <span className="mt-0.5 block text-[clamp(0.875rem,2.1vh,1rem)] leading-[1.45] text-slate-600">{getTooltip(row)}</span>
+        </span>
+        <span className={`shrink-0 text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug ${selected ? "text-slate-900" : "text-slate-500"}`}>
+          {fmt(row.price * row.quantity)}{priceSuffix}
+        </span>
+      </button>
+    </li>
+  );
+}
+
 // The catch-up as one selectable tile (Tom, 2026-12-08: "what would Apple do?"):
 // a plain-English title and period, one big price, the math as a short receipt,
 // and the deadline on its own line. The yes/no choice sits under it.
@@ -2853,7 +2891,7 @@ function OfferProposalPreviewView({
                         : null}
 {stagedServices && chosenPlanId === id && (servicesStage === "addons" || servicesStage === "total") && addOnsSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-5xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
                               type="button"
                               onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "plan")}
@@ -2871,54 +2909,29 @@ function OfferProposalPreviewView({
                               <p className="mt-0.5 text-base opacity-90">Optional extras that save you time and headaches.</p>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
-                              {optionalOneTimeRows.length ? (
-                                <>
-                                <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
-                                <ul className="space-y-3 pl-3 text-base text-slate-700">
-                                {optionalOneTimeRows.map((row) => (
-                                  <ServiceLine
+                              {/* One fluid grid: two tiles per row when there is room, one when not;
+                                  "one time" / "/mo" on each price replaces the section headings (Tom, 2026-12-08). */}
+                              <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-[clamp(0.375rem,1vh,0.75rem)]">
+                                {[...optionalOneTimeRows.map((row) => ({ row, suffix: " one time" })), ...optionalMonthlyRows.map((row) => ({ row, suffix: "/mo" }))].map(({ row, suffix }) => (
+                                  <AddOnTile
                                     key={row.id}
                                     row={{ ...row, id: `${id}-${row.id}` }}
+                                    accent={tierColors[id]}
                                     selected={additionalOptionSelections[id][row.id] ?? false}
                                     onToggle={(checked) => setAdditionalOptionSelections((previous) => ({
                                       ...previous,
                                       [id]: { ...previous[id], [row.id]: checked },
                                     }))}
-                                    showPriceWhenUnselected={row.price > 0}
-                                    priceSuffix={row.price > 0 ? " one time" : undefined}
-                                      onDetails={() => setServiceDetail({ name: row.serviceName, description: getTooltip(row) })}
+                                    priceSuffix={suffix}
                                   />
                                 ))}
                               </ul>
-                                </>
-                              ) : null}
-                              {optionalMonthlyRows.length > 0 ? (
-                                <div className={optionalOneTimeRows.length ? "mt-6 border-t border-slate-200 pt-5" : ""}>
-                                <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
-                                <ul className="space-y-3 pl-3 text-base text-slate-700">
-                                  {optionalMonthlyRows.map((row) => (
-                                    <ServiceLine
-                                      key={row.id}
-                                      row={{ ...row, id: `${id}-${row.id}` }}
-                                      selected={additionalOptionSelections[id][row.id] ?? false}
-                                      onToggle={(checked) => setAdditionalOptionSelections((previous) => ({
-                                        ...previous,
-                                        [id]: { ...previous[id], [row.id]: checked },
-                                      }))}
-                                      showPriceWhenUnselected={row.price > 0}
-                                      priceSuffix={row.price > 0 ? "/mo" : undefined}
-                                      onDetails={() => setServiceDetail({ name: row.serviceName, description: getTooltip(row) })}
-                                    />
-                                  ))}
-                                </ul>
-                                </div>
-                              ) : null}
                               {!optionalOneTimeRows.length && !optionalMonthlyRows.length ? <p className="text-base text-slate-600">No add-ons for this plan.</p> : null}
-                              <div className="mt-6 flex gap-3">
+                              <div className="mt-[clamp(0.75rem,2vh,1.5rem)] flex gap-3">
                                 <button
                                   type="button"
                                   onClick={() => goToServicesStage("total")}
-                                  className="flex-1 rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95"
+                                  className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition hover:brightness-105 active:translate-y-px active:brightness-95"
                                   style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                 >
                                   Continue
