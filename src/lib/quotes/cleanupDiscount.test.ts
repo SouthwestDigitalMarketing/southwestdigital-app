@@ -265,3 +265,16 @@ describe("agreement fee schedule with a cleanup discount", () => {
     expect(base).not.toContain("discount");
   });
 });
+
+describe("cleanup discount expiry tag (Tom, 2026-12-07)", () => {
+  it("adds the expiry to the tag and leaves the price alone", async () => {
+    const { cleanupDiscountTag: tag, readCleanupDiscount: read, applyCleanupDiscount: apply } = await import("./cleanupDiscount");
+    const discount = read({ cleanupDiscountPercent: 50, cleanupDiscountExpires: "2026-12-15" })!;
+    expect(tag(discount)).toBe("50% off · expires Dec 15th");
+    expect(apply(9878, discount).net).toBe(4939);
+    expect(tag(read({ cleanupDiscountPercent: 50, cleanupDiscountExpires: "2026-12-01" })!)).toBe("50% off · expires Dec 1st");
+    expect(tag(read({ cleanupDiscountPercent: 50, cleanupDiscountExpires: "2026-12-12" })!)).toBe("50% off · expires Dec 12th");
+    expect(tag(read({ cleanupDiscountPercent: 50, cleanupDiscountExpires: "2026-02-30" })!)).toBe("50% off");
+    expect(tag(read({ cleanupDiscountPercent: 50, cleanupDiscountExpires: "" })!)).toBe("50% off");
+  });
+});

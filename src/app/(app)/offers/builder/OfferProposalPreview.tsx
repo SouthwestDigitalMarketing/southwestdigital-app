@@ -279,6 +279,7 @@ type CheckoutSummary = {
   /** Per-offer cleanup discount frozen on the stored checkout (cleanupTotal is net). */
   cleanupDiscountPercent?: number;
   cleanupDiscountLabel?: string;
+  cleanupDiscountExpires?: string;
   cleanupTotalBeforeDiscount?: number;
   /** Spec 06 frozen start month + carry-over (stored checkout, post-selection). */
   serviceStartMonth?: string;
@@ -421,7 +422,7 @@ function MobilePackageTabs({
               {active ? null : <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tierColors[id].background }} />}
               {option.name}
             </span>
-            <span className={`mt-0.5 block text-xs font-medium ${active ? "opacity-90" : "text-slate-500"}`}>{fmt(monthly)}/mo</span>
+            <span className={`mt-0.5 block text-lg font-bold leading-6 ${active ? "" : "text-slate-700"}`}>{fmt(monthly)}<span className={`text-xs font-medium ${active ? "opacity-90" : "text-slate-500"}`}>/mo</span></span>
           </button>
         );
       })}

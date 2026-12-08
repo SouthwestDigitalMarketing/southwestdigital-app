@@ -8,6 +8,9 @@
 // pre-discount total, so every reader (proposal, agreement, receipt) can call
 // `readCleanupDiscount` on either the assessment or the checkout.
 //
+// An optional `cleanupDiscountExpires` ("YYYY-MM-DD", Tom 2026-12-07) adds
+// "expires Dec 15th" to the client tag; it never changes the price.
+//
 // Zero (or anything unreadable) means "no discount": callers spread nothing,
 // so existing offers, payloads, checkouts and signed text stay byte-identical.
 
@@ -19,6 +22,8 @@ export type CleanupDiscount = {
   percent: number;
   /** Client-facing label, e.g. "Catch-up discount". */
   label: string;
+  /** Optional "YYYY-MM-DD" shown on the tag as "expires Dec 15th". */
+  expires?: string;
 };
 
 export type DiscountedCleanupTotal = {
@@ -50,6 +55,23 @@ export function normalizeCleanupDiscountLabel(value: unknown): string {
   return trimmed || DEFAULT_CLEANUP_DISCOUNT_LABEL;
 }
 
+/** A real "YYYY-MM-DD" date, or null. */
+export function normalizeCleanupDiscountExpires(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return null;
+  const [year, month, day] = value.trim().split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? value.trim() : null;
+}
+
+const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-12-15" -> "Dec 15th". */
+export function formatCleanupDiscountExpires(expires: string): string {
+  const [, month, day] = expires.split("-").map(Number);
+  const suffix = day % 100 >= 11 && day % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][day % 10] ?? "th");
+  return `${MONTH_ABBREVIATIONS[month - 1]} ${day}${suffix}`;
+}
+
 /**
  * The active discount on an assessment or stored checkout, or null when the
  * percent is 0 / missing / junk.
@@ -58,7 +80,12 @@ export function readCleanupDiscount(source: unknown): CleanupDiscount | null {
   if (!isRecord(source)) return null;
   const percent = normalizeCleanupDiscountPercent(source.cleanupDiscountPercent);
   if (percent <= 0) return null;
-  return { percent, label: normalizeCleanupDiscountLabel(source.cleanupDiscountLabel) };
+  const expires = normalizeCleanupDiscountExpires(source.cleanupDiscountExpires);
+  return {
+    percent,
+    label: normalizeCleanupDiscountLabel(source.cleanupDiscountLabel),
+    ...(expires ? { expires } : {}),
+  };
 }
 
 /**
@@ -87,9 +114,10 @@ export function formatCleanupDiscountPercent(percent: number): string {
   return String(Math.round(percent * 100) / 100);
 }
 
-/** Small client tag beside the discounted price: "50% off". */
+/** Small client tag beside the discounted price: "50% off" or "50% off · expires Dec 15th". */
 export function cleanupDiscountTag(discount: CleanupDiscount): string {
-  return `${formatCleanupDiscountPercent(discount.percent)}% off`;
+  const tag = `${formatCleanupDiscountPercent(discount.percent)}% off`;
+  return discount.expires ? `${tag} · expires ${formatCleanupDiscountExpires(discount.expires)}` : tag;
 }
 
 /** Inline phrase for sentences: "50% catch-up discount". */
