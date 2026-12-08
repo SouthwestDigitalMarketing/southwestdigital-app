@@ -1353,9 +1353,9 @@ function OfferProposalPreviewView({
   // Services step in three stages (Tom, 2026-12-08): choose a plan, then pick
   // one-time add-ons, then see the total and select. Each stage can go back.
   // Object state (never a bare null initial): the staff-preview tests count useState(null) calls.
-  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null; catchUpAnswer?: "yes" | "no"; choosing?: boolean; choiceCount?: number }>({ stage: "plan", planId: null });
+  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null; catchUpAnswer?: "yes" | "no"; choosing?: boolean; choiceCount?: number; addOnsContinuing?: boolean }>({ stage: "plan", planId: null });
   const [stageSlots, setStageSlots] = useState<{ catchUp: HTMLDivElement | null; addOns: HTMLDivElement | null; total: HTMLDivElement | null }>({ catchUp: null, addOns: null, total: null });
-  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer, choosing: choosingPlan, choiceCount = 0 } = servicesFlow;
+  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer, choosing: choosingPlan, choiceCount = 0, addOnsContinuing } = servicesFlow;
   const { catchUp: catchUpSlot, addOns: addOnsSlot, total: totalSlot } = stageSlots;
   const stageScrollPendingRef = useRef(false);
   // Stable ref callbacks: inline ones re-run every render and loop on setState.
@@ -2980,13 +2980,30 @@ function OfferProposalPreviewView({
                               </ul>
                               {!optionalOneTimeRows.length && !optionalMonthlyRows.length ? <p className="text-base text-slate-600">No add-ons for this plan.</p> : null}
                               <div className="mt-[clamp(0.75rem,2vh,1.5rem)] flex gap-3">
+                                {/* Turns success green with a check, then moves on after a beat, like the other steps (Tom, 2026-12-08). */}
                                 <button
                                   type="button"
-                                  onClick={() => goToServicesStage("total")}
-                                  className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition hover:brightness-105 active:translate-y-px active:brightness-95"
-                                  style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                                  disabled={addOnsContinuing}
+                                  onClick={() => {
+                                    setServicesFlow((previous) => ({ ...previous, addOnsContinuing: true }));
+                                    window.setTimeout(() => {
+                                      setServicesFlow((previous) => ({ ...previous, addOnsContinuing: false }));
+                                      goToServicesStage("total");
+                                    }, 1200);
+                                  }}
+                                  className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95"
+                                  style={addOnsContinuing
+                                    ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
+                                    : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                 >
-                                  Continue
+                                  {addOnsContinuing ? (
+                                    <span className="inline-flex items-center justify-center gap-2.5">
+                                      Add-ons saved
+                                      <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
+                                        <Check strokeWidth={3.5} className="h-4 w-4" />
+                                      </span>
+                                    </span>
+                                  ) : "Continue"}
                                 </button>
                               </div>
                             </div>
