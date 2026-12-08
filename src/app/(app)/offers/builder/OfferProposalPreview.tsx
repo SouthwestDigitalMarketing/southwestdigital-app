@@ -2790,13 +2790,16 @@ function OfferProposalPreviewView({
                             type="button"
                             disabled={choosingPlan}
                             onClick={() => choosePlan(id, optionalCleanup.length ? "catchup" : "addons")}
-                            className={`w-full rounded-lg border px-4 duration-300 ${chosenPlanId === id && choosingPlan ? "animate-[proposal-choice-pulse_900ms_ease-out_both]" : choosingPlan ? "opacity-40" : ""}  py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold transition hover:brightness-105 active:translate-y-px active:brightness-95`}
-                            style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH, ["--pulse-color" as string]: tierColors[id].background }}
+                            className={`w-full rounded-lg border px-4 duration-300 ${chosenPlanId === id && choosingPlan ? "" : choosingPlan ? "opacity-40" : ""}  py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold transition hover:brightness-105 active:translate-y-px active:brightness-95`}
+                            // Chosen = success green (emerald-600), no glow (Tom, 2026-12-08).
+                            style={chosenPlanId === id && (choosingPlan || servicesStage !== "plan")
+                              ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
+                              : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                           >
                             {chosenPlanId === id && (choosingPlan || servicesStage !== "plan") ? (
                               <span className="inline-flex items-center justify-center gap-2.5">
                                 {option.name} chosen
-                                <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-slate-900">
+                                <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
                                   <Check strokeWidth={3.5} className="h-4 w-4" />
                                 </span>
                               </span>
