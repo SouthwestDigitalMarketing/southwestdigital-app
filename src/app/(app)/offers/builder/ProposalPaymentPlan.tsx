@@ -289,11 +289,22 @@ export default function ProposalPaymentPlan({
           ) : null}
         </div>
       ) : null}
-      <div>
-        <p className="font-semibold">Ongoing service: {discountFactor < 1 ? <span className="mr-1 font-normal text-slate-400 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</p>
-        {annual ? <p className="mt-1">{fmt(recurringMonthlyTotal)} × 12 months = <strong>{fmt(schedule.annualTotal)}</strong></p> : null}
-        {annual && chargesServiceToday ? <p className="mt-1 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-        {annual && !chargesServiceToday ? <p className="mt-1 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+      {/* Same box as Due today (Tom, 2026-12-07). */}
+      <div className="rounded-xl bg-slate-50 p-4">
+        <p className="text-xs font-bold uppercase tracking-wide">Ongoing service</p>
+        <dl className="mt-3 space-y-2">
+          <div className="flex justify-between gap-3">
+            <dt>Monthly service</dt>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-slate-400 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
+          </div>
+          {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
+          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+            <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
+            <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
+          </div>
+        </dl>
+        {annual && chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+        {annual && !chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
         <p className="mt-2 text-xs leading-5 text-slate-600">{monthlyStartRule}</p>
         {monthLine !== null && withCleanupPlan ? <p className="mt-2 text-xs leading-5 text-slate-600">{monthLine}</p> : null}
         {showMonthLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{firstMonthFullText()}</p> : null}
