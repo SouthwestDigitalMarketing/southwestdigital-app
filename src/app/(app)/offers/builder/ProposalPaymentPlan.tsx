@@ -227,10 +227,10 @@ export default function ProposalPaymentPlan({
           {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
           {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {onboardingFee > 0 ? (
-            <div className="flex justify-between gap-3"><dt>{schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
           ) : (
             <div className="flex items-center justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800">
-              <dt>{schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding"}</dt>
+              <dt>{"Onboarding"}</dt>
               <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 font-normal text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
             </div>
           )}
@@ -309,7 +309,7 @@ export default function ProposalPaymentPlan({
         <div className="rounded-xl border border-slate-200 p-4">
           <h3 className="font-semibold">What happens next</h3>
           <ol className="mt-3 list-decimal space-y-3 pl-5 text-sm leading-6">
-            <li><strong>Onboarding{schedule.hasCleanup ? " + Discovery" : ""}.</strong> After payment clears (or is waived), provide account access and required records. We confirm readiness and the service schedule.</li>
+            <li><strong>Onboarding.</strong> After payment clears (or is waived), provide account access and required records. We confirm readiness and the service schedule.</li>
             {cleanupDueNow !== null
               ? <li><strong>Cleanup delivery.</strong> {CLEANUP_PAID_AT_SIGNING_TEXT}</li>
               : schedule.hasCleanup ? <li><strong>Cleanup approval and delivery.</strong> {CLEANUP_APPROVAL_TEXT}</li> : null}
