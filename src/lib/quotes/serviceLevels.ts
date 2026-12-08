@@ -1,9 +1,9 @@
-// What each support level means, in plain words. Keyed by the catalog's support service name;
+// What each support level means, in plain words (response times: Tom, 2026-12-08). Keyed by the catalog's support service name;
 // a name not listed here falls back to the service's own name and description.
 export const SERVICE_LEVEL_COPY: Record<string, { title: string; meaning: string; /** The time promise inside meaning; shown bold. */ emphasis: string }> = {
-  "Standard Client Support": { title: "Steady Support", meaning: "Ask us anything about your books. We reply within 2–3 business days.", emphasis: "2–3 business days" },
-  "Priority Client Support": { title: "Fast-Lane Support", meaning: "Skip the wait. We reply to your questions and requests the same business day.", emphasis: "same business day" },
-  "Concierge Client Support": { title: "White-Glove Concierge", meaning: "We're on call for you, 24/7, for bookkeeping questions and anything time-sensitive.", emphasis: "24/7" },
+  "Standard Client Support": { title: "Steady Support", meaning: "Ask us anything about your books. We reply within 3–5 business days.", emphasis: "3–5 business days" },
+  "Priority Client Support": { title: "Fast-Lane Support", meaning: "Skip the wait. We reply to your questions and requests within 1–2 business days.", emphasis: "1–2 business days" },
+  "Concierge Client Support": { title: "White-Glove Concierge", meaning: "We're on call for you, same day, 24/7, for bookkeeping questions and anything time-sensitive.", emphasis: "same day, 24/7" },
 };
 
 // Splits a meaning around its time promise so the caller can bold the middle part.
