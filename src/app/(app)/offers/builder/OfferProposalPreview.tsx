@@ -2417,7 +2417,6 @@ function OfferProposalPreviewView({
                           {/* Support levels carry their time promise inline, e.g. "White-Glove Concierge · 24/7". */}
                           {SERVICE_LEVEL_COPY[row.serviceName] ? <> · <strong className="font-bold">{SERVICE_LEVEL_COPY[row.serviceName].emphasis}</strong></> : null}
                         </span>
-                        {row.platformTag ? <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{row.platformTag}</span> : null}
                       </span>
                     </li>
                   );
