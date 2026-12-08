@@ -2411,7 +2411,7 @@ function OfferProposalPreviewView({
                         <div className="flex items-start justify-between gap-4">
                           <div>
                             <div className="flex items-center gap-2">
-                              <h2 className="text-2xl font-bold" style={{ color: inkColor }}>{option.name}</h2>
+                              <h2 className="text-2xl font-bold" style={{ color: tierColors[id].background }}>{option.name}</h2>
                               {editMode && onEdit ? (
                                 <PreviewEditButton
                                   label={`Edit ${option.name} package name and services`}
@@ -2425,7 +2425,7 @@ function OfferProposalPreviewView({
                           </div>
                           <div className="flex items-start gap-2">
                             {/* Monthly price beside the package name (Tom, 2026-12-08), same figure as the tabs. */}
-                            <p className="text-right text-2xl font-bold leading-8" style={{ color: inkColor }}>
+                            <p className="text-right text-2xl font-bold leading-8" style={{ color: tierColors[id].background }}>
                               {fmt(Math.round(option.monthlyPrice * recurringDiscountMultiplier * 100) / 100)}
                               <span className="text-sm font-medium text-slate-500">/mo</span>
                             </p>
