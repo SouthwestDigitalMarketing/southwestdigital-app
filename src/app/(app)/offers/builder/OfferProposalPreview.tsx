@@ -234,6 +234,8 @@ type ServiceRow = {
   cleanupPeriodKey?: string;
   /** Catch-up rows: the spelled-out period shown under the name ("January through November 2026"). */
   periodLabel?: string;
+  /** Catch-up rows: the math behind the price, shown under the period (Tom, 2026-12-08). */
+  catchUpMath?: { months: number; monthlyRate: number };
   platformTag?: "QBO" | "Stessa" | "Sage";
   required?: boolean;
   /**
@@ -612,6 +614,7 @@ function buildCleanupRows(
         priceType: "Fixed",
         quantity: 1,
         price: maintainMonthly * periodMonthCount(period),
+        catchUpMath: { months: periodMonthCount(period), monthlyRate: maintainMonthly },
         // Per-offer cleanup discount: the row shows the net price with the
         // original struck through and a small "50% off" tag.
         ...(discount
@@ -809,6 +812,17 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
             </span>
           <span className="text-xs text-slate-500">{row.periodLabel ?? period}</span>
         </div>
+        {row.catchUpMath ? (
+          <div className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
+              {onToggle ? <span className="h-4 w-4 shrink-0" /> : null}
+              <span className="inline-flex w-3.5 shrink-0" />
+            </span>
+            <span className="text-xs text-slate-500">
+              {row.catchUpMath.months} {row.catchUpMath.months === 1 ? "month" : "months"} × {fmt(row.catchUpMath.monthlyRate)}/mo = {fmt(row.catchUpMath.months * row.catchUpMath.monthlyRate)}
+            </span>
+          </div>
+        ) : null}
         {/* The tag goes under the period (Tom, 2026-12-08), on its own line, free to run to the end of the row. */}
         {tagLabel ? (
           <div className="mb-6 mt-1 flex items-center gap-1.5">
