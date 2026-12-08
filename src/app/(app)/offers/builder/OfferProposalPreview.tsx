@@ -2273,7 +2273,7 @@ function OfferProposalPreviewView({
                 />
               ) : null}
               <div className="mb-5 text-center">
-                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl" style={{ color: inkColor }}>Select your services</h1>
+                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl" style={{ color: inkColor }}>Choose plan and options</h1>
               </div>
               {/* No limited-time banner above the packages (Tom, 2026-12-08); the cover note and the agreement step keep theirs. */}
               {selectionError ? (
