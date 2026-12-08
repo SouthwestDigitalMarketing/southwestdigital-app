@@ -52,8 +52,13 @@ export default function ProposalPaymentPlan({
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
   monthlyAlongsideCleanup = false, cleanupDiscount = null,
-  cleanupPaidAtSigning = true, cleanupLabel = null,
+  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null,
 }: {
+  /**
+   * Package colors for the Total due today band, so the final price reads like
+   * the card header (Tom, 2026-12-08). Null keeps the plain bold row.
+   */
+  totalBand?: { background: string; foreground: string } | null;
   cleanupMonths: number;
   cleanupMonthlyRate: number;
   onboardingFee: number;
@@ -294,7 +299,14 @@ export default function ProposalPaymentPlan({
           {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
           {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
-          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
+          {totalBand ? (
+            <div className="!mt-4 flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: totalBand.background, color: totalBand.foreground }}>
+              <dt className="text-base">Total due today</dt>
+              <dd className="text-2xl leading-8">{fmt(amountDueNow ?? schedule.amountDueNow)}</dd>
+            </div>
+          ) : (
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
+          )}
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
       </div>
