@@ -2737,6 +2737,8 @@ function OfferProposalPreviewView({
                                 };
                                 const catchUpTotal = optionalCleanup.reduce((sum, row) => sum + row.price * row.quantity, 0);
                                 const coveredUntil = nextMonthAfterCleanup(cleanupPeriods) ?? "my start date";
+                                // "December 2026" -> "December 1, 2026": the takeover date for opening balances.
+                                const takeoverDate = coveredUntil.replace(/^([A-Za-z]+) (\d{4})$/, "$1 1, $2");
                                 return (
                                   <div className="mt-5 space-y-3">
                                     <button
@@ -2756,8 +2758,8 @@ function OfferProposalPreviewView({
                                       <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
                                       <span>
                                         <span className="block text-lg font-semibold text-red-800">No, I&apos;ll take responsibility for any errors before {coveredUntil}</span>
-                                        <span className="block text-base">
-                                          My books stay as they are{optionalCleanup[0]?.catchUpDiscount ? `, and I give up the ${optionalCleanup[0].catchUpDiscount.percentLabel} catch-up price` : ""}.
+                                        <span className="mt-1 block text-base">
+                                          You&apos;ll set opening balances from my bank and card statements as of {takeoverDate} and take responsibility from that date. Everything before stays as it is{optionalCleanup[0]?.catchUpDiscount ? `, and I give up the ${optionalCleanup[0].catchUpDiscount.percentLabel} catch-up price` : ""}.
                                         </span>
                                       </span>
                                     </button>
