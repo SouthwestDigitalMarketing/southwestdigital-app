@@ -2413,7 +2413,7 @@ function OfferProposalPreviewView({
                       <button
                         type="button"
                         onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
-                        className={`-mx-2 flex w-[calc(100%+1rem)] items-start gap-1.5 rounded-md px-2 py-1 text-left transition hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600 hover:text-slate-900"}`}
+                        className={`-mx-2 flex w-[calc(100%+1rem)] items-start gap-1.5 rounded-md px-2 py-1 text-left transition hover:bg-emerald-100 hover:text-emerald-900 hover:underline hover:decoration-emerald-600 hover:underline-offset-4 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600"}`}
                       >
                         <CircleHelp aria-hidden="true" className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${emphasized ? "text-emerald-600" : "text-slate-400"}`} />
                         <span>
