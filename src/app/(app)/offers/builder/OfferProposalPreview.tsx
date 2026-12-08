@@ -2629,7 +2629,17 @@ function OfferProposalPreviewView({
                       )}
                       {stagedServices && chosenPlanId === id && servicesStage !== "plan" && addOnsSlot
                         ? createPortal(
-                          <section aria-label="Add-ons" className="mx-auto mt-10 max-w-2xl overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                          <div className="mx-auto mt-10 max-w-2xl">
+                            <button
+                              type="button"
+                              onClick={() => goToServicesStage("plan")}
+                              className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
+                              style={{ color: inkColor }}
+                            >
+                              <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                              Back to plans
+                            </button>
+                          <section aria-label="Add-ons" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                               <p className="text-xs font-bold uppercase tracking-wide opacity-80">Step 2 of 3</p>
                               <h2 className="text-2xl font-bold">Add-ons for {option.name}</h2>
@@ -2678,7 +2688,6 @@ function OfferProposalPreviewView({
                               ) : null}
                               {!optionalCleanup.length && !optionalOneTimeRows.length && !optionalMonthlyRows.length ? <p className="text-sm text-slate-600">No add-ons for this plan.</p> : null}
                               <div className="mt-6 flex gap-3">
-                                <button type="button" onClick={() => goToServicesStage("plan")} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-base font-semibold text-slate-700 transition hover:bg-slate-50">Back</button>
                                 <button
                                   type="button"
                                   onClick={() => goToServicesStage("total")}
@@ -2689,13 +2698,24 @@ function OfferProposalPreviewView({
                                 </button>
                               </div>
                             </div>
-                          </section>,
+                          </section>
+                          </div>,
                           addOnsSlot,
                         )
                         : null}
                       {stagedServices && chosenPlanId === id && servicesStage === "total" && totalSlot
                         ? createPortal(
-                          <section aria-label="Your total" className="mx-auto mt-8 max-w-2xl overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                          <div className="mx-auto mt-8 max-w-2xl">
+                            <button
+                              type="button"
+                              onClick={() => goToServicesStage("addons")}
+                              className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
+                              style={{ color: inkColor }}
+                            >
+                              <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                              Back to add-ons
+                            </button>
+                          <section aria-label="Your total" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-4" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                               <p className="text-xs font-bold uppercase tracking-wide opacity-80">Step 3 of 3</p>
                               <h2 className="text-2xl font-bold">Your pricing · {option.name}</h2>
@@ -2730,7 +2750,6 @@ function OfferProposalPreviewView({
                             cleanupLengthWeeks={lengthWeeks}
                             mentionFileFee={agreementMentionsMaintenanceFee} />
                               <div className="mt-6 flex gap-3">
-                                <button type="button" onClick={() => goToServicesStage("addons")} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-base font-semibold text-slate-700 transition hover:bg-slate-50">Back</button>
                                 <button
                                   type="button"
                                   disabled={selectionSubmittingId !== null}
@@ -2742,7 +2761,8 @@ function OfferProposalPreviewView({
                                 </button>
                               </div>
                             </div>
-                          </section>,
+                          </section>
+                          </div>,
                           totalSlot,
                         )
                         : null}
