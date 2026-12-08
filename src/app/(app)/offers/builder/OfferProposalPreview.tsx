@@ -1356,9 +1356,9 @@ function OfferProposalPreviewView({
   // Services step in three stages (Tom, 2026-12-08): choose a plan, then pick
   // one-time add-ons, then see the total and select. Each stage can go back.
   // Object state (never a bare null initial): the staff-preview tests count useState(null) calls.
-  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null; catchUpAnswer?: "yes" | "no"; choosing?: boolean; choiceCount?: number; addOnsContinuing?: boolean }>({ stage: "plan", planId: null });
+  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null; catchUpAnswer?: "yes" | "no"; choosing?: boolean; choiceCount?: number; addOnsContinuing?: boolean; finalizing?: boolean }>({ stage: "plan", planId: null });
   const [stageSlots, setStageSlots] = useState<{ catchUp: HTMLDivElement | null; addOns: HTMLDivElement | null; total: HTMLDivElement | null }>({ catchUp: null, addOns: null, total: null });
-  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer, choosing: choosingPlan, choiceCount = 0, addOnsContinuing } = servicesFlow;
+  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer, choosing: choosingPlan, choiceCount = 0, addOnsContinuing, finalizing } = servicesFlow;
   const { catchUp: catchUpSlot, addOns: addOnsSlot, total: totalSlot } = stageSlots;
   const stageScrollPendingRef = useRef(false);
   // Stable ref callbacks: inline ones re-run every render and loop on setState.
@@ -3063,14 +3063,29 @@ function OfferProposalPreviewView({
                             cleanupLengthWeeks={lengthWeeks}
                             mentionFileFee={agreementMentionsMaintenanceFee} />
                               <div className="mt-6 flex gap-3">
+                                {/* Turns success green with a check, then saves and opens the agreement (Tom, 2026-12-08). */}
                                 <button
                                   type="button"
-                                  disabled={selectionSubmittingId !== null}
-                                  onClick={() => void selectOptionAndContinue(id)}
-                                  className="flex-1 rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
-                                  style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                                  disabled={finalizing || selectionSubmittingId !== null}
+                                  onClick={() => {
+                                    setServicesFlow((previous) => ({ ...previous, finalizing: true }));
+                                    window.setTimeout(() => {
+                                      void selectOptionAndContinue(id).finally(() => setServicesFlow((previous) => ({ ...previous, finalizing: false })));
+                                    }, 900);
+                                  }}
+                                  className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed"
+                                  style={finalizing || selectionSubmittingId === id
+                                    ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
+                                    : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                 >
-                                  {selectionSubmittingId === id ? "Saving selection…" : "Continue to agreement"}
+                                  {finalizing || selectionSubmittingId === id ? (
+                                    <span className="inline-flex items-center justify-center gap-2.5">
+                                      {selectionSubmittingId === id ? "Saving your choices…" : "Continue to agreement"}
+                                      <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
+                                        <Check strokeWidth={3.5} className="h-4 w-4" />
+                                      </span>
+                                    </span>
+                                  ) : "Continue to agreement"}
                                 </button>
                               </div>
                             </div>
