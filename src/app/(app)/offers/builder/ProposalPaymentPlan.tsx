@@ -238,6 +238,23 @@ export default function ProposalPaymentPlan({
   const selectedOneTimeTotal = Math.max(0, Math.round((additionalOneTimeTotal - requiredTotal - migrationOneTimeTotal) * 100) / 100);
   return (
     <section aria-label="Payment plan" className="space-y-4 text-sm text-slate-700">
+      {/* Same box as Due today (Tom, 2026-12-07), placed before it (Tom, 2026-12-08). */}
+      <div className="rounded-xl bg-slate-50 p-4">
+        <p className="text-xs font-bold uppercase tracking-wide">Ongoing service</p>
+        <dl className="mt-3 space-y-2">
+          <div className="flex justify-between gap-3">
+            <dt>Monthly service</dt>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{discountFactor < 1 ? <strong className="font-bold">{fmt(recurringMonthlyTotal)}/month</strong> : `${fmt(recurringMonthlyTotal)}/month`}</dd>
+          </div>
+          {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
+          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+            <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
+            <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
+          </div>
+        </dl>
+        {annual && chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+        {annual && !chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+      </div>
       <div className="rounded-xl bg-slate-50 p-4">
         <p className="text-xs font-bold uppercase tracking-wide">Due today</p>
         <dl className="mt-3 space-y-2">
@@ -318,23 +335,6 @@ export default function ProposalPaymentPlan({
           ) : null}
         </div>
       ) : null}
-      {/* Same box as Due today (Tom, 2026-12-07). */}
-      <div className="rounded-xl bg-slate-50 p-4">
-        <p className="text-xs font-bold uppercase tracking-wide">Ongoing service</p>
-        <dl className="mt-3 space-y-2">
-          <div className="flex justify-between gap-3">
-            <dt>Monthly service</dt>
-            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{discountFactor < 1 ? <strong className="font-bold">{fmt(recurringMonthlyTotal)}/month</strong> : `${fmt(recurringMonthlyTotal)}/month`}</dd>
-          </div>
-          {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
-          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
-            <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
-            <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
-          </div>
-        </dl>
-        {annual && chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-        {annual && !chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-      </div>
       {showStages ? (
         <div className="rounded-xl border border-slate-200 p-4">
           <h3 className="font-semibold">What happens next</h3>
