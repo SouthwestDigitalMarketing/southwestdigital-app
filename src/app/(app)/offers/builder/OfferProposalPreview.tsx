@@ -1353,9 +1353,9 @@ function OfferProposalPreviewView({
   // Services step in three stages (Tom, 2026-12-08): choose a plan, then pick
   // one-time add-ons, then see the total and select. Each stage can go back.
   // Object state (never a bare null initial): the staff-preview tests count useState(null) calls.
-  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null }>({ stage: "plan", planId: null });
+  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null; catchUpAnswer?: "yes" | "no" }>({ stage: "plan", planId: null });
   const [stageSlots, setStageSlots] = useState<{ catchUp: HTMLDivElement | null; addOns: HTMLDivElement | null; total: HTMLDivElement | null }>({ catchUp: null, addOns: null, total: null });
-  const { stage: servicesStage, planId: chosenPlanId } = servicesFlow;
+  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer } = servicesFlow;
   const { catchUp: catchUpSlot, addOns: addOnsSlot, total: totalSlot } = stageSlots;
   const stageScrollPendingRef = useRef(false);
   // Stable ref callbacks: inline ones re-run every render and loop on setState.
@@ -1369,7 +1369,7 @@ function OfferProposalPreviewView({
     setStageSlots((previous) => (previous.total === el ? previous : { ...previous, total: el }));
   }, []);
   function goToServicesStage(stage: "plan" | "catchup" | "addons" | "total", planId?: OptionId) {
-    setServicesFlow((previous) => ({ stage, planId: planId ?? previous.planId }));
+    setServicesFlow((previous) => ({ ...previous, stage, planId: planId ?? previous.planId }));
     stageScrollPendingRef.current = true;
   }
   useEffect(() => {
@@ -2862,13 +2862,23 @@ function OfferProposalPreviewView({
                               </ul>
                               {/* Two big answers instead of a checkbox (Tom, 2026-12-08); "No" names the cost of skipping. */}
                               {(() => {
+                                // Show a check on the chosen answer, then move on after a beat so it is seen (Tom, 2026-12-08).
                                 const answer = (yes: boolean) => {
                                   setCleanupSelections((prev) => ({
                                     ...prev,
                                     ...Object.fromEntries(optionalCleanup.map((row) => [cleanupKey(id, row.cleanupPeriodKey!), yes])),
                                   }));
-                                  goToServicesStage("addons");
+                                  setServicesFlow((previous) => ({ ...previous, catchUpAnswer: yes ? "yes" : "no" }));
+                                  window.setTimeout(() => goToServicesStage("addons"), 900);
                                 };
+                                const checkBadge = (tone: "yes" | "no") => (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`grid h-8 w-8 shrink-0 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full ${tone === "yes" ? "bg-white text-emerald-700" : "bg-red-600 text-white"}`}
+                                  >
+                                    <Check strokeWidth={3.5} className="h-5 w-5" />
+                                  </span>
+                                );
                                 const catchUpTotal = optionalCleanup.reduce((sum, row) => sum + row.price * row.quantity, 0);
                                 const coveredUntil = nextMonthAfterCleanup(cleanupPeriods) ?? "my start date";
                                 // "December 2026" -> "December 1, 2026": the takeover date for opening balances.
@@ -2882,8 +2892,13 @@ function OfferProposalPreviewView({
                                       className="w-full rounded-xl border border-emerald-600 bg-emerald-600 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left text-white transition hover:brightness-105 active:translate-y-px active:brightness-95"
                                       style={SELECT_BUTTON_DEPTH}
                                     >
-                                      <span className="block text-2xl font-bold leading-8">Yes, catch up my books</span>
-                                      <span className="block text-base opacity-90">{fmt(catchUpTotal)} today · accurate books before tax season</span>
+                                      <span className="flex items-center justify-between gap-3">
+                                        <span>
+                                          <span className="block text-2xl font-bold leading-8">Yes, catch up my books</span>
+                                          <span className="block text-base opacity-90">{fmt(catchUpTotal)} today · accurate books before tax season</span>
+                                        </span>
+                                        {catchUpAnswer === "yes" ? checkBadge("yes") : null}
+                                      </span>
                                     </button>
                                     <button
                                       type="button"
@@ -2891,12 +2906,13 @@ function OfferProposalPreviewView({
                                       className="flex w-full items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50/60 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left text-slate-600 transition hover:border-red-300 hover:border-l-red-600 hover:bg-red-50"
                                     >
                                       <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
-                                      <span>
+                                      <span className="flex-1">
                                         <span className="block text-lg font-semibold text-red-800">No, I&apos;ll take responsibility for any errors before {coveredUntil}</span>
                                         <span className="mt-1 block text-base">
                                           Opening balances will be set from my bank and card statements as of {takeoverDate}. Periods before that date will be locked, so later edits can&apos;t change those starting balances.{optionalCleanup[0]?.catchUpDiscount ? ` I give up the ${optionalCleanup[0].catchUpDiscount.percentLabel} catch-up price.` : ""}
                                         </span>
                                       </span>
+                                      {catchUpAnswer === "no" ? checkBadge("no") : null}
                                     </button>
                                   </div>
                                 );

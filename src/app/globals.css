@@ -1372,3 +1372,10 @@ tr.ui-row-cursor[data-keyboard-active="true"] > *:first-child {
   }
   .donna-cards td[data-cell="action"] select { max-width: none; margin-top: 0.15rem; }
 }
+
+/* Proposal catch-up answer: the check pops in (Tom, 2026-12-08). */
+@keyframes proposal-check-pop {
+  0% { transform: scale(0); opacity: 0; }
+  60% { transform: scale(1.25); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
