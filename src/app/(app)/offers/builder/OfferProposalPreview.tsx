@@ -1364,9 +1364,9 @@ function OfferProposalPreviewView({
   // Services step in three stages (Tom, 2026-12-08): choose a plan, then pick
   // one-time add-ons, then see the total and select. Each stage can go back.
   // Object state (never a bare null initial): the staff-preview tests count useState(null) calls.
-  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null; catchUpAnswer?: "yes" | "no"; choosing?: boolean; choiceCount?: number; addOnsContinuing?: boolean; finalizing?: boolean }>({ stage: "plan", planId: null });
+  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null; catchUpAnswer?: "yes" | "no"; choosing?: boolean; choiceCount?: number; addOnsContinuing?: boolean; finalizing?: boolean; addOnsConfirmed?: boolean }>({ stage: "plan", planId: null });
   const [stageSlots, setStageSlots] = useState<{ catchUp: HTMLDivElement | null; addOns: HTMLDivElement | null; total: HTMLDivElement | null }>({ catchUp: null, addOns: null, total: null });
-  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer, choosing: choosingPlan, choiceCount = 0, addOnsContinuing, finalizing } = servicesFlow;
+  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer, choosing: choosingPlan, choiceCount = 0, addOnsContinuing, finalizing, addOnsConfirmed } = servicesFlow;
   const { catchUp: catchUpSlot, addOns: addOnsSlot, total: totalSlot } = stageSlots;
   const stageScrollPendingRef = useRef(false);
   // Stable ref callbacks: inline ones re-run every render and loop on setState.
@@ -1652,6 +1652,13 @@ function OfferProposalPreviewView({
 
       setSelectedOptionId(id);
       if (result?.checkout) setCheckoutSummary(result.checkout);
+      // The server now holds the latest choices, so drop this browser's copy.
+      choicesTouchedRef.current = false;
+      try {
+        if (proposalToken) window.localStorage.removeItem(`proposal-choices:${proposalToken}`);
+      } catch {
+        // Storage blocked: nothing to clear.
+      }
       setStep(2);
     } catch (error) {
       setSelectionError(
@@ -1868,8 +1875,15 @@ function OfferProposalPreviewView({
   const cleanupIsSelected = (optionId: OptionId, periodKey: string) => cleanupSelections[cleanupKey(optionId, periodKey)] !== false;
   // Switching plans in the staged flow carries the catch-up answer and ticked add-ons
   // to the new plan (Tom, 2026-12-08: a 1099 ticked on Maintain vanished on Improve).
+  // Choices stay chosen until another option is picked or the same one is clicked again
+  // (Tom, 2026-12-08). Clicking the chosen plan again clears the plan and its answers.
   function choosePlan(planId: OptionId, firstStage: "catchup" | "addons") {
+    choicesTouchedRef.current = true;
     const from = chosenPlanId;
+    if (from === planId) {
+      setServicesFlow((previous) => ({ ...previous, stage: "plan", planId: null, catchUpAnswer: undefined, addOnsConfirmed: false }));
+      return;
+    }
     if (from && from !== planId) {
       setAdditionalOptionSelections((previous) => ({ ...previous, [planId]: { ...previous[from] } }));
       setCleanupSelections((previous) => {
@@ -1882,12 +1896,89 @@ function OfferProposalPreviewView({
       });
     }
     // Mark the plan, let its button pulse with a check, then move on after a beat (Tom, 2026-12-08).
-    setServicesFlow((previous) => ({ ...previous, planId, choosing: true, choiceCount: (previous.choiceCount ?? 0) + 1 }));
+    setServicesFlow((previous) => ({ ...previous, planId, addOnsConfirmed: false, choosing: true, choiceCount: (previous.choiceCount ?? 0) + 1 }));
     window.setTimeout(() => {
       setServicesFlow((previous) => ({ ...previous, choosing: false }));
       goToServicesStage(firstStage, planId);
     }, 1200);
   }
+
+  // Keep the client's choices (Tom, 2026-12-08). Before they continue to the agreement the
+  // choices live in this browser; once saved, the server copy wins on any computer.
+  const choicesStorageKey = !embedded && proposalToken ? `proposal-choices:${proposalToken}` : null;
+  const choicesRestoredRef = useRef(false);
+  // True once the client changes a choice in this browser since the last save. Only then is
+  // the local copy written, and a local copy wins over the server's on reload; saving clears it.
+  const choicesTouchedRef = useRef(false);
+  useEffect(() => {
+    if (!choicesStorageKey || choicesRestoredRef.current) return;
+    choicesRestoredRef.current = true;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(choicesStorageKey) ?? "null") as {
+        planId?: OptionId | null; catchUpAnswer?: "yes" | "no"; addOnsConfirmed?: boolean;
+        cleanup?: Record<string, boolean>; addOns?: Record<OptionId, Record<string, boolean>>; annual?: boolean;
+      } | null;
+      // Any local copy (even "no plan chosen") is newer than the server's.
+      if (saved) choicesTouchedRef.current = true;
+      if (saved?.planId) {
+        // Browser storage only exists after hydration, so the saved choices are applied here.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setCleanupSelections(saved.cleanup ?? {});
+        if (saved.addOns) setAdditionalOptionSelections(saved.addOns);
+        if (typeof saved.annual === "boolean") setHasTwelveMonthAgreement(saved.annual);
+        setServicesFlow((previous) => ({ ...previous, planId: saved.planId ?? null, catchUpAnswer: saved.catchUpAnswer, addOnsConfirmed: saved.addOnsConfirmed === true }));
+      }
+    } catch {
+      // Storage blocked or unreadable: start fresh.
+    }
+    if (!engagementId) return;
+    fetch(`/api/proposal/${engagementId}/agreement`, { headers: proposalHeaders(proposalToken) })
+      .then((r) => r.json())
+      .then((result: { checkout?: CheckoutSummary }) => {
+        const checkout = result.checkout;
+        // Newer choices made in this browser win over the saved selection.
+        if (!checkout || typeof checkout.amountDueNow !== "number" || choicesTouchedRef.current) return;
+        const tier = checkout.tier;
+        const periodKeys = cleanupPeriods.map((period) => `${period.year}-${period.startMonth}-${period.endMonth}`);
+        setCheckoutSummary(checkout);
+        setSelectedOptionId(tier);
+        setHasTwelveMonthAgreement(checkout.hasTwelveMonthAgreement === true);
+        setCleanupSelections((previous) => ({
+          ...previous,
+          ...Object.fromEntries(periodKeys.map((key) => [cleanupKey(tier, key), checkout.selectedCleanupPeriodKeys.includes(key)])),
+        }));
+        setAdditionalOptionSelections((previous) => ({
+          ...previous,
+          [tier]: Object.fromEntries(checkout.selectedAdditionalOptionIds.map((optionId) => [optionId, true])),
+        }));
+        setServicesFlow((previous) => ({
+          ...previous,
+          planId: tier,
+          catchUpAnswer: periodKeys.length ? (checkout.selectedCleanupPeriodKeys.length ? "yes" : "no") : undefined,
+          addOnsConfirmed: true,
+        }));
+      })
+      .catch(() => {
+        // No saved selection reachable: keep what this browser had.
+      });
+    // Runs once per page (guarded by the ref); later renders must not re-restore.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [choicesStorageKey, engagementId]);
+  useEffect(() => {
+    if (!choicesStorageKey || !choicesRestoredRef.current || !choicesTouchedRef.current) return;
+    try {
+      window.localStorage.setItem(choicesStorageKey, JSON.stringify({
+        planId: chosenPlanId,
+        catchUpAnswer,
+        addOnsConfirmed: addOnsConfirmed === true,
+        cleanup: cleanupSelections,
+        addOns: storedAdditionalOptionSelections,
+        annual: hasTwelveMonthAgreement,
+      }));
+    } catch {
+      // Storage blocked: choices last for this visit only.
+    }
+  }, [choicesStorageKey, chosenPlanId, catchUpAnswer, addOnsConfirmed, cleanupSelections, storedAdditionalOptionSelections, hasTwelveMonthAgreement]);
 
   const addOns = proposalServiceAddOns({
     ...assessment,
@@ -2534,7 +2625,10 @@ function OfferProposalPreviewView({
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        onClick={() => setHasTwelveMonthAgreement(annual)}
+                        onClick={() => {
+                          choicesTouchedRef.current = true;
+                          setHasTwelveMonthAgreement(annual);
+                        }}
                         // Annual is green so the saving stands out (Tom, 2026-12-08).
                         className={`rounded-xl px-3 py-[clamp(0.375rem,1.2vh,0.625rem)] transition ${
                           annual
@@ -2803,11 +2897,11 @@ function OfferProposalPreviewView({
                             onClick={() => choosePlan(id, optionalCleanup.length ? "catchup" : "addons")}
                             className={`w-full rounded-lg border px-4 duration-300 ${chosenPlanId === id && choosingPlan ? "" : choosingPlan ? "opacity-40" : ""}  py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold transition hover:brightness-105 active:translate-y-px active:brightness-95`}
                             // Chosen = success green (emerald-600), no glow (Tom, 2026-12-08).
-                            style={chosenPlanId === id && (choosingPlan || servicesStage !== "plan")
+                            style={chosenPlanId === id
                               ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
                               : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                           >
-                            {chosenPlanId === id && (choosingPlan || servicesStage !== "plan") ? (
+                            {chosenPlanId === id ? (
                               <span className="inline-flex items-center justify-center gap-2.5">
                                 {option.name} chosen
                                 <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
@@ -2867,7 +2961,7 @@ function OfferProposalPreviewView({
                         </button>
                       </div>
                       )}
-                                            {stagedServices && chosenPlanId === id && optionalCleanup.length > 0 && servicesStage !== "plan" && catchUpSlot
+                                            {stagedServices && chosenPlanId === id && !choosingPlan && optionalCleanup.length > 0 && catchUpSlot
                         ? createPortal(
                           <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
@@ -2892,6 +2986,11 @@ function OfferProposalPreviewView({
                               {(() => {
                                 // Show a check on the chosen answer, then move on after a beat so it is seen (Tom, 2026-12-08).
                                 const answer = (yes: boolean) => {
+                                  choicesTouchedRef.current = true;
+                                  if (catchUpAnswer === (yes ? "yes" : "no")) {
+                                    setServicesFlow((previous) => ({ ...previous, catchUpAnswer: undefined, addOnsConfirmed: false }));
+                                    return;
+                                  }
                                   setCleanupSelections((prev) => ({
                                     ...prev,
                                     ...Object.fromEntries(optionalCleanup.map((row) => [cleanupKey(id, row.cleanupPeriodKey!), yes])),
@@ -2953,7 +3052,7 @@ function OfferProposalPreviewView({
                           catchUpSlot,
                         )
                         : null}
-{stagedServices && chosenPlanId === id && (servicesStage === "addons" || servicesStage === "total") && addOnsSlot
+{stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsSlot
                         ? createPortal(
                           <div className="mx-auto flex min-h-[100dvh] max-w-5xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
@@ -2982,10 +3081,14 @@ function OfferProposalPreviewView({
                                     key={row.id}
                                     row={{ ...row, id: `${id}-${row.id}` }}
                                     selected={additionalOptionSelections[id][row.id] ?? false}
-                                    onToggle={(checked) => setAdditionalOptionSelections((previous) => ({
-                                      ...previous,
-                                      [id]: { ...previous[id], [row.id]: checked },
-                                    }))}
+                                    onToggle={(checked) => {
+                                      choicesTouchedRef.current = true;
+                                      setAdditionalOptionSelections((previous) => ({
+                                        ...previous,
+                                        [id]: { ...previous[id], [row.id]: checked },
+                                      }));
+                                      setServicesFlow((previous) => ({ ...previous, addOnsConfirmed: false }));
+                                    }}
                                     priceSuffix={suffix}
                                   />
                                 ))}
@@ -2997,20 +3100,25 @@ function OfferProposalPreviewView({
                                   type="button"
                                   disabled={addOnsContinuing}
                                   onClick={() => {
+                                    choicesTouchedRef.current = true;
+                                    if (addOnsConfirmed) {
+                                      setServicesFlow((previous) => ({ ...previous, addOnsConfirmed: false }));
+                                      return;
+                                    }
                                     setServicesFlow((previous) => ({ ...previous, addOnsContinuing: true }));
                                     window.setTimeout(() => {
-                                      setServicesFlow((previous) => ({ ...previous, addOnsContinuing: false }));
+                                      setServicesFlow((previous) => ({ ...previous, addOnsContinuing: false, addOnsConfirmed: true }));
                                       goToServicesStage("total");
                                     }, 1200);
                                   }}
                                   className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95"
-                                  style={addOnsContinuing || servicesStage === "total"
+                                  style={addOnsContinuing || addOnsConfirmed
                                     ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
                                     : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                 >
                                   {/* Stays "saved" once they have moved on, like the plan and catch-up answers.
                                       The label says how many they picked, or that they picked none (Tom, 2026-12-08). */}
-                                  {addOnsContinuing || servicesStage === "total" ? (
+                                  {addOnsContinuing || addOnsConfirmed ? (
                                     <span className="inline-flex items-center justify-center gap-2.5">
                                       {(() => {
                                         const count = optionalAdditionalRows.filter((row) => additionalOptionSelections[id][row.id]).length;
@@ -3032,7 +3140,7 @@ function OfferProposalPreviewView({
                           addOnsSlot,
                         )
                         : null}
-                      {stagedServices && chosenPlanId === id && servicesStage === "total" && totalSlot
+                      {stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsConfirmed && totalSlot
                         ? createPortal(
                           <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
@@ -3090,11 +3198,11 @@ function OfferProposalPreviewView({
                                     }, 900);
                                   }}
                                   className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed"
-                                  style={finalizing || selectionSubmittingId === id
+                                  style={finalizing || selectionSubmittingId === id || selectedOptionId === id
                                     ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
                                     : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                 >
-                                  {finalizing || selectionSubmittingId === id ? (
+                                  {finalizing || selectionSubmittingId === id || selectedOptionId === id ? (
                                     <span className="inline-flex items-center justify-center gap-2.5">
                                       {selectionSubmittingId === id ? "Saving your choices…" : "Continue to agreement"}
                                       <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
