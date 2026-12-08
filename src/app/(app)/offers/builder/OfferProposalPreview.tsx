@@ -2844,7 +2844,9 @@ function OfferProposalPreviewView({
                           <section aria-label="Add-ons" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 3 : 2} of {optionalCleanup.length ? 4 : 3}</p>
-                              <h2 className="text-2xl font-bold">Add-ons for {option.name}</h2>
+                              {/* Speak to the lead's load, not our plan name (Tom, 2026-12-08). */}
+                              <h2 className="text-2xl font-bold">Take more off your plate</h2>
+                              <p className="mt-0.5 text-base opacity-90">Optional extras. Add any now, or anytime later.</p>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               {optionalOneTimeRows.length ? (
