@@ -42,7 +42,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
-  Clock,
   TriangleAlert,
   LineChart,
   Pencil,
@@ -239,7 +238,7 @@ type ServiceRow = {
   /** Catch-up rows: the math behind the price, shown under the period (Tom, 2026-12-08). */
   catchUpMath?: { months: number; monthlyRate: number };
   /** Catch-up rows with a discount: its parts, for the catch-up tile. */
-  catchUpDiscount?: { name: string; percentLabel: string; endsLabel: string | null };
+  catchUpDiscount?: { name: string; percentLabel: string; endsLabel: string | null; endsOn: string | null };
   platformTag?: "QBO" | "Stessa" | "Sage";
   required?: boolean;
   /**
@@ -633,6 +632,7 @@ function buildCleanupRows(
                 endsLabel: discount.expires
                   ? new Date(`${discount.expires}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })
                   : null,
+                endsOn: discount.expires ?? null,
               },
             }
           : {}),
@@ -779,6 +779,37 @@ function catchUpTitle(row: ServiceRow) {
   return year ? `${year} ${platform} Catch-Up` : row.serviceName;
 }
 
+// Live countdown to the end of the offer day, Conroe time (Tom, 2026-12-08).
+// Renders nothing until mounted, so server and client markup match.
+function OfferCountdown({ endsOn }: { endsOn: string }) {
+  const [now, setNow] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const first = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, 1000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, []);
+  if (now === undefined) return <p className="mt-1 h-7" aria-hidden="true" />;
+  // End of the offer day in Central time (UTC-6 in December).
+  const left = Math.max(0, new Date(`${endsOn}T23:59:59-06:00`).getTime() - now);
+  if (left === 0) return <p className="mt-1 text-lg font-bold">This offer has ended</p>;
+  const seconds = Math.floor(left / 1000);
+  const parts = [
+    [Math.floor(seconds / 86400), "d"],
+    [Math.floor((seconds % 86400) / 3600), "h"],
+    [Math.floor((seconds % 3600) / 60), "m"],
+    [seconds % 60, "s"],
+  ] as const;
+  return (
+    <p className="mt-1 text-lg font-bold tabular-nums" aria-live="off">
+      Ends in {parts.map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")}
+    </p>
+  );
+}
+
 // The catch-up as one selectable tile (Tom, 2026-12-08: "what would Apple do?"):
 // a plain-English title and period, one big price, the math as a short receipt,
 // and the deadline on its own line. The yes/no choice sits under it.
@@ -794,12 +825,13 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
         className="overflow-hidden rounded-2xl border-2 p-5"
         style={{ borderColor: accent.background, backgroundColor: `color-mix(in srgb, ${accent.background} 6%, white)` }}
       >
-        {/* Deadline as a banner across the top of the tile (Tom, 2026-12-08). */}
+        {/* Deadline as a centered banner across the top of the tile, with a live
+            countdown (Tom, 2026-12-08). */}
         {deal?.endsLabel ? (
-          <p className="-mx-5 -mt-5 mb-4 flex items-center gap-2 border-b border-amber-200 bg-amber-100 px-5 py-2.5 text-base font-semibold text-amber-900">
-            <Clock aria-hidden="true" className="h-5 w-5 shrink-0" />
-            <span>{deal.name} · Offer ends {deal.endsLabel}</span>
-          </p>
+          <div className="-mx-5 -mt-5 mb-4 border-b border-amber-200 bg-amber-100 px-5 py-3 text-center text-amber-900">
+            <p className="text-base font-semibold">{deal.name} · Offer ends {deal.endsLabel}</p>
+            {deal.endsOn ? <OfferCountdown endsOn={deal.endsOn} /> : null}
+          </div>
         ) : null}
         <div>
           <div className="min-w-0">
