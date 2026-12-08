@@ -3008,15 +3008,22 @@ function OfferProposalPreviewView({
                                     ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
                                     : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                 >
-                                  {/* Stays "saved" once they have moved on, like the plan and catch-up answers. */}
+                                  {/* Stays "saved" once they have moved on, like the plan and catch-up answers.
+                                      The label says how many they picked, or that they picked none (Tom, 2026-12-08). */}
                                   {addOnsContinuing || servicesStage === "total" ? (
                                     <span className="inline-flex items-center justify-center gap-2.5">
-                                      Add-ons saved
+                                      {(() => {
+                                        const count = optionalAdditionalRows.filter((row) => additionalOptionSelections[id][row.id]).length;
+                                        return count === 0 ? "No add-ons added" : `${count} add-on${count === 1 ? "" : "s"} added`;
+                                      })()}
                                       <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
                                         <Check strokeWidth={3.5} className="h-4 w-4" />
                                       </span>
                                     </span>
-                                  ) : "Continue"}
+                                  ) : (() => {
+                                    const count = optionalAdditionalRows.filter((row) => additionalOptionSelections[id][row.id]).length;
+                                    return count === 0 ? "Continue without add-ons" : `Continue with ${count} add-on${count === 1 ? "" : "s"}`;
+                                  })()}
                                 </button>
                               </div>
                             </div>
