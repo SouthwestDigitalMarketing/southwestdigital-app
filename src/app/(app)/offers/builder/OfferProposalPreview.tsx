@@ -2413,7 +2413,7 @@ function OfferProposalPreviewView({
                   <ChevronLeft strokeWidth={3} className="h-4 w-4" />
                   Go back
                 </button>
-                <h1 className="px-24 text-2xl font-bold tracking-tight sm:text-3xl" style={{ color: inkColor }}>Choose your plan</h1>
+                <h1 className="px-24 text-[clamp(1.5rem,4.2vh,1.875rem)] font-bold leading-[1.2] tracking-tight" style={{ color: inkColor }}>Choose your plan</h1>
               </div>
               {/* No limited-time banner above the packages (Tom, 2026-12-08); the cover note and the agreement step keep theirs. */}
               {selectionError ? (
@@ -2575,7 +2575,7 @@ function OfferProposalPreviewView({
                         <div className="flex items-start justify-between gap-4">
                           <div>
                             <div className="flex items-center gap-2">
-                              <h2 className="text-2xl font-bold">{option.name}</h2>
+                              <h2 className="text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold">{option.name}</h2>
                               {editMode && onEdit ? (
                                 <PreviewEditButton
                                   label={`Edit ${option.name} package name and services`}
@@ -2590,7 +2590,7 @@ function OfferProposalPreviewView({
                           <div className="flex items-start gap-2">
                             {/* Monthly price beside the package name (Tom, 2026-12-08): the card's own
                                 monthly total, so checked monthly add-ons count. */}
-                            <p className="text-right text-2xl font-bold leading-8">
+                            <p className="text-right text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold">
                               {fmt(recurringTotal)}
                               <span className="text-sm font-medium opacity-80">/mo</span>
                             </p>
@@ -2614,7 +2614,7 @@ function OfferProposalPreviewView({
                                   {SERVICE_LEVEL_COPY[row.serviceName]?.title ?? row.serviceName}
                                 </p>
                                 {/* Only real copy earns this space; the tooltip fallback is filler. */}
-                                {(SERVICE_LEVEL_COPY[row.serviceName]?.meaning ?? row.note) ? <p className="mt-1 text-base leading-7 text-slate-700">{(() => {
+                                {(SERVICE_LEVEL_COPY[row.serviceName]?.meaning ?? row.note) ? <p className="mt-1 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.5] text-slate-700">{(() => {
                                   const copy = SERVICE_LEVEL_COPY[row.serviceName];
                                   const parts = copy ? splitServiceLevelMeaning(copy.meaning, copy.emphasis) : null;
                                   return parts ? <>{parts.before}<strong className="font-bold text-slate-800">{parts.emphasis}</strong>{parts.after}</> : (copy?.meaning ?? row.note);
@@ -2692,13 +2692,11 @@ function OfferProposalPreviewView({
 
                       {/* All included services */}
                       <section className="mx-3 my-[clamp(0.5rem,1.4vh,0.75rem)] overflow-hidden rounded-lg border-2 border-emerald-800 lg:flex-1">
-                        <p className="bg-emerald-100 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
-                        {/* Higher plans name the plan below and list only what they add (Tom, 2026-12-08). */}
-                        {lowerTierId ? (
-                          <p className="px-5 pt-[clamp(0.5rem,1.6vh,1rem)] text-base font-semibold text-slate-800">Everything in {options[lowerTierId].name}, plus:</p>
-                        ) : null}
-                        <ul className={`space-y-[clamp(0.125rem,0.8vh,0.5rem)] pl-8 pr-5 pb-[clamp(0.5rem,1.2vh,0.75rem)] text-base text-slate-700 ${lowerTierId ? "pt-[clamp(0.25rem,0.8vh,0.5rem)]" : "pt-[clamp(0.5rem,1.6vh,1rem)]"}`}>
-                          {(lowerTierId ? allIncludedRows.filter((row) => newAtThisTier.has(row.id)) : allIncludedRows).map((row) => renderIncludedRow(row, newAtThisTier.has(row.id)))}
+                        <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
+                        {/* Every item, as before (Tom, 2026-12-08); type and spacing are fluid on the
+                            window height with a 14px floor, so short laptops still fit. */}
+                        <ul className="space-y-[clamp(0rem,0.5vh,0.5rem)] pl-8 pr-5 pt-[clamp(0.375rem,1.4vh,1rem)] pb-[clamp(0.375rem,1.2vh,0.75rem)] text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.3] text-slate-700">
+                          {allIncludedRows.map((row) => renderIncludedRow(row, newAtThisTier.has(row.id)))}
                         </ul>
                       </section>
 
@@ -2707,7 +2705,7 @@ function OfferProposalPreviewView({
                           <button
                             type="button"
                             onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "addons", id)}
-                            className="w-full rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95"
+                            className="w-full rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold transition hover:brightness-105 active:translate-y-px active:brightness-95"
                             style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                           >
                             {chosenPlanId === id && servicesStage !== "plan" ? `${option.name} chosen ✓` : `Choose ${option.name}`}
