@@ -2071,8 +2071,8 @@ function OfferProposalPreviewView({
 
       <section className={`relative z-10 mx-auto flex max-w-[1180px] flex-col gap-6 ${embedded ? "" : "min-h-[calc(100vh-3rem)]"}`}>
 
-        {/* No stepper (Tom, 2026-12-08): past the cover, a plain "Go back" link above the step heading. */}
-        {step > 0 ? (
+        {/* No stepper (Tom, 2026-12-08): a plain "Go back" link; the plans step puts it on its heading line. */}
+        {step > 1 ? (
           <button
             type="button"
             onClick={() => setStep((s) => Math.max(0, s - 1))}
@@ -2260,8 +2260,18 @@ function OfferProposalPreviewView({
                   className="absolute right-0 top-0 z-20"
                 />
               ) : null}
-              <div className="mb-5 text-center">
-                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl" style={{ color: inkColor }}>Choose plan and options</h1>
+              {/* "Go back" sits on the heading's line, at the left (Tom, 2026-12-08). */}
+              <div className="relative mb-5 text-center">
+                <button
+                  type="button"
+                  onClick={() => setStep(0)}
+                  className="absolute left-0 top-1/2 inline-flex -translate-y-1/2 items-center gap-1.5 text-sm font-semibold underline-offset-4 transition hover:underline"
+                  style={{ color: inkColor }}
+                >
+                  <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                  Go back
+                </button>
+                <h1 className="px-24 text-2xl font-bold tracking-tight sm:text-3xl" style={{ color: inkColor }}>Choose plan and options</h1>
               </div>
               {/* No limited-time banner above the packages (Tom, 2026-12-08); the cover note and the agreement step keep theirs. */}
               {selectionError ? (
