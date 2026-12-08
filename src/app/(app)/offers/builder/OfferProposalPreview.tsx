@@ -2751,11 +2751,11 @@ function OfferProposalPreviewView({
                                     <button
                                       type="button"
                                       onClick={() => answer(false)}
-                                      className="flex w-full items-start gap-3 rounded-xl border border-slate-300 bg-white px-5 py-4 text-left text-slate-600 transition hover:border-slate-400 hover:bg-slate-50"
+                                      className="flex w-full items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50/60 px-5 py-4 text-left text-slate-600 transition hover:border-red-300 hover:border-l-red-600 hover:bg-red-50"
                                     >
-                                      <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                                      <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
                                       <span>
-                                        <span className="block text-lg font-semibold text-slate-700">No, I&apos;ll take responsibility for any errors before {coveredUntil}</span>
+                                        <span className="block text-lg font-semibold text-red-800">No, I&apos;ll take responsibility for any errors before {coveredUntil}</span>
                                         <span className="block text-base">
                                           My books stay as they are{optionalCleanup[0]?.catchUpDiscount ? `, and I give up the ${optionalCleanup[0].catchUpDiscount.percentLabel} catch-up price` : ""}.
                                         </span>
