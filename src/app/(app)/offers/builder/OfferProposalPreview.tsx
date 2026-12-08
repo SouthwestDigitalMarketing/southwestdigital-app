@@ -2425,9 +2425,10 @@ function OfferProposalPreviewView({
                             </button>
                           </div>
                           <div className="flex items-start gap-2">
-                            {/* Monthly price beside the package name (Tom, 2026-12-08), same figure as the tabs. */}
+                            {/* Monthly price beside the package name (Tom, 2026-12-08): the card's own
+                                monthly total, so checked monthly add-ons count. */}
                             <p className="text-right text-2xl font-bold leading-8">
-                              {fmt(Math.round(option.monthlyPrice * recurringDiscountMultiplier * 100) / 100)}
+                              {fmt(recurringTotal)}
                               <span className="text-sm font-medium opacity-80">/mo</span>
                             </p>
                             {editMode && onEdit ? (
