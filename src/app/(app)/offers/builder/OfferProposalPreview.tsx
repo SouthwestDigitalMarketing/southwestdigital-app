@@ -2377,7 +2377,7 @@ function OfferProposalPreviewView({
                           <div className="space-y-3 px-5 py-4">
                             <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Service level</p>
                             {supportRows.length > 0 ? supportRows.map((row) => (
-                              <div key={row.id} aria-label={`${option.name} support level`}>
+                              <div key={row.id} aria-label={`${option.name} support level`} className="pl-3">
                                 <p className="flex items-center gap-2 text-base font-semibold text-slate-900">
                                   <span role="img" aria-label={`${SERVICE_LEVEL_STARS[id]} of 3 stars`} className="inline-flex shrink-0 gap-0.5" style={{ color: "#f4b422" }}>
                                     {Array.from({ length: SERVICE_LEVEL_STARS[id] }, (_, i) => <Star key={i} aria-hidden="true" className="h-4 w-4 fill-current" />)}
@@ -2399,12 +2399,12 @@ function OfferProposalPreviewView({
                       {/* One-time services */}
                       <section className="border-t border-slate-200 bg-slate-100">
                         <div className="px-5 py-4">
-                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started · one time</p><ul className="mt-2 space-y-2 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
-                          {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-2 text-sm text-slate-600">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
+                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started · one time</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
+                          {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
                           {optionalCleanup.length || optionalOneTimeRows.length ? (
                             <div className="-mx-5 -mb-4 mt-5 border-t border-slate-200 bg-white px-5 pb-4 pt-5">
                               <p className="text-xs font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
-                              <ul className="mt-2 space-y-2 text-sm text-slate-600">
+                              <ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">
                                 {optionalCleanup.map((row) => <ServiceLine key={row.id} row={row} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} showPriceWhenUnselected />)}
                                 {optionalOneTimeRows.map((row) => (
                                   <ServiceLine
@@ -2429,7 +2429,7 @@ function OfferProposalPreviewView({
                         <section className="border-t border-slate-200 bg-slate-100">
                           <div className="px-5 py-4">
                             <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
-                            <ul className="space-y-2 text-sm text-slate-600">
+                            <ul className="space-y-2 pl-3 text-sm text-slate-600">
                               {optionalMonthlyRows.map((row) => (
                                 <ServiceLine
                                   key={row.id}
