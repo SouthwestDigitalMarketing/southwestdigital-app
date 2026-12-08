@@ -2905,9 +2905,11 @@ function OfferProposalPreviewView({
                                     <button
                                       type="button"
                                       onClick={() => answer(true)}
-                                      // Success green, not the plan color (Tom, 2026-12-08): emerald-600, as on the Save pill.
-                                      className={`w-full rounded-xl border border-emerald-600 bg-emerald-600 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left text-white transition duration-300 hover:brightness-105 ${catchUpAnswer === "yes" ? "animate-[proposal-answer-pulse-yes_900ms_ease-out_both]" : catchUpAnswer === "no" ? "opacity-40" : ""} active:translate-y-px active:brightness-95`}
-                                      style={SELECT_BUTTON_DEPTH}
+                                      // Plan color until chosen, then success green with a check, like the plan buttons (Tom, 2026-12-08).
+                                      className={`w-full rounded-xl border px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 ${catchUpAnswer === "no" ? "opacity-40" : ""}`}
+                                      style={catchUpAnswer === "yes"
+                                        ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
+                                        : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                     >
                                       <span className="flex items-center justify-between gap-3">
                                         <span>
@@ -2920,7 +2922,7 @@ function OfferProposalPreviewView({
                                     <button
                                       type="button"
                                       onClick={() => answer(false)}
-                                      className={`flex w-full items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50/60 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left duration-300 ${catchUpAnswer === "no" ? "animate-[proposal-answer-pulse-no_900ms_ease-out_both]" : catchUpAnswer === "yes" ? "opacity-40" : ""} text-slate-600 transition hover:border-red-300 hover:border-l-red-600 hover:bg-red-50`}
+                                      className={`flex w-full items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50/60 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left duration-300 ${catchUpAnswer === "yes" ? "opacity-40" : ""} text-slate-600 transition hover:border-red-300 hover:border-l-red-600 hover:bg-red-50`}
                                     >
                                       <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
                                       <span className="flex-1">

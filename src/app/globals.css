@@ -1379,15 +1379,3 @@ tr.ui-row-cursor[data-keyboard-active="true"] > *:first-child {
   60% { transform: scale(1.25); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
-
-/* Proposal catch-up answer: the whole chosen button pulses with a glow ring (Tom, 2026-12-08). */
-@keyframes proposal-answer-pulse-yes {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.55); }
-  35% { transform: scale(1.035); box-shadow: 0 0 0 14px rgba(5, 150, 105, 0.25); }
-  100% { transform: scale(1); box-shadow: 0 0 0 22px rgba(5, 150, 105, 0); }
-}
-@keyframes proposal-answer-pulse-no {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
-  35% { transform: scale(1.035); box-shadow: 0 0 0 14px rgba(220, 38, 38, 0.2); }
-  100% { transform: scale(1); box-shadow: 0 0 0 22px rgba(220, 38, 38, 0); }
-}
