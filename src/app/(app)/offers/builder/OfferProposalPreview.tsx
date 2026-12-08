@@ -834,12 +834,15 @@ function AddOnTile({ row, selected, onToggle, priceSuffix }: {
         >
           {selected ? <Check strokeWidth={3} className="h-4 w-4" /> : null}
         </span>
+        {/* Name and price share the top line; the description spans under both (Tom, 2026-12-08). */}
         <span className="min-w-0 flex-1">
-          <span className="block text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug text-slate-900">{row.serviceName}</span>
+          <span className="flex items-start justify-between gap-3">
+            <span className="text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug text-slate-900">{row.serviceName}</span>
+            <span className={`shrink-0 text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug ${selected ? "text-slate-900" : "text-slate-500"}`}>
+              {fmt(row.price * row.quantity)}{priceSuffix}
+            </span>
+          </span>
           <span className="mt-0.5 block text-[clamp(0.875rem,2.1vh,1rem)] leading-[1.45] text-slate-600">{getTooltip(row)}</span>
-        </span>
-        <span className={`shrink-0 text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug ${selected ? "text-slate-900" : "text-slate-500"}`}>
-          {fmt(row.price * row.quantity)}{priceSuffix}
         </span>
       </button>
     </li>
