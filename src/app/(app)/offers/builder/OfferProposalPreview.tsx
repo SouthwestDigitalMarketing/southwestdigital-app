@@ -784,9 +784,16 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
   return (
     <li>
       <div
-        className="rounded-2xl border-2 p-5"
+        className="overflow-hidden rounded-2xl border-2 p-5"
         style={{ borderColor: accent.background, backgroundColor: `color-mix(in srgb, ${accent.background} 6%, white)` }}
       >
+        {/* Deadline as a banner across the top of the tile (Tom, 2026-12-08). */}
+        {deal?.endsLabel ? (
+          <p className="-mx-5 -mt-5 mb-4 flex items-center gap-2 border-b border-amber-200 bg-amber-100 px-5 py-2.5 text-base font-semibold text-amber-900">
+            <Clock aria-hidden="true" className="h-5 w-5 shrink-0" />
+            <span>{deal.name} · Offer ends {deal.endsLabel}</span>
+          </p>
+        ) : null}
         <div>
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-4">
@@ -825,12 +832,6 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
                 <dd>{fmt(net)}</dd>
               </div>
             </dl>
-            {deal?.endsLabel ? (
-              <p className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
-                <Clock aria-hidden="true" className="h-4 w-4" />
-                Offer ends {deal.endsLabel}
-              </p>
-            ) : null}
           </div>
         </div>
       </div>
