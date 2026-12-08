@@ -792,10 +792,10 @@ function OfferCountdown({ endsOn }: { endsOn: string }) {
       window.clearInterval(timer);
     };
   }, []);
-  if (now === undefined) return <p className="mt-1 h-7" aria-hidden="true" />;
+  if (now === undefined) return <span aria-hidden="true">&nbsp;</span>;
   // End of the offer day in Central time (UTC-6 in December).
   const left = Math.max(0, new Date(`${endsOn}T23:59:59-06:00`).getTime() - now);
-  if (left === 0) return <p className="mt-1 text-lg font-bold">This offer has ended</p>;
+  if (left === 0) return <strong className="font-bold">this offer has ended</strong>;
   const seconds = Math.floor(left / 1000);
   const parts = [
     [Math.floor(seconds / 86400), "d"],
@@ -804,9 +804,9 @@ function OfferCountdown({ endsOn }: { endsOn: string }) {
     [seconds % 60, "s"],
   ] as const;
   return (
-    <p className="mt-1 text-lg font-bold tabular-nums" aria-live="off">
-      Ends in {parts.map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")}
-    </p>
+    <strong className="font-bold tabular-nums" aria-live="off">
+      {parts.map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")} left
+    </strong>
   );
 }
 
@@ -819,6 +819,7 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
   const net = row.price * row.quantity;
   const deal = row.catchUpDiscount;
   const title = catchUpTitle(row);
+  const year = /^(\d{4})/.exec(row.serviceName)?.[1];
   return (
     <li>
       <div
@@ -829,8 +830,12 @@ function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: Tier
             countdown (Tom, 2026-12-08). */}
         {deal?.endsLabel ? (
           <div className="-mx-5 -mt-5 mb-4 border-b border-amber-200 bg-amber-100 px-5 py-3 text-center text-amber-900">
-            <p className="text-base font-semibold">{deal.name} · Offer ends {deal.endsLabel}</p>
-            {deal.endsOn ? <OfferCountdown endsOn={deal.endsOn} /> : null}
+            {/* Say what the offer is, then when it ends (Tom, 2026-12-08). */}
+            <p className="text-lg font-bold">{deal.name}: {deal.percentLabel} your {year ? `${year} ` : ""}catch-up</p>
+            <p className="mt-0.5 text-base">
+              Ends {deal.endsLabel}
+              {deal.endsOn ? <> · <OfferCountdown endsOn={deal.endsOn} /></> : null}
+            </p>
           </div>
         ) : null}
         <div>
