@@ -747,6 +747,13 @@ function TooltipIcon({ row }: { row: ServiceRow }) {
   );
 }
 
+// Select buttons read slightly 3D (Tom, 2026-12-08): a light top sheen, a darker
+// bottom edge and a small drop shadow over the package color.
+const SELECT_BUTTON_DEPTH = {
+  backgroundImage: "linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.08))",
+  boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 4px 10px -2px rgba(15, 23, 42, 0.25)",
+} as const;
+
 // No border on the package cards, just a soft shadow (Tom, 2026-12-08); a selected card adds a 2px ring.
 const PACKAGE_CARD_SHADOW = "0 10px 30px -8px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.06)";
 
@@ -2569,9 +2576,9 @@ function OfferProposalPreviewView({
                           className={`${
                             paymentStatus === "succeeded" && !selected
                               ? "mt-4 w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-400 transition disabled:cursor-not-allowed"
-                              : "mt-4 w-full rounded-lg border px-4 py-3 text-base font-bold transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
+                              : "mt-4 w-full rounded-lg border px-4 py-3 text-base font-bold transition hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
                           }${showMobileSelectBar ? " hidden lg:block" : ""}`}
-                          style={paymentStatus === "succeeded" && !selected ? undefined : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground }}
+                          style={paymentStatus === "succeeded" && !selected ? undefined : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                         >
                           {paymentStatus === "succeeded"
                             ? (selected ? "Selected & Paid" : "Not selected")
@@ -2623,8 +2630,8 @@ function OfferProposalPreviewView({
                       type="button"
                       disabled={selectionSubmittingId !== null}
                       onClick={() => void selectOptionAndContinue(activePackageId)}
-                      className="min-w-0 flex-1 truncate rounded-lg border px-3 py-3 text-base font-bold transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
-                      style={{ backgroundColor: tierColors[activePackageId].background, borderColor: tierColors[activePackageId].background, color: tierColors[activePackageId].foreground }}
+                      className="min-w-0 flex-1 truncate rounded-lg border px-3 py-3 text-base font-bold transition hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
+                      style={{ backgroundColor: tierColors[activePackageId].background, borderColor: tierColors[activePackageId].background, color: tierColors[activePackageId].foreground, ...SELECT_BUTTON_DEPTH }}
                     >
                       {selectionSubmittingId === activePackageId ? "Saving…" : (
                         // Under 360px the package name would be cut off; the tabs and due-today label already name it.
