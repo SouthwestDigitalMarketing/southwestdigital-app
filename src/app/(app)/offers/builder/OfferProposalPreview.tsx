@@ -1339,6 +1339,14 @@ function OfferProposalPreviewView({
     }
     window.scrollTo(0, 0);
   }, [startsSigned, stepStorageKey]);
+  // Every step change opens at the top of the page, never where the last step was scrolled
+  // (Tom, 2026-12-08: Continue to agreement landed at the bottom).
+  const previousStepRef = useRef(step);
+  useEffect(() => {
+    if (previousStepRef.current === step) return;
+    previousStepRef.current = step;
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [step]);
   useEffect(() => {
     if (!stepStorageKey) return;
     try {
