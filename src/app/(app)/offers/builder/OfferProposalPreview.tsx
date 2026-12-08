@@ -330,11 +330,11 @@ const MONTH_NAMES = [
 // Mobile package colors (tabs, checkout-bar underline and Select button). Improve uses the
 // brand's own dark color; Grow and Maintain are fixed gold and teal (Tom, 2026-11-10).
 type TierColor = { background: string; foreground: string };
-// Plan colors (Tom, 2026-12-08): blue to purple, each dark enough for white text and clear of
-// success green (#059669), warning red and the amber offer banner.
-const GROW_TIER_COLOR = "#7E22CE";
-const IMPROVE_TIER_COLOR = "#4338CA";
-const MAINTAIN_TIER_COLOR = "#2563EB";
+// Plan colors (Tom, 2026-12-08, palette J): gray, ink, burnt gold. Each takes white text and stays
+// clear of success green (#059669), warning red and the amber offer banner.
+const GROW_TIER_COLOR = "#8A5A00";
+const IMPROVE_TIER_COLOR = "#1E293B";
+const MAINTAIN_TIER_COLOR = "#64748B";
 
 const optionMeta: Array<{ id: OptionId; icon: typeof Sparkles; accentClass: string; serviceLevel: string }> = [
   { id: "grow",     icon: Sparkles,    accentClass: "text-emerald-600", serviceLevel: "Concierge" },
