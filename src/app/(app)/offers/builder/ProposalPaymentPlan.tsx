@@ -47,7 +47,7 @@ export function splitCatchUpLabel(label: string): { name: string; period: string
 
 export default function ProposalPaymentPlan({
   cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal,
-  additionalOneTimeTotal, requiredOneTime = [], migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
+  additionalOneTimeTotal, requiredOneTime = [], selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
   cleanupPlan = null, cleanupInstallments, brandName = "us", complexityCleanupAdd = 0, cleanupIsEstimate = false,
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
@@ -66,6 +66,11 @@ export default function ProposalPaymentPlan({
   additionalOneTimeTotal: number;
   /** Required one-time services (e.g. a platform migration), listed by name instead of as a selected add-on. Already included in additionalOneTimeTotal. */
   requiredOneTime?: Array<{ name: string; price: number }>;
+  /**
+   * Optional add-ons picked in the proposal (Tom, 2026-12-08). When their prices add up to the
+   * selected one-time total, Due today lists each by name instead of "Selected one-time add-ons".
+   */
+  selectedOneTimeItems?: Array<{ name: string; price: number }> | null;
   /**
    * Spec 05 sized Desktop → Online migration charge, itemized on its own
    * line. Already included in additionalOneTimeTotal; the residual
@@ -295,7 +300,9 @@ export default function ProposalPaymentPlan({
               );
             })()
           ) : null}
-          {selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(selectedOneTimeTotal)}</dd></div> : null}
+          {selectedOneTimeTotal > 0 && selectedOneTimeItems?.length && Math.abs(selectedOneTimeItems.reduce((sum, item) => sum + item.price, 0) - selectedOneTimeTotal) < 0.005
+            ? selectedOneTimeItems.map((item) => <div key={item.name} className="flex justify-between gap-3"><dt>{item.name}</dt><dd>{fmt(item.price)}</dd></div>)
+            : selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(selectedOneTimeTotal)}</dd></div> : null}
           {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
           {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}

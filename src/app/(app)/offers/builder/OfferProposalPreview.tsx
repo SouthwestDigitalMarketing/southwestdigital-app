@@ -36,6 +36,7 @@ import { resolvePreviewCleanupDisplay } from "./previewCleanupPlan";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal, preconnect, preload } from "react-dom";
+import { planSummaryLine } from "./planSummary";
 import {
   BadgeCheck,
   Check,
@@ -3030,10 +3031,17 @@ function OfferProposalPreviewView({
                           <section aria-label="Your total" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                             <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 4 : 3} of {optionalCleanup.length ? 4 : 3}</p>
-                              <h2 className="text-2xl font-bold">Your pricing · {option.name}</h2>
+                              <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
+                              <p className="mt-0.5 text-base opacity-90">
+                                {planSummaryLine(
+                                  option.name,
+                                  optionalCleanup.filter((row) => cleanupIsSelected(id, row.cleanupPeriodKey!)).map((row) => Number(row.cleanupPeriodKey!.split("-")[0])),
+                                  packageAdditionalOptionRows.filter((row) => !row.required && additionalOptionSelections[id][row.id]).map((row) => row.serviceName),
+                                )}
+                              </p>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
-                              <ProposalPaymentPlan totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                              <ProposalPaymentPlan selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
@@ -3069,7 +3077,7 @@ function OfferProposalPreviewView({
                                   className="flex-1 rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
                                   style={{ backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                                 >
-                                  {selectionSubmittingId === id ? "Saving selection…" : `Select ${option.name}`}
+                                  {selectionSubmittingId === id ? "Saving selection…" : "Continue to agreement"}
                                 </button>
                               </div>
                             </div>
