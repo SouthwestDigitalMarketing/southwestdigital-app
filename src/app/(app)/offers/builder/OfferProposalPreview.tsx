@@ -2846,7 +2846,7 @@ function OfferProposalPreviewView({
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 3 : 2} of {optionalCleanup.length ? 4 : 3}</p>
                               {/* Speak to the lead's load, not our plan name (Tom, 2026-12-08). */}
                               <h2 className="text-2xl font-bold">Take more off your plate</h2>
-                              <p className="mt-0.5 text-base opacity-90">Optional extras. Add any now, or anytime later.</p>
+                              <p className="mt-0.5 text-base opacity-90">Optional extras that save you time and headaches.</p>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               {optionalOneTimeRows.length ? (
