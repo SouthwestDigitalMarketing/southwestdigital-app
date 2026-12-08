@@ -2810,7 +2810,7 @@ function OfferProposalPreviewView({
                                       <span>
                                         <span className="block text-lg font-semibold text-red-800">No, I&apos;ll take responsibility for any errors before {coveredUntil}</span>
                                         <span className="mt-1 block text-base">
-                                          You&apos;ll set opening balances from my bank and card statements as of {takeoverDate} and take responsibility from that date. Everything before stays as it is{optionalCleanup[0]?.catchUpDiscount ? `, and I give up the ${optionalCleanup[0].catchUpDiscount.percentLabel} catch-up price` : ""}.
+                                          Opening balances will be set from my bank and card statements as of {takeoverDate}. Periods before that date will be locked, so later edits can&apos;t change those starting balances.{optionalCleanup[0]?.catchUpDiscount ? ` I give up the ${optionalCleanup[0].catchUpDiscount.percentLabel} catch-up price.` : ""}
                                         </span>
                                       </span>
                                     </button>
