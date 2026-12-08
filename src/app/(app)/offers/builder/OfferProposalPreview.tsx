@@ -2463,8 +2463,10 @@ function OfferProposalPreviewView({
                         </section>
                       </div>
 
+                      {/* Required, one-time and monthly add-ons in one bordered group, like Included (Tom, 2026-12-08). */}
+                      <div className="mx-3 mt-3 overflow-hidden rounded-lg border-2 border-slate-300">
                       {/* One-time services */}
-                      <section className="border-t border-slate-200 bg-slate-100">
+                      <section className="bg-slate-100">
                         <div className="px-5 py-4">
                           {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started · one time</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
                           {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
@@ -2513,7 +2515,8 @@ function OfferProposalPreviewView({
                             </ul>
                           </div>
                         </section>
-                      ) : <div />}
+                      ) : null}
+                      </div>
 
                       {/* All included services */}
                       <section className="mx-3 my-3 overflow-hidden rounded-lg border-2 border-emerald-800 lg:flex-1">
