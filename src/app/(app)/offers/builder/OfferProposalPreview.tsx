@@ -789,54 +789,6 @@ function catchUpTitle(row: ServiceRow) {
   return year ? `${year} ${platform} Catch-Up` : row.serviceName;
 }
 
-// Side-panel vertical stepper for desktop (Tom, 2026-12-09): where the client is in the
-// proposal, with done / current / not-yet states. Done and current steps jump there.
-type SideStep = { key: string; label: string; state: "done" | "current" | "upcoming"; jumpable: boolean };
-function ProposalSideStepper({ steps, accent, onJump }: { steps: SideStep[]; accent: string; onJump: (key: string) => void }) {
-  return (
-    <nav
-      aria-label="Proposal steps"
-      className="fixed left-[max(1rem,env(safe-area-inset-left,0px))] top-1/2 z-30 hidden w-44 -translate-y-1/2 xl:block"
-    >
-      <ol className="relative space-y-1">
-        {steps.map((step, index) => {
-          const clickable = step.state !== "upcoming" && step.jumpable;
-          return (
-            <li key={step.key} className="relative">
-              {index < steps.length - 1 ? (
-                <span aria-hidden="true" className={`absolute left-[0.9375rem] top-9 h-[calc(100%-1.5rem)] w-0.5 ${step.state === "done" ? "bg-emerald-500" : "bg-slate-200"}`} />
-              ) : null}
-              <button
-                type="button"
-                disabled={!clickable}
-                onClick={() => onJump(step.key)}
-                aria-current={step.state === "current" ? "step" : undefined}
-                className={`flex w-full items-center gap-3 rounded-lg px-1 py-1.5 text-left transition ${clickable ? "hover:bg-slate-100" : "cursor-default"}`}
-              >
-                <span
-                  className={`relative z-10 grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 text-sm font-bold ${
-                    step.state === "done" ? "border-emerald-600 bg-emerald-600 text-white"
-                      : step.state === "current" ? "bg-white"
-                        : "border-slate-300 bg-white text-slate-400"
-                  }`}
-                  style={step.state === "current" ? { borderColor: accent, color: accent } : undefined}
-                >
-                  {step.state === "done" ? <Check strokeWidth={3} className="h-4 w-4" /> : index + 1}
-                </span>
-                <span className={`text-[clamp(0.875rem,2vh,1rem)] leading-tight ${
-                  step.state === "current" ? "font-bold text-slate-900" : step.state === "done" ? "font-semibold text-slate-700" : "text-slate-400"
-                }`}>
-                  {step.label}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
-
 // The offer countdown banner on its own, for the agreement step (Tom, 2026-12-08).
 function OfferCountdownBanner({ discount, year }: { discount: CleanupDiscount; year: string | null }) {
   const name = discount.label.split(":")[0].trim();
@@ -1958,44 +1910,6 @@ function OfferProposalPreviewView({
   const cleanupIsSelected = (optionId: OptionId, periodKey: string) => cleanupSelections[cleanupKey(optionId, periodKey)] !== false;
   // Switching plans in the staged flow carries the catch-up answer and ticked add-ons
   // to the new plan (Tom, 2026-12-08: a 1099 ticked on Maintain vanished on Improve).
-  function handleSideStepJump(key: string) {
-    if (key === "sign") setStep(2);
-    else if (key === "payment") setStep(3);
-    else if (key === "plan" || key === "catchup" || key === "addons" || key === "total") jumpToServicesStage(key);
-  }
-
-  // The stage nearest the top of the window, so the side stepper follows manual scrolling.
-  // String initial on purpose: the staff-preview tests count useState(null/false/0) calls.
-  const [viewedStage, setViewedStage] = useState<"plan" | "catchup" | "addons" | "total">("plan");
-  useEffect(() => {
-    if (step !== 1) return;
-    const onScroll = () => {
-      const line = window.innerHeight * 0.4;
-      const marks: Array<["plan" | "catchup" | "addons" | "total", Element | null]> = [
-        ["plan", packageCarouselRef.current], ["catchup", catchUpSlot?.firstElementChild ?? null],
-        ["addons", addOnsSlot?.firstElementChild ?? null], ["total", totalSlot?.firstElementChild ?? null],
-      ];
-      let seen: "plan" | "catchup" | "addons" | "total" = "plan";
-      for (const [key, el] of marks) {
-        if (el && el.getBoundingClientRect().top <= line) seen = key;
-      }
-      setViewedStage((previous) => (previous === seen ? previous : seen));
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [step, catchUpSlot, addOnsSlot, totalSlot, servicesFlow]);
-
-  // Side stepper: open the pricing step if needed, then scroll to that stage.
-  function jumpToServicesStage(stage: "plan" | "catchup" | "addons" | "total") {
-    if (step !== 1) setStep(1);
-    goToServicesStage(stage);
-    window.setTimeout(() => {
-      const target = stage === "catchup" ? catchUpSlot : stage === "addons" ? addOnsSlot : stage === "total" ? totalSlot : packageCarouselRef.current;
-      target?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 120);
-  }
-
   // Choices stay chosen until another option is picked or the same one is clicked again
   // (Tom, 2026-12-08). Clicking the chosen plan again clears the plan and its answers.
   function choosePlan(planId: OptionId, firstStage: "catchup" | "addons") {
@@ -2538,28 +2452,6 @@ function OfferProposalPreviewView({
           </div>
         ) : null}
 
-        {stagedServices && step >= 1 ? (() => {
-          const hasCatchUpStep = cleanupPeriods.length > 0;
-          const planChosen = Boolean(chosenPlanId);
-          const catchUpDone = !hasCatchUpStep || Boolean(catchUpAnswer);
-          const pricingReached = planChosen && catchUpDone && Boolean(addOnsConfirmed);
-          const saved = Boolean(selectedOptionId);
-          const signed = alreadySigned;
-          // The staged flow only runs before payment, so "paid" never shows here.
-          const paid = false;
-          const current = step === 3 ? "payment" : step === 2 ? "sign" : viewedStage;
-          const stateOf = (key: string, done: boolean): SideStep["state"] => (key === current ? "current" : done ? "done" : "upcoming");
-          const steps: SideStep[] = [
-            { key: "plan", label: "Choose your plan", state: stateOf("plan", planChosen), jumpable: true },
-            ...(hasCatchUpStep ? [{ key: "catchup", label: "Catch up your books", state: stateOf("catchup", Boolean(catchUpAnswer)), jumpable: planChosen }] : []),
-            { key: "addons", label: "Add-ons", state: stateOf("addons", Boolean(addOnsConfirmed)), jumpable: planChosen && catchUpDone },
-            { key: "total", label: "Your pricing", state: stateOf("total", saved && pricingReached && selectedOptionId === chosenPlanId), jumpable: pricingReached },
-            { key: "sign", label: "Review and sign", state: stateOf("sign", signed), jumpable: saved && pricingReached && !paid },
-            { key: "payment", label: "Payment", state: stateOf("payment", paid), jumpable: signed },
-          ];
-          return <ProposalSideStepper steps={steps} accent={tierColors[chosenPlanId ?? selectedOptionId ?? "maintain"].background} onJump={handleSideStepJump} />;
-        })() : null}
-
         <article className="space-y-8 bg-transparent">
 
           {/* Header (cover + deposit only) */}
@@ -2806,7 +2698,7 @@ function OfferProposalPreviewView({
               <div
                 ref={packageCarouselRef}
                 onScroll={syncActivePackageFromSwipe}
-                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto px-1 pb-6 pt-1 [scrollbar-width:none] lg:mx-[calc(50%-50vw+2rem)] xl:ml-[calc(50%-50vw+13rem)] lg:grid lg:max-w-none lg:grid-cols-3 lg:gap-6 lg:items-stretch lg:overflow-visible lg:snap-none">
+                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto px-1 pb-6 pt-1 [scrollbar-width:none] lg:mx-[calc(50%-50vw+2rem)] lg:grid lg:max-w-none lg:grid-cols-3 lg:gap-6 lg:items-stretch lg:overflow-visible lg:snap-none">
                 {optionMeta.map(({ id, serviceLevel }) => {
                   const option = options[id];
                   const selected = selectedOptionId === id;
@@ -3106,7 +2998,7 @@ function OfferProposalPreviewView({
                       )}
                                             {stagedServices && chosenPlanId === id && !choosingPlan && optionalCleanup.length > 0 && catchUpSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] xl:max-w-[min(48rem,calc(100vw-26rem))]">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
                               type="button"
                               onClick={() => goToServicesStage("plan")}
@@ -3195,7 +3087,7 @@ function OfferProposalPreviewView({
                         : null}
 {stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-5xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] xl:max-w-[min(64rem,calc(100vw-26rem))]">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-5xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
                               type="button"
                               onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "plan")}
@@ -3281,7 +3173,7 @@ function OfferProposalPreviewView({
                         : null}
                       {stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsConfirmed && totalSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] xl:max-w-[min(48rem,calc(100vw-26rem))]">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
                             <button
                               type="button"
                               onClick={() => goToServicesStage("addons")}
@@ -3421,7 +3313,7 @@ function OfferProposalPreviewView({
 
           {/* Step 2 — Deposit / Contract */}
           {step === 2 && !alreadySigned && agreementIsOpen && (
-            <div className="relative mx-auto max-w-5xl py-[clamp(0.5rem,2vh,1.5rem)] xl:max-w-[min(64rem,calc(100vw-26rem))]">
+            <div className="relative mx-auto max-w-5xl py-[clamp(0.5rem,2vh,1.5rem)]">
               {editMode && onEdit ? (
                 <PreviewEditButton
                   label="Edit agreement"
