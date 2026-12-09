@@ -41,6 +41,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ChevronsDown,
   CircleHelp,
   TriangleAlert,
   LineChart,
@@ -3367,7 +3368,7 @@ function OfferProposalPreviewView({
                       tabIndex={0}
                       role="region"
                       aria-label={`${agreementTitle} text, scroll to review`}
-                      className="ui-focus-ring mt-2 max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 focus:outline-none sm:max-h-[65vh]"
+                      className="agreement-scroll ui-focus-ring mt-2 max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 focus:outline-none sm:max-h-[65vh]"
                       style={{ "--proposal-light-surface-ink": lightSurfaceInk } as React.CSSProperties}
                     >
                       {agreementLoading ? (
@@ -3382,15 +3383,32 @@ function OfferProposalPreviewView({
                         </p>
                       )}
                     </div>
+                    {/* Blue down arrow over the agreement until they reach the end. */}
+                    {!agreementLoading && engagementId && !hasScrolledToEnd ? (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          aria-label="Scroll the agreement down"
+                          onClick={() => {
+                            const box = agreementScrollRef.current;
+                            if (box) box.scrollBy({ top: box.clientHeight * 0.8, behavior: "smooth" });
+                          }}
+                          className="absolute -top-16 right-8 grid h-11 w-11 place-items-center rounded-full bg-blue-600 text-white shadow-lg transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        >
+                          <ChevronsDown strokeWidth={2.5} className="h-6 w-6" />
+                        </button>
+                      </div>
+                    ) : null}
                     {!agreementLoading && engagementId ? (
                       hasScrolledToEnd ? (
                         <p className="mt-2 flex items-center gap-1.5 text-base font-semibold text-emerald-700">
                           <Check className="h-5 w-5" /> You&apos;ve reached the end of the agreement.
                         </p>
                       ) : (
-                        // Error-style card so it is clear why signing is locked (Tom, 2026-12-08).
-                        <p role="status" className="mt-3 flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50 px-4 py-3 text-base font-semibold text-red-800">
-                          <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                        // Blue "information" card, the same blue as the agreement's scroll bar and arrow
+                        // (Tom, 2026-12-08: red read as an error; make the way forward obvious).
+                        <p role="status" className="mt-3 flex items-start gap-3 rounded-xl border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50 px-4 py-3 text-base font-semibold text-blue-900">
+                          <ChevronsDown aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
                           <span>Keep reading. Scroll to the end of the agreement to sign.</span>
                         </p>
                       )
