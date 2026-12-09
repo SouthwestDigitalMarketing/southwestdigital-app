@@ -15,7 +15,7 @@ describe("public site labels", () => {
   it("lists the extra sites Tom wants to see", () => {
     expect(MUSIC_SITES.map((site) => site.host)).toEqual([
       "easyweddingband.com",
-      "thomasgrantmacdonald.com",
+      "music.thomasgrantmacdonald.com",
     ]);
   });
 
