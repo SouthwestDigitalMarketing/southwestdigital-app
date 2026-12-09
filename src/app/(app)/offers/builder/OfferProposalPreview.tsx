@@ -34,14 +34,16 @@ import type { CleanupInstallment, CleanupPlan } from "@/lib/quotes/cleanupPlan";
 import { resolvePreviewCleanupDisplay } from "./previewCleanupPlan";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { preconnect, preload } from "react-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal, preconnect, preload } from "react-dom";
 import {
   BadgeCheck,
   Check,
   ChevronLeft,
   ChevronRight,
+  ChevronsDown,
   CircleHelp,
+  TriangleAlert,
   LineChart,
   Pencil,
   Play,
@@ -98,7 +100,7 @@ import {
 import { resolveCoverMedia, resolveVideoPosterUrl } from "./coverMedia";
 import { useProposalTracking } from "./useProposalTracking";
 import { DEFAULT_URGENCY_OFFER, getUrgencyOfferDisplay } from "./urgencyOffer";
-import { ProposalUrgencyBanner, ProposalUrgencyNote } from "./ProposalUrgencyBanner";
+import { ProposalUrgencyNote } from "./ProposalUrgencyBanner";
 import {
   DEFAULT_AGREEMENT_TEMPLATE_NAME,
   DEFAULT_BOOKKEEPING_AGREEMENT_TEMPLATE,
@@ -120,7 +122,7 @@ import type {
 import { type PublicPerTransactionWhy } from "@/lib/quotes/packagePricing";
 import { resolveProposalPackageName } from "./proposalPackageNames";
 import { includedServicePackages, proposalServiceAddOns, serviceIsApplicable } from "@/lib/quotes/proposalServices";
-import { applyCleanupDiscount, cleanupDiscountTag, readCleanupDiscount, type CleanupDiscount } from "@/lib/quotes/cleanupDiscount";
+import { applyCleanupDiscount, cleanupDiscountTag, formatCleanupDiscountPercent, readCleanupDiscount, type CleanupDiscount } from "@/lib/quotes/cleanupDiscount";
 
 type CloudflareStreamEvent = "play" | "pause" | "ended" | "loadeddata" | "canplay";
 
@@ -232,6 +234,12 @@ type ServiceRow = {
   price: number;
   note?: string;
   cleanupPeriodKey?: string;
+  /** Catch-up rows: the spelled-out period shown under the name ("January through November 2026"). */
+  periodLabel?: string;
+  /** Catch-up rows: the math behind the price, shown under the period (Tom, 2026-12-08). */
+  catchUpMath?: { months: number; monthlyRate: number };
+  /** Catch-up rows with a discount: its parts, for the catch-up tile. */
+  catchUpDiscount?: { name: string; percentLabel: string; endsLabel: string | null; endsOn: string | null };
   platformTag?: "QBO" | "Stessa" | "Sage";
   required?: boolean;
   /**
@@ -323,8 +331,11 @@ const MONTH_NAMES = [
 // Mobile package colors (tabs, checkout-bar underline and Select button). Improve uses the
 // brand's own dark color; Grow and Maintain are fixed gold and teal (Tom, 2026-11-10).
 type TierColor = { background: string; foreground: string };
-const GROW_TIER_COLOR = "#D4A017";
-const MAINTAIN_TIER_COLOR = "#0F766E";
+// Plan colors (Tom, 2026-12-08, palette J): gray, ink, burnt gold. Each takes white text and stays
+// clear of success green (#059669), warning red and the amber offer banner.
+const GROW_TIER_COLOR = "#8A5A00";
+const IMPROVE_TIER_COLOR = "#1E293B";
+const MAINTAIN_TIER_COLOR = "#64748B";
 
 const optionMeta: Array<{ id: OptionId; icon: typeof Sparkles; accentClass: string; serviceLevel: string }> = [
   { id: "grow",     icon: Sparkles,    accentClass: "text-emerald-600", serviceLevel: "Concierge" },
@@ -601,12 +612,16 @@ function buildCleanupRows(
       return {
         id: `${optionId}-cleanup-${period.year}-${period.startMonth}-${period.endMonth}`,
         serviceName: `${period.year} Catch-Up (${range})`,
+        periodLabel: period.startMonth === period.endMonth
+          ? `${MONTH_NAMES[period.startMonth - 1]} ${period.year}`
+          : `${MONTH_NAMES[period.startMonth - 1]} ${period.year} through ${MONTH_NAMES[period.endMonth - 1]} ${period.year}`,
         billStart: "On Acceptance",
         billEnd: "-",
         invoiceType: "Automatic",
         priceType: "Fixed",
         quantity: 1,
         price: maintainMonthly * periodMonthCount(period),
+        catchUpMath: { months: periodMonthCount(period), monthlyRate: maintainMonthly },
         // Per-offer cleanup discount: the row shows the net price with the
         // original struck through and a small "50% off" tag.
         ...(discount
@@ -614,6 +629,15 @@ function buildCleanupRows(
               price: applyCleanupDiscount(maintainMonthly * periodMonthCount(period), discount).net,
               originalPrice: maintainMonthly * periodMonthCount(period),
               discountTag: cleanupDiscountTag(discount),
+              catchUpDiscount: {
+                // "Pre-holiday special: start monthly bookkeeping in December" -> "Pre-holiday special".
+                name: discount.label.split(":")[0].trim(),
+                percentLabel: `${formatCleanupDiscountPercent(discount.percent)}% off`,
+                endsLabel: discount.expires
+                  ? new Date(`${discount.expires}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })
+                  : null,
+                endsOn: discount.expires ?? null,
+              },
             }
           : {}),
         note: isPrior
@@ -742,8 +766,191 @@ function TooltipIcon({ row }: { row: ServiceRow }) {
   );
 }
 
-function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected = false, priceSuffix = "", originalPrice, waivedLabel }: {
+// Select buttons read slightly 3D (Tom, 2026-12-08): a light top sheen, a darker
+// bottom edge and a small drop shadow over the package color.
+// Buttons that move to the next step are success green (Tom, 2026-12-08); plan buttons keep
+// their plan color. Unclicked is the success green at 70% opacity; clicked/done is the full
+// success green with a check.
+const NEXT_STEP_BUTTON = { backgroundColor: "rgba(5, 150, 105, 0.7)", borderColor: "rgba(5, 150, 105, 0.7)", color: "#ffffff" } as const;
+const NEXT_STEP_BUTTON_DONE = { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff" } as const;
+
+const SELECT_BUTTON_DEPTH = {
+  backgroundImage: "linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.08))",
+  boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 4px 10px -2px rgba(15, 23, 42, 0.25)",
+} as const;
+
+// No border on the package cards, just a soft shadow (Tom, 2026-12-08); a selected card adds a 2px ring.
+const PACKAGE_CARD_SHADOW = "0 10px 30px -8px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.06)";
+
+/** "2026 QuickBooks Catch-Up" (Tom, 2026-12-08); the platform follows the row. */
+function catchUpTitle(row: ServiceRow) {
+  const year = /^(\d{4})/.exec(row.serviceName)?.[1];
+  const platform = row.platformTag === "Stessa" ? "Stessa" : row.platformTag === "Sage" ? "Sage" : "QuickBooks";
+  return year ? `${year} ${platform} Catch-Up` : row.serviceName;
+}
+
+// The offer countdown banner on its own, for the agreement step (Tom, 2026-12-08).
+function OfferCountdownBanner({ discount, year }: { discount: CleanupDiscount; year: string | null }) {
+  const name = discount.label.split(":")[0].trim();
+  const endsLabel = discount.expires
+    ? new Date(`${discount.expires}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })
+    : null;
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-100 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-center text-amber-900">
+      <p className="text-lg font-bold">{name}: {formatCleanupDiscountPercent(discount.percent)}% off your {year ? `${year} ` : ""}catch-up</p>
+      {endsLabel ? (
+        <p className="mt-0.5 text-base">
+          Ends {endsLabel}
+          {discount.expires ? <> · <OfferCountdown endsOn={discount.expires} /></> : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+// Live countdown to the end of the offer day, Conroe time (Tom, 2026-12-08).
+// Renders nothing until mounted, so server and client markup match.
+function OfferCountdown({ endsOn }: { endsOn: string }) {
+  const [now, setNow] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const first = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, 1000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, []);
+  if (now === undefined) return <span aria-hidden="true">&nbsp;</span>;
+  // End of the offer day in Central time (UTC-6 in December).
+  const left = Math.max(0, new Date(`${endsOn}T23:59:59-06:00`).getTime() - now);
+  if (left === 0) return <strong className="font-bold">this offer has ended</strong>;
+  const seconds = Math.floor(left / 1000);
+  const parts = [
+    [Math.floor(seconds / 86400), "d"],
+    [Math.floor((seconds % 86400) / 3600), "h"],
+    [Math.floor((seconds % 3600) / 60), "m"],
+    [seconds % 60, "s"],
+  ] as const;
+  return (
+    <strong className="font-bold tabular-nums" aria-live="off">
+      {parts.map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")} left
+    </strong>
+  );
+}
+
+// Add-on as a wide tile (Tom, 2026-12-08): the description is always visible, so no
+// modal, and the whole tile is the checkbox, an easy target for every client.
+function AddOnTile({ row, selected, onToggle, priceSuffix }: {
   row: ServiceRow;
+  selected: boolean;
+  onToggle: (checked: boolean) => void;
+  priceSuffix: string;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={selected}
+        onClick={() => onToggle(!selected)}
+        // Ticked = success green (emerald-600, as on the Yes button), whatever the plan color (Tom, 2026-12-08).
+        className={`flex h-full w-full items-start gap-4 rounded-xl border-2 px-4 py-[clamp(0.5rem,1.4vh,0.875rem)] text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${selected ? "border-emerald-600 bg-emerald-50" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"}`}
+      >
+        <span
+          aria-hidden="true"
+          className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ${selected ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-400 bg-white"}`}
+        >
+          {selected ? <Check strokeWidth={3} className="h-4 w-4" /> : null}
+        </span>
+        {/* Name and price share the top line; the description spans under both (Tom, 2026-12-08). */}
+        <span className="min-w-0 flex-1">
+          <span className="flex items-start justify-between gap-3">
+            <span className="text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug text-slate-900">{row.serviceName}</span>
+            <span className={`shrink-0 text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug ${selected ? "text-slate-900" : "text-slate-500"}`}>
+              {fmt(row.price * row.quantity)}{priceSuffix}
+            </span>
+          </span>
+          <span className="mt-0.5 block text-[clamp(0.875rem,2.1vh,1rem)] leading-[1.45] text-slate-600">{getTooltip(row)}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+// The catch-up as one selectable tile (Tom, 2026-12-08: "what would Apple do?"):
+// a plain-English title and period, one big price, the math as a short receipt,
+// and the deadline on its own line. The yes/no choice sits under it.
+function CatchUpTile({ row, accent, onDetails }: { row: ServiceRow; accent: TierColor; onDetails: () => void }) {
+  const math = row.catchUpMath;
+  const gross = math ? math.months * math.monthlyRate : (row.originalPrice ?? row.price);
+  const net = row.price * row.quantity;
+  const deal = row.catchUpDiscount;
+  const title = catchUpTitle(row);
+  const year = /^(\d{4})/.exec(row.serviceName)?.[1];
+  return (
+    <li>
+      <div
+        className="overflow-hidden rounded-2xl border-2 px-5 py-[clamp(0.75rem,2vh,1.25rem)]"
+        style={{ borderColor: accent.background, backgroundColor: `color-mix(in srgb, ${accent.background} 6%, white)` }}
+      >
+        {/* Deadline as a centered banner across the top of the tile, with a live
+            countdown (Tom, 2026-12-08). */}
+        {deal?.endsLabel ? (
+          <div className="-mx-5 -mt-[clamp(0.75rem,2vh,1.25rem)] mb-[clamp(0.5rem,1.6vh,1rem)] border-b border-amber-200 bg-amber-100 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-center text-amber-900">
+            {/* Say what the offer is, then when it ends (Tom, 2026-12-08). */}
+            <p className="text-lg font-bold">{deal.name}: {deal.percentLabel} your {year ? `${year} ` : ""}catch-up</p>
+            <p className="mt-0.5 text-base">
+              Ends {deal.endsLabel}
+              {deal.endsOn ? <> · <OfferCountdown endsOn={deal.endsOn} /></> : null}
+            </p>
+          </div>
+        ) : null}
+        <div>
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                {/* Title opens the service detail modal, like the Included rows (Tom, 2026-12-08). */}
+                <button
+                  type="button"
+                  onClick={onDetails}
+                  className="-mx-2 inline-flex items-center gap-2 rounded-md px-2 py-0.5 text-left text-xl font-bold text-slate-900 transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
+                  <CircleHelp aria-hidden="true" className="h-5 w-5 text-slate-400" />
+                  {title}
+                </button>
+                <p className="mt-0.5 text-base text-slate-600">{row.periodLabel}{math ? ` · ${math.months} ${math.months === 1 ? "month" : "months"}` : ""}</p>
+              </div>
+            </div>
+            <dl className="mt-[clamp(0.5rem,1.6vh,1rem)] space-y-1.5 border-t border-slate-200 pt-[clamp(0.5rem,1.6vh,1rem)] text-base">
+              {math ? (
+                <div className="flex justify-between gap-3 text-slate-700">
+                  <dt>{math.months} months × {fmt(math.monthlyRate)}</dt>
+                  <dd>{fmt(gross)}</dd>
+                </div>
+              ) : null}
+              {deal && gross > net ? (
+                <div className="flex justify-between gap-3 text-emerald-700">
+                  <dt>{deal.name} · {deal.percentLabel}</dt>
+                  <dd>−{fmt(gross - net)}</dd>
+                </div>
+              ) : null}
+              <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold text-slate-900">
+                <dt>Your price</dt>
+                <dd>{fmt(net)}</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected = false, priceSuffix = "", originalPrice, waivedLabel, onDetails }: {
+  row: ServiceRow;
+  /** When set, the ? icon and name are one button that opens the detail modal (Tom, 2026-12-08). */
+  onDetails?: () => void;
   selected?: boolean;
   onToggle?: (checked: boolean) => void;
   showPriceWhenUnselected?: boolean;
@@ -756,14 +963,96 @@ function ServiceLine({ row, selected = true, onToggle, showPriceWhenUnselected =
   const struckPrice = originalPrice ?? row.originalPrice;
   const tagLabel = waivedLabel ?? row.discountTag;
   const showWaivedPrice = struckPrice != null && struckPrice > currentPrice;
+  // Catch-up rows stack: tag above the name, period below it (Tom, 2026-12-08).
+  const stacked = row.cleanupPeriodKey ? /^(.*?) \(([^)]+)\)$/.exec(row.serviceName) : null;
+  if (stacked) {
+    const [, name, period] = stacked;
+    const controls = (
+      <>
+        {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-5 w-5 shrink-0 accent-brandnavy" /> : null}
+        <TooltipIcon row={row} />
+      </>
+    );
+    return (
+      <li>
+        <div className="flex items-start justify-between gap-3">
+          <span className="inline-flex items-start gap-1.5">
+            <span className="inline-flex h-6 items-center gap-1.5">{controls}</span>
+            <span className="leading-6 text-slate-900">{name}</span>
+          </span>
+          <span className={`shrink-0 text-right font-medium leading-6 ${selected ? "text-slate-900" : "text-slate-400"}`}>
+            {selected || showPriceWhenUnselected ? (
+              showWaivedPrice ? (
+                <>
+                  <span className="mr-1.5 text-red-600 line-through">{fmt(struckPrice)}{priceSuffix}</span>
+                  <span className={selected ? "font-bold" : undefined}>{fmt(currentPrice)}{priceSuffix}</span>
+                </>
+              ) : (
+                `${fmt(currentPrice)}${priceSuffix}`
+              )
+            ) : "Not added"}
+          </span>
+        </div>
+        {/* The period gets its own line too, free to run to the end of the row. */}
+        <div className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
+              {onToggle ? <span className="h-5 w-5 shrink-0" /> : null}
+              <span className="inline-flex w-3.5 shrink-0" />
+            </span>
+          <span className="text-sm text-slate-500">{row.periodLabel ?? period}</span>
+        </div>
+        {row.catchUpMath ? (
+          <div className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
+              {onToggle ? <span className="h-5 w-5 shrink-0" /> : null}
+              <span className="inline-flex w-3.5 shrink-0" />
+            </span>
+            <span className="text-sm text-slate-500">
+              {row.catchUpMath.months} {row.catchUpMath.months === 1 ? "month" : "months"} × {fmt(row.catchUpMath.monthlyRate)}/mo = {fmt(row.catchUpMath.months * row.catchUpMath.monthlyRate)}
+            </span>
+          </div>
+        ) : null}
+        {/* The tag goes under the period (Tom, 2026-12-08), on its own line, free to run to the end of the row. */}
+        {tagLabel ? (
+          <div className="mb-6 mt-1 flex items-center gap-1.5">
+            <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
+              {onToggle ? <span className="h-5 w-5 shrink-0" /> : null}
+              <span className="inline-flex w-3.5 shrink-0" />
+            </span>
+            <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span>
+          </div>
+        ) : null}
+      </li>
+    );
+  }
+  const priceText = selected || showPriceWhenUnselected ? `${fmt(currentPrice)}${priceSuffix}` : "Not added";
+  // With onDetails the whole row (all but the checkbox) is one link to the detail modal (Tom, 2026-12-08).
+  if (onDetails) {
+    return (
+      <li className="flex items-center gap-1.5">
+        {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-5 w-5 shrink-0 accent-brandnavy" /> : null}
+        <button
+          type="button"
+          onClick={onDetails}
+          className="group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-1.5 py-1 text-left transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+        >
+          <span className="inline-flex items-center gap-1.5 text-slate-900">
+            <CircleHelp aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
+            {row.serviceName}
+          </span>
+          <span className={`shrink-0 font-medium ${selected ? "text-slate-900" : "text-slate-400"}`}>{priceText}</span>
+        </button>
+      </li>
+    );
+  }
   return (
     <li>
       <div className="flex justify-between gap-3">
         <span className="inline-flex items-center gap-1.5">
-          {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-4 w-4 shrink-0 accent-brandnavy" /> : null}
+          {onToggle ? <input type="checkbox" checked={selected} onChange={(e) => onToggle(e.target.checked)} aria-label={`${selected ? "Remove" : "Add"} ${row.serviceName}`} className="h-5 w-5 shrink-0 accent-brandnavy" /> : null}
           <TooltipIcon row={row} />
           <span className="text-slate-900">{row.serviceName}</span>
-          {tagLabel ? <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span> : null}
+          {tagLabel ? <span className="shrink-0 rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-800">{tagLabel}</span> : null}
           {row.platformTag && !row.cleanupPeriodKey ? <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brandnavy">{row.platformTag}</span> : null}
         </span>
         <span className={`shrink-0 text-right font-medium ${selected ? "text-slate-900" : "text-slate-400"}`}>
@@ -992,7 +1281,7 @@ function OfferProposalPreviewView({
   const brandDarkForeground = readableForegroundColor(brandDark);
   const tierColors: Record<OptionId, TierColor> = {
     grow: { background: GROW_TIER_COLOR, foreground: readableForegroundColor(GROW_TIER_COLOR) },
-    improve: { background: brandDark, foreground: brandDarkForeground },
+    improve: { background: IMPROVE_TIER_COLOR, foreground: readableForegroundColor(IMPROVE_TIER_COLOR) },
     maintain: { background: MAINTAIN_TIER_COLOR, foreground: readableForegroundColor(MAINTAIN_TIER_COLOR) },
   };
   const actionColor = accentColor;
@@ -1020,12 +1309,6 @@ function OfferProposalPreviewView({
     "--action-primary-background": lightSurfaceInk,
     "--action-primary-foreground": readableForegroundColor(lightSurfaceInk),
     "--action-primary-border": lightSurfaceInk,
-  } as React.CSSProperties;
-  const stepperSecondaryVariables = {
-    "--action-secondary-background": `color-mix(in srgb, ${lightSurfaceInk} 10%, white)`,
-    "--action-secondary-hover-background": `color-mix(in srgb, ${lightSurfaceInk} 16%, white)`,
-    "--action-secondary-foreground": lightSurfaceInk,
-    "--action-secondary-border": `color-mix(in srgb, ${lightSurfaceInk} 36%, white)`,
   } as React.CSSProperties;
   const logoUrl =
     proposalMode === "dark"
@@ -1082,6 +1365,14 @@ function OfferProposalPreviewView({
     }
     window.scrollTo(0, 0);
   }, [startsSigned, stepStorageKey]);
+  // Every step change opens at the top of the page, never where the last step was scrolled
+  // (Tom, 2026-12-08: Continue to agreement landed at the bottom).
+  const previousStepRef = useRef(step);
+  useEffect(() => {
+    if (previousStepRef.current === step) return;
+    previousStepRef.current = step;
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [step]);
   useEffect(() => {
     if (!stepStorageKey) return;
     try {
@@ -1096,6 +1387,37 @@ function OfferProposalPreviewView({
   // While a tab tap is sliding the cards, ignore the cards passed on the way.
   const packageScrollTargetRef = useRef<{ id: OptionId; until: number } | null>(null);
   const [activePackageId, setActivePackageId] = useState<OptionId>(optionMeta[0].id);
+  // Services step in three stages (Tom, 2026-12-08): choose a plan, then pick
+  // one-time add-ons, then see the total and select. Each stage can go back.
+  // Object state (never a bare null initial): the staff-preview tests count useState(null) calls.
+  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "total"; planId: OptionId | null; catchUpAnswer?: "yes" | "no"; choosing?: boolean; choiceCount?: number; addOnsContinuing?: boolean; finalizing?: boolean; addOnsConfirmed?: boolean }>({ stage: "plan", planId: null });
+  const [stageSlots, setStageSlots] = useState<{ catchUp: HTMLDivElement | null; addOns: HTMLDivElement | null; total: HTMLDivElement | null }>({ catchUp: null, addOns: null, total: null });
+  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer, choosing: choosingPlan, choiceCount = 0, addOnsContinuing, finalizing, addOnsConfirmed } = servicesFlow;
+  const { catchUp: catchUpSlot, addOns: addOnsSlot, total: totalSlot } = stageSlots;
+  const stageScrollPendingRef = useRef(false);
+  // Stable ref callbacks: inline ones re-run every render and loop on setState.
+  const catchUpSlotRef = useCallback((el: HTMLDivElement | null) => {
+    setStageSlots((previous) => (previous.catchUp === el ? previous : { ...previous, catchUp: el }));
+  }, []);
+  const addOnsSlotRef = useCallback((el: HTMLDivElement | null) => {
+    setStageSlots((previous) => (previous.addOns === el ? previous : { ...previous, addOns: el }));
+  }, []);
+  const totalSlotRef = useCallback((el: HTMLDivElement | null) => {
+    setStageSlots((previous) => (previous.total === el ? previous : { ...previous, total: el }));
+  }, []);
+  function goToServicesStage(stage: "plan" | "catchup" | "addons" | "total", planId?: OptionId) {
+    setServicesFlow((previous) => ({ ...previous, stage, planId: planId ?? previous.planId }));
+    stageScrollPendingRef.current = true;
+  }
+  useEffect(() => {
+    if (!stageScrollPendingRef.current) return;
+    stageScrollPendingRef.current = false;
+    const target = servicesStage === "catchup" ? catchUpSlot
+      : servicesStage === "addons" ? addOnsSlot
+        : servicesStage === "total" ? totalSlot
+          : packageCarouselRef.current;
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [servicesStage, chosenPlanId, catchUpSlot, addOnsSlot, totalSlot]);
   const trackEvent = useProposalTracking({
     enabled: live && livePublic && !isSimulation && !embedded,
     token: proposalToken,
@@ -1107,6 +1429,9 @@ function OfferProposalPreviewView({
   const [streamSdkReady, setStreamSdkReady] = useState(false);
   const [hasTwelveMonthAgreement, setHasTwelveMonthAgreement] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  // Service detail modal for Included rows (Tom, 2026-12-08). Undefined initial on
+  // purpose: the staff-preview tests count useState(null) and useState(false) calls.
+  const [serviceDetail, setServiceDetail] = useState<{ name: string; description: string } | undefined>(undefined);
   const [cleanupSelections, setCleanupSelections] = useState<Record<string, boolean>>({});
   const [storedAdditionalOptionSelections, setAdditionalOptionSelections] = useState<Record<OptionId, Record<string, boolean>>>({ grow: {}, improve: {}, maintain: {} });
 
@@ -1123,6 +1448,9 @@ function OfferProposalPreviewView({
   const [signSubmitting, setSignSubmitting] = useState(false);
   const [signError, setSignError] = useState<string | null>(null);
   const [paymentClientSecret, setPaymentClientSecret] = useState<string | null>(null);
+  // Why the payment form could not start, shown instead of waiting forever (Tom, 2026-12-08).
+  // Undefined initial on purpose: the staff-preview tests count useState(null) calls.
+  const [paymentSetupError, setPaymentSetupError] = useState<string | undefined>(undefined);
   const [paymentWaived, setPaymentWaived] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<"succeeded" | "processing" | null>(null);
   const [checkoutSummary, setCheckoutSummary] = useState<CheckoutSummary | null>(null);
@@ -1263,7 +1591,11 @@ function OfferProposalPreviewView({
             if (result.onboardingFeeStatus === "WAIVED") setPaymentWaived(true);
           } else {
             fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: proposalHeaders(proposalToken) })
-              .then((r) => r.json())
+              .then(async (r) => {
+                const body = await r.json().catch(() => null) as { error?: string; clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean } | null;
+                if (!r.ok) throw new Error(body?.error ?? "We couldn't start the payment form.");
+                return body ?? {};
+              })
               .then((pr: { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean }) => {
                 if (pr.processing) {
                   setPaymentStatus("processing");
@@ -1276,7 +1608,9 @@ function OfferProposalPreviewView({
                   setPaymentClientSecret(pr.clientSecret);
                 }
               })
-              .catch(() => {});
+              .catch((error: unknown) => {
+                setPaymentSetupError(error instanceof Error ? error.message : "We couldn't start the payment form.");
+              });
           }
         }
       })
@@ -1353,6 +1687,13 @@ function OfferProposalPreviewView({
 
       setSelectedOptionId(id);
       if (result?.checkout) setCheckoutSummary(result.checkout);
+      // The server now holds the latest choices, so drop this browser's copy.
+      choicesTouchedRef.current = false;
+      try {
+        if (proposalToken) window.localStorage.removeItem(`proposal-choices:${proposalToken}`);
+      } catch {
+        // Storage blocked: nothing to clear.
+      }
       setStep(2);
     } catch (error) {
       setSelectionError(
@@ -1567,6 +1908,112 @@ function OfferProposalPreviewView({
 
   const cleanupKey = (optionId: OptionId, periodKey: string) => `${optionId}:${periodKey}`;
   const cleanupIsSelected = (optionId: OptionId, periodKey: string) => cleanupSelections[cleanupKey(optionId, periodKey)] !== false;
+  // Switching plans in the staged flow carries the catch-up answer and ticked add-ons
+  // to the new plan (Tom, 2026-12-08: a 1099 ticked on Maintain vanished on Improve).
+  // Choices stay chosen until another option is picked or the same one is clicked again
+  // (Tom, 2026-12-08). Clicking the chosen plan again clears the plan and its answers.
+  function choosePlan(planId: OptionId, firstStage: "catchup" | "addons") {
+    choicesTouchedRef.current = true;
+    const from = chosenPlanId;
+    if (from === planId) {
+      setServicesFlow((previous) => ({ ...previous, stage: "plan", planId: null, catchUpAnswer: undefined, addOnsConfirmed: false }));
+      return;
+    }
+    if (from && from !== planId) {
+      setAdditionalOptionSelections((previous) => ({ ...previous, [planId]: { ...previous[from] } }));
+      setCleanupSelections((previous) => {
+        const next = { ...previous };
+        for (const period of cleanupPeriods) {
+          const periodKey = `${period.year}-${period.startMonth}-${period.endMonth}`;
+          next[cleanupKey(planId, periodKey)] = previous[cleanupKey(from, periodKey)] !== false;
+        }
+        return next;
+      });
+    }
+    // Mark the plan, let its button pulse with a check, then move on after a beat (Tom, 2026-12-08).
+    setServicesFlow((previous) => ({ ...previous, planId, addOnsConfirmed: false, choosing: true, choiceCount: (previous.choiceCount ?? 0) + 1 }));
+    window.setTimeout(() => {
+      setServicesFlow((previous) => ({ ...previous, choosing: false }));
+      goToServicesStage(firstStage, planId);
+    }, 1200);
+  }
+
+  // Keep the client's choices (Tom, 2026-12-08). Before they continue to the agreement the
+  // choices live in this browser; once saved, the server copy wins on any computer.
+  const choicesStorageKey = !embedded && proposalToken ? `proposal-choices:${proposalToken}` : null;
+  const choicesRestoredRef = useRef(false);
+  // True once the client changes a choice in this browser since the last save. Only then is
+  // the local copy written, and a local copy wins over the server's on reload; saving clears it.
+  const choicesTouchedRef = useRef(false);
+  useEffect(() => {
+    if (!choicesStorageKey || choicesRestoredRef.current) return;
+    choicesRestoredRef.current = true;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(choicesStorageKey) ?? "null") as {
+        planId?: OptionId | null; catchUpAnswer?: "yes" | "no"; addOnsConfirmed?: boolean;
+        cleanup?: Record<string, boolean>; addOns?: Record<OptionId, Record<string, boolean>>; annual?: boolean;
+      } | null;
+      // Any local copy (even "no plan chosen") is newer than the server's.
+      if (saved) choicesTouchedRef.current = true;
+      if (saved?.planId) {
+        // Browser storage only exists after hydration, so the saved choices are applied here.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setCleanupSelections(saved.cleanup ?? {});
+        if (saved.addOns) setAdditionalOptionSelections(saved.addOns);
+        if (typeof saved.annual === "boolean") setHasTwelveMonthAgreement(saved.annual);
+        setServicesFlow((previous) => ({ ...previous, planId: saved.planId ?? null, catchUpAnswer: saved.catchUpAnswer, addOnsConfirmed: saved.addOnsConfirmed === true }));
+      }
+    } catch {
+      // Storage blocked or unreadable: start fresh.
+    }
+    if (!engagementId) return;
+    fetch(`/api/proposal/${engagementId}/agreement`, { headers: proposalHeaders(proposalToken) })
+      .then((r) => r.json())
+      .then((result: { checkout?: CheckoutSummary }) => {
+        const checkout = result.checkout;
+        // Newer choices made in this browser win over the saved selection.
+        if (!checkout || typeof checkout.amountDueNow !== "number" || choicesTouchedRef.current) return;
+        const tier = checkout.tier;
+        const periodKeys = cleanupPeriods.map((period) => `${period.year}-${period.startMonth}-${period.endMonth}`);
+        setCheckoutSummary(checkout);
+        setSelectedOptionId(tier);
+        setHasTwelveMonthAgreement(checkout.hasTwelveMonthAgreement === true);
+        setCleanupSelections((previous) => ({
+          ...previous,
+          ...Object.fromEntries(periodKeys.map((key) => [cleanupKey(tier, key), checkout.selectedCleanupPeriodKeys.includes(key)])),
+        }));
+        setAdditionalOptionSelections((previous) => ({
+          ...previous,
+          [tier]: Object.fromEntries(checkout.selectedAdditionalOptionIds.map((optionId) => [optionId, true])),
+        }));
+        setServicesFlow((previous) => ({
+          ...previous,
+          planId: tier,
+          catchUpAnswer: periodKeys.length ? (checkout.selectedCleanupPeriodKeys.length ? "yes" : "no") : undefined,
+          addOnsConfirmed: true,
+        }));
+      })
+      .catch(() => {
+        // No saved selection reachable: keep what this browser had.
+      });
+    // Runs once per page (guarded by the ref); later renders must not re-restore.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [choicesStorageKey, engagementId]);
+  useEffect(() => {
+    if (!choicesStorageKey || !choicesRestoredRef.current || !choicesTouchedRef.current) return;
+    try {
+      window.localStorage.setItem(choicesStorageKey, JSON.stringify({
+        planId: chosenPlanId,
+        catchUpAnswer,
+        addOnsConfirmed: addOnsConfirmed === true,
+        cleanup: cleanupSelections,
+        addOns: storedAdditionalOptionSelections,
+        annual: hasTwelveMonthAgreement,
+      }));
+    } catch {
+      // Storage blocked: choices last for this visit only.
+    }
+  }, [choicesStorageKey, chosenPlanId, catchUpAnswer, addOnsConfirmed, cleanupSelections, storedAdditionalOptionSelections, hasTwelveMonthAgreement]);
 
   const addOns = proposalServiceAddOns({
     ...assessment,
@@ -1766,11 +2213,11 @@ function OfferProposalPreviewView({
     : stagedPayment && hasCleanup && cleanupPaidAtSigning && monthlyAlongsideCleanup
       ? (hasTwelveMonthAgreement ? "Onboarding + Catch-up + 12 Months" : "Onboarding + Catch-up + First Month")
     : stagedPayment && hasCleanup && cleanupPaidAtSigning
-      ? "Onboarding + Discovery + Catch-up"
+      ? "Onboarding + Catch-up"
     : stagedPayment && hasCleanup && monthlyAlongsideCleanup
-      ? (hasTwelveMonthAgreement ? "Onboarding + Discovery + 12 Months" : "Onboarding + Discovery + First Month")
+      ? (hasTwelveMonthAgreement ? "Onboarding + 12 Months" : "Onboarding + First Month")
     : stagedPayment && hasCleanup
-      ? "Onboarding + Discovery"
+      ? "Onboarding"
     : selectedCleanupTotal > 0 && chargeOnboarding > 0
       ? "Cleanup + Onboarding"
       : selectedCleanupTotal > 0
@@ -1802,12 +2249,6 @@ function OfferProposalPreviewView({
     : chargeIsFirstMonth
       ? `Prepays your first month. ${serviceStartSentence ?? "We confirm your service start date during onboarding."}`
       : "Covers onboarding, document collection, and discovery. Earned upon signing and non-refundable.";
-  const clientSteps = [
-    "Cover",
-    "Services",
-    "Agreement",
-    "Payment",
-  ] as const;
   const agreementTitle =
     agreementTemplate?.name
     ?? assessment.agreementTemplateName
@@ -1955,7 +2396,10 @@ function OfferProposalPreviewView({
   // Due-today per package, filled in as the cards render; read by the mobile bottom bar.
   const mobileDueToday: Partial<Record<OptionId, number>> = {};
   // The checkout bar carries the one Select button; the cards' own buttons show only when it is absent (embedded preview, after payment).
-  const showMobileSelectBar = !embedded && paymentStatus !== "succeeded";
+  // The live client page uses the staged flow; the builder preview and paid
+  // proposals keep the all-in-one cards.
+  const stagedServices = !embedded && paymentStatus !== "succeeded";
+  const showMobileSelectBar = !embedded && paymentStatus !== "succeeded" && !stagedServices;
 
   return (
     <main
@@ -1989,46 +2433,18 @@ function OfferProposalPreviewView({
 
       <section className={`relative z-10 mx-auto flex max-w-[1180px] flex-col gap-6 ${embedded ? "" : "min-h-[calc(100vh-3rem)]"}`}>
 
-        {/* Nav bar — always a white floating bar, even under dark themes */}
-        <nav
-          aria-label="Proposal navigation"
-          data-theme="light"
-          data-appearance="standard"
-          className="rounded-2xl border border-slate-200 bg-white px-3 py-4 shadow-sm sm:px-5"
-        >
-          {/* On a phone the side spacers are dropped, Back shows as an icon, and the connecting lines stretch to fit. */}
-          <div className="flex items-center gap-2 sm:grid sm:grid-cols-[auto_1fr_auto] sm:gap-4">
-            {step === 0 ? <span className="hidden w-[74px] sm:block" /> : (
-              <button
-                type="button"
-                aria-label="Back"
-                onClick={() => setStep((s) => Math.max(0, s - 1))}
-                className="ui-action-secondary inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition sm:px-5"
-                style={stepperSecondaryVariables}
-              >
-                <ChevronLeft strokeWidth={3} className="h-4 w-4" />
-                <span className="hidden sm:inline">Back</span>
-              </button>
-            )}
-            <ol className="flex min-w-0 flex-1 items-start sm:justify-center">
-              {clientSteps.map((label, index) => (
-                <li key={label} className={`flex items-start ${index > 0 ? "flex-1 sm:flex-none" : "shrink-0"}`}>
-                  {index > 0 && <span className="mt-4 h-0.5 min-w-1 flex-1 sm:w-10 sm:flex-none" style={{ backgroundColor: index <= step ? brandDark : "#cbd5e1" }} />}
-                  <div className="w-14 shrink-0 text-center sm:w-20">
-                    <span
-                      className={`mx-auto grid h-8 w-8 place-items-center rounded-full border text-sm font-bold ${index <= step ? "" : "border-slate-300 bg-white text-slate-500"}`}
-                      style={index <= step ? { backgroundColor: lightSurfaceInk, borderColor: lightSurfaceInk, color: readableForegroundColor(lightSurfaceInk) } : undefined}
-                    >
-                      {index < step ? "✓" : index + 1}
-                    </span>
-                    <span className="mt-1 block text-[11px] text-slate-500 sm:text-xs">{label}</span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <span className="hidden w-[74px] sm:block" />
-          </div>
-        </nav>
+        {/* No stepper (Tom, 2026-12-08): a plain "Go back" link; the plans step puts it on its heading line. */}
+        {step > 2 ? (
+          <button
+            type="button"
+            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            className="inline-flex items-center gap-1.5 self-start text-base font-semibold underline-offset-4 transition hover:underline"
+            style={{ color: inkColor }}
+          >
+            <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+            Go back
+          </button>
+        ) : null}
 
         {isTestProposal ? (
           <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-950 shadow-sm">
@@ -2039,7 +2455,7 @@ function OfferProposalPreviewView({
         <article className="space-y-8 bg-transparent">
 
           {/* Header (cover + deposit only) */}
-          {(step === 0 || step === 2) ? (
+          {step === 0 ? (
             <header className="relative flex flex-wrap items-center justify-between gap-4">
               {editMode && onEdit ? (
                 <PreviewEditButton
@@ -2198,7 +2614,7 @@ function OfferProposalPreviewView({
 
           {/* Step 1 — Services */}
           {step === 1 && (
-            <div className={`relative ${embedded ? "" : "pb-40"}`}>
+            <div className={`relative ${embedded ? "" : "pb-40 lg:pb-12"}`}>
               {editMode && onEdit ? (
                 <PreviewEditButton
                   label="Edit package services and options"
@@ -2206,14 +2622,20 @@ function OfferProposalPreviewView({
                   className="absolute right-0 top-0 z-20"
                 />
               ) : null}
-              <div className="mb-5 text-center">
-                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl" style={{ color: inkColor }}>Select your services</h1>
+              {/* "Go back" sits on the heading's line, at the left (Tom, 2026-12-08). */}
+              <div className="relative mb-[clamp(0.75rem,2vh,1.25rem)] text-center">
+                <button
+                  type="button"
+                  onClick={() => setStep(0)}
+                  className="absolute left-0 top-1/2 inline-flex -translate-y-1/2 items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                  style={{ color: inkColor }}
+                >
+                  <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                  Go back
+                </button>
+                <h1 className="px-24 text-[clamp(1.5rem,4.2vh,1.875rem)] font-bold leading-[1.2] tracking-tight" style={{ color: inkColor }}>Choose your plan</h1>
               </div>
-              {urgencyOffer.active ? (
-                <div className="mx-auto mb-8 max-w-3xl">
-                  <ProposalUrgencyBanner offer={urgencyOffer} accentColor={actionColor} inkColor={inkColor} />
-                </div>
-              ) : null}
+              {/* No limited-time banner above the packages (Tom, 2026-12-08); the cover note and the agreement step keep theirs. */}
               {selectionError ? (
                 <p role="alert" className="mx-auto mb-6 max-w-3xl text-center text-sm font-semibold text-rose-700">
                   {selectionError}
@@ -2221,7 +2643,7 @@ function OfferProposalPreviewView({
               ) : null}
 
               {/* Billing: two tabs (all screen sizes) */}
-              <div className="relative mx-auto mb-3 max-w-2xl">
+              <div className="relative mx-auto mb-[clamp(0.5rem,1.6vh,0.75rem)] max-w-2xl">
                 {editMode && onEdit ? (
                   <PreviewEditButton
                     label="Edit annual pricing discount"
@@ -2229,7 +2651,7 @@ function OfferProposalPreviewView({
                     className="absolute -right-10 top-1/2 z-20 -translate-y-1/2"
                   />
                 ) : null}
-                <div role="tablist" aria-label="Billing" className="grid grid-cols-2 rounded-2xl bg-slate-100 p-1 text-sm font-bold">
+                <div role="tablist" aria-label="Billing" className="grid grid-cols-2 rounded-2xl bg-slate-100 p-1 text-base font-bold">
                   {([false, true] as const).map((annual) => {
                     const active = hasTwelveMonthAgreement === annual;
                     return (
@@ -2238,11 +2660,28 @@ function OfferProposalPreviewView({
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        onClick={() => setHasTwelveMonthAgreement(annual)}
-                        className={`rounded-xl px-3 py-2.5 transition ${active ? "bg-white shadow-sm" : "text-slate-500"}`}
-                        style={active ? { color: inkColor } : undefined}
+                        onClick={() => {
+                          choicesTouchedRef.current = true;
+                          setHasTwelveMonthAgreement(annual);
+                        }}
+                        // Annual is green so the saving stands out (Tom, 2026-12-08).
+                        className={`rounded-xl px-3 py-[clamp(0.375rem,1.2vh,0.625rem)] transition ${
+                          annual
+                            ? (active ? "bg-emerald-600 text-white shadow-sm" : "text-emerald-700 hover:bg-emerald-50")
+                            : (active ? "bg-white shadow-sm" : "text-slate-500")
+                        }`}
+                        style={active && !annual ? { color: inkColor } : undefined}
                       >
-                        {annual ? (annualSavingsPercent > 0 ? `Annual · Save ${annualSavingsPercent}%` : "Annual") : "Month-to-month"}
+                        {annual ? (
+                          <span className="inline-flex items-center justify-center gap-2">
+                            Annual
+                            {annualSavingsPercent > 0 ? (
+                              <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${active ? "bg-white text-emerald-700" : "bg-emerald-600 text-white"}`}>
+                                Save {annualSavingsPercent}%
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : "Month-to-month"}
                       </button>
                     );
                   })}
@@ -2250,14 +2689,16 @@ function OfferProposalPreviewView({
               </div>
 
               {/* Mobile package tabs above the cards; a slim copy also rides in the bottom bar */}
-              <MobilePackageTabs className="mx-auto mb-4 max-w-2xl" options={options} activeId={activePackageId} discountMultiplier={recurringDiscountMultiplier}
+              <MobilePackageTabs className="mx-auto mb-4 max-w-2xl lg:hidden" options={options} activeId={activePackageId} discountMultiplier={recurringDiscountMultiplier}
                 tierColors={tierColors} inkColor={inkColor} onSelect={showPackage} />
 
-              {/* Package cards: one in view at a time, swipeable, driven by the package tabs */}
+              {/* Package cards: one in view at a time, swipeable, driven by the package tabs.
+                  Desktop shows all three side by side (Tom, 2026-12-08: tabs went unnoticed), breaking
+                  out of the 1180px page column to the full window width less a 2rem gutter. */}
               <div
                 ref={packageCarouselRef}
                 onScroll={syncActivePackageFromSwipe}
-                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-2 [scrollbar-width:none]">
+                className="relative mx-auto flex max-w-2xl scroll-mt-4 snap-x snap-mandatory items-start gap-4 overflow-x-auto px-1 pb-6 pt-1 [scrollbar-width:none] lg:mx-[calc(50%-50vw+2rem)] lg:grid lg:max-w-none lg:grid-cols-3 lg:gap-6 lg:items-stretch lg:overflow-visible lg:snap-none">
                 {optionMeta.map(({ id, serviceLevel }) => {
                   const option = options[id];
                   const selected = selectedOptionId === id;
@@ -2327,34 +2768,37 @@ function OfferProposalPreviewView({
                     .map((row, index) => ({ row, index }))
                     .sort((a, b) => includedRank(a.row) - includedRank(b.row) || a.index - b.index)
                     .map(({ row }) => row);
+                  // Each Included row is a button: hover highlights it, click opens a modal
+                  // describing the service (Tom, 2026-12-08).
                   const renderIncludedRow = (row: (typeof allIncludedRows)[number], emphasized: boolean) => (
-                    <li key={row.id} className={`flex justify-between gap-3 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600"}`}>
-                      <span className="inline-flex items-start gap-1.5">
-                        <span className="group relative inline-flex shrink-0">
-                          <button type="button" aria-label={`More information about ${row.serviceName}`} className={`ui-focus-ring rounded-full hover:text-brandnavy focus:outline-none ${emphasized ? "text-emerald-600" : "text-slate-400"}`}><CircleHelp className="h-3.5 w-3.5" /></button>
-                          <span role="tooltip" className="ui-tooltip pointer-events-none absolute bottom-full left-0 z-20 mb-2 hidden w-64 rounded-lg px-3 py-2 text-left text-xs font-normal leading-5 shadow-lg group-hover:block group-focus-within:block">{getTooltip(row)}</span>
-                        </span>
+                    <li key={row.id}>
+                      <button
+                        type="button"
+                        onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
+                        className={`-mx-2 flex w-[calc(100%+1rem)] items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${emphasized ? "font-semibold text-emerald-700" : "text-slate-600"}`}
+                      >
+                        <CircleHelp aria-hidden="true" className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${emphasized ? "text-emerald-600" : "text-slate-400"}`} />
                         <span>
                           {serviceLevelTitle(row.serviceName)}
                           {/* Support levels carry their time promise inline, e.g. "White-Glove Concierge · 24/7". */}
                           {SERVICE_LEVEL_COPY[row.serviceName] ? <> · <strong className="font-bold">{SERVICE_LEVEL_COPY[row.serviceName].emphasis}</strong></> : null}
                         </span>
-                        {row.platformTag ? <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{row.platformTag}</span> : null}
-                      </span>
+                      </button>
                     </li>
                   );
                   const supportRows = [...option.recurringRows, ...option.oneTimeRows.filter((row) => row.price === 0)]
                     .filter((row) => row.serviceName.endsWith("Client Support"));
 
                   return (
-                    <section key={id} ref={(el) => { packageCardRefs.current[id] = el; }} data-track-package={id} data-track-position={optionMeta.findIndex((meta) => meta.id === id)} className="w-full shrink-0 snap-start overflow-hidden rounded-xl border border-t-4 bg-white shadow-sm transition-colors" style={{ borderColor: selected ? brandDark : "#e2e8f0", borderTopColor: tierColors[id].background }}>
+                    <section key={id} ref={(el) => { packageCardRefs.current[id] = el; }} data-track-package={id} data-track-position={optionMeta.findIndex((meta) => meta.id === id)} className="w-full shrink-0 snap-start overflow-hidden rounded-xl bg-white transition-shadow lg:flex lg:flex-col" style={{ boxShadow: selected ? `0 0 0 2px ${brandDark}, ${PACKAGE_CARD_SHADOW}` : PACKAGE_CARD_SHADOW }}>
                       {/* Card header + service level (one grid row so the cards stay aligned) */}
                       <div>
-                        <div className="p-5">
+                        {/* Header in the package color (Tom, 2026-12-08). */}
+                        <div className="px-5 py-[clamp(0.75rem,2vh,1.25rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
                         <div className="flex items-start justify-between gap-4">
                           <div>
                             <div className="flex items-center gap-2">
-                              <h2 className="text-2xl font-bold" style={{ color: inkColor }}>{option.name}</h2>
+                              <h2 className="text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold">{option.name}</h2>
                               {editMode && onEdit ? (
                                 <PreviewEditButton
                                   label={`Edit ${option.name} package name and services`}
@@ -2367,6 +2811,12 @@ function OfferProposalPreviewView({
                             </button>
                           </div>
                           <div className="flex items-start gap-2">
+                            {/* Monthly price beside the package name (Tom, 2026-12-08): the card's own
+                                monthly total, so checked monthly add-ons count. */}
+                            <p className="text-right text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold">
+                              {fmt(recurringTotal)}
+                              <span className="text-sm font-medium opacity-80">/mo</span>
+                            </p>
                             {editMode && onEdit ? (
                               <PreviewEditButton
                                 label={`Edit ${option.name} pricing`}
@@ -2377,8 +2827,7 @@ function OfferProposalPreviewView({
                         </div>
                         </div>
                         <section className="border-t border-slate-200">
-                          <div className="space-y-3 px-5 py-4">
-                            <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Service level</p>
+                          <div className="space-y-[clamp(0.375rem,1.2vh,0.75rem)] px-5 py-[clamp(0.5rem,1.8vh,1rem)]">
                             {supportRows.length > 0 ? supportRows.map((row) => (
                               <div key={row.id} aria-label={`${option.name} support level`} className="pl-3">
                                 <p className="flex items-center gap-2 text-base font-semibold text-slate-900">
@@ -2388,26 +2837,37 @@ function OfferProposalPreviewView({
                                   {SERVICE_LEVEL_COPY[row.serviceName]?.title ?? row.serviceName}
                                 </p>
                                 {/* Only real copy earns this space; the tooltip fallback is filler. */}
-                                {(SERVICE_LEVEL_COPY[row.serviceName]?.meaning ?? row.note) ? <p className="mt-1 text-sm leading-6 text-slate-600">{(() => {
+                                {(SERVICE_LEVEL_COPY[row.serviceName]?.meaning ?? row.note) ? <p className="mt-1 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.5] text-slate-700">{(() => {
                                   const copy = SERVICE_LEVEL_COPY[row.serviceName];
                                   const parts = copy ? splitServiceLevelMeaning(copy.meaning, copy.emphasis) : null;
                                   return parts ? <>{parts.before}<strong className="font-bold text-slate-800">{parts.emphasis}</strong>{parts.after}</> : (copy?.meaning ?? row.note);
                                 })()}</p> : null}
+                                {/* Response promise, not a guarantee: no remedy to define (Tom, 2026-12-08). */}
+                                {SERVICE_LEVEL_COPY[row.serviceName] ? (
+                                  <p className="mt-[clamp(0.25rem,1vh,0.5rem)] inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-[clamp(0.25rem,0.8vh,0.375rem)] text-base text-emerald-900">
+                                    <ShieldCheck aria-hidden="true" className="h-5 w-5 shrink-0 text-emerald-700" />
+                                    <span><span className="font-semibold">Our response promise:</span> {SERVICE_LEVEL_COPY[row.serviceName].emphasis}</span>
+                                  </p>
+                                ) : null}
                               </div>
                             )) : <p className="text-sm font-semibold text-slate-900">{serviceLevel}</p>}
                           </div>
                         </section>
                       </div>
 
+                      {/* Required, one-time and monthly add-ons in one bordered group, like Included (Tom, 2026-12-08).
+                          The staged flow leaves all of it to steps 2 and 3, so the plan cards skip it. */}
+                      {!stagedServices ? (
+                      <div className="mx-3 mt-3 overflow-hidden rounded-lg border-2 border-slate-300">
                       {/* One-time services */}
-                      <section className="border-t border-slate-200 bg-slate-100">
+                      <section className="bg-slate-100">
                         <div className="px-5 py-4">
-                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started · one time</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
-                          {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
-                          {optionalCleanup.length || optionalOneTimeRows.length ? (
+                          {requiredOnboard.length || requiredAddOnRows.length || desktopMigrationPlanLine ? <div><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Required to get started · one time</p><ul className="mt-2 space-y-3 pl-3 text-base text-slate-700">{requiredOnboard.map((row) => <ServiceLine key={row.id} row={{ ...row, serviceName: "Onboarding", note: schedule.hasCleanup ? (cleanupPaidAtSigning ? "Account access, document collection, and discovery to confirm the cleanup schedule." : "Account access, document collection, and discovery to confirm the cleanup scope and estimate. Cleanup work is approved separately afterward.") : "Account access, document collection, and setup for ongoing bookkeeping." }} originalPrice={assessment.showOriginalOneTimePrices !== false && isOnboarding(row) && originalOnboardingFee > row.price ? originalOnboardingFee : undefined} waivedLabel={onboardingWaived && isOnboarding(row) ? "Waived" : undefined} />)}{requiredAddOnRows.map((row) => <ServiceLine key={row.id} row={{ ...row, id: `${id}-${row.id}` }} priceSuffix={row.billEvery ? "/mo" : undefined} />)}{desktopMigrationPlanLine ? <ServiceLine key={`${id}-desktop-migration`} row={{ id: "desktop-migration", serviceName: desktopMigrationPlanLine.name, billStart: "On Acceptance", billEnd: "-", invoiceType: "Automatic", priceType: "Fixed", quantity: 1, price: desktopMigrationPlanLine.price, required: true }} /> : null}</ul></div> : null}
+                          {additionalSetup.length ? <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-slate-700">Additional setup</p><ul className="mt-2 space-y-3 pl-3 text-base text-slate-700">{additionalSetup.map((row) => <ServiceLine key={row.id} row={row} />)}</ul></div> : null}
+                          {!stagedServices && (optionalCleanup.length || optionalOneTimeRows.length) ? (
                             <div className="-mx-5 -mb-4 mt-5 border-t border-slate-200 bg-white px-5 pb-4 pt-5">
                               <p className="text-xs font-bold uppercase tracking-wide text-slate-700">One-time add-ons</p>
-                              <ul className="mt-2 space-y-2 pl-3 text-sm text-slate-600">
+                              <ul className="mt-2 space-y-3 pl-3 text-base text-slate-700">
                                 {optionalCleanup.map((row) => <ServiceLine key={row.id} row={row} selected={cleanupIsSelected(id, row.cleanupPeriodKey!)} onToggle={(checked) => setCleanupSelections((prev) => ({ ...prev, [cleanupKey(id, row.cleanupPeriodKey!)]: checked }))} showPriceWhenUnselected />)}
                                 {optionalOneTimeRows.map((row) => (
                                   <ServiceLine
@@ -2428,11 +2888,11 @@ function OfferProposalPreviewView({
                         </div>
                       </section>
 
-                      {optionalMonthlyRows.length > 0 ? (
+                      {!stagedServices && optionalMonthlyRows.length > 0 ? (
                         <section className="border-t border-slate-200 bg-slate-100">
                           <div className="px-5 py-4">
-                            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
-                            <ul className="space-y-2 pl-3 text-sm text-slate-600">
+                            <p className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">Monthly add-ons</p>
+                            <ul className="space-y-3 pl-3 text-base text-slate-700">
                               {optionalMonthlyRows.map((row) => (
                                 <ServiceLine
                                   key={row.id}
@@ -2449,21 +2909,48 @@ function OfferProposalPreviewView({
                             </ul>
                           </div>
                         </section>
-                      ) : <div />}
+                      ) : null}
+                      </div>
+                      ) : null}
 
                       {/* All included services */}
-                      <section className="mx-3 my-3 overflow-hidden rounded-lg border-2 border-emerald-800">
-                        <p className="bg-emerald-100 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
-                        <ul className="space-y-2 pl-8 pr-5 pt-4 pb-3 text-sm text-slate-600">
+                      <section className="mx-3 my-[clamp(0.5rem,1.4vh,0.75rem)] overflow-hidden rounded-lg border-2 border-emerald-800 lg:flex-1">
+                        <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Included with this package</p>
+                        {/* Every item, as before (Tom, 2026-12-08); type and spacing are fluid on the
+                            window height with a 14px floor, so short laptops still fit. */}
+                        <ul className="space-y-[clamp(0rem,0.5vh,0.5rem)] pl-8 pr-5 pt-[clamp(0.375rem,1.4vh,1rem)] pb-[clamp(0.375rem,1.2vh,0.75rem)] text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.3] text-slate-700">
                           {allIncludedRows.map((row) => renderIncludedRow(row, newAtThisTier.has(row.id)))}
                         </ul>
                       </section>
 
-                      {/* Pricing summary */}
+                      {stagedServices ? (
+                        <div className="border-t border-slate-200 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
+                          <button
+                            key={chosenPlanId === id && choosingPlan ? `pulse-${choiceCount}` : "idle"}
+                            type="button"
+                            disabled={choosingPlan}
+                            onClick={() => choosePlan(id, optionalCleanup.length ? "catchup" : "addons")}
+                            className={`w-full rounded-lg border px-4 duration-300 ${chosenPlanId === id && choosingPlan ? "" : choosingPlan ? "opacity-40" : ""}  py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold transition hover:brightness-105 active:translate-y-px active:brightness-95`}
+                            // Chosen = success green (emerald-600), no glow (Tom, 2026-12-08).
+                            style={chosenPlanId === id
+                              ? { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", ...SELECT_BUTTON_DEPTH }
+                              : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
+                          >
+                            {chosenPlanId === id ? (
+                              <span className="inline-flex items-center justify-center gap-2.5">
+                                {option.name} chosen
+                                <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
+                                  <Check strokeWidth={3.5} className="h-4 w-4" />
+                                </span>
+                              </span>
+                            ) : `Choose ${option.name}`}
+                          </button>
+                        </div>
+                      ) : (
                       <div className="border-t border-slate-200 p-5">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Your pricing</p>
                         <div className="mt-3">
-                          <ProposalPaymentPlan cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                          <ProposalPaymentPlan totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
@@ -2499,22 +2986,279 @@ function OfferProposalPreviewView({
                           className={`${
                             paymentStatus === "succeeded" && !selected
                               ? "mt-4 w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-400 transition disabled:cursor-not-allowed"
-                              : "mt-4 w-full rounded-lg border px-4 py-3 text-base font-bold transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
-                          }${showMobileSelectBar ? " hidden" : ""}`}
-                          style={paymentStatus === "succeeded" && !selected ? undefined : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground }}
+                              : "mt-4 w-full rounded-lg border px-4 py-3 text-2xl font-bold leading-8 transition hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
+                          }${showMobileSelectBar ? " hidden lg:block" : ""}`}
+                          style={paymentStatus === "succeeded" && !selected ? undefined : { backgroundColor: tierColors[id].background, borderColor: tierColors[id].background, color: tierColors[id].foreground, ...SELECT_BUTTON_DEPTH }}
                         >
                           {paymentStatus === "succeeded"
                             ? (selected ? "Selected & Paid" : "Not selected")
                             : selectionSubmittingId === id ? "Saving selection…" : `Select ${option.name}`}
                         </button>
-                        {urgencyOffer.active ? (
-                          <p className={`mt-2 text-center text-xs font-medium text-slate-500${showMobileSelectBar ? " hidden" : ""}`}>{urgencyOffer.ctaHint}</p>
-                        ) : null}
                       </div>
+                      )}
+                                            {stagedServices && chosenPlanId === id && !choosingPlan && optionalCleanup.length > 0 && catchUpSlot
+                        ? createPortal(
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
+                            <button
+                              type="button"
+                              onClick={() => goToServicesStage("plan")}
+                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                              style={{ color: inkColor }}
+                            >
+                              <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                              Back to plans
+                            </button>
+                          <section aria-label="Catch-up" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of 5</p>
+                              <h2 className="text-2xl font-bold">Catch up your books</h2>
+                            </div>
+                            <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
+                              <ul className="space-y-3 text-base text-slate-700">
+                                {optionalCleanup.map((row) => <CatchUpTile key={row.id} row={row} accent={tierColors[id]} onDetails={() => setServiceDetail({ name: catchUpTitle(row), description: getTooltip(row) })} />)}
+                              </ul>
+                              {/* Two big answers instead of a checkbox (Tom, 2026-12-08); "No" names the cost of skipping. */}
+                              {(() => {
+                                // Show a check on the chosen answer, then move on after a beat so it is seen (Tom, 2026-12-08).
+                                const answer = (yes: boolean) => {
+                                  choicesTouchedRef.current = true;
+                                  if (catchUpAnswer === (yes ? "yes" : "no")) {
+                                    setServicesFlow((previous) => ({ ...previous, catchUpAnswer: undefined, addOnsConfirmed: false }));
+                                    return;
+                                  }
+                                  setCleanupSelections((prev) => ({
+                                    ...prev,
+                                    ...Object.fromEntries(optionalCleanup.map((row) => [cleanupKey(id, row.cleanupPeriodKey!), yes])),
+                                  }));
+                                  setServicesFlow((previous) => ({ ...previous, catchUpAnswer: yes ? "yes" : "no" }));
+                                  window.setTimeout(() => goToServicesStage("addons"), 1200);
+                                };
+                                const checkBadge = (tone: "yes" | "no") => (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`grid h-8 w-8 shrink-0 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full ${tone === "yes" ? "bg-white text-emerald-700" : "bg-red-600 text-white"}`}
+                                  >
+                                    <Check strokeWidth={3.5} className="h-5 w-5" />
+                                  </span>
+                                );
+                                const catchUpTotal = optionalCleanup.reduce((sum, row) => sum + row.price * row.quantity, 0);
+                                const coveredUntil = nextMonthAfterCleanup(cleanupPeriods) ?? "my start date";
+                                // "December 2026" -> "December 1, 2026": the takeover date for opening balances.
+                                const takeoverDate = coveredUntil.replace(/^([A-Za-z]+) (\d{4})$/, "$1 1, $2");
+                                return (
+                                  <div className="mt-[clamp(0.5rem,1.6vh,1.25rem)] space-y-[clamp(0.5rem,1.2vh,0.75rem)]">
+                                    <button
+                                      type="button"
+                                      onClick={() => answer(true)}
+                                      // Success green; a darker green with a check once chosen (Tom, 2026-12-08).
+                                      className={`w-full rounded-xl border px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 ${catchUpAnswer === "no" ? "opacity-40" : ""}`}
+                                      style={catchUpAnswer === "yes" ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
+                                    >
+                                      <span className="flex items-center justify-between gap-3">
+                                        <span>
+                                          <span className="block text-2xl font-bold leading-8">Yes, catch up my books</span>
+                                          <span className="block text-base opacity-90">{fmt(catchUpTotal)} today · accurate books before tax season</span>
+                                        </span>
+                                        {catchUpAnswer === "yes" ? checkBadge("yes") : null}
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => answer(false)}
+                                      className={`flex w-full items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50/60 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-left duration-300 ${catchUpAnswer === "yes" ? "opacity-40" : ""} text-slate-600 transition hover:border-red-300 hover:border-l-red-600 hover:bg-red-50`}
+                                    >
+                                      <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                                      <span className="flex-1">
+                                        <span className="block text-lg font-semibold text-red-800">No, I&apos;ll take responsibility for any errors before {coveredUntil}</span>
+                                        <span className="mt-1 block text-base">
+                                          Opening balances will be set from my bank and card statements as of {takeoverDate}. Periods before that date will be locked, so later edits can&apos;t change those starting balances.{optionalCleanup[0]?.catchUpDiscount ? ` I give up the ${optionalCleanup[0].catchUpDiscount.percentLabel} catch-up price.` : ""}
+                                        </span>
+                                      </span>
+                                      {catchUpAnswer === "no" ? checkBadge("no") : null}
+                                    </button>
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          </section>
+                          </div>,
+                          catchUpSlot,
+                        )
+                        : null}
+{stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsSlot
+                        ? createPortal(
+                          <div className="mx-auto flex min-h-[100dvh] max-w-5xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
+                            <button
+                              type="button"
+                              onClick={() => goToServicesStage(optionalCleanup.length ? "catchup" : "plan")}
+                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                              style={{ color: inkColor }}
+                            >
+                              <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                              {optionalCleanup.length ? "Back to catch-up" : "Back to plans"}
+                            </button>
+                          <section aria-label="Add-ons" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 3 : 2} of {optionalCleanup.length ? 5 : 4}</p>
+                              {/* Speak to the lead's load, not our plan name (Tom, 2026-12-08). */}
+                              <h2 className="text-2xl font-bold">Take more off your plate</h2>
+                              <p className="mt-0.5 text-base opacity-90">Optional extras that save you time and headaches.</p>
+                            </div>
+                            <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
+                              {/* One fluid grid: two tiles per row when there is room, one when not;
+                                  "one time" / "/mo" on each price replaces the section headings (Tom, 2026-12-08). */}
+                              <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-[clamp(0.375rem,1vh,0.75rem)]">
+                                {/* The proposal's own add-on order (set per offer in the builder), one-time and monthly mixed (Tom, 2026-12-08). */}
+                                {optionalAdditionalRows.map((row) => ({ row, suffix: row.billEvery ? "/mo" : " one time" })).map(({ row, suffix }) => (
+                                  <AddOnTile
+                                    key={row.id}
+                                    row={{ ...row, id: `${id}-${row.id}` }}
+                                    selected={additionalOptionSelections[id][row.id] ?? false}
+                                    onToggle={(checked) => {
+                                      choicesTouchedRef.current = true;
+                                      setAdditionalOptionSelections((previous) => ({
+                                        ...previous,
+                                        [id]: { ...previous[id], [row.id]: checked },
+                                      }));
+                                      setServicesFlow((previous) => ({ ...previous, addOnsConfirmed: false }));
+                                    }}
+                                    priceSuffix={suffix}
+                                  />
+                                ))}
+                              </ul>
+                              {!optionalOneTimeRows.length && !optionalMonthlyRows.length ? <p className="text-base text-slate-600">No add-ons for this plan.</p> : null}
+                              <div className="mt-[clamp(0.75rem,2vh,1.5rem)] flex gap-3">
+                                {/* Turns success green with a check, then moves on after a beat, like the other steps (Tom, 2026-12-08). */}
+                                <button
+                                  type="button"
+                                  disabled={addOnsContinuing}
+                                  onClick={() => {
+                                    choicesTouchedRef.current = true;
+                                    if (addOnsConfirmed) {
+                                      setServicesFlow((previous) => ({ ...previous, addOnsConfirmed: false }));
+                                      return;
+                                    }
+                                    setServicesFlow((previous) => ({ ...previous, addOnsContinuing: true }));
+                                    window.setTimeout(() => {
+                                      setServicesFlow((previous) => ({ ...previous, addOnsContinuing: false, addOnsConfirmed: true }));
+                                      goToServicesStage("total");
+                                    }, 1200);
+                                  }}
+                                  className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95"
+                                  style={addOnsContinuing || addOnsConfirmed ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
+                                >
+                                  {/* Stays "saved" once they have moved on, like the plan and catch-up answers.
+                                      The label says how many they picked, or that they picked none (Tom, 2026-12-08). */}
+                                  {addOnsContinuing || addOnsConfirmed ? (
+                                    <span className="inline-flex items-center justify-center gap-2.5">
+                                      {(() => {
+                                        const count = optionalAdditionalRows.filter((row) => additionalOptionSelections[id][row.id]).length;
+                                        return count === 0 ? "No add-ons added" : `${count} add-on${count === 1 ? "" : "s"} added`;
+                                      })()}
+                                      <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
+                                        <Check strokeWidth={3.5} className="h-4 w-4" />
+                                      </span>
+                                    </span>
+                                  ) : (() => {
+                                    const count = optionalAdditionalRows.filter((row) => additionalOptionSelections[id][row.id]).length;
+                                    return count === 0 ? "Continue without add-ons" : `Continue with ${count} add-on${count === 1 ? "" : "s"}`;
+                                  })()}
+                                </button>
+                              </div>
+                            </div>
+                          </section>
+                          </div>,
+                          addOnsSlot,
+                        )
+                        : null}
+                      {stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsConfirmed && totalSlot
+                        ? createPortal(
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
+                            <button
+                              type="button"
+                              onClick={() => goToServicesStage("addons")}
+                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                              style={{ color: inkColor }}
+                            >
+                              <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                              Back to add-ons
+                            </button>
+                          <section aria-label="Your total" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                              <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {optionalCleanup.length ? 4 : 3} of {optionalCleanup.length ? 5 : 4}</p>
+                              <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
+                            </div>
+                            <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
+                              <ProposalPaymentPlan selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                            onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
+                            requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
+                            migrationOneTime={desktopMigrationPlanLine}
+                            annual={hasTwelveMonthAgreement} amountDueNow={isTestProposal ? 1 : undefined}
+                            annualSavingsPercent={annualSavingsPercent}
+                            originalOnboardingFee={assessment.showOriginalOneTimePrices !== false && onboardingWaived ? originalOnboardingFee : undefined}
+                            creditLabel={creditAppliedLabel(displayCreditReason)}
+                            serviceStartMonth={displayServiceStartMonth}
+                            monthlyAlongsideCleanup={monthlyAlongsideCleanup}
+                            creditRemaining={isTestProposal ? 0 : Math.max(0, Math.round((firstPaymentCredit - schedule.creditApplied) * 100) / 100)}
+                            creditRemainingReason={typeof assessmentCreditReason === "string" ? assessmentCreditReason : ""}
+                            creditApplied={isTestProposal ? 0 : firstPaymentCredit}
+                            cleanupPlan={displayCleanupPlan}
+                            cleanupInstallments={cardLiveSchedule?.installments
+                              ?? checkoutSummary?.cleanupInstallments
+                              ?? (livePublic
+                                ? displayCleanupInstallments
+                                : displayCleanupPlan
+                                  ? buildCleanupInstallments(Math.round(applyCleanupDiscount(selectedCleanupMonths * options.maintain.monthlyPrice, cleanupDiscount).net * 100), displayCleanupPlan)
+                                  : [])}
+                            complexityCleanupAdd={cardComplexityAdd}
+                            cleanupDiscount={cleanupDiscount}
+                            cleanupPaidAtSigning={cleanupPaidAtSigning}
+                            cleanupLabel={cleanupLabelFor(id)}
+                            cleanupIsEstimate={displayIsEstimate}
+                            cleanupLengthWeeks={lengthWeeks}
+                            mentionFileFee={agreementMentionsMaintenanceFee} />
+                              <div className="mt-6 flex gap-3">
+                                {/* Turns success green with a check, then saves and opens the agreement (Tom, 2026-12-08). */}
+                                <button
+                                  type="button"
+                                  disabled={finalizing || selectionSubmittingId !== null}
+                                  onClick={() => {
+                                    setServicesFlow((previous) => ({ ...previous, finalizing: true }));
+                                    window.setTimeout(() => {
+                                      void selectOptionAndContinue(id).finally(() => setServicesFlow((previous) => ({ ...previous, finalizing: false })));
+                                    }, 900);
+                                  }}
+                                  className="flex-1 rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed"
+                                  style={finalizing || selectionSubmittingId === id || selectedOptionId === id ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
+                                >
+                                  {finalizing || selectionSubmittingId === id || selectedOptionId === id ? (
+                                    <span className="inline-flex items-center justify-center gap-2.5">
+                                      {selectionSubmittingId === id ? "Saving your choices…" : "Continue to agreement"}
+                                      <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
+                                        <Check strokeWidth={3.5} className="h-4 w-4" />
+                                      </span>
+                                    </span>
+                                  ) : "Continue to agreement"}
+                                </button>
+                              </div>
+                            </div>
+                          </section>
+                          </div>,
+                          totalSlot,
+                        )
+                        : null}
                     </section>
                   );
                 })}
               </div>
+              {/* Each step fills the screen so the next one does not peek in (Tom, 2026-12-08). */}
+              {stagedServices ? (
+                <>
+                  <div ref={catchUpSlotRef} />
+                  <div ref={addOnsSlotRef} />
+                  <div ref={totalSlotRef} />
+                </>
+              ) : null}
 
               {staffBundlePriced ? (
                 <CompanyBundleSummary
@@ -2535,7 +3279,7 @@ function OfferProposalPreviewView({
 
               {/* Mobile checkout bar: what's due today for the package in view, and its Select button */}
               {showMobileSelectBar ? (
-                <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur">
+                <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden border-t border-slate-200 bg-white/95 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur">
                   <MobilePackageTabs compact className="mx-auto mb-2 max-w-2xl" options={options} activeId={activePackageId} discountMultiplier={recurringDiscountMultiplier}
                     tierColors={tierColors} inkColor={inkColor} onSelect={showPackage} />
                   <div className="mx-auto flex max-w-2xl items-center gap-3">
@@ -2553,8 +3297,8 @@ function OfferProposalPreviewView({
                       type="button"
                       disabled={selectionSubmittingId !== null}
                       onClick={() => void selectOptionAndContinue(activePackageId)}
-                      className="min-w-0 flex-1 truncate rounded-lg border px-3 py-3 text-base font-bold transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
-                      style={{ backgroundColor: tierColors[activePackageId].background, borderColor: tierColors[activePackageId].background, color: tierColors[activePackageId].foreground }}
+                      className="min-w-0 flex-1 truncate rounded-lg border px-3 py-3 text-base font-bold transition hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
+                      style={{ backgroundColor: tierColors[activePackageId].background, borderColor: tierColors[activePackageId].background, color: tierColors[activePackageId].foreground, ...SELECT_BUTTON_DEPTH }}
                     >
                       {selectionSubmittingId === activePackageId ? "Saving…" : (
                         // Under 360px the package name would be cut off; the tabs and due-today label already name it.
@@ -2569,7 +3313,7 @@ function OfferProposalPreviewView({
 
           {/* Step 2 — Deposit / Contract */}
           {step === 2 && !alreadySigned && agreementIsOpen && (
-            <div className="relative py-6">
+            <div className="relative mx-auto max-w-5xl py-[clamp(0.5rem,2vh,1.5rem)]">
               {editMode && onEdit ? (
                 <PreviewEditButton
                   label="Edit agreement"
@@ -2577,15 +3321,49 @@ function OfferProposalPreviewView({
                   className="absolute right-0 top-0 z-20"
                 />
               ) : null}
-              {!alreadySigned ? (
-                <div className="space-y-5">
-                  {urgencyOffer.active ? (
-                    <ProposalUrgencyBanner offer={urgencyOffer} accentColor={actionColor} inkColor={inkColor} compact />
-                  ) : null}
+              {!alreadySigned ? (() => {
+                // Stacked in a medium-width card, 64rem (Tom, 2026-12-08: full width was too wide).
+                // Step 5 of the same flow as the pricing steps (Tom, 2026-12-08): plan-color header,
+                // the current offer banner, a short price summary, then the agreement and signing.
+                const tier = selectedOptionId ?? "maintain";
+                const offerDiscount = readCleanupDiscount(assessment);
+                const catchUpYear = cleanupPeriods.length ? String(Math.max(...cleanupPeriods.map((period) => period.year))) : null;
+                const showOffer = Boolean(offerDiscount?.expires) && (checkoutSummary?.selectedCleanupPeriodKeys.length ?? cleanupPeriods.length) > 0;
+                const totalSteps = cleanupPeriods.length ? 5 : 4;
+                return (
+                <div className="space-y-4">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="mx-auto flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                    style={{ color: inkColor }}
+                  >
+                    <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                    Back to your pricing
+                  </button>
+                  <section aria-label="Review and sign" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                  <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                    <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalSteps} of {totalSteps}</p>
+                    <h2 className="text-2xl font-bold">Review and sign</h2>
+                  </div>
+                  <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
+                  {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
+                  {/* Short summary; the full breakdown is one click back. */}
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                      <span className="text-base">Total due today</span>
+                      <span className="text-2xl leading-8">{fmt(chargeAmount)}</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-base text-slate-700">
+                      <span>Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan</span>
+                      <button type="button" onClick={() => setStep(1)} className="font-semibold underline underline-offset-4" style={{ color: inkColor }}>
+                        Change your choices
+                      </button>
+                    </div>
+                  </div>
                   <div>
-                    {selectedPaymentPlan ? <div className="mb-6 rounded-xl border border-slate-200 p-5">{selectedPaymentPlan}</div> : null}
-                    <h2 className="text-sm font-bold text-slate-900">{agreementTitle}</h2>
-                    <p className="mt-1 text-sm font-semibold" style={{ color: inkColor }}>
+                    <h3 className="text-lg font-bold text-slate-900">{agreementTitle}</h3>
+                    <p className="mt-1 text-base font-semibold" style={{ color: inkColor }}>
                       {isSimulation
                         ? "Complete the fields below to preview signing and payment. Nothing will be recorded."
                         : engagementId
@@ -2599,11 +3377,11 @@ function OfferProposalPreviewView({
                       tabIndex={0}
                       role="region"
                       aria-label={`${agreementTitle} text, scroll to review`}
-                      className="ui-focus-ring mt-2 max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 focus:outline-none sm:max-h-[65vh]"
+                      className="agreement-scroll ui-focus-ring mt-2 max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 focus:outline-none sm:max-h-[65vh]"
                       style={{ "--proposal-light-surface-ink": lightSurfaceInk } as React.CSSProperties}
                     >
                       {agreementLoading ? (
-                        <p className="text-sm text-slate-500">Loading your agreement…</p>
+                        <p className="text-base text-slate-500">Loading your agreement…</p>
                       ) : displayedAgreementText ? (
                         <AgreementTextView text={displayedAgreementText} />
                       ) : (
@@ -2614,21 +3392,40 @@ function OfferProposalPreviewView({
                         </p>
                       )}
                     </div>
+                    {/* Blue down arrow over the agreement until they reach the end. */}
+                    {!agreementLoading && engagementId && !hasScrolledToEnd ? (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          aria-label="Scroll the agreement down"
+                          onClick={() => {
+                            const box = agreementScrollRef.current;
+                            if (box) box.scrollBy({ top: box.clientHeight * 0.8, behavior: "smooth" });
+                          }}
+                          className="absolute -top-16 right-8 grid h-11 w-11 place-items-center rounded-full bg-blue-600 text-white shadow-lg transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        >
+                          <ChevronsDown strokeWidth={2.5} className="h-6 w-6" />
+                        </button>
+                      </div>
+                    ) : null}
                     {!agreementLoading && engagementId ? (
                       hasScrolledToEnd ? (
-                        <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
-                          <Check className="h-4 w-4" /> You&apos;ve reached the end of the agreement.
+                        <p className="mt-2 flex items-center gap-1.5 text-base font-semibold text-emerald-700">
+                          <Check className="h-5 w-5" /> You&apos;ve reached the end of the agreement.
                         </p>
                       ) : (
-                        <p className="mt-2 flex items-center gap-1.5 text-sm font-bold text-amber-700">
-                          <ChevronRight className="h-4 w-4 rotate-90" /> Keep reading — scroll to the end to unlock signing.
+                        // Blue "information" card, the same blue as the agreement's scroll bar and arrow
+                        // (Tom, 2026-12-08: red read as an error; make the way forward obvious).
+                        <p role="status" className="mt-3 flex items-start gap-3 rounded-xl border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50 px-4 py-3 text-base font-semibold text-blue-900">
+                          <ChevronsDown aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
+                          <span>Keep reading. Scroll to the end of the agreement to sign.</span>
                         </p>
                       )
                     ) : null}
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="signerName">
+                    <label className="mb-1 block text-base font-semibold text-slate-700" htmlFor="signerName">
                       Type your full legal name to sign
                     </label>
                     <input
@@ -2640,11 +3437,11 @@ function OfferProposalPreviewView({
                       value={signerName}
                       onChange={(e) => setSignerName(e.target.value)}
                       placeholder="Your full name"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-base text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="signerTitle">
+                    <label className="mb-1 block text-base font-semibold text-slate-700" htmlFor="signerTitle">
                       Title / Role <span className="font-normal text-slate-400">(optional)</span>
                     </label>
                     <input
@@ -2654,11 +3451,11 @@ function OfferProposalPreviewView({
                       value={signerTitle}
                       onChange={(e) => setSignerTitle(e.target.value)}
                       placeholder="e.g. Owner, CFO, Authorized Representative"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-base text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="signerEmail">Email</label>
+                    <label className="mb-1 block text-base font-semibold text-slate-700" htmlFor="signerEmail">Email</label>
                     <input
                       id="signerEmail"
                       data-clarity-mask="true"
@@ -2667,9 +3464,9 @@ function OfferProposalPreviewView({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@yourcompany.com"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-base text-slate-900 focus:border-brandnavy focus:outline-none focus:ring-1 focus:ring-brandnavy"
                     />
-                    <p className="mt-1 text-xs text-slate-500">We&apos;ll send your payment receipt here.</p>
+                    <p className="mt-1 text-sm text-slate-500">We&apos;ll send your payment receipt here.</p>
                   </div>
 
                   <div className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
@@ -2678,9 +3475,9 @@ function OfferProposalPreviewView({
                       id="readAndAgreed"
                       checked={readAndAgreedChecked}
                       onChange={(e) => setReadAndAgreedChecked(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 shrink-0"
+                      className="mt-0.5 h-5 w-5 shrink-0"
                     />
-                    <label htmlFor="readAndAgreed" className="text-xs leading-5 text-slate-600">
+                    <label htmlFor="readAndAgreed" className="text-base leading-6 text-slate-700">
                       I have read this Agreement in its entirety and agree to be bound by all of its terms and conditions.
                     </label>
                   </div>
@@ -2690,18 +3487,35 @@ function OfferProposalPreviewView({
                       id="consentElectronic"
                       checked={consentChecked}
                       onChange={(e) => setConsentChecked(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 shrink-0"
+                      className="mt-0.5 h-5 w-5 shrink-0"
                     />
-                    <label htmlFor="consentElectronic" className="text-xs leading-5 text-slate-600">
+                    <label htmlFor="consentElectronic" className="text-base leading-6 text-slate-700">
                       I consent to sign this document electronically and understand that my electronic signature has the same legal effect as a handwritten signature.
                     </label>
                   </div>
-                  {signError ? <p className="text-xs text-red-600">{signError}</p> : null}
+                  {signError ? <p className="text-sm text-red-600">{signError}</p> : null}
+                  {!signSubmitting && !canSignAgreement && engagementId ? (() => {
+                    const missing = [
+                      !hasScrolledToEnd ? "read to the end of the agreement" : null,
+                      !signerName.trim() ? "type your full name" : null,
+                      !isValidEmail(email) ? "enter your email" : null,
+                      !readAndAgreedChecked ? "tick the first box" : null,
+                      !consentChecked ? "tick the second box" : null,
+                    ].filter(Boolean) as string[];
+                    const list = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
+                    return list ? (
+                      <p role="status" className="flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50 px-4 py-3 text-base text-red-800">
+                        <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                        <span>To sign, {list}.</span>
+                      </p>
+                    ) : null;
+                  })() : null}
                   <button
                     type="button"
                     disabled={!canSignAgreement || signSubmitting}
                     onClick={() => void submitSignatureAndContinue()}
-                    className="ui-action-primary inline-flex w-full items-center justify-center gap-2 rounded-lg border-2 px-5 py-3 text-sm font-bold transition-all hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(15,23,42,0.22)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+                    style={signSubmitting ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
                   >
                     {isSimulation
                       ? <>
@@ -2714,11 +3528,14 @@ function OfferProposalPreviewView({
                         ? "Submitting…"
                         : <>
                             {requiresOnboardingPayment ? "Sign & Continue to Payment" : "I Agree — Sign & Continue"}
-                            <ChevronRight strokeWidth={3} className="h-4 w-4" />
+                            <ChevronRight strokeWidth={3} className="h-5 w-5" />
                           </>}
                   </button>
+                  </div>
+                  </section>
                 </div>
-              ) : (
+                );
+              })() : (
                 <div className="space-y-4">
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
                     Signed by <span className="font-semibold">{signedSignerName}</span>
@@ -2882,8 +3699,22 @@ function OfferProposalPreviewView({
                         {signSubmitting ? "Retrying..." : "Retry"}
                       </button>
                     </div>
+                  ) : paymentSetupError ? (
+                    <div role="alert" className="space-y-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50 px-4 py-3 text-base text-red-800">
+                      <p className="flex items-start gap-3">
+                        <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                        <span>We couldn&apos;t open the payment form. Your signed agreement is saved. Please try again, or call us and we&apos;ll help.</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => window.location.reload()}
+                        className="rounded-lg border border-red-300 bg-white px-4 py-2 text-base font-semibold text-red-800 transition hover:bg-red-100"
+                      >
+                        Try again
+                      </button>
+                    </div>
                   ) : (
-                    <p className="text-sm text-slate-600">Preparing your payment form...</p>
+                    <p className="text-base text-slate-600">Preparing your payment form…</p>
                   )}
                 </div>
                 <div className="order-1 space-y-4 md:order-2">
@@ -2992,6 +3823,19 @@ function OfferProposalPreviewView({
       </section>
 
       {/* Comparison modal */}
+      {serviceDetail ? (
+        <Modal onClose={() => setServiceDetail(undefined)} labelledBy="service-detail-title" className="max-w-lg overflow-hidden">
+          <div className="p-6">
+            <div className="flex items-start justify-between gap-4">
+              <h2 id="service-detail-title" className="text-xl font-bold" style={{ color: inkColor }}>{serviceDetail.name}</h2>
+              <button type="button" onClick={() => setServiceDetail(undefined)} aria-label="Close" className="ui-action-ghost -mr-2 -mt-1 rounded-lg p-2 transition">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-3 text-base leading-7 text-slate-700">{serviceDetail.description}</p>
+          </div>
+        </Modal>
+      ) : null}
       {comparisonOpen ? (
         <Modal onClose={() => setComparisonOpen(false)} labelledBy="comparison-title" className="max-w-[1180px] overflow-hidden">
           <div className="flex max-h-[calc(100dvh-1rem)] min-h-0 flex-col sm:max-h-[calc(100dvh-2rem)]">

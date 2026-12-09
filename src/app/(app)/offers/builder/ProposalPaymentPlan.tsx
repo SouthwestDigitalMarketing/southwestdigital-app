@@ -28,15 +28,37 @@ import CleanupTermsBlock from "./CleanupTermsBlock";
 
 const fmt = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
+const FULL_MONTHS: Record<string, string> = {
+  Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June",
+  Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December",
+};
+
+/** "2026 Catch-Up (Jan.–Nov.)" -> { name: "2026 Catch-Up", period: "January through November 2026" }. */
+export function splitCatchUpLabel(label: string): { name: string; period: string | null } {
+  const parts = /^(.*?) \(([^)]+)\)$/.exec(label);
+  if (!parts) return { name: label, period: null };
+  const [, name, range] = parts;
+  const year = /\b(\d{4})\b/.exec(name)?.[1];
+  const full = (month: string) => FULL_MONTHS[month.replace(/\.$/, "").slice(0, 3)] ?? month;
+  const [start, end] = range.split("–").map((month) => full(month.trim()));
+  const spelled = end ? `${start} through ${end}` : start;
+  return { name, period: year ? `${spelled} ${year}` : spelled };
+}
+
 export default function ProposalPaymentPlan({
   cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal,
-  additionalOneTimeTotal, requiredOneTime = [], migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
+  additionalOneTimeTotal, requiredOneTime = [], selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
   cleanupPlan = null, cleanupInstallments, brandName = "us", complexityCleanupAdd = 0, cleanupIsEstimate = false,
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
   monthlyAlongsideCleanup = false, cleanupDiscount = null,
-  cleanupPaidAtSigning = true, cleanupLabel = null,
+  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null,
 }: {
+  /**
+   * Package colors for the Total due today band, so the final price reads like
+   * the card header (Tom, 2026-12-08). Null keeps the plain bold row.
+   */
+  totalBand?: { background: string; foreground: string } | null;
   cleanupMonths: number;
   cleanupMonthlyRate: number;
   onboardingFee: number;
@@ -44,6 +66,11 @@ export default function ProposalPaymentPlan({
   additionalOneTimeTotal: number;
   /** Required one-time services (e.g. a platform migration), listed by name instead of as a selected add-on. Already included in additionalOneTimeTotal. */
   requiredOneTime?: Array<{ name: string; price: number }>;
+  /**
+   * Optional add-ons picked in the proposal (Tom, 2026-12-08). When their prices add up to the
+   * selected one-time total, Due today lists each by name instead of "Selected one-time add-ons".
+   */
+  selectedOneTimeItems?: Array<{ name: string; price: number }> | null;
   /**
    * Spec 05 sized Desktop → Online migration charge, itemized on its own
    * line. Already included in additionalOneTimeTotal; the residual
@@ -220,35 +247,73 @@ export default function ProposalPaymentPlan({
     : 0;
   const selectedOneTimeTotal = Math.max(0, Math.round((additionalOneTimeTotal - requiredTotal - migrationOneTimeTotal) * 100) / 100);
   return (
-    <section aria-label="Payment plan" className="space-y-4 text-sm text-slate-700">
+    <section aria-label="Payment plan" className="space-y-4 text-base text-slate-700">
+      {/* Same box as Due today (Tom, 2026-12-07), placed before it (Tom, 2026-12-08). */}
       <div className="rounded-xl bg-slate-50 p-4">
-        <p className="text-xs font-bold uppercase tracking-wide">Due today</p>
+        <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Ongoing service</p>
         <dl className="mt-3 space-y-2">
-          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
-          {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
+          <div className="flex justify-between gap-3">
+            <dt>Monthly service</dt>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
+          </div>
+          {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
+          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+            <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
+            <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
+          </div>
+        </dl>
+        {annual && chargesServiceToday ? <p className="mt-2 text-sm text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+        {annual && !chargesServiceToday ? <p className="mt-2 text-sm text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+      </div>
+      <div className="rounded-xl bg-slate-50 p-4">
+        <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Due today</p>
+        <dl className="mt-3 space-y-3">
+          {/* Same order as the card above (Tom, 2026-12-08): onboarding, catch-up and one-time add-ons, then service. */}
           {onboardingFee > 0 ? (
-            <div className="flex justify-between gap-3"><dt>{schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
           ) : (
-            <div className="flex items-center justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800">
-              <dt>{schedule.hasCleanup ? "Onboarding + Discovery" : "Onboarding"}</dt>
-              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 font-normal text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
+            // Plain row like the others (Tom, 2026-12-08): red struck fee, then "Waived".
+            <div className="flex justify-between gap-3">
+              <dt>Onboarding</dt>
+              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
             </div>
           )}
           {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(row.price)}</dd></div>)}
           {migrationOneTimeTotal > 0 && migrationOneTime ? <div className="flex justify-between gap-3"><dt>{migrationOneTime.name}</dt><dd>{fmt(migrationOneTime.price)}</dd></div> : null}
-          {selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(selectedOneTimeTotal)}</dd></div> : null}
           {cleanupDueNow !== null ? (
-            <div className="flex justify-between gap-3">
-              <dt>{cleanupLabel?.trim() || "Catch-up"}</dt>
-              <dd>
-                {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
-                {activeCleanupDiscount ? <strong className="font-bold">{fmt(cleanupDueNow)}</strong> : fmt(cleanupDueNow)}
-                {activeCleanupDiscount ? <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">{cleanupDiscountTag(activeCleanupDiscount)}</span> : null}
-              </dd>
-            </div>
+            (() => {
+              // Laid out like the card's catch-up row (Tom, 2026-12-08): name and prices,
+              // then the spelled-out period. The discount tag shows on the card only.
+              const label = cleanupLabel?.trim() || "Catch-up";
+              const { name, period } = splitCatchUpLabel(label);
+              return (
+                <div>
+                  <div className="flex justify-between gap-3">
+                    <dt>{name}</dt>
+                    <dd className="text-right">
+                      {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
+                      {fmt(cleanupDueNow)}
+                    </dd>
+                  </div>
+                  {period ? <p className="text-sm text-slate-500">{period}</p> : null}
+                </div>
+              );
+            })()
           ) : null}
-          {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
-          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
+          {selectedOneTimeTotal > 0 && selectedOneTimeItems?.length && Math.abs(selectedOneTimeItems.reduce((sum, item) => sum + item.price, 0) - selectedOneTimeTotal) < 0.005
+            ? selectedOneTimeItems.map((item) => <div key={item.name} className="flex justify-between gap-3"><dt>{item.name}</dt><dd>{fmt(item.price)}</dd></div>)
+            : selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(selectedOneTimeTotal)}</dd></div> : null}
+          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
+          {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
+          {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
+          {totalBand ? (
+            <div className="!mt-4 flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: totalBand.background, color: totalBand.foreground }}>
+              <dt className="text-base">Total due today</dt>
+              <dd className="text-2xl leading-8">{fmt(amountDueNow ?? schedule.amountDueNow)}</dd>
+            </div>
+          ) : (
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
+          )}
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
       </div>
@@ -288,28 +353,11 @@ export default function ProposalPaymentPlan({
           ) : null}
         </div>
       ) : null}
-      {/* Same box as Due today (Tom, 2026-12-07). */}
-      <div className="rounded-xl bg-slate-50 p-4">
-        <p className="text-xs font-bold uppercase tracking-wide">Ongoing service</p>
-        <dl className="mt-3 space-y-2">
-          <div className="flex justify-between gap-3">
-            <dt>Monthly service</dt>
-            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{discountFactor < 1 ? <strong className="font-bold">{fmt(recurringMonthlyTotal)}/month</strong> : `${fmt(recurringMonthlyTotal)}/month`}</dd>
-          </div>
-          {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
-          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
-            <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
-            <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
-          </div>
-        </dl>
-        {annual && chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-        {annual && !chargesServiceToday ? <p className="mt-2 text-xs text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-      </div>
       {showStages ? (
         <div className="rounded-xl border border-slate-200 p-4">
           <h3 className="font-semibold">What happens next</h3>
           <ol className="mt-3 list-decimal space-y-3 pl-5 text-sm leading-6">
-            <li><strong>Onboarding{schedule.hasCleanup ? " + Discovery" : ""}.</strong> After payment clears (or is waived), provide account access and required records. We confirm readiness and the service schedule.</li>
+            <li><strong>Onboarding.</strong> After payment clears (or is waived), provide account access and required records. We confirm readiness and the service schedule.</li>
             {cleanupDueNow !== null
               ? <li><strong>Cleanup delivery.</strong> {CLEANUP_PAID_AT_SIGNING_TEXT}</li>
               : schedule.hasCleanup ? <li><strong>Cleanup approval and delivery.</strong> {CLEANUP_APPROVAL_TEXT}</li> : null}

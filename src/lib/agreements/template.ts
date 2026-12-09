@@ -27,6 +27,19 @@ import type { CleanupInstallment, CleanupPlan } from "@/lib/quotes/cleanupPlan";
 // The one strict Spec 04 validators live in cleanupPlan and are shared with
 // the checkout parser (and through it the receipt); re-exported here so
 // agreement callers keep their import site.
+const CLEANUP_PERIOD_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2026-1-11" (a stored period key) -> "January–November 2026"; anything else passes through (Tom, 2026-12-08). */
+export function formatCleanupPeriodKey(key: string): string {
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(key.trim());
+  if (!match) return key;
+  const [, year, start, end] = match;
+  const first = CLEANUP_PERIOD_MONTHS[Number(start) - 1];
+  const last = CLEANUP_PERIOD_MONTHS[Number(end) - 1];
+  if (!first || !last) return key;
+  return first === last ? `${first} ${year}` : `${first}–${last} ${year}`;
+}
+
 export { readCleanupInstallments, readCleanupPlan };
 import { volumeClauseText, type AccountBasis } from "@/lib/quotes/accountInventory";
 import type { CompanyBundleFeeLine } from "@/lib/quotes/companyBundle";
@@ -443,7 +456,7 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
       ? "This engagement includes historical cleanup/catchup bookkeeping and ongoing monthly bookkeeping."
       : "This engagement includes ongoing monthly bookkeeping.",
     input.selectedCleanupPeriods?.length
-      ? `Selected cleanup periods: ${input.selectedCleanupPeriods.join(", ")}.`
+      ? `Selected cleanup periods: ${input.selectedCleanupPeriods.map(formatCleanupPeriodKey).join(", ")}.`
       : null,
     input.selectedAdditionalOptionNames?.length
       ? `Selected additional services: ${input.selectedAdditionalOptionNames.join(", ")}.`

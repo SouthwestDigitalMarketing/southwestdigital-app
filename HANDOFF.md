@@ -1,5 +1,27 @@
 # SWapp handoff
 
+## 2026-12-08 — Proposal page: staged plan → add-ons → total (Sol)
+
+Branch `sol/proposal-desktop-tiers` (not merged; Tom iterating on the ripley dev server
+`http://100.98.89.93:3140`, worktree `~/projects/worktrees/swapp-tom-dev`, db `swapp_live`).
+
+- Desktop (lg+) shows all three plan cards side by side, full window width; phones keep tabs + swipe.
+- Client page (`!embedded`, unpaid) runs the services step in three stages: plan cards with
+  **Choose**, then step 2 (one-time + monthly add-ons) and step 3 (Your pricing + Select) render
+  below the cards through portals. Builder preview and paid proposals keep the all-in-one cards.
+- Stepper bar removed; "Go back" link on the plans heading line, "Back to plans/add-ons" above steps.
+- **Readable text (Tom):** many leads are older — client copy is 16px body, 14px notes, 12px tags
+  minimum. Don't add `text-xs`/`text-[10px]` to client-facing proposal copy. On the desktop plans
+  step, body copy is fluid (`clamp(0.875rem,2.2vh,1rem)`): 16px on tall windows, 14px floor.
+- **Above the fold (Tom):** every staged step fits a 1366x768 laptop (657px of page). Spacing is
+  fluid with `clamp()` on `vh`, never breakpoints, and content is never dropped to fit. Re-measure
+  1366x657, 1440x757, 1536x730 and 1920x950 after layout changes. `leading-[clamp(...)]` mixing
+  unitless and vh is invalid CSS and silently ignored; use a plain number.
+- **Test trap:** `OfferProposalPreview.spec06.test.ts` mocks `useState` by counting `null`, `0` and
+  `false` initial values. New state in `OfferProposalPreview` must not start as `null`/`0`/`false`
+  (use an object or `undefined`), or the staff-preview tests break.
+- Ref callbacks that set state must be stable (`useCallback`); inline ones loop ("Maximum update depth").
+
 ## 2026-12-06 — Showrunner two-part episodes, idea score, storylines (Johnny)
 
 Branch `johnny/phase-labels` (PR #446, not merged). Tom-directed polish of the Plan/Make/Ship screens, then:

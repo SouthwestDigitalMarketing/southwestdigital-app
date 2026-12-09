@@ -51,7 +51,7 @@ export default function AgreementTextView({ text }: { text: string }) {
             {paragraphs.map((paragraph, index) => {
               if (paragraph.type === "list") {
                 return (
-                  <ul key={index} className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-slate-700">
+                  <ul key={index} className="list-disc space-y-1 pl-5 text-base leading-relaxed text-slate-700">
                     {paragraph.items.map((item, i) => <li key={i}>{item}</li>)}
                   </ul>
                 );
@@ -59,14 +59,14 @@ export default function AgreementTextView({ text }: { text: string }) {
               if (paragraph.type === "clause") {
                 return (
                   <div key={index}>
-                    <p className="text-sm font-semibold text-slate-900">{paragraph.number}. {paragraph.heading}</p>
-                    <p className="mt-0.5 text-sm leading-relaxed text-slate-700">{paragraph.body}</p>
+                    <p className="text-base font-semibold text-slate-900">{paragraph.number}. {paragraph.heading}</p>
+                    <p className="mt-0.5 text-base leading-relaxed text-slate-700">{paragraph.body}</p>
                   </div>
                 );
               }
               if (paragraph.type === "definitionList") {
                 return (
-                  <table key={index} className="border-collapse text-sm">
+                  <table key={index} className="border-collapse text-base">
                     <tbody>
                       {paragraph.rows.map(([label, value], rowIndex) => (
                         <tr key={rowIndex} className="border-b border-slate-100 last:border-b-0">
@@ -79,7 +79,7 @@ export default function AgreementTextView({ text }: { text: string }) {
                 );
               }
               return (
-                <p key={index} className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{paragraph.text}</p>
+                <p key={index} className="whitespace-pre-wrap text-base leading-relaxed text-slate-700">{paragraph.text}</p>
               );
             })}
           </div>

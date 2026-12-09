@@ -42,7 +42,7 @@ describe("payment plan: monthly alongside cleanup", () => {
     expect(html).not.toContain("nothing extra is billed beyond your running monthly service");
     expect(html).not.toContain("each month past the wrap-up date is billed");
     // The cleanup is paid today: no installments.
-    expect(html).toContain("<dt>Catch-up</dt><dd>$13,398.00</dd>");
+    expect(html).toContain('<dt>Catch-up</dt><dd class="text-right">$13,398.00</dd>');
     expect(html).not.toContain("Cleanup is paid in");
   });
 

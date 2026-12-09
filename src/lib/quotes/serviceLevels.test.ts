@@ -21,8 +21,8 @@ describe("service level names", () => {
 
 describe("serviceLevelDescription", () => {
   it("resolves by catalog name or display title to the current wording", () => {
-    expect(serviceLevelDescription("Standard Client Support", "old")).toContain("2–3 business days");
-    expect(serviceLevelDescription("Steady Support", "Responses within 1–2 business days")).toContain("2–3 business days");
+    expect(serviceLevelDescription("Standard Client Support", "old")).toContain("within 5 business days");
+    expect(serviceLevelDescription("Steady Support", "Responses within 1–2 business days")).toContain("within 5 business days");
   });
   it("keeps the stored text for other services", () => {
     expect(serviceLevelDescription("Bookkeeping", "kept")).toBe("kept");
