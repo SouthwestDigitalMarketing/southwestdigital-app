@@ -3303,7 +3303,7 @@ function OfferProposalPreviewView({
 
           {/* Step 2 — Deposit / Contract */}
           {step === 2 && !alreadySigned && agreementIsOpen && (
-            <div className="relative mx-auto max-w-3xl py-[clamp(0.5rem,2vh,1.5rem)]">
+            <div className="relative mx-auto max-w-3xl py-[clamp(0.5rem,2vh,1.5rem)] lg:mx-[calc(50%-50vw+2rem)] lg:max-w-none">
               {editMode && onEdit ? (
                 <PreviewEditButton
                   label="Edit agreement"
@@ -3335,7 +3335,10 @@ function OfferProposalPreviewView({
                     <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalSteps} of {totalSteps}</p>
                     <h2 className="text-2xl font-bold">Review and sign</h2>
                   </div>
-                  <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
+                  {/* Full width on desktop (Tom, 2026-12-08): agreement on the left, offer, total and
+                      signing on the right; one column on phones (offer and total first). */}
+                  <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-5 lg:space-y-0">
+                  <div className="space-y-5 lg:col-start-2 lg:row-start-1">
                   {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
                   {/* Short summary; the full breakdown is one click back. */}
                   <div className="rounded-xl bg-slate-50 p-4">
@@ -3350,7 +3353,8 @@ function OfferProposalPreviewView({
                       </button>
                     </div>
                   </div>
-                  <div>
+                  </div>
+                  <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
                     <h3 className="text-lg font-bold text-slate-900">{agreementTitle}</h3>
                     <p className="mt-1 text-base font-semibold" style={{ color: inkColor }}>
                       {isSimulation
@@ -3366,7 +3370,7 @@ function OfferProposalPreviewView({
                       tabIndex={0}
                       role="region"
                       aria-label={`${agreementTitle} text, scroll to review`}
-                      className="ui-focus-ring mt-2 max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 focus:outline-none sm:max-h-[65vh]"
+                      className="ui-focus-ring mt-2 max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 focus:outline-none sm:max-h-[65vh] lg:max-h-[calc(100dvh-17rem)]"
                       style={{ "--proposal-light-surface-ink": lightSurfaceInk } as React.CSSProperties}
                     >
                       {agreementLoading ? (
@@ -3394,6 +3398,7 @@ function OfferProposalPreviewView({
                     ) : null}
                   </div>
 
+                  <div className="space-y-5 lg:col-start-2 lg:row-start-2">
                   <div>
                     <label className="mb-1 block text-base font-semibold text-slate-700" htmlFor="signerName">
                       Type your full legal name to sign
@@ -3485,6 +3490,7 @@ function OfferProposalPreviewView({
                             <ChevronRight strokeWidth={3} className="h-5 w-5" />
                           </>}
                   </button>
+                  </div>
                   </div>
                   </section>
                 </div>
