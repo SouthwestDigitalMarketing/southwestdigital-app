@@ -3303,7 +3303,6 @@ function OfferProposalPreviewView({
 
           {/* Step 2 — Deposit / Contract */}
           {step === 2 && !alreadySigned && agreementIsOpen && (
-            {/* Stacked, full window width on desktop like the plan cards (Tom, 2026-12-08). */}
             <div className="relative mx-auto max-w-3xl py-[clamp(0.5rem,2vh,1.5rem)] lg:mx-[calc(50%-50vw+2rem)] lg:max-w-none">
               {editMode && onEdit ? (
                 <PreviewEditButton
@@ -3313,6 +3312,7 @@ function OfferProposalPreviewView({
                 />
               ) : null}
               {!alreadySigned ? (() => {
+                // Stacked, full window width on desktop like the plan cards (Tom, 2026-12-08).
                 // Step 5 of the same flow as the pricing steps (Tom, 2026-12-08): plan-color header,
                 // the current offer banner, a short price summary, then the agreement and signing.
                 const tier = selectedOptionId ?? "maintain";
