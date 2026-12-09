@@ -3354,12 +3354,9 @@ function OfferProposalPreviewView({
                       <span className="text-base">Total due today</span>
                       <span className="text-2xl leading-8">{fmt(chargeAmount)}</span>
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-base text-slate-700">
-                      <span>Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan</span>
-                      <button type="button" onClick={() => setStep(1)} className="font-semibold underline underline-offset-4" style={{ color: inkColor }}>
-                        Change your choices
-                      </button>
-                    </div>
+                    <p className="mt-3 text-base text-slate-700">
+                      Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan
+                    </p>
                   </div>
                   <div>
                     <h3 className="text-lg font-bold text-slate-900">{agreementTitle}</h3>
