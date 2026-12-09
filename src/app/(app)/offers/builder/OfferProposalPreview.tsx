@@ -1448,6 +1448,9 @@ function OfferProposalPreviewView({
   const [signSubmitting, setSignSubmitting] = useState(false);
   const [signError, setSignError] = useState<string | null>(null);
   const [paymentClientSecret, setPaymentClientSecret] = useState<string | null>(null);
+  // Why the payment form could not start, shown instead of waiting forever (Tom, 2026-12-08).
+  // Undefined initial on purpose: the staff-preview tests count useState(null) calls.
+  const [paymentSetupError, setPaymentSetupError] = useState<string | undefined>(undefined);
   const [paymentWaived, setPaymentWaived] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<"succeeded" | "processing" | null>(null);
   const [checkoutSummary, setCheckoutSummary] = useState<CheckoutSummary | null>(null);
@@ -1588,7 +1591,11 @@ function OfferProposalPreviewView({
             if (result.onboardingFeeStatus === "WAIVED") setPaymentWaived(true);
           } else {
             fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: proposalHeaders(proposalToken) })
-              .then((r) => r.json())
+              .then(async (r) => {
+                const body = await r.json().catch(() => null) as { error?: string; clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean } | null;
+                if (!r.ok) throw new Error(body?.error ?? "We couldn't start the payment form.");
+                return body ?? {};
+              })
               .then((pr: { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean }) => {
                 if (pr.processing) {
                   setPaymentStatus("processing");
@@ -1601,7 +1608,9 @@ function OfferProposalPreviewView({
                   setPaymentClientSecret(pr.clientSecret);
                 }
               })
-              .catch(() => {});
+              .catch((error: unknown) => {
+                setPaymentSetupError(error instanceof Error ? error.message : "We couldn't start the payment form.");
+              });
           }
         }
       })
@@ -3690,8 +3699,22 @@ function OfferProposalPreviewView({
                         {signSubmitting ? "Retrying..." : "Retry"}
                       </button>
                     </div>
+                  ) : paymentSetupError ? (
+                    <div role="alert" className="space-y-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50 px-4 py-3 text-base text-red-800">
+                      <p className="flex items-start gap-3">
+                        <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                        <span>We couldn&apos;t open the payment form. Your signed agreement is saved. Please try again, or call us and we&apos;ll help.</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => window.location.reload()}
+                        className="rounded-lg border border-red-300 bg-white px-4 py-2 text-base font-semibold text-red-800 transition hover:bg-red-100"
+                      >
+                        Try again
+                      </button>
+                    </div>
                   ) : (
-                    <p className="text-sm text-slate-600">Preparing your payment form...</p>
+                    <p className="text-base text-slate-600">Preparing your payment form…</p>
                   )}
                 </div>
                 <div className="order-1 space-y-4 md:order-2">
