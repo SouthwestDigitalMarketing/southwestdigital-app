@@ -3363,13 +3363,18 @@ function OfferProposalPreviewView({
                   </div>
                   <div>
                     <h3 className="text-lg font-bold text-slate-900">{agreementTitle}</h3>
-                    <p className="mt-1 text-base font-semibold" style={{ color: inkColor }}>
-                      {isSimulation
-                        ? "Complete the fields below to preview signing and payment. Nothing will be recorded."
-                        : engagementId
-                          ? "You must read the entire agreement below before you can sign."
+                    {engagementId && !isSimulation && !hasScrolledToEnd ? (
+                      <p role="status" className="mt-2 flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-600 bg-red-50 px-4 py-3 text-base font-bold text-red-800">
+                        <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                        <span>Read the whole agreement below. Scroll to the bottom of the box to unlock signing.</span>
+                      </p>
+                    ) : isSimulation || !engagementId ? (
+                      <p className="mt-1 text-base font-semibold" style={{ color: inkColor }}>
+                        {isSimulation
+                          ? "Complete the fields below to preview signing and payment. Nothing will be recorded."
                           : "Review your agreement. In a live proposal, you would sign here before paying."}
-                    </p>
+                      </p>
+                    ) : null}
                     <div
                       data-proposal-surface="light"
                       ref={agreementScrollRef}
@@ -3392,7 +3397,7 @@ function OfferProposalPreviewView({
                         </p>
                       )}
                     </div>
-                    {/* Blue down arrow over the agreement until they reach the end. */}
+                    {/* Red down arrow over the agreement until they reach the end. */}
                     {!agreementLoading && engagementId && !hasScrolledToEnd ? (
                       <div className="relative">
                         <button
@@ -3402,7 +3407,7 @@ function OfferProposalPreviewView({
                             const box = agreementScrollRef.current;
                             if (box) box.scrollBy({ top: box.clientHeight * 0.8, behavior: "smooth" });
                           }}
-                          className="absolute -top-16 right-8 grid h-11 w-11 place-items-center rounded-full bg-blue-600 text-white shadow-lg transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                          className="absolute -top-16 right-8 grid h-11 w-11 place-items-center rounded-full bg-red-600 text-white shadow-lg ring-2 ring-white transition hover:bg-red-700 focus:outline-none focus-visible:ring-red-300"
                         >
                           <ChevronsDown strokeWidth={2.5} className="h-6 w-6" />
                         </button>
@@ -3410,16 +3415,22 @@ function OfferProposalPreviewView({
                     ) : null}
                     {!agreementLoading && engagementId ? (
                       hasScrolledToEnd ? (
-                        <p className="mt-2 flex items-center gap-1.5 text-base font-semibold text-emerald-700">
-                          <Check className="h-5 w-5" /> You&apos;ve reached the end of the agreement.
+                        <p role="status" className="mt-3 flex items-center gap-3 rounded-xl border border-emerald-200 border-l-4 border-l-emerald-600 bg-emerald-50 px-4 py-3 text-base font-bold text-emerald-800">
+                          <Check aria-hidden="true" className="h-5 w-5 shrink-0 text-emerald-600" /> You&apos;ve read the whole agreement. You can sign below.
                         </p>
                       ) : (
-                        // Blue "information" card, the same blue as the agreement's scroll bar and arrow
-                        // (Tom, 2026-12-08: red read as an error; make the way forward obvious).
-                        <p role="status" className="mt-3 flex items-start gap-3 rounded-xl border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50 px-4 py-3 text-base font-semibold text-blue-900">
-                          <ChevronsDown aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
-                          <span>Keep reading. Scroll to the end of the agreement to sign.</span>
-                        </p>
+                        // A big red button that does the scrolling, so the next move is obvious (Tom, 2026-12-09).
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const box = agreementScrollRef.current;
+                            if (box) box.scrollBy({ top: box.clientHeight * 0.85, behavior: "smooth" });
+                          }}
+                          className="mt-3 flex w-full items-center justify-center gap-3 rounded-xl border border-red-700 bg-red-600 px-5 py-[clamp(0.625rem,1.8vh,1rem)] text-[clamp(1.125rem,2.8vh,1.375rem)] font-bold text-white shadow-md transition hover:bg-red-700 active:translate-y-px focus:outline-none focus-visible:ring-4 focus-visible:ring-red-300"
+                        >
+                          <ChevronsDown aria-hidden="true" className="h-6 w-6 shrink-0" />
+                          Keep reading: scroll down
+                        </button>
                       )
                     ) : null}
                   </div>
