@@ -3388,8 +3388,10 @@ function OfferProposalPreviewView({
                           <Check className="h-5 w-5" /> You&apos;ve reached the end of the agreement.
                         </p>
                       ) : (
-                        <p className="mt-2 flex items-center gap-1.5 text-base font-semibold text-slate-700">
-                          <ChevronRight className="h-5 w-5 rotate-90" /> Keep reading. Scroll to the end of the agreement to sign.
+                        // Error-style card so it is clear why signing is locked (Tom, 2026-12-08).
+                        <p role="status" className="mt-3 flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50 px-4 py-3 text-base font-semibold text-red-800">
+                          <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                          <span>Keep reading. Scroll to the end of the agreement to sign.</span>
                         </p>
                       )
                     ) : null}
@@ -3465,6 +3467,22 @@ function OfferProposalPreviewView({
                     </label>
                   </div>
                   {signError ? <p className="text-sm text-red-600">{signError}</p> : null}
+                  {!signSubmitting && !canSignAgreement && engagementId ? (() => {
+                    const missing = [
+                      !hasScrolledToEnd ? "read to the end of the agreement" : null,
+                      !signerName.trim() ? "type your full name" : null,
+                      !isValidEmail(email) ? "enter your email" : null,
+                      !readAndAgreedChecked ? "tick the first box" : null,
+                      !consentChecked ? "tick the second box" : null,
+                    ].filter(Boolean) as string[];
+                    const list = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
+                    return list ? (
+                      <p role="status" className="flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50 px-4 py-3 text-base text-red-800">
+                        <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                        <span>To sign, {list}.</span>
+                      </p>
+                    ) : null;
+                  })() : null}
                   <button
                     type="button"
                     disabled={!canSignAgreement || signSubmitting}
