@@ -768,9 +768,10 @@ function TooltipIcon({ row }: { row: ServiceRow }) {
 // Select buttons read slightly 3D (Tom, 2026-12-08): a light top sheen, a darker
 // bottom edge and a small drop shadow over the package color.
 // Buttons that move to the next step are success green (Tom, 2026-12-08); plan buttons keep
-// their plan color. Clicked/done shifts to a darker green so the change is visible.
-const NEXT_STEP_BUTTON = { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff" } as const;
-const NEXT_STEP_BUTTON_DONE = { backgroundColor: "#047857", borderColor: "#047857", color: "#ffffff" } as const;
+// their plan color. Unclicked is a lighter green with dark text (white on light green is too faint
+// to read); clicked/done is the full success green with white text and a check.
+const NEXT_STEP_BUTTON = { backgroundColor: "#34D399", borderColor: "#34D399", color: "#022C22" } as const;
+const NEXT_STEP_BUTTON_DONE = { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff" } as const;
 
 const SELECT_BUTTON_DEPTH = {
   backgroundImage: "linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.08))",

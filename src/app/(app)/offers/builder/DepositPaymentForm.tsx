@@ -44,7 +44,7 @@ function CheckoutForm({ onPaid }: { onPaid: (status: "succeeded" | "processing")
         type="submit"
         disabled={!stripe || submitting}
         // Success green like every other next-step button (Tom, 2026-12-08).
-        className="w-full rounded-lg border border-emerald-600 bg-emerald-600 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] text-white transition-colors hover:brightness-105 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full rounded-lg border border-emerald-400 bg-emerald-400 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.25rem,3.4vh,1.5rem)] font-bold leading-[1.3] text-emerald-950 transition-colors hover:brightness-105 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
       >
         {submitting ? "Processing…" : "Pay now"}
       </button>
