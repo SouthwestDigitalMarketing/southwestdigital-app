@@ -48,7 +48,7 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-4 sm:p-8">
+    <div className="px-4 py-4 sm:p-8">
       <AutoRefresh seconds={8} />
       <Link href="/run-sheet" className="text-sm text-slate-500 hover:text-slate-900">
         ← Run Sheet

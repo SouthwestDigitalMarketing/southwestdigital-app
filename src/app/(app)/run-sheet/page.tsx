@@ -16,7 +16,7 @@ export default async function RunSheetPage() {
   });
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-4 sm:p-8">
+    <div className="px-4 py-4 sm:p-8">
       <AutoRefresh seconds={8} />
       <div className="flex items-baseline justify-between gap-3">
         <h1 className="text-xl font-semibold text-slate-900">Run Sheet</h1>
