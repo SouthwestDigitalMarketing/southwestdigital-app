@@ -8,6 +8,8 @@ export function destinationPaymentIntentParams(input: {
   allowBankDebit?: boolean;
   /** Allow only this method (bank discount: card and bank have different prices). */
   payMethod?: "card" | "bank";
+  /** The keys are the firm's own account: charge directly, no transfer to a connected account. */
+  direct?: boolean;
 }) {
   const allowBankDebit = input.payMethod ? input.payMethod === "bank" : input.allowBankDebit ?? true;
   const allowCard = input.payMethod !== "bank";
@@ -32,7 +34,7 @@ export function destinationPaymentIntentParams(input: {
         } } }
       : {}),
     ...(input.receiptEmail ? { receipt_email: input.receiptEmail } : {}),
-    ...(input.connectedAccountId
+    ...(input.connectedAccountId && !input.direct
       ? { transfer_data: { destination: input.connectedAccountId } }
       : {}),
   };

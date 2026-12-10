@@ -36,6 +36,7 @@ vi.mock("@/lib/stripe", () => ({
 }));
 vi.mock("@/lib/stripe/connect", () => ({
   getChargeableConnectedAccountId: vi.fn(),
+  getOwnStripeAccountId: vi.fn(async () => "acct_platform"),
 }));
 vi.mock("@/lib/database/schemaCapabilities", () => ({
   getSchemaCapabilities: vi.fn(async () => ({})),

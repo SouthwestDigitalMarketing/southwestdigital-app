@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getStripeClient } from "@/lib/stripe";
-import { getChargeableConnectedAccountId } from "@/lib/stripe/connect";
+import { getChargeableConnectedAccountId, getOwnStripeAccountId } from "@/lib/stripe/connect";
 import { destinationPaymentIntentParams } from "@/lib/stripe/paymentIntentParams";
 import { asRecord, readAcceptedPayment, readStripePaymentExpectation } from "@/lib/engagements/acceptedPayment";
 import { matchesProposalPayment, PaymentReconciliationError } from "@/lib/stripe/reconcileProposalPayment";
@@ -59,7 +59,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ eng
   const priorIntentId = typeof services.stripePaymentIntentId === "string" ? services.stripePaymentIntentId : null;
   const stripe = getStripeClient();
   try {
-    const existing = priorIntentId ? await stripe.paymentIntents.retrieve(priorIntentId) : null;
+    // An intent made under other Stripe keys (the old platform account) does not exist here: start fresh.
+    const existing = priorIntentId ? await stripe.paymentIntents.retrieve(priorIntentId).catch((error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code === "resource_missing") return null;
+      throw error;
+    }) : null;
     if (existing?.status === "succeeded") throw new PaymentReconciliationError();
     // An ACH debit was submitted and is settling. Never offer a second payment
     // form; the signed webhook marks the deposit paid when it succeeds.
@@ -69,11 +73,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ eng
     }
     const connectedAccountId = await getChargeableConnectedAccountId(engagement.brandId);
     if (!connectedAccountId) return NextResponse.json({ error: "This firm cannot accept payments until its administrator completes Stripe Connect setup." }, { status: 409 });
+    // The keys are the firm's own account: a direct charge. Otherwise the platform charges and transfers.
+    const direct = connectedAccountId === await getOwnStripeAccountId();
 
     if (existing && existing.status !== "canceled") {
       if (existing.metadata.brandId !== engagement.brandId || existing.metadata.engagementId !== engagementId) throw new PaymentReconciliationError();
       if (savedExpectation && savedExpectation.brandId === engagement.brandId &&
           savedExpectation.engagementId === engagementId && savedExpectation.connectedAccountId === connectedAccountId &&
+          Boolean(savedExpectation.direct) === direct &&
           savedExpectation.payMethod === payMethod && matchesProposalPayment(existing, savedExpectation, accepted, false)) {
         return NextResponse.json({ clientSecret: existing.client_secret, amountDueNow: chargeCents / 100, chargeKind: accepted.chargeKind, ...pricing });
       }
@@ -91,6 +98,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ eng
         amountInCents: chargeCents, engagementId, brandId: engagement.brandId,
         connectedAccountId, receiptEmail: engagement.billingContactEmail ?? undefined, allowBankDebit,
         ...(payMethod ? { payMethod } : {}),
+        direct,
       });
       const idempotencyKey = `proposal:${engagementId}:${accepted.selectionHash}:${paymentAttempt}${payMethod ? `:${payMethod}` : allowBankDebit ? "" : ":card"}`;
       return stripe.paymentIntents.create({
@@ -109,7 +117,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ eng
     }
     const expectation = {
       ...accepted, amountInCents: chargeCents, intentId: created.id, brandId: engagement.brandId, engagementId,
-      connectedAccountId, livemode: created.livemode, ...(payMethod ? { payMethod } : {}),
+      connectedAccountId, livemode: created.livemode, ...(payMethod ? { payMethod } : {}), ...(direct ? { direct } : {}),
     };
     // Preserve a concurrently saved accepted copy, whose JSON patch leaves updatedAt unchanged.
     const updated = await prisma.engagement.updateMany({
