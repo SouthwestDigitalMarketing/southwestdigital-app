@@ -311,6 +311,14 @@ export default function ProposalPaymentPlan({
               <dt className="text-base">Total due today</dt>
               <dd className="text-2xl leading-8">{fmt(amountDueNow ?? schedule.amountDueNow)}</dd>
             </div>
+          ) : null}
+          {/* What comes after today (Tom, 2026-12-09). */}
+          {totalBand ? (
+            <div className="!mt-2 text-right text-base font-semibold text-slate-700">
+              {chargesServiceToday
+                ? (annual ? "Covers your first 12 months of service." : `Then ${fmt(recurringMonthlyTotal)}/month after your first month.`)
+                : `Then ${fmt(recurringMonthlyTotal)}/month once monthly service starts.`}
+            </div>
           ) : (
             <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
           )}
