@@ -355,8 +355,8 @@ export default function ProposalPaymentPlan({
               // Real choice: bank first and preselected; the picked one is filled with a check.
               <div role="radiogroup" aria-label="How would you like to pay?" className="!mt-[clamp(0.5rem,1.6vh,1rem)] grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
                 {([
-                  ["bank", "Pay by bank, save 3%", `You save ${fmt(bankSavings)}`, bankTotal, { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff" }],
-                  ["card", "Pay by card", "Credit or debit card", card("total", bankTotal), { backgroundColor: totalBand.background, borderColor: totalBand.background, color: totalBand.foreground }],
+                  ["bank", "Bank transfer (ACH)", `Save 3% · ${fmt(bankSavings)}`, bankTotal, { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff" }],
+                  ["card", "Credit or debit card", "Card price", card("total", bankTotal), { backgroundColor: totalBand.background, borderColor: totalBand.background, color: totalBand.foreground }],
                 ] as const).map(([method, title, note, amount, filled]) => {
                   const picked = (payChoice ?? "bank") === method;
                   return (
@@ -373,9 +373,9 @@ export default function ProposalPaymentPlan({
                         <span aria-hidden="true" className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${picked ? "border-white bg-white" : "border-slate-400"}`}>
                           {picked ? <Check className="h-4 w-4" strokeWidth={3} style={{ color: filled.backgroundColor }} /> : null}
                         </span>
-                        <span className="text-base leading-tight">{title}<span className={`block text-sm font-semibold ${picked ? "opacity-90" : method === "bank" ? "text-emerald-700" : "text-slate-500"}`}>{note}</span></span>
+                        <span className="whitespace-nowrap text-base leading-tight">{title}<span className={`block text-sm font-semibold ${picked ? "opacity-90" : method === "bank" ? "text-emerald-700" : "text-slate-500"}`}>{note}</span></span>
                       </span>
-                      <span className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(amount)}</span>
+                      <span className="whitespace-nowrap text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(amount)}</span>
                     </button>
                   );
                 })}
@@ -383,11 +383,11 @@ export default function ProposalPaymentPlan({
             ) : (
             <div className="!mt-[clamp(0.5rem,1.6vh,1rem)] grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
               <div className="flex items-center justify-between gap-3 rounded-lg border-2 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] font-bold" style={{ backgroundColor: totalBand.background, borderColor: totalBand.background, color: totalBand.foreground }}>
-                <dt className="text-base leading-tight">Total by card</dt>
+                <dt className="whitespace-nowrap text-base leading-tight">Credit or debit card</dt>
                 <dd className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(card("total", bankTotal))}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] font-bold text-emerald-900">
-                <dt className="text-base leading-tight">Pay by bank, save 3%<span className="block text-sm font-semibold text-emerald-700">You save {fmt(bankSavings)}</span></dt>
+                <dt className="whitespace-nowrap text-base leading-tight">Bank transfer (ACH)<span className="block text-sm font-semibold text-emerald-700">Save 3% · {fmt(bankSavings)}</span></dt>
                 <dd className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(bankTotal)}</dd>
               </div>
             </div>
@@ -402,7 +402,7 @@ export default function ProposalPaymentPlan({
           )}
           {bankSavings > 0 && !totalBand ? (
             <div className="!mt-2 flex items-center justify-between gap-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-4 py-3 font-bold text-emerald-900">
-              <dt className="text-base">Pay by bank and save 3%<span className="block text-sm font-semibold text-emerald-700">You save {fmt(bankSavings)}</span></dt>
+              <dt className="text-base">Bank transfer (ACH)<span className="block text-sm font-semibold text-emerald-700">Save 3% · {fmt(bankSavings)}</span></dt>
               <dd className="text-2xl leading-8">{fmt(bankTotal)}</dd>
             </div>
           ) : null}

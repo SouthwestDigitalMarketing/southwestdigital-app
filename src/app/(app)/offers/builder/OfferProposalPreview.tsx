@@ -71,7 +71,6 @@ import { ProposalReviewsSection } from "./ProposalReviewsSection";
 import { SERVICE_LEVEL_COPY, serviceLevelTitle, splitServiceLevelMeaning } from "@/lib/quotes/serviceLevels";
 import AgreementTextView from "./AgreementTextView";
 import DepositPaymentForm, { type PaymentPricing } from "./DepositPaymentForm";
-import { cardPrice } from "@/lib/stripe/bankDiscount";
 import { waitForRecordedProposalPayment } from "@/lib/engagements/waitForRecordedProposalPayment";
 import {
   formatPersonName,
@@ -3373,19 +3372,7 @@ function OfferProposalPreviewView({
                   </div>
                   <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
                   {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
-                  {/* Short summary; the full breakdown is one click back. */}
-                  <div className="rounded-xl bg-slate-50 p-4">
-                    {/* The total for the method picked on the pricing step (Tom, 2026-12-10). */}
-                    <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
-                      <span className="text-base">{chargeAmount > 0 ? `Total due today by ${payChoice}` : "Total due today"}</span>
-                      <span className="text-2xl leading-8">{fmt(chargeAmount > 0 && payChoice === "card" ? cardPrice(chargeAmount) : chargeAmount)}</span>
-                    </div>
-                    <p className="mt-3 text-base text-slate-700">
-                      {chargeAmount > 0 && payChoice === "bank" ? <span className="font-semibold text-emerald-700">{`You save ${fmt(Math.round((cardPrice(chargeAmount) - chargeAmount) * 100) / 100)} by paying by bank. `}</span> : null}
-                      {chargeAmount > 0 && payChoice === "card" ? `Pay by bank instead to save ${fmt(Math.round((cardPrice(chargeAmount) - chargeAmount) * 100) / 100)}. ` : null}
-                      Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan
-                    </p>
-                  </div>
+                  {/* No price summary here: the pricing step and the payment screen show it (Tom, 2026-12-10). */}
                   <div>
                     <h3 className="text-lg font-bold text-slate-900">{agreementTitle}</h3>
                     {engagementId && !isSimulation && !hasScrolledToEnd ? (

@@ -98,8 +98,8 @@ function PayMethodChoice({ pricing, onChoose }: { pricing: PaymentPricing; onCho
   return (
     <div role="radiogroup" aria-label="How would you like to pay?" className="space-y-2">
       <p className="text-base font-bold text-slate-900">How would you like to pay?</p>
-      {tile("bank", "Pay by bank (ACH)", pricing.bankAmountDueNow, `Recommended · save ${money(savings)}`)}
-      {tile("card", "Pay by card", pricing.cardAmountDueNow, "Credit or debit card")}
+      {tile("bank", "Bank transfer (ACH)", pricing.bankAmountDueNow, `Recommended · save ${money(savings)}`)}
+      {tile("card", "Credit or debit card", pricing.cardAmountDueNow, "Card price")}
       {switching.error ? <p className="text-base text-red-700">{switching.error}</p> : null}
     </div>
   );
