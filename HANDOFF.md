@@ -1,5 +1,13 @@
 # SWapp handoff
 
+## 2026-12-10 — Proposal payment: pay-by-bank discount (Sol)
+
+- **Rule (Tom):** never eat card fees on the one-time proposal payment. The card price is the posted price; Bank transfer (ACH) takes 3% off (`src/lib/stripe/bankDiscount.ts`, card = round(bank / 0.97)). A discount, not a surcharge: card networks bar surcharges on debit cards; discounts are always allowed.
+- **Money path:** `buildAcceptedPayment` freezes `cardAmountInCents` beside `amountInCents` (bank) at signing. `payment-intent` takes `{method: "bank"|"card"}` (bank default) and makes a single-method intent at that price; switching cancels and recreates. `matchesProposalPayment` requires the one method type, `metadata.payMethod`, and that method's price. `markEngagementDepositPaid` accepts either signed price. Obligations signed before this have no card price and keep the old one-intent, both-methods flow.
+- **UI:** pricing step has real Bank transfer (ACH) / Credit or debit card buttons, bank preselected; Review and sign has no price box; the payment screen opens on the picked method and its summary shows that method's prices. Link is off in the Payment Element (it offered Klarna, about 6%).
+- **Not covered:** the PayPal create-order route still charges the bank price (no client UI reaches it). Earlier steps (catch-up tile, add-on tiles) still show bank prices.
+- **Dev Stripe:** test keys must be the platform account's (Southwest Digital Marketing). Dev Bookkeeping Conroe points at a test connected account; after `swapp-live refresh` run `psql <dev db> -f ~/.config/swapp/dev-stripe-connect.sql` on ripley. Plain-http dev hosts lack `crypto.randomUUID`; `useProposalTracking` falls back.
+
 ## 2026-12-08 — Proposal page: staged plan → add-ons → total (Sol)
 
 Branch `sol/proposal-desktop-tiers` (not merged; Tom iterating on the ripley dev server
