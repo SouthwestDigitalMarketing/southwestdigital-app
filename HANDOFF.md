@@ -1,5 +1,14 @@
 # SWapp handoff
 
+## 2026-12-10 — Music: named set lists (Ummon)
+
+- **Ask (Tom):** keep set lists for named occasions (blues night, Christmas, open mic jam, top 40, more later), next to the wedding list.
+- **Shape:** new column `MusicSetList.lists` (JSONB, default `[]`, migration `20261210180000_music_occasion_lists`; same row and RLS policy as the wedding songs). Each list: `{id, name, songs: [{id, title, artist, note}]}`, songs in play order. Logic and limits in `src/lib/music/occasionLists.ts` (50 lists, 300 songs each, duplicate names and duplicate songs skipped).
+- **Screens:** Music tabs are now Overview, Wedding (`/music/set-list`, unchanged), Set lists (`/music/lists`), People. `/music/lists` shows the lists and a New list form with one-tap starts for the four occasions. `/music/lists/[listId]`: type or paste songs (one per line, bare titles allowed, `Title - Artist`, numbered ChatGPT lists), ↑/↓ to reorder, Edit (title, artist, note), Remove, Rename, Delete list (two-step, no browser dialog).
+- **Wedding list:** a row can now exist with no wedding songs (a named list made first). The Wedding tab treats empty songs as "not started", and Start fills songs only when empty.
+- **Checks:** unit tests for the list logic and a server render of both screens; tsc and eslint clean. Signed-in browser check not done (agents do not sign in for Tom); local preview on ripley `http://100.98.89.93:3150/music/lists` (`swapp_live`, column added there by hand; local copy only).
+- **Open:** no print/share view of a list yet; wedding songs cannot be copied into a named list yet.
+
 ## 2026-12-10 — Proposal payment: pay-by-bank discount (Sol)
 
 - **Rule (Tom):** never eat card fees on the one-time proposal payment. The card price is the posted price; Bank transfer (ACH) takes 3% off (`src/lib/stripe/bankDiscount.ts`, card = round(bank / 0.97)). A discount, not a surcharge: card networks bar surcharges on debit cards; discounts are always allowed.
