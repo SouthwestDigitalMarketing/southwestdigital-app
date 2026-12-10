@@ -129,7 +129,7 @@ export async function markEngagementDepositPaid(
   const acceptance = isRecord(onboardingData.proposalAcceptance) ? onboardingData.proposalAcceptance : {};
   const obligation = readAcceptedPayment(onboardingData);
   if (!obligation || !Number.isFinite(payment.amount) || payment.amount <= 0 ||
-      Math.round(payment.amount * 100) !== obligation.amountInCents ||
+      ![obligation.amountInCents, obligation.cardAmountInCents].includes(Math.round(payment.amount * 100)) ||
       payment.currency.toLowerCase() !== obligation.currency) throw new Error("Payment does not match the signed obligation.");
   const previousPayment = isRecord(acceptance.payment) ? acceptance.payment : {};
   if (previousPayment.status === "paid" || engagement.onboardingFeeStatus === "PAID") {

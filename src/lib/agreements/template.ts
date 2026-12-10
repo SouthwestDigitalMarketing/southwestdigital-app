@@ -22,6 +22,7 @@ import {
   serviceStartText,
 } from "@/lib/quotes/serviceStart";
 import { creditAppliedLabel, remainingCreditLine } from "@/lib/quotes/serviceStartDisplay";
+import { cardPrice } from "@/lib/stripe/bankDiscount";
 import { cleanupDiscountedTotalText, readCleanupDiscount } from "@/lib/quotes/cleanupDiscount";
 import type { CleanupInstallment, CleanupPlan } from "@/lib/quotes/cleanupPlan";
 // The one strict Spec 04 validators live in cleanupPlan and are shared with
@@ -527,6 +528,10 @@ export function renderAgreementTemplate(template: string, input: AgreementRender
     staged && selectedOneTimeTotal > 0 ? `Selected One-Time Add-ons (due today): ${formatCurrency(selectedOneTimeTotal)}` : null,
     (input.creditApplied ?? 0) > 0 ? `${creditAppliedLabel(input.firstPaymentCreditReason)}: -${formatCurrency(input.creditApplied ?? 0)}` : null,
     `Total Due Upon Signing: ${formatCurrency(input.amountDueNow ?? 0)}`,
+    // Pay-by-bank discount (Tom, 2026-12-10): the total above is the bank price.
+    (input.amountDueNow ?? 0) > 0
+      ? `Paid by card, the total due upon signing is ${formatCurrency(cardPrice(input.amountDueNow ?? 0))}. Paying by bank transfer (ACH) takes 3% off, for the total above.`
+      : null,
     remainingCreditLine(input.creditRemaining, input.creditRemainingReason),
     staged && input.agreementTerm === "12-month"
       ? input.hasCleanup && alongsideStartMonth

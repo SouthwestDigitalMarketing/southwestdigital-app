@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { parseStoredHourlyCheckout } from "./hourlyCheckout";
 import { parseStoredProposalCheckout } from "./proposalCheckout";
+import { cardPriceCents } from "@/lib/stripe/bankDiscount";
 
 export const acceptedPaymentSchema = z.object({
   amountInCents: z.number().int().min(0).max(99_999_999),
+  /** Card price; amountInCents is the pay-by-bank price. Absent on obligations signed before the bank discount (one price for both). */
+  cardAmountInCents: z.number().int().min(0).max(99_999_999).optional(),
   currency: z.literal("usd"),
   selectionHash: z.string().min(1),
   chargeKind: z.string().min(1),
@@ -20,8 +23,10 @@ export function buildAcceptedPayment(servicesValue: unknown, isTestProposal: boo
   const services = asRecord(servicesValue);
   const checkout = parseStoredHourlyCheckout(services.hourlyCheckout) ?? parseStoredProposalCheckout(services);
   if (!checkout) return null;
+  const amountInCents = Math.round((isTestProposal ? 1 : checkout.amountDueNow) * 100);
   const result = acceptedPaymentSchema.safeParse({
-    amountInCents: Math.round((isTestProposal ? 1 : checkout.amountDueNow) * 100),
+    amountInCents,
+    ...(!isTestProposal && amountInCents > 0 ? { cardAmountInCents: cardPriceCents(amountInCents) } : {}),
     currency: "usd",
     selectionHash: checkout.selectionHash,
     chargeKind: isTestProposal ? "test_proposal" : checkout.chargeKind,
@@ -42,6 +47,8 @@ export const stripeExpectationSchema = acceptedPaymentSchema.extend({
   engagementId: z.string().min(1),
   connectedAccountId: z.string().min(1),
   livemode: z.boolean(),
+  /** The one method this intent allows; absent on intents that allowed card and bank at one price. */
+  payMethod: z.enum(["card", "bank"]).optional(),
 });
 export type StripePaymentExpectation = z.infer<typeof stripeExpectationSchema>;
 

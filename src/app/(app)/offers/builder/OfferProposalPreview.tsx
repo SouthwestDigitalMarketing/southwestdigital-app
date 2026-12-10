@@ -70,7 +70,7 @@ import {
 import { ProposalReviewsSection } from "./ProposalReviewsSection";
 import { SERVICE_LEVEL_COPY, serviceLevelTitle, splitServiceLevelMeaning } from "@/lib/quotes/serviceLevels";
 import AgreementTextView from "./AgreementTextView";
-import DepositPaymentForm from "./DepositPaymentForm";
+import DepositPaymentForm, { type PaymentPricing } from "./DepositPaymentForm";
 import { waitForRecordedProposalPayment } from "@/lib/engagements/waitForRecordedProposalPayment";
 import {
   formatPersonName,
@@ -1451,6 +1451,12 @@ function OfferProposalPreviewView({
   // Why the payment form could not start, shown instead of waiting forever (Tom, 2026-12-08).
   // Undefined initial on purpose: the staff-preview tests count useState(null) calls.
   const [paymentSetupError, setPaymentSetupError] = useState<string | undefined>(undefined);
+  // Bank discount prices from the payment-intent route (undefined initial: the staff-preview tests count null/false/0 states).
+  const [paymentPricing, setPaymentPricing] = useState<PaymentPricing | undefined>(undefined);
+  // Bank or card, picked on the pricing step (Tom, 2026-12-10); bank preselected. The ref feeds the payment loads.
+  const [payChoice, setPayChoice] = useState<"bank" | "card">("bank");
+  const payChoiceRef = useRef<"bank" | "card">("bank");
+  useEffect(() => { payChoiceRef.current = payChoice; }, [payChoice]);
   const [paymentWaived, setPaymentWaived] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<"succeeded" | "processing" | null>(null);
   const [checkoutSummary, setCheckoutSummary] = useState<CheckoutSummary | null>(null);
@@ -1590,13 +1596,14 @@ function OfferProposalPreviewView({
             setPaymentStatus("succeeded");
             if (result.onboardingFeeStatus === "WAIVED") setPaymentWaived(true);
           } else {
-            fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: proposalHeaders(proposalToken) })
+            fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: { ...proposalHeaders(proposalToken), "Content-Type": "application/json" }, body: JSON.stringify({ method: payChoiceRef.current }) })
               .then(async (r) => {
-                const body = await r.json().catch(() => null) as { error?: string; clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean } | null;
+                const body = await r.json().catch(() => null) as { error?: string; clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean } & Partial<PaymentPricing> | null;
                 if (!r.ok) throw new Error(body?.error ?? "We couldn't start the payment form.");
                 return body ?? {};
               })
-              .then((pr: { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean }) => {
+              .then((pr: { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean } & Partial<PaymentPricing>) => {
+                setPaymentPricing(readPaymentPricing(pr));
                 if (pr.processing) {
                   setPaymentStatus("processing");
                 } else if (pr.waived) {
@@ -1617,6 +1624,21 @@ function OfferProposalPreviewView({
       .catch(() => {})
       .finally(() => setAgreementLoading(false));
   }, [step, engagementId, isTestProposal, proposalToken]);
+
+  // Bank or card: each has its own intent at its own price.
+  async function choosePaymentMethod(method: "card" | "bank") {
+    if (!engagementId) return;
+    const response = await fetch(`/api/proposal/${engagementId}/payment-intent`, {
+      method: "POST",
+      headers: { ...proposalHeaders(proposalToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ method }),
+    });
+    const result = await response.json().catch(() => null) as { clientSecret?: string; error?: string } & Partial<PaymentPricing> | null;
+    if (!response.ok || !result?.clientSecret) throw new Error(result?.error ?? "We couldn't switch the payment method. Please try again.");
+    setPaymentClientSecret(result.clientSecret);
+    setPaymentPricing(readPaymentPricing(result));
+    setPayChoice(method);
+  }
 
   function checkAgreementScrolled(el: HTMLDivElement) {
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 20) setHasScrolledToEnd(true);
@@ -1749,8 +1771,9 @@ function OfferProposalPreviewView({
         setStep(3);
         return;
       }
-      const paymentResponse = await fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: proposalHeaders(proposalToken) });
-      const paymentResult = await paymentResponse.json().catch(() => null) as { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean; error?: string } | null;
+      const paymentResponse = await fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: { ...proposalHeaders(proposalToken), "Content-Type": "application/json" }, body: JSON.stringify({ method: payChoice }) });
+      const paymentResult = await paymentResponse.json().catch(() => null) as { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean; error?: string } & Partial<PaymentPricing> | null;
+      setPaymentPricing(readPaymentPricing(paymentResult ?? {}));
       if (!paymentResponse.ok) {
         throw new Error(paymentResult?.error ?? "Unable to start payment");
       }
@@ -2327,9 +2350,18 @@ function OfferProposalPreviewView({
     },
   );
   const displayedAgreementText = engagementId ? agreementText : embeddedAgreementText;
+  // Picked one-time add-ons by name, same as the pricing step (Tom, 2026-12-10).
+  const paymentSummaryAddOns = selectedOptionId
+    ? additionalOptionRowsFor(selectedOptionId)
+      .filter((row) => !row.billEvery && additionalOptionSelections[selectedOptionId]?.[row.id])
+      .map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))
+    : [];
   const selectedPaymentPlan = stagedPayment && selectedOptionId ? (
     <>
     <ProposalPaymentPlan
+      bankDiscount
+      payChoice={payChoice}
+      selectedOneTimeItems={paymentSummaryAddOns}
       cleanupMonths={checkoutSummary?.cleanupMonths ?? selectedCleanupMonths}
       cleanupMonthlyRate={checkoutSummary?.cleanupMonthlyRate ?? options.maintain.monthlyPrice}
       onboardingFee={checkoutSummary?.onboardingFee ?? selectedOnboardingFee ?? 0}
@@ -2950,7 +2982,7 @@ function OfferProposalPreviewView({
                       <div className="border-t border-slate-200 p-5">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Your pricing</p>
                         <div className="mt-3">
-                          <ProposalPaymentPlan totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                          <ProposalPaymentPlan bankDiscount totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
@@ -3189,7 +3221,7 @@ function OfferProposalPreviewView({
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
-                              <ProposalPaymentPlan selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                              <ProposalPaymentPlan bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
@@ -3348,28 +3380,21 @@ function OfferProposalPreviewView({
                   </div>
                   <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
                   {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
-                  {/* Short summary; the full breakdown is one click back. */}
-                  <div className="rounded-xl bg-slate-50 p-4">
-                    <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
-                      <span className="text-base">Total due today</span>
-                      <span className="text-2xl leading-8">{fmt(chargeAmount)}</span>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-base text-slate-700">
-                      <span>Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan</span>
-                      <button type="button" onClick={() => setStep(1)} className="font-semibold underline underline-offset-4" style={{ color: inkColor }}>
-                        Change your choices
-                      </button>
-                    </div>
-                  </div>
+                  {/* No price summary here: the pricing step and the payment screen show it (Tom, 2026-12-10). */}
                   <div>
                     <h3 className="text-lg font-bold text-slate-900">{agreementTitle}</h3>
-                    <p className="mt-1 text-base font-semibold" style={{ color: inkColor }}>
-                      {isSimulation
-                        ? "Complete the fields below to preview signing and payment. Nothing will be recorded."
-                        : engagementId
-                          ? "You must read the entire agreement below before you can sign."
+                    {engagementId && !isSimulation && !hasScrolledToEnd ? (
+                      <p role="status" className="mt-2 flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-600 bg-red-50 px-4 py-3 text-base font-bold text-red-800">
+                        <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                        <span>Read the whole agreement below. Scroll to the bottom of the box to unlock signing.</span>
+                      </p>
+                    ) : isSimulation || !engagementId ? (
+                      <p className="mt-1 text-base font-semibold" style={{ color: inkColor }}>
+                        {isSimulation
+                          ? "Complete the fields below to preview signing and payment. Nothing will be recorded."
                           : "Review your agreement. In a live proposal, you would sign here before paying."}
-                    </p>
+                      </p>
+                    ) : null}
                     <div
                       data-proposal-surface="light"
                       ref={agreementScrollRef}
@@ -3392,7 +3417,7 @@ function OfferProposalPreviewView({
                         </p>
                       )}
                     </div>
-                    {/* Blue down arrow over the agreement until they reach the end. */}
+                    {/* Red down arrow over the agreement until they reach the end. */}
                     {!agreementLoading && engagementId && !hasScrolledToEnd ? (
                       <div className="relative">
                         <button
@@ -3402,7 +3427,7 @@ function OfferProposalPreviewView({
                             const box = agreementScrollRef.current;
                             if (box) box.scrollBy({ top: box.clientHeight * 0.8, behavior: "smooth" });
                           }}
-                          className="absolute -top-16 right-8 grid h-11 w-11 place-items-center rounded-full bg-blue-600 text-white shadow-lg transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                          className="absolute -top-16 right-8 grid h-11 w-11 place-items-center rounded-full bg-red-600 text-white shadow-lg ring-2 ring-white transition hover:bg-red-700 focus:outline-none focus-visible:ring-red-300"
                         >
                           <ChevronsDown strokeWidth={2.5} className="h-6 w-6" />
                         </button>
@@ -3410,16 +3435,22 @@ function OfferProposalPreviewView({
                     ) : null}
                     {!agreementLoading && engagementId ? (
                       hasScrolledToEnd ? (
-                        <p className="mt-2 flex items-center gap-1.5 text-base font-semibold text-emerald-700">
-                          <Check className="h-5 w-5" /> You&apos;ve reached the end of the agreement.
+                        <p role="status" className="mt-3 flex items-center gap-3 rounded-xl border border-emerald-200 border-l-4 border-l-emerald-600 bg-emerald-50 px-4 py-3 text-base font-bold text-emerald-800">
+                          <Check aria-hidden="true" className="h-5 w-5 shrink-0 text-emerald-600" /> You&apos;ve read the whole agreement. You can sign below.
                         </p>
                       ) : (
-                        // Blue "information" card, the same blue as the agreement's scroll bar and arrow
-                        // (Tom, 2026-12-08: red read as an error; make the way forward obvious).
-                        <p role="status" className="mt-3 flex items-start gap-3 rounded-xl border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50 px-4 py-3 text-base font-semibold text-blue-900">
-                          <ChevronsDown aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
-                          <span>Keep reading. Scroll to the end of the agreement to sign.</span>
-                        </p>
+                        // A big red button that does the scrolling, so the next move is obvious (Tom, 2026-12-09).
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const box = agreementScrollRef.current;
+                            if (box) box.scrollBy({ top: box.clientHeight * 0.85, behavior: "smooth" });
+                          }}
+                          className="mt-3 flex w-full items-center justify-center gap-3 rounded-xl border border-red-700 bg-red-600 px-5 py-[clamp(0.625rem,1.8vh,1rem)] text-[clamp(1.125rem,2.8vh,1.375rem)] font-bold text-white shadow-md transition hover:bg-red-700 active:translate-y-px focus:outline-none focus-visible:ring-4 focus-visible:ring-red-300"
+                        >
+                          <ChevronsDown aria-hidden="true" className="h-6 w-6 shrink-0" />
+                          Keep reading: scroll down
+                        </button>
                       )
                     ) : null}
                   </div>
@@ -3546,6 +3577,8 @@ function OfferProposalPreviewView({
                       {paymentClientSecret ? (
                         <DepositPaymentForm
                           clientSecret={paymentClientSecret}
+                          pricing={paymentPricing}
+                          onChooseMethod={choosePaymentMethod}
                           onPaid={async (status) => {
                             await confirmStripePayment(status);
                             setStep(3);
@@ -3685,6 +3718,8 @@ function OfferProposalPreviewView({
                   ) : paymentClientSecret ? (
                     <DepositPaymentForm
                       clientSecret={paymentClientSecret}
+                      pricing={paymentPricing}
+                      onChooseMethod={choosePaymentMethod}
                       onPaid={confirmStripePayment}
                     />
                   ) : signError ? (
@@ -3902,4 +3937,10 @@ function OfferProposalPreviewView({
       ) : null}
     </main>
   );
+}
+
+function readPaymentPricing(result: Partial<PaymentPricing>): PaymentPricing | undefined {
+  return (result.payMethod === "card" || result.payMethod === "bank") && typeof result.bankAmountDueNow === "number" && typeof result.cardAmountDueNow === "number"
+    ? { payMethod: result.payMethod, bankAmountDueNow: result.bankAmountDueNow, cardAmountDueNow: result.cardAmountDueNow }
+    : undefined;
 }

@@ -19,19 +19,34 @@ export class TestProposalPaymentRefusedError extends PaymentReconciliationError 
 
 export type ProposalPaymentIntent = Pick<Stripe.PaymentIntent,
   "id" | "status" | "amount" | "amount_received" | "currency" | "metadata" | "transfer_data" | "livemode" | "latest_charge"
->;
+> & Partial<Pick<Stripe.PaymentIntent, "payment_method_types">>;
+
+/** What this intent must charge: the card price for a card-only intent, else the bank (quoted) price. */
+export function expectedIntentAmount(expected: Pick<StripePaymentExpectation, "payMethod">, accepted: AcceptedPayment): number | null {
+  if (expected.payMethod === "card") return accepted.cardAmountInCents ?? null;
+  return accepted.amountInCents;
+}
 
 export function matchesProposalPayment(
-  intent: Pick<Stripe.PaymentIntent, "id" | "status" | "amount" | "amount_received" | "currency" | "metadata" | "transfer_data" | "livemode">,
+  intent: Pick<Stripe.PaymentIntent, "id" | "status" | "amount" | "amount_received" | "currency" | "metadata" | "transfer_data" | "livemode"> &
+    Partial<Pick<Stripe.PaymentIntent, "payment_method_types">>,
   expected: StripePaymentExpectation,
   accepted: AcceptedPayment,
   settled = true,
 ) {
   const destination = intent.transfer_data?.destination;
   const destinationId = typeof destination === "string" ? destination : destination?.id;
-  return (!settled || (intent.status === "succeeded" && intent.amount_received === accepted.amountInCents)) &&
-    intent.id === expected.intentId && intent.amount === accepted.amountInCents &&
-    expected.amountInCents === accepted.amountInCents && intent.currency === accepted.currency &&
+  const amount = expectedIntentAmount(expected, accepted);
+  if (amount === null) return false;
+  // A single-method intent must allow only that method, so a bank-priced intent can never take a card.
+  if (expected.payMethod) {
+    const onlyType = expected.payMethod === "card" ? "card" : "us_bank_account";
+    if (intent.payment_method_types?.length !== 1 || intent.payment_method_types[0] !== onlyType) return false;
+    if (intent.metadata.payMethod !== expected.payMethod) return false;
+  }
+  return (!settled || (intent.status === "succeeded" && intent.amount_received === amount)) &&
+    intent.id === expected.intentId && intent.amount === amount &&
+    expected.amountInCents === amount && intent.currency === accepted.currency &&
     expected.currency === accepted.currency && expected.selectionHash === accepted.selectionHash &&
     expected.isTestProposal === accepted.isTestProposal && expected.chargeKind === accepted.chargeKind &&
     intent.livemode === expected.livemode && destinationId === expected.connectedAccountId &&
