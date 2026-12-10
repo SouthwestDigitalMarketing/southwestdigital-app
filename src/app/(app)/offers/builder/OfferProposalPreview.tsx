@@ -71,6 +71,7 @@ import { ProposalReviewsSection } from "./ProposalReviewsSection";
 import { SERVICE_LEVEL_COPY, serviceLevelTitle, splitServiceLevelMeaning } from "@/lib/quotes/serviceLevels";
 import AgreementTextView from "./AgreementTextView";
 import DepositPaymentForm, { type PaymentPricing } from "./DepositPaymentForm";
+import { cardPrice } from "@/lib/stripe/bankDiscount";
 import { waitForRecordedProposalPayment } from "@/lib/engagements/waitForRecordedProposalPayment";
 import {
   formatPersonName,
@@ -3369,12 +3370,26 @@ function OfferProposalPreviewView({
                   {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
                   {/* Short summary; the full breakdown is one click back. */}
                   <div className="rounded-xl bg-slate-50 p-4">
-                    <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
-                      <span className="text-base">Total due today</span>
-                      <span className="text-2xl leading-8">{fmt(chargeAmount)}</span>
-                    </div>
+                    {chargeAmount > 0 ? (
+                      // Both prices, same as the pricing step, so the bank price is never a surprise (Tom, 2026-12-10).
+                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
+                        <div className="flex items-center justify-between gap-3 rounded-lg border-2 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] font-bold" style={{ backgroundColor: tierColors[tier].background, borderColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                          <span className="text-base leading-tight">Total by card</span>
+                          <span className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(cardPrice(chargeAmount))}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] font-bold text-emerald-900">
+                          <span className="text-base leading-tight">Pay by bank, save 3%<span className="block text-sm font-semibold text-emerald-700">You save {fmt(Math.round((cardPrice(chargeAmount) - chargeAmount) * 100) / 100)}</span></span>
+                          <span className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(chargeAmount)}</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                        <span className="text-base">Total due today</span>
+                        <span className="text-2xl leading-8">{fmt(chargeAmount)}</span>
+                      </div>
+                    )}
                     <p className="mt-3 text-base text-slate-700">
-                      Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan
+                      {chargeAmount > 0 ? "You'll choose bank or card on the next screen, after you sign. " : ""}Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan
                     </p>
                   </div>
                   <div>
