@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import {
   ANNUAL_PREPAID_CLEANUP_START_TEXT, ANNUAL_PREPAID_START_TEXT,
   CLEANUP_APPROVAL_TEXT, CLEANUP_MONTHLY_START_TEXT, CLEANUP_PAID_AT_SIGNING_TEXT, NO_CLEANUP_MONTHLY_START_TEXT,
@@ -53,8 +54,11 @@ export default function ProposalPaymentPlan({
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
   monthlyAlongsideCleanup = false, cleanupDiscount = null,
-  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null, bankDiscount = false,
+  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null, bankDiscount = false, payChoice, onPayChoice,
 }: {
+  /** With onPayChoice, the card and bank totals are buttons and this one is picked (Tom, 2026-12-10). */
+  payChoice?: "bank" | "card";
+  onPayChoice?: (method: "bank" | "card") => void;
   /**
    * Pay-by-bank discount (Tom, 2026-12-10): Due today shows card prices, with the
    * card premium spread over the one-time rows, then the 3%-off bank total.
@@ -347,6 +351,36 @@ export default function ProposalPaymentPlan({
           {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
           {totalBand && bankSavings > 0 ? (
+            onPayChoice ? (
+              // Real choice: bank first and preselected; the picked one is filled with a check.
+              <div role="radiogroup" aria-label="How would you like to pay?" className="!mt-[clamp(0.5rem,1.6vh,1rem)] grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
+                {([
+                  ["bank", "Pay by bank, save 3%", `You save ${fmt(bankSavings)}`, bankTotal, { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff" }],
+                  ["card", "Pay by card", "Credit or debit card", card("total", bankTotal), { backgroundColor: totalBand.background, borderColor: totalBand.background, color: totalBand.foreground }],
+                ] as const).map(([method, title, note, amount, filled]) => {
+                  const picked = (payChoice ?? "bank") === method;
+                  return (
+                    <button
+                      key={method}
+                      type="button"
+                      role="radio"
+                      aria-checked={picked}
+                      onClick={() => onPayChoice(method)}
+                      className={`flex items-center justify-between gap-3 rounded-lg border-2 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-left font-bold transition ${picked ? "shadow-md" : "border-slate-300 bg-white text-slate-700 hover:border-slate-500"}`}
+                      style={picked ? filled : undefined}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span aria-hidden="true" className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${picked ? "border-white bg-white" : "border-slate-400"}`}>
+                          {picked ? <Check className="h-4 w-4" strokeWidth={3} style={{ color: filled.backgroundColor }} /> : null}
+                        </span>
+                        <span className="text-base leading-tight">{title}<span className={`block text-sm font-semibold ${picked ? "opacity-90" : method === "bank" ? "text-emerald-700" : "text-slate-500"}`}>{note}</span></span>
+                      </span>
+                      <span className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(amount)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
             <div className="!mt-[clamp(0.5rem,1.6vh,1rem)] grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
               <div className="flex items-center justify-between gap-3 rounded-lg border-2 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] font-bold" style={{ backgroundColor: totalBand.background, borderColor: totalBand.background, color: totalBand.foreground }}>
                 <dt className="text-base leading-tight">Total by card</dt>
@@ -357,6 +391,7 @@ export default function ProposalPaymentPlan({
                 <dd className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(bankTotal)}</dd>
               </div>
             </div>
+            )
           ) : totalBand ? (
             <div className="!mt-4 flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: totalBand.background, color: totalBand.foreground }}>
               <dt className="text-base">Total due today</dt>

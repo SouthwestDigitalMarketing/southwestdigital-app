@@ -1454,6 +1454,10 @@ function OfferProposalPreviewView({
   const [paymentSetupError, setPaymentSetupError] = useState<string | undefined>(undefined);
   // Bank discount prices from the payment-intent route (undefined initial: the staff-preview tests count null/false/0 states).
   const [paymentPricing, setPaymentPricing] = useState<PaymentPricing | undefined>(undefined);
+  // Bank or card, picked on the pricing step (Tom, 2026-12-10); bank preselected. The ref feeds the payment loads.
+  const [payChoice, setPayChoice] = useState<"bank" | "card">("bank");
+  const payChoiceRef = useRef<"bank" | "card">("bank");
+  useEffect(() => { payChoiceRef.current = payChoice; }, [payChoice]);
   const [paymentWaived, setPaymentWaived] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<"succeeded" | "processing" | null>(null);
   const [checkoutSummary, setCheckoutSummary] = useState<CheckoutSummary | null>(null);
@@ -1593,7 +1597,7 @@ function OfferProposalPreviewView({
             setPaymentStatus("succeeded");
             if (result.onboardingFeeStatus === "WAIVED") setPaymentWaived(true);
           } else {
-            fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: proposalHeaders(proposalToken) })
+            fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: { ...proposalHeaders(proposalToken), "Content-Type": "application/json" }, body: JSON.stringify({ method: payChoiceRef.current }) })
               .then(async (r) => {
                 const body = await r.json().catch(() => null) as { error?: string; clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean } & Partial<PaymentPricing> | null;
                 if (!r.ok) throw new Error(body?.error ?? "We couldn't start the payment form.");
@@ -1634,6 +1638,7 @@ function OfferProposalPreviewView({
     if (!response.ok || !result?.clientSecret) throw new Error(result?.error ?? "We couldn't switch the payment method. Please try again.");
     setPaymentClientSecret(result.clientSecret);
     setPaymentPricing(readPaymentPricing(result));
+    setPayChoice(method);
   }
 
   function checkAgreementScrolled(el: HTMLDivElement) {
@@ -1767,7 +1772,7 @@ function OfferProposalPreviewView({
         setStep(3);
         return;
       }
-      const paymentResponse = await fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: proposalHeaders(proposalToken) });
+      const paymentResponse = await fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: { ...proposalHeaders(proposalToken), "Content-Type": "application/json" }, body: JSON.stringify({ method: payChoice }) });
       const paymentResult = await paymentResponse.json().catch(() => null) as { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean; error?: string } & Partial<PaymentPricing> | null;
       setPaymentPricing(readPaymentPricing(paymentResult ?? {}));
       if (!paymentResponse.ok) {
@@ -3209,7 +3214,7 @@ function OfferProposalPreviewView({
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
-                              <ProposalPaymentPlan bankDiscount selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                              <ProposalPaymentPlan bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
@@ -3370,26 +3375,15 @@ function OfferProposalPreviewView({
                   {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
                   {/* Short summary; the full breakdown is one click back. */}
                   <div className="rounded-xl bg-slate-50 p-4">
-                    {chargeAmount > 0 ? (
-                      // Both prices, same as the pricing step, so the bank price is never a surprise (Tom, 2026-12-10).
-                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
-                        <div className="flex items-center justify-between gap-3 rounded-lg border-2 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] font-bold" style={{ backgroundColor: tierColors[tier].background, borderColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
-                          <span className="text-base leading-tight">Total by card</span>
-                          <span className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(cardPrice(chargeAmount))}</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] font-bold text-emerald-900">
-                          <span className="text-base leading-tight">Pay by bank, save 3%<span className="block text-sm font-semibold text-emerald-700">You save {fmt(Math.round((cardPrice(chargeAmount) - chargeAmount) * 100) / 100)}</span></span>
-                          <span className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(chargeAmount)}</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
-                        <span className="text-base">Total due today</span>
-                        <span className="text-2xl leading-8">{fmt(chargeAmount)}</span>
-                      </div>
-                    )}
+                    {/* The total for the method picked on the pricing step (Tom, 2026-12-10). */}
+                    <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                      <span className="text-base">{chargeAmount > 0 ? `Total due today by ${payChoice}` : "Total due today"}</span>
+                      <span className="text-2xl leading-8">{fmt(chargeAmount > 0 && payChoice === "card" ? cardPrice(chargeAmount) : chargeAmount)}</span>
+                    </div>
                     <p className="mt-3 text-base text-slate-700">
-                      {chargeAmount > 0 ? "You'll choose bank or card on the next screen, after you sign. " : ""}Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan
+                      {chargeAmount > 0 && payChoice === "bank" ? <span className="font-semibold text-emerald-700">{`You save ${fmt(Math.round((cardPrice(chargeAmount) - chargeAmount) * 100) / 100)} by paying by bank. `}</span> : null}
+                      {chargeAmount > 0 && payChoice === "card" ? `Pay by bank instead to save ${fmt(Math.round((cardPrice(chargeAmount) - chargeAmount) * 100) / 100)}. ` : null}
+                      Then {fmt(checkoutSummary?.recurringMonthlyTotal ?? selectedMonthlyCharge)}/month · {options[tier].name} plan
                     </p>
                   </div>
                   <div>
