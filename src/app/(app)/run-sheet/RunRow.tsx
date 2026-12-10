@@ -1,0 +1,66 @@
+import Link from "next/link";
+import type { RunItem, RunState } from "@/lib/run-sheet/build";
+import { AgentSpinner } from "./AgentSpinner";
+
+/** Static glyphs for rows no agent is on. Monospace, so they line up with the spinners. */
+const GLYPH: Record<RunState, { char: string; className: string; label: string }> = {
+  blocked: { char: "?", className: "text-amber-600", label: "Waiting for you" },
+  overdue: { char: "!", className: "text-red-600", label: "Overdue" },
+  due: { char: "○", className: "text-slate-500", label: "Due" },
+  waiting: { char: "◷", className: "text-amber-500", label: "Waiting" },
+  scheduled: { char: "·", className: "text-slate-400", label: "Later" },
+};
+
+export function RunRow({ item, today }: { item: RunItem; today: string }) {
+  const glyph = GLYPH[item.state];
+  return (
+    <li>
+      <Link
+        href={item.href}
+        className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+      >
+        {item.agent ? (
+          <AgentSpinner agent={item.agent} />
+        ) : (
+          <span
+            role="img"
+            aria-label={glyph.label}
+            title={glyph.label}
+            className={`inline-flex w-4 shrink-0 justify-center font-mono text-sm leading-none ${glyph.className}`}
+          >
+            {glyph.char}
+          </span>
+        )}
+        <span className="min-w-0 flex-1 truncate">
+          <span className="text-slate-900">{item.title}</span>
+          {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
+        </span>
+        <OwnerChip item={item} />
+        <span
+          className={`w-11 shrink-0 text-right text-xs tabular-nums ${item.state === "overdue" ? "text-red-600" : "text-slate-500"}`}
+        >{dueLabel(item, today)}</span>
+      </Link>
+    </li>
+  );
+}
+
+function OwnerChip({ item }: { item: RunItem }) {
+  if (item.owner === "you") {
+    return (
+      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+        Needs you
+      </span>
+    );
+  }
+  return (
+    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">Auto</span>
+  );
+}
+
+function dueLabel(item: RunItem, today: string) {
+  if (item.agent?.status === "working" && !item.dueOn) return "now";
+  if (!item.dueOn) return "";
+  if (item.dueOn === today) return "today";
+  const [, m, d] = item.dueOn.split("-").map(Number);
+  return `${m}/${d}`;
+}

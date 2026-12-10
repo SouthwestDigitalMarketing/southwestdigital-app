@@ -1,5 +1,40 @@
 # SWapp handoff
 
+## 2026-12-10 — Run Sheet (built for Donna on Tom's ask; not pushed)
+
+Branch `donna/run-sheet` (off `bad247ec`), worktree `~/projects/worktrees/run-sheet`, local only: no
+push, PR, merge or deploy until Tom has seen it. `/run-sheet` (nav item under Dashboard): one scroll for
+the firm month (America/Chicago). **Now** = due, overdue, undated or an agent on it; **Later this month**
+= grouped by day, with day names (Reminder Day 23rd, Late fees 8th, "<company> offer expires").
+One-line rows: glyph or live spinner · title · who · Auto / Needs you · due. Row opens the item's own
+page (Operations, Offers) or `/run-sheet/[id]`. Page re-reads every 8 s while visible.
+
+Sources (`src/lib/run-sheet/load.ts`, read-only): open `PipeTask` rows (pipe's Front Desk tasks;
+ownerKind `agent` = Auto); Operations playbook + evidence via `loadBoard` (open items grouped per duty
+and state, plus weekly/monthly duties still ahead this month); open `Quote`s expiring this month (not
+test proposals); `CustomerArSnapshot` unpaid invoices due by month end. Platform operator sees every
+brand; others the active brand.
+
+Live agents (`src/lib/run-sheet/agents.ts`): `herdr agent list` (kind, status, title per pane) plus
+live board `now` notes from `~/controllers/bridge.jsonl` (last 24 h, not yet `now-done`). A working or
+blocked agent lights the row whose title shares 2+ keywords with its pane title / its lead's `now`
+note; one that matches nothing becomes its own row in Now. Blocked pane = Needs you. Spinners
+(`AgentSpinner.tsx`) echo each CLI: Claude star, Codex braille, Grok half-moon, Muse quadrants,
+others `|/-\`; still under `prefers-reduced-motion`. Only works where Herdr runs (ripley): on Vercel
+the sheet says "live agents show only on ripley". Matching is keyword-only, a first cut.
+
+Not done / stubbed: no Double close status (SWapp has none to read; Operations `monthly-close` stands
+in); no month switcher; done items not listed; offer rows say "follow up" (no send). Local DB is an
+older copy with no Operations evidence, so most duties show overdue locally.
+
+Dev server: `NODE_OPTIONS=--max-http-header-size=32768 npx next dev -H 0.0.0.0 -p 3031`, env
+`.env.development.local` copied from `swapp-music-setlists` with
+`PLATFORM_BASE_URL=http://100.98.89.93:3031`. Open **http://100.98.89.93:3031/run-sheet**. The name
+`http://ripley:3031` shows "Portal not configured": `src/auth.ts` and `allowedDevOrigins` trust only the
+tailnet IP for dev; adding `ripley` there is an auth change for Ummon, not done here.
+Checks: `tsc` clean; eslint clean on touched files; vitest `src/lib/run-sheet` 6 pass; Playwright
+screenshots at 412 px and 1280 px, 0 px horizontal overflow; spinner frames change.
+
 ## 2026-12-10 — Music: songs, set lists, stage mode, What's playing? (Ummon)
 
 - **Ask (Tom):** named set lists (blues night, Christmas, open mic jam, top 40) in play order; spreadsheet upload; a page per song to learn it; stage mode (phone on a stand, Go plays the backing track and shows the Nashville chart); "Shazam" in a cafe that offers the right list or a new one. Tom picked AudD for recognition and "app plays YouTube + draws its own chart".

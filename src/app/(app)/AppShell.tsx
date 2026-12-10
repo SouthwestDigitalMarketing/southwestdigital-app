@@ -25,6 +25,7 @@ import {
   Contact,
   Calculator,
   ListChecks,
+  ListTodo,
   Calendar,
   Mail,
   GraduationCap,
@@ -66,6 +67,8 @@ const NAV: Array<{
   dividerAfter?: boolean;
 }> = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, exact: true },
+  // Run Sheet (Tom, 2026-12-10): the month's to-do list, live agents included.
+  { label: "Run Sheet", href: "/run-sheet", icon: ListTodo },
   { label: "Scorecard", href: "/scorecard", icon: ListChecks },
   { label: "Financial Reports", href: "/reports", icon: FileText },
   { label: "Donna", href: "/donna", icon: Radar },

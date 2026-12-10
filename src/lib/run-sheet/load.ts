@@ -1,0 +1,245 @@
+import "server-only";
+
+import { prisma } from "@/lib/prisma";
+import {
+  BILLING_TIMERS_BRAND_SLUG,
+  LATE_FEE_GRACE_DAYS,
+  REMINDER_DAY_OF_MONTH,
+} from "@/lib/dashboard/billing-timers";
+import { loadBoard } from "@/lib/operations/api";
+import { PLAYBOOK, dutiesDueOn, type Duty } from "@/lib/operations/playbook";
+import { firmDateKey, firmInstant, type BoardItem, type DutyState } from "@/lib/operations/schedule";
+import { loadLiveAgents } from "./agents";
+import {
+  arrange,
+  attachAgents,
+  encodeId,
+  monthBounds,
+  type DayMark,
+  type RunItem,
+  type RunOwner,
+  type RunSheet,
+  type RunState,
+} from "./build";
+
+/**
+ * Gathers the Run Sheet's sources. Read-only: nothing here writes.
+ *
+ * - Front Desk tasks (PipeTask, sent by `pipe`), open ones.
+ * - Operations duties (playbook + evidence): open ones now, monthly and weekly ones later this month.
+ * - Offers (Quote) that expire this month, still open.
+ * - Unpaid invoices (CustomerArSnapshot) due by month end.
+ * - Live agents (Herdr + board) on ripley; see agents.ts.
+ *
+ * A platform operator (Tom) sees every brand; anyone else sees the active brand.
+ */
+
+type Scope = { id: string; name: string; slug: string };
+
+const CLOSED_OFFER = ["accepted", "completed", "archived", "declined", "expired", "replaced"];
+
+export async function loadRunSheet(input: { brand: Scope; isPlatformOperator: boolean; now?: Date }): Promise<RunSheet> {
+  const now = input.now ?? new Date();
+  const today = firmDateKey(now);
+  const { monthStart, monthEnd } = monthBounds(today);
+  const brands: Scope[] = input.isPlatformOperator
+    ? await prisma.brand.findMany({ where: { deletedAt: null }, select: { id: true, name: true, slug: true } })
+    : [input.brand];
+  const brandIds = brands.map((b) => b.id);
+  const brandName = new Map(brands.map((b) => [b.id, b.name]));
+
+  const [tasks, duties, offers, invoices, live] = await Promise.all([
+    taskRows(brandIds, brandName, today),
+    dutyRows(brands, now, today, monthEnd),
+    offerRows(brandIds, today, monthEnd),
+    invoiceRows(brandIds, today, monthEnd),
+    loadLiveAgents(now),
+  ]);
+
+  const marks: DayMark[] = [...offers.marks];
+  if (brands.some((b) => b.slug === BILLING_TIMERS_BRAND_SLUG)) {
+    const ym = monthStart.slice(0, 8);
+    marks.push(
+      { date: `${ym}${String(LATE_FEE_GRACE_DAYS + 1).padStart(2, "0")}`, label: "Late fees" },
+      { date: `${ym}${REMINDER_DAY_OF_MONTH}`, label: "Reminder Day" },
+    );
+  }
+
+  const items = attachAgents([...tasks, ...duties, ...offers.items, ...invoices], live.agents);
+  return arrange({ today, items, marks, agentsVisible: live.visible });
+}
+
+/** One row by id, for the details page. */
+export async function loadRunItem(input: Parameters<typeof loadRunSheet>[0] & { id: string }) {
+  const sheet = await loadRunSheet(input);
+  const item = [...sheet.now, ...sheet.later.flatMap((d) => d.items)].find((i) => i.id === input.id) ?? null;
+  return { sheet, item };
+}
+
+function dueState(dueOn: string | null, today: string): RunState {
+  if (!dueOn) return "due";
+  return dueOn < today ? "overdue" : dueOn === today ? "due" : "scheduled";
+}
+
+async function taskRows(brandIds: string[], brandName: Map<string, string>, today: string): Promise<RunItem[]> {
+  const rows = await prisma.pipeTask.findMany({
+    where: { brandId: { in: brandIds }, stage: { not: "archived" } },
+    include: { notes: { orderBy: { notedAt: "desc" }, take: 3 } },
+    take: 300,
+  });
+  return rows.map((t) => {
+    const dueOn = /^\d{4}-\d{2}-\d{2}$/.test(t.nextDue ?? "") ? t.nextDue : null;
+    const owner: RunOwner = t.ownerKind === "agent" ? "auto" : "you";
+    const waiting = t.stage === "waiting" || t.stage === "blocked";
+    return {
+      id: `task-${t.id}`,
+      source: "task",
+      title: t.title,
+      who: brandName.get(t.brandId) ?? null,
+      owner,
+      ownerDetail: t.ownerName ?? (owner === "you" ? "Tom" : null),
+      dueOn,
+      state: waiting ? "waiting" : dueState(dueOn, today),
+      href: `/run-sheet/task-${t.id}`,
+      detail:
+        [t.instructions, ...t.notes.map((n) => `${firmDateKey(n.notedAt)}: ${n.body}`)].filter(Boolean).join("\n\n") ||
+        null,
+      agent: null,
+    } satisfies RunItem;
+  });
+}
+
+/** Tom does it, or an agent's work waits on him. */
+function dutyOwner(duty: Duty, state?: DutyState): RunOwner {
+  if (state === "needs_tom") return "you";
+  return /^tom\b/i.test(duty.owner) ? "you" : "auto";
+}
+
+const DUTY_STATE: Record<Exclude<DutyState, "done">, RunState> = {
+  failed: "overdue",
+  overdue: "overdue",
+  needs_tom: "due",
+  waiting_client: "waiting",
+  due: "due",
+};
+
+async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: string): Promise<RunItem[]> {
+  const enrolled = await prisma.operationsClient.groupBy({
+    by: ["brandId"],
+    where: { brandId: { in: brands.map((b) => b.id) }, active: true },
+  });
+  const rows: RunItem[] = [];
+  for (const brand of brands.filter((b) => enrolled.some((e) => e.brandId === b.id))) {
+    const { items } = await loadBoard(brand.id, now);
+    // One row per duty and state, as on Operations: 8 clients' bank feeds read as one line.
+    const groups = new Map<string, BoardItem[]>();
+    for (const item of items) {
+      if (item.state === "done") continue;
+      const key = `${item.duty.id}|${item.state}`;
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    for (const [key, group] of groups) {
+      const [first] = group;
+      const state = first.state as Exclude<DutyState, "done">;
+      const clients = new Set(group.map((i) => i.client?.name ?? "Firm-wide"));
+      const oldest = group.map((i) => i.period).sort()[0];
+      rows.push({
+        id: `duty-${encodeId(`${brand.slug}|${key}`)}`,
+        source: "duty",
+        title: first.duty.title,
+        who: first.client ? (clients.size === 1 ? [...clients][0] : `${clients.size} clients`) : brand.name,
+        owner: dutyOwner(first.duty, state),
+        ownerDetail: first.duty.owner,
+        dueOn: oldest,
+        state: DUTY_STATE[state],
+        href: "/operations",
+        detail: `${first.duty.what}\n\nEvidence: ${first.duty.evidence}\n\n${[...clients].join(", ")}`,
+        agent: null,
+      });
+    }
+    // What the playbook still has coming this month (monthly and weekly duties).
+    for (let key = addDays(today, 1); key <= monthEnd; key = addDays(key, 1)) {
+      for (const duty of dutiesDueOn(firmInstant(key, 12), PLAYBOOK)) {
+        if (duty.cadence === "daily") continue;
+        rows.push({
+          id: `duty-${encodeId(`${brand.slug}|${duty.id}|${key}`)}`,
+          source: "duty",
+          title: duty.title,
+          who: duty.scope === "client" ? "All clients" : brand.name,
+          owner: dutyOwner(duty),
+          ownerDetail: duty.owner,
+          dueOn: key,
+          state: "scheduled",
+          href: "/operations",
+          detail: `${duty.what}\n\nEvidence: ${duty.evidence}`,
+          agent: null,
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+async function offerRows(brandIds: string[], today: string, monthEnd: string) {
+  const rows = await prisma.quote.findMany({
+    where: {
+      brandId: { in: brandIds },
+      status: { notIn: CLOSED_OFFER },
+      expiresAt: { gte: firmInstant(today, 0), lte: firmInstant(addDays(monthEnd, 1), 0) },
+      OR: [{ engagement: null }, { engagement: { isTestProposal: false } }],
+    },
+    select: { id: true, status: true, expiresAt: true, client: { select: { name: true, company: true } } },
+  });
+  const items: RunItem[] = [];
+  const marks: DayMark[] = [];
+  for (const q of rows) {
+    const dueOn = firmDateKey(q.expiresAt as Date);
+    const who = q.client.company ?? q.client.name;
+    marks.push({ date: dueOn, label: `${who} offer expires` });
+    items.push({
+      id: `offer-${q.id}`,
+      source: "offer",
+      title: "Offer expires: follow up before it lapses",
+      who,
+      owner: "you",
+      ownerDetail: "Tom",
+      dueOn,
+      state: dueState(dueOn, today),
+      href: `/offers/${q.id}`,
+      detail: `Offer status: ${q.status}. Expires ${dueOn}.`,
+      agent: null,
+    });
+  }
+  return { items, marks };
+}
+
+async function invoiceRows(brandIds: string[], today: string, monthEnd: string): Promise<RunItem[]> {
+  const rows = await prisma.customerArSnapshot.findMany({
+    where: { brandId: { in: brandIds }, openBalance: { gt: 0 }, dueDate: { lte: new Date(`${monthEnd}T23:59:59Z`) } },
+    select: { id: true, customerName: true, qboDocNumber: true, invoiceRef: true, dueDate: true, openBalance: true },
+    take: 200,
+  });
+  return rows.map((r) => {
+    const dueOn = (r.dueDate as Date).toISOString().slice(0, 10);
+    const amount = Number(r.openBalance).toLocaleString("en-US", { style: "currency", currency: "USD" });
+    const ref = r.qboDocNumber ?? r.invoiceRef;
+    return {
+      id: `inv-${r.id}`,
+      source: "invoice",
+      title: `Unpaid invoice${ref ? ` ${ref}` : ""} · ${amount}`,
+      who: r.customerName,
+      owner: "auto",
+      ownerDetail: "Agent, Tom approves any message",
+      dueOn,
+      state: dueState(dueOn, today),
+      href: `/run-sheet/inv-${r.id}`,
+      detail: `Open balance ${amount}, due ${dueOn}. Mirrored from QuickBooks.`,
+      agent: null,
+    } satisfies RunItem;
+  });
+}
+
+function addDays(key: string, days: number): string {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
