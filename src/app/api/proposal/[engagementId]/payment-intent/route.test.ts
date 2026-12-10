@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/engagements/publicProposalAccess", () => ({ hasPublicProposalAccess: mocks.access, publicProposalNotFound: () => Response.json({}, { status: 404 }) }));
 vi.mock("@/lib/prisma", () => ({ prisma: { engagement: { findUnique: mocks.engagement, updateMany: mocks.update } } }));
 vi.mock("@/lib/stripe", () => ({ getStripeClient: () => ({ paymentIntents: { retrieve: mocks.retrieve, create: mocks.create, cancel: mocks.cancel } }) }));
-vi.mock("@/lib/stripe/connect", () => ({ getChargeableConnectedAccountId: mocks.account }));
+vi.mock("@/lib/stripe/connect", () => ({ getChargeableConnectedAccountId: mocks.account, getOwnStripeAccountId: async () => "acct_platform" }));
 vi.mock("@/lib/stripe/reconcileProposalPayment", () => ({
   reconcileProposalPayment: mocks.reconcile, matchesProposalPayment: mocks.matches,
   PaymentReconciliationError: class extends Error { constructor() { super("Payment needs review"); } },

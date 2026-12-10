@@ -49,7 +49,7 @@ export function matchesProposalPayment(
     expected.amountInCents === amount && intent.currency === accepted.currency &&
     expected.currency === accepted.currency && expected.selectionHash === accepted.selectionHash &&
     expected.isTestProposal === accepted.isTestProposal && expected.chargeKind === accepted.chargeKind &&
-    intent.livemode === expected.livemode && destinationId === expected.connectedAccountId &&
+    intent.livemode === expected.livemode && (expected.direct ? destinationId === undefined : destinationId === expected.connectedAccountId) &&
     intent.metadata.brandId === expected.brandId && intent.metadata.engagementId === expected.engagementId &&
     intent.metadata.selectionHash === expected.selectionHash &&
     intent.metadata.connectedAccountId === expected.connectedAccountId && intent.metadata.chargeKind === expected.chargeKind;

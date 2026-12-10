@@ -49,6 +49,8 @@ export const stripeExpectationSchema = acceptedPaymentSchema.extend({
   livemode: z.boolean(),
   /** The one method this intent allows; absent on intents that allowed card and bank at one price. */
   payMethod: z.enum(["card", "bank"]).optional(),
+  /** Charged directly on the firm's own Stripe account (connectedAccountId), with no transfer. */
+  direct: z.boolean().optional(),
 });
 export type StripePaymentExpectation = z.infer<typeof stripeExpectationSchema>;
 
