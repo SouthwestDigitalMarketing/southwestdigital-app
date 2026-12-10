@@ -1,6 +1,6 @@
 # SWapp handoff
 
-## 2026-12-10 — Run Sheet (built for Donna on Tom's ask; not pushed)
+## 2026-12-10 — Run Sheet (Ummon, for Donna on Tom's ask; not pushed)
 
 Branch `donna/run-sheet` (off `bad247ec`), worktree `~/projects/worktrees/run-sheet`, local only: no
 push, PR, merge or deploy until Tom has seen it. `/run-sheet` (nav item under Dashboard): one scroll for
