@@ -1,9 +1,9 @@
 # SWapp handoff
 
-## 2026-12-10 — Run Sheet (Ummon, for Donna on Tom's ask; not pushed)
+## 2026-12-10 — Run Sheet (Ummon, for Donna on Tom's ask)
 
-Branch `donna/run-sheet` (off `bad247ec`), worktree `~/projects/worktrees/run-sheet`, local only: no
-push, PR, merge or deploy until Tom has seen it. `/run-sheet` (nav item under Dashboard): one scroll for
+Branch `donna/run-sheet`, worktree `~/projects/worktrees/run-sheet`. Tom saw it on dev ("very close
+already to my vision") and said ship it, 2026-12-10; full width on his ask. `/run-sheet` (nav item under Dashboard): one scroll for
 the firm month (America/Chicago). **Now** = due, overdue, undated or an agent on it; **Later this month**
 = grouped by day, with day names (Reminder Day 23rd, Late fees 8th, "<company> offer expires").
 One-line rows: glyph or live spinner · title · who · Auto / Needs you · due. Row opens the item's own
