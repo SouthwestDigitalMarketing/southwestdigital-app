@@ -38,7 +38,8 @@ function CheckoutForm({ onPaid }: { onPaid: (status: "succeeded" | "processing")
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <PaymentElement options={{ layout: { type: "tabs" } }} />
+      {/* Link off: it offers Klarna as a funding source (about 6% fees), even though the intent allows only card and bank (Tom, 2026-12-10). */}
+      <PaymentElement options={{ layout: { type: "tabs" }, wallets: { link: "never" } }} />
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       <button
         type="submit"
