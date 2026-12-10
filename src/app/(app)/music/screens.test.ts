@@ -14,7 +14,7 @@ const { ListsClient } = await import("./lists/ListsClient");
 const refugee = BACKING_CATALOG[0];
 const song = (id: string, over: Partial<typeof base> = {}) => ({ ...base, id, ...over });
 const base = {
-  id: "", title: refugee.title, artist: refugee.artist, key: refugee.key, numbersKey: "", tempo: refugee.tempo, feel: "straight",
+  id: "", title: refugee.title, artist: refugee.artist, key: refugee.key, numbersKey: "", tempo: refugee.tempo as number | null, feel: "straight",
   chart: refugee.chart, countIn: 1, firstBarAt: null as number | null, backingUrl: refugee.backingUrl, originalUrl: "", notes: "",
 };
 const html = (el: unknown) => renderToStaticMarkup(el as never);
