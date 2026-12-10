@@ -35,6 +35,7 @@ export const NAV_DESTINATIONS: Array<{
   aliases?: string[];
 }> = [
   { id: "nav.dashboard", title: "Dashboard", href: "/dashboard", keys: "g d", aliases: ["home"] },
+  { id: "nav.runSheet", title: "Run Sheet", href: "/run-sheet", aliases: ["to do", "todo", "this month", "agents", "what needs doing"] },
   { id: "nav.operations", title: "Operations", href: "/operations", aliases: ["playbook", "duties", "daily", "today"] },
   { id: "nav.pomodoro", title: "Timer", href: "/pomodoro", keys: "g t", aliases: ["pomodoro", "focus", "clock"] },
   { id: "nav.scorecard", title: "Scorecard", href: "/scorecard", aliases: ["response time", "speed", "how fast", "kpi"] },
