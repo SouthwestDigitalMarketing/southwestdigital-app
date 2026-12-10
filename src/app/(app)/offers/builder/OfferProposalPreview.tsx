@@ -70,7 +70,7 @@ import {
 import { ProposalReviewsSection } from "./ProposalReviewsSection";
 import { SERVICE_LEVEL_COPY, serviceLevelTitle, splitServiceLevelMeaning } from "@/lib/quotes/serviceLevels";
 import AgreementTextView from "./AgreementTextView";
-import DepositPaymentForm from "./DepositPaymentForm";
+import DepositPaymentForm, { type PaymentPricing } from "./DepositPaymentForm";
 import { waitForRecordedProposalPayment } from "@/lib/engagements/waitForRecordedProposalPayment";
 import {
   formatPersonName,
@@ -1451,6 +1451,8 @@ function OfferProposalPreviewView({
   // Why the payment form could not start, shown instead of waiting forever (Tom, 2026-12-08).
   // Undefined initial on purpose: the staff-preview tests count useState(null) calls.
   const [paymentSetupError, setPaymentSetupError] = useState<string | undefined>(undefined);
+  // Bank discount prices from the payment-intent route (undefined initial: the staff-preview tests count null/false/0 states).
+  const [paymentPricing, setPaymentPricing] = useState<PaymentPricing | undefined>(undefined);
   const [paymentWaived, setPaymentWaived] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<"succeeded" | "processing" | null>(null);
   const [checkoutSummary, setCheckoutSummary] = useState<CheckoutSummary | null>(null);
@@ -1592,11 +1594,12 @@ function OfferProposalPreviewView({
           } else {
             fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: proposalHeaders(proposalToken) })
               .then(async (r) => {
-                const body = await r.json().catch(() => null) as { error?: string; clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean } | null;
+                const body = await r.json().catch(() => null) as { error?: string; clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean } & Partial<PaymentPricing> | null;
                 if (!r.ok) throw new Error(body?.error ?? "We couldn't start the payment form.");
                 return body ?? {};
               })
-              .then((pr: { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean }) => {
+              .then((pr: { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean } & Partial<PaymentPricing>) => {
+                setPaymentPricing(readPaymentPricing(pr));
                 if (pr.processing) {
                   setPaymentStatus("processing");
                 } else if (pr.waived) {
@@ -1617,6 +1620,20 @@ function OfferProposalPreviewView({
       .catch(() => {})
       .finally(() => setAgreementLoading(false));
   }, [step, engagementId, isTestProposal, proposalToken]);
+
+  // Bank or card: each has its own intent at its own price.
+  async function choosePaymentMethod(method: "card" | "bank") {
+    if (!engagementId) return;
+    const response = await fetch(`/api/proposal/${engagementId}/payment-intent`, {
+      method: "POST",
+      headers: { ...proposalHeaders(proposalToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ method }),
+    });
+    const result = await response.json().catch(() => null) as { clientSecret?: string; error?: string } & Partial<PaymentPricing> | null;
+    if (!response.ok || !result?.clientSecret) throw new Error(result?.error ?? "We couldn't switch the payment method. Please try again.");
+    setPaymentClientSecret(result.clientSecret);
+    setPaymentPricing(readPaymentPricing(result));
+  }
 
   function checkAgreementScrolled(el: HTMLDivElement) {
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 20) setHasScrolledToEnd(true);
@@ -1750,7 +1767,8 @@ function OfferProposalPreviewView({
         return;
       }
       const paymentResponse = await fetch(`/api/proposal/${engagementId}/payment-intent`, { method: "POST", headers: proposalHeaders(proposalToken) });
-      const paymentResult = await paymentResponse.json().catch(() => null) as { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean; error?: string } | null;
+      const paymentResult = await paymentResponse.json().catch(() => null) as { clientSecret?: string; waived?: boolean; alreadyResolved?: boolean; processing?: boolean; error?: string } & Partial<PaymentPricing> | null;
+      setPaymentPricing(readPaymentPricing(paymentResult ?? {}));
       if (!paymentResponse.ok) {
         throw new Error(paymentResult?.error ?? "Unable to start payment");
       }
@@ -2330,6 +2348,7 @@ function OfferProposalPreviewView({
   const selectedPaymentPlan = stagedPayment && selectedOptionId ? (
     <>
     <ProposalPaymentPlan
+      bankDiscount
       cleanupMonths={checkoutSummary?.cleanupMonths ?? selectedCleanupMonths}
       cleanupMonthlyRate={checkoutSummary?.cleanupMonthlyRate ?? options.maintain.monthlyPrice}
       onboardingFee={checkoutSummary?.onboardingFee ?? selectedOnboardingFee ?? 0}
@@ -2950,7 +2969,7 @@ function OfferProposalPreviewView({
                       <div className="border-t border-slate-200 p-5">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Your pricing</p>
                         <div className="mt-3">
-                          <ProposalPaymentPlan totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                          <ProposalPaymentPlan bankDiscount totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
@@ -3189,7 +3208,7 @@ function OfferProposalPreviewView({
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
-                              <ProposalPaymentPlan selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                              <ProposalPaymentPlan bankDiscount selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
@@ -3554,6 +3573,8 @@ function OfferProposalPreviewView({
                       {paymentClientSecret ? (
                         <DepositPaymentForm
                           clientSecret={paymentClientSecret}
+                          pricing={paymentPricing}
+                          onChooseMethod={choosePaymentMethod}
                           onPaid={async (status) => {
                             await confirmStripePayment(status);
                             setStep(3);
@@ -3693,6 +3714,8 @@ function OfferProposalPreviewView({
                   ) : paymentClientSecret ? (
                     <DepositPaymentForm
                       clientSecret={paymentClientSecret}
+                      pricing={paymentPricing}
+                      onChooseMethod={choosePaymentMethod}
                       onPaid={confirmStripePayment}
                     />
                   ) : signError ? (
@@ -3910,4 +3933,10 @@ function OfferProposalPreviewView({
       ) : null}
     </main>
   );
+}
+
+function readPaymentPricing(result: Partial<PaymentPricing>): PaymentPricing | undefined {
+  return (result.payMethod === "card" || result.payMethod === "bank") && typeof result.bankAmountDueNow === "number" && typeof result.cardAmountDueNow === "number"
+    ? { payMethod: result.payMethod, bankAmountDueNow: result.bankAmountDueNow, cardAmountDueNow: result.cardAmountDueNow }
+    : undefined;
 }

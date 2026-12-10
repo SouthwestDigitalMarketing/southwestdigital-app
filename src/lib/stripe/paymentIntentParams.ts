@@ -6,8 +6,11 @@ export function destinationPaymentIntentParams(input: {
   receiptEmail?: string;
   /** Offer ACH bank debit beside card. The route retries card-only if Stripe rejects it. */
   allowBankDebit?: boolean;
+  /** Allow only this method (bank discount: card and bank have different prices). */
+  payMethod?: "card" | "bank";
 }) {
-  const allowBankDebit = input.allowBankDebit ?? true;
+  const allowBankDebit = input.payMethod ? input.payMethod === "bank" : input.allowBankDebit ?? true;
+  const allowCard = input.payMethod !== "bank";
   return {
     amount: input.amountInCents,
     currency: "usd" as const,
@@ -15,12 +18,13 @@ export function destinationPaymentIntentParams(input: {
       engagementId: input.engagementId,
       brandId: input.brandId,
       ...(input.connectedAccountId ? { connectedAccountId: input.connectedAccountId } : {}),
+      ...(input.payMethod ? { payMethod: input.payMethod } : {}),
     },
     // Destination charges without on_behalf_of use the platform's payment
     // method settings, so ACH needs enabling on the platform account only.
     // ACH settles in about four business days: the intent sits in
     // "processing" and only payment_intent.succeeded marks the deposit paid.
-    payment_method_types: allowBankDebit ? ["card", "us_bank_account"] : ["card"],
+    payment_method_types: [...(allowCard ? ["card"] : []), ...(allowBankDebit ? ["us_bank_account"] : [])],
     ...(allowBankDebit
       ? { payment_method_options: { us_bank_account: {
           verification_method: "automatic" as const,

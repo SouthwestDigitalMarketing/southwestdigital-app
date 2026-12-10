@@ -18,6 +18,7 @@ import {
   serviceStartText,
 } from "@/lib/quotes/serviceStart";
 import { remainingCreditLine } from "@/lib/quotes/serviceStartDisplay";
+import { cardPriceCents, spreadPremiumCents } from "@/lib/stripe/bankDiscount";
 import {
   applyCleanupDiscount,
   cleanupDiscountTag,
@@ -52,8 +53,13 @@ export default function ProposalPaymentPlan({
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
   monthlyAlongsideCleanup = false, cleanupDiscount = null,
-  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null,
+  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null, bankDiscount = false,
 }: {
+  /**
+   * Pay-by-bank discount (Tom, 2026-12-10): Due today shows card prices, with the
+   * card premium spread over the one-time rows, then the 3%-off bank total.
+   */
+  bankDiscount?: boolean;
   /**
    * Package colors for the Total due today band, so the final price reads like
    * the card header (Tom, 2026-12-08). Null keeps the plain bold row.
@@ -254,6 +260,30 @@ export default function ProposalPaymentPlan({
     ? migrationOneTime.price
     : 0;
   const selectedOneTimeTotal = Math.max(0, Math.round((additionalOneTimeTotal - requiredTotal - migrationOneTimeTotal) * 100) / 100);
+  const itemizeSelected = selectedOneTimeTotal > 0 && Boolean(selectedOneTimeItems?.length) &&
+    Math.abs((selectedOneTimeItems ?? []).reduce((sum, item) => sum + item.price, 0) - selectedOneTimeTotal) < 0.005;
+  const serviceRowAmount = annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow;
+  const bankTotal = amountDueNow ?? schedule.amountDueNow;
+  // Card prices per row: the premium goes on the one-time rows (service keeps its monthly price), else on service.
+  const cardOf = (() => {
+    const map = new Map<string, number>();
+    const premium = bankDiscount ? cardPriceCents(Math.round(bankTotal * 100)) - Math.round(bankTotal * 100) : 0;
+    if (premium <= 0) return map;
+    const rows: Array<[string, number]> = [
+      ...(onboardingFee > 0 ? [["onboarding", onboardingFee] as [string, number]] : []),
+      ...requiredOneTime.map((row) => [`required:${row.name}`, row.price] as [string, number]),
+      ...(migrationOneTimeTotal > 0 ? [["migration", migrationOneTimeTotal] as [string, number]] : []),
+      ...(cleanupDueNow !== null ? [["cleanup", cleanupDueNow] as [string, number]] : []),
+      ...(itemizeSelected ? (selectedOneTimeItems ?? []).map((item) => [`addon:${item.name}`, item.price] as [string, number]) : selectedOneTimeTotal > 0 ? [["addons", selectedOneTimeTotal] as [string, number]] : []),
+    ];
+    const spread = spreadPremiumCents(rows.map(([, amount]) => Math.round(amount * 100)), premium);
+    if (spread) rows.forEach(([key], index) => map.set(key, spread[index] / 100));
+    else if (chargesServiceToday) map.set("service", (Math.round(serviceRowAmount * 100) + premium) / 100);
+    map.set("total", (Math.round(bankTotal * 100) + premium) / 100);
+    return map;
+  })();
+  const card = (key: string, amount: number) => cardOf.get(key) ?? amount;
+  const bankSavings = cardOf.has("total") ? Math.round((card("total", bankTotal) - bankTotal) * 100) / 100 : 0;
   return (
     <section aria-label="Payment plan" className="space-y-4 text-base text-slate-700">
       {/* Same box as Due today (Tom, 2026-12-07), placed before it (Tom, 2026-12-08). */}
@@ -278,7 +308,7 @@ export default function ProposalPaymentPlan({
         <dl className="mt-3 space-y-3">
           {/* Same order as the card above (Tom, 2026-12-08): onboarding, catch-up and one-time add-ons, then service. */}
           {onboardingFee > 0 ? (
-            <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(onboardingFee)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(card("onboarding", onboardingFee))}</dd></div>
           ) : (
             // Plain row like the others (Tom, 2026-12-08): red struck fee, then "Waived".
             <div className="flex justify-between gap-3">
@@ -286,8 +316,8 @@ export default function ProposalPaymentPlan({
               <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
             </div>
           )}
-          {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(row.price)}</dd></div>)}
-          {migrationOneTimeTotal > 0 && migrationOneTime ? <div className="flex justify-between gap-3"><dt>{migrationOneTime.name}</dt><dd>{fmt(migrationOneTime.price)}</dd></div> : null}
+          {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(card(`required:${row.name}`, row.price))}</dd></div>)}
+          {migrationOneTimeTotal > 0 && migrationOneTime ? <div className="flex justify-between gap-3"><dt>{migrationOneTime.name}</dt><dd>{fmt(card("migration", migrationOneTime.price))}</dd></div> : null}
           {cleanupDueNow !== null ? (
             (() => {
               // Laid out like the card's catch-up row (Tom, 2026-12-08): name and prices,
@@ -300,7 +330,7 @@ export default function ProposalPaymentPlan({
                     <dt>{name}</dt>
                     <dd className="text-right">
                       {activeCleanupDiscount ? <span className="mr-1.5 text-red-600 line-through">{fmt(discountedCleanup.gross)}</span> : null}
-                      {fmt(cleanupDueNow)}
+                      {fmt(card("cleanup", cleanupDueNow))}
                     </dd>
                   </div>
                   {period ? <p className="text-sm text-slate-500">{period}</p> : null}
@@ -308,20 +338,26 @@ export default function ProposalPaymentPlan({
               );
             })()
           ) : null}
-          {selectedOneTimeTotal > 0 && selectedOneTimeItems?.length && Math.abs(selectedOneTimeItems.reduce((sum, item) => sum + item.price, 0) - selectedOneTimeTotal) < 0.005
-            ? selectedOneTimeItems.map((item) => <div key={item.name} className="flex justify-between gap-3"><dt>{item.name}</dt><dd>{fmt(item.price)}</dd></div>)
-            : selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(selectedOneTimeTotal)}</dd></div> : null}
-          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(annualSavings > 0 ? grossRecurringDueNow : schedule.recurringDueNow)}</dd></div> : null}
+          {itemizeSelected
+            ? (selectedOneTimeItems ?? []).map((item) => <div key={item.name} className="flex justify-between gap-3"><dt>{item.name}</dt><dd>{fmt(card(`addon:${item.name}`, item.price))}</dd></div>)
+            : selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(card("addons", selectedOneTimeTotal))}</dd></div> : null}
+          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(card("service", serviceRowAmount))}</dd></div> : null}
           {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
           {totalBand ? (
             <div className="!mt-4 flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: totalBand.background, color: totalBand.foreground }}>
-              <dt className="text-base">Total due today</dt>
-              <dd className="text-2xl leading-8">{fmt(amountDueNow ?? schedule.amountDueNow)}</dd>
+              <dt className="text-base">{bankSavings > 0 ? "Total due today by card" : "Total due today"}</dt>
+              <dd className="text-2xl leading-8">{fmt(card("total", bankTotal))}</dd>
             </div>
           ) : (
-            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>{bankSavings > 0 ? "Total due today by card" : "Total due today"}</dt><dd>{fmt(card("total", bankTotal))}</dd></div>
           )}
+          {bankSavings > 0 ? (
+            <div className="!mt-2 flex items-center justify-between gap-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-4 py-3 font-bold text-emerald-900">
+              <dt className="text-base">Pay by bank and save 3%<span className="block text-sm font-semibold text-emerald-700">You save {fmt(bankSavings)}</span></dt>
+              <dd className="text-2xl leading-8">{fmt(bankTotal)}</dd>
+            </div>
+          ) : null}
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
       </div>
