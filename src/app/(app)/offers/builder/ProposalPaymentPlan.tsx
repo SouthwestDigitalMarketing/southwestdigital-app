@@ -285,27 +285,29 @@ export default function ProposalPaymentPlan({
   const card = (key: string, amount: number) => cardOf.get(key) ?? amount;
   const bankSavings = cardOf.has("total") ? Math.round((card("total", bankTotal) - bankTotal) * 100) / 100 : 0;
   return (
-    <section aria-label="Payment plan" className="space-y-4 text-base text-slate-700">
+    <section aria-label="Payment plan" className={`${totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
       {/* Same box as Due today (Tom, 2026-12-07), placed before it (Tom, 2026-12-08). */}
       <div className="rounded-xl bg-slate-50 p-4">
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Ongoing service</p>
-        <dl className="mt-3 space-y-2">
+        <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-2" : "mt-3 space-y-2"}>
           <div className="flex justify-between gap-3">
             <dt>Monthly service{ongoingBeginsLabel ? <span className="block text-sm text-slate-500">beginning {ongoingBeginsLabel}</span> : null}</dt>
             <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
           </div>
           {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
-          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
-            <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
-            <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
-          </div>
+          {totalBand && !annual ? null : (
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+              <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
+              <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
+            </div>
+          )}
         </dl>
         {annual && chargesServiceToday ? <p className="mt-2 text-sm text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
         {annual && !chargesServiceToday ? <p className="mt-2 text-sm text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
       </div>
       <div className="rounded-xl bg-slate-50 p-4">
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Due today</p>
-        <dl className="mt-3 space-y-3">
+        <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-[clamp(0.375rem,1.2vh,0.75rem)]" : "mt-3 space-y-3"}>
           {/* Same order as the card above (Tom, 2026-12-08): onboarding, catch-up and one-time add-ons, then service. */}
           {onboardingFee > 0 ? (
             <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(card("onboarding", onboardingFee))}</dd></div>
@@ -344,15 +346,26 @@ export default function ProposalPaymentPlan({
           {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(card("service", serviceRowAmount))}</dd></div> : null}
           {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
-          {totalBand ? (
+          {totalBand && bankSavings > 0 ? (
+            <div className="!mt-[clamp(0.5rem,1.6vh,1rem)] grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
+              <div className="flex items-center justify-between gap-3 rounded-lg border-2 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] font-bold" style={{ backgroundColor: totalBand.background, borderColor: totalBand.background, color: totalBand.foreground }}>
+                <dt className="text-base leading-tight">Total by card</dt>
+                <dd className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(card("total", bankTotal))}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] font-bold text-emerald-900">
+                <dt className="text-base leading-tight">Pay by bank, save 3%<span className="block text-sm font-semibold text-emerald-700">You save {fmt(bankSavings)}</span></dt>
+                <dd className="text-[clamp(1.25rem,3vh,1.5rem)] leading-tight">{fmt(bankTotal)}</dd>
+              </div>
+            </div>
+          ) : totalBand ? (
             <div className="!mt-4 flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: totalBand.background, color: totalBand.foreground }}>
-              <dt className="text-base">{bankSavings > 0 ? "Total due today by card" : "Total due today"}</dt>
+              <dt className="text-base">Total due today</dt>
               <dd className="text-2xl leading-8">{fmt(card("total", bankTotal))}</dd>
             </div>
           ) : (
             <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>{bankSavings > 0 ? "Total due today by card" : "Total due today"}</dt><dd>{fmt(card("total", bankTotal))}</dd></div>
           )}
-          {bankSavings > 0 ? (
+          {bankSavings > 0 && !totalBand ? (
             <div className="!mt-2 flex items-center justify-between gap-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-4 py-3 font-bold text-emerald-900">
               <dt className="text-base">Pay by bank and save 3%<span className="block text-sm font-semibold text-emerald-700">You save {fmt(bankSavings)}</span></dt>
               <dd className="text-2xl leading-8">{fmt(bankTotal)}</dd>
