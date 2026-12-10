@@ -5,7 +5,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { BACKING_CATALOG } from "@/lib/music/catalog";
+import { draftChart } from "@/lib/music/draft";
 import { recognize } from "@/lib/music/recognize";
+import { researchSong } from "@/lib/music/songInfo";
 import { listNameSchema, songFieldsSchema, songKey, suggestList, type Heard, type NewSong } from "@/lib/music/songs";
 import { withBrandDataTransaction } from "@/lib/tenancy/context";
 
@@ -171,8 +173,81 @@ export async function createSongAction(fields: unknown, listId?: string): Promis
 export async function saveSongAction(songId: string, fields: unknown): Promise<Result> {
   return act(async (tx, brandId) => {
     const data = songFieldsSchema.parse(fields);
-    const { count } = await tx.musicSong.updateMany({ where: { id: songId, brandId }, data });
-    if (!count) throw new Error("That song is gone. Reload the page.");
+    const song = await tx.musicSong.findFirst({ where: { id: songId, brandId }, select: { chart: true } });
+    if (!song) throw new Error("That song is gone. Reload the page.");
+    // Editing the chart by hand counts as checking the draft.
+    await tx.musicSong.update({ where: { id: songId }, data: { ...data, ...(data.chart !== song.chart ? { chartDraft: false } : {}) } });
+  });
+}
+
+async function songFor(tx: Tx, brandId: string, songId: string) {
+  const song = await tx.musicSong.findFirst({ where: { id: songId, brandId } });
+  if (!song) throw new Error("That song is gone. Reload the page.");
+  return song;
+}
+
+/** Draft chart: Claude fills key, tempo, feel and the chart for the version on the page, marked unchecked. */
+export async function draftChartAction(songId: string): Promise<Result & { note?: string }> {
+  const { dataContext } = await requireStaffBrandOrThrow();
+  try {
+    const song = await withBrandDataTransaction(dataContext, (tx) => songFor(tx, dataContext.brandId, songId));
+    if (song.chart && !song.chartDraft) throw new Error("This song already has a checked chart. Clear the chart first to draft a new one.");
+    const draft = await draftChart(song.title, song.artist);
+    await withBrandDataTransaction(dataContext, (tx) => tx.musicSong.update({
+      where: { id: song.id },
+      data: { key: draft.key, numbersKey: draft.numbersKey, tempo: draft.tempo, feel: draft.feel, chart: draft.chart, chartDraft: true },
+    }));
+    revalidatePath("/music", "layout");
+    return { note: draft.note };
+  } catch (error) { return { error: reason(error) }; }
+}
+
+export async function checkChartAction(songId: string): Promise<Result> {
+  return act(async (tx, brandId) => {
+    await tx.musicSong.updateMany({ where: { id: songId, brandId }, data: { chartDraft: false } });
+  });
+}
+
+/** Song info: writers, first recording, history and versions, researched on the web. */
+export async function songInfoAction(songId: string): Promise<Result> {
+  const { dataContext } = await requireStaffBrandOrThrow();
+  try {
+    const song = await withBrandDataTransaction(dataContext, (tx) => songFor(tx, dataContext.brandId, songId));
+    const info = await researchSong(song.title, song.artist);
+    await withBrandDataTransaction(dataContext, (tx) => tx.musicSong.update({
+      where: { id: song.id },
+      data: {
+        writers: info.writers, firstRecorded: info.firstRecorded, history: info.history,
+        versions: info.versions as Prisma.InputJsonValue, infoSources: info.sources as Prisma.InputJsonValue, infoAt: new Date(),
+      },
+    }));
+    revalidatePath("/music", "layout");
+    return {};
+  } catch (error) { return { error: reason(error) }; }
+}
+
+/** "Use this version": the artist on the page becomes that version; the chart and backing follow it. */
+export async function pickVersionAction(songId: string, artist: unknown): Promise<Result> {
+  return act(async (tx, brandId) => {
+    const clean = songFieldsSchema.shape.artist.parse(artist);
+    const song = await songFor(tx, brandId, songId);
+    const others = await tx.musicSong.findMany({ where: { brandId, NOT: { id: songId } }, select: { title: true, artist: true } });
+    if (others.some((o) => songKey(o) === songKey({ title: song.title, artist: clean }))) throw new Error("That version is already its own song in your library.");
+    // A checked chart for another version may not fit this one: keep it, but mark it to check again.
+    await tx.musicSong.update({ where: { id: songId }, data: { artist: clean, ...(song.chart ? { chartDraft: true } : {}) } });
+  });
+}
+
+/** Asks for a backing track made in Ardour; the agent on ripley picks it up through /api/music/backing. */
+export async function requestBackingAction(songId: string, cancel = false): Promise<Result> {
+  return act(async (tx, brandId) => {
+    const song = await songFor(tx, brandId, songId);
+    if (!cancel && (!song.chart || !song.tempo || !song.key)) throw new Error("Add the key, BPM and chart first: the backing track is built from them.");
+    if (cancel && song.backingStatus !== "requested") throw new Error("The track is already being built.");
+    await tx.musicSong.update({
+      where: { id: songId },
+      data: cancel ? { backingStatus: "", backingRequestedAt: null } : { backingStatus: "requested", backingRequestedAt: new Date(), backingNote: "" },
+    });
   });
 }
 
