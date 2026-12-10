@@ -1,13 +1,14 @@
 # SWapp handoff
 
-## 2026-12-10 — Music: named set lists (Ummon)
+## 2026-12-10 — Music: songs, set lists, stage mode, What's playing? (Ummon)
 
-- **Ask (Tom):** keep set lists for named occasions (blues night, Christmas, open mic jam, top 40, more later), next to the wedding list.
-- **Shape:** new column `MusicSetList.lists` (JSONB, default `[]`, migration `20261210180000_music_occasion_lists`; same row and RLS policy as the wedding songs). Each list: `{id, name, songs: [{id, title, artist, note}]}`, songs in play order. Logic and limits in `src/lib/music/occasionLists.ts` (50 lists, 300 songs each, duplicate names and duplicate songs skipped).
-- **Screens:** Music tabs are now Overview, Wedding (`/music/set-list`, unchanged), Set lists (`/music/lists`), People. `/music/lists` shows the lists and a New list form with one-tap starts for the four occasions. `/music/lists/[listId]`: type or paste songs (one per line, bare titles allowed, `Title - Artist`, numbered ChatGPT lists), ↑/↓ to reorder, Edit (title, artist, note), Remove, Rename, Delete list (two-step, no browser dialog).
-- **Wedding list:** a row can now exist with no wedding songs (a named list made first). The Wedding tab treats empty songs as "not started", and Start fills songs only when empty.
-- **Checks:** unit tests for the list logic and a server render of both screens; tsc and eslint clean. Signed-in browser check not done (agents do not sign in for Tom); local preview on ripley `http://100.98.89.93:3150/music/lists` (`swapp_live`, column added there by hand; local copy only).
-- **Open:** no print/share view of a list yet; wedding songs cannot be copied into a named list yet.
+- **Ask (Tom):** named set lists (blues night, Christmas, open mic jam, top 40) in play order; spreadsheet upload; a page per song to learn it; stage mode (phone on a stand, Go plays the backing track and shows the Nashville chart); "Shazam" in a cafe that offers the right list or a new one. Tom picked AudD for recognition and "app plays YouTube + draws its own chart".
+- **Data:** `MusicSong` (title, artist, key, numbersKey, tempo, feel, chart text, countIn, firstBarAt, backingUrl, originalUrl, notes), `MusicList` (name, position), `MusicListSong` (position). Forced RLS on all three. Migration `20261210220000_music_songs_and_lists` moves the morning's JSON `MusicSetList.lists` into rows and drops the column. Wedding list (`MusicSetList.songs`) unchanged.
+- **Chart rules** (`src/lib/music/chart.ts`) match ripley:~/Music/setlist-backing/video.py: chart text `Section: F#m | A E`, `End: X` final hit, one bar = 240/BPM s, 1-bar count-in, lines break at sections and every 4 bars, numbers from the relative major for minor keys unless `numbersKey` is set (minor blues). `src/lib/music/catalog.ts` holds Refugee + 6 ZZ Top charts generated from songs.py (bar counts checked against each bars.json) with their YouTube backing links; "Add our backing-track songs" imports them.
+- **Screens:** tabs Overview, Set lists, Songs, Wedding, People. `/music/lists` (What's playing?, ordered lists, Go), `/music/lists/[id]` (drag or arrows, type/paste, spreadsheet .xlsx/.csv via `read-excel-file@9.3.20` in the browser with column picker, from library), `/music/songs`, `/music/songs/[id]` (chart editor with live preview, YouTube embeds, find links), `/music/stage?list=&song=` (YouTube IFrame API, chart follows `getCurrentTime()`, "Tap on bar 1" saves `firstBarAt` for other people's tracks, click count-in when no backing track, wake lock, arrow/PageUp/PageDown for pedals).
+- **What's playing?:** `whatsPlayingAction` sends ~9 s of mic audio to AudD (`AUDD_API_TOKEN`, not set yet; AudD allows a few test lookups without it), then `suggestList` picks a list from genre/year. The microphone needs https: it will not work on the http ripley preview.
+- **Checks:** unit tests (chart, songs, AudD reader) and server-render tests of the four screens; full vitest, tsc, eslint clean. Not seen signed in by an agent; Tom's preview `http://100.98.89.93:3150/music/lists` (local `swapp_live`, migration applied there by hand).
+- **Open:** Tom creates the AudD account and the key goes into Vercel `AUDD_API_TOKEN`; building new backing tracks from the app (today: ripley scripts); offline use on stage (needs network for YouTube).
 
 ## 2026-12-10 — Proposal payment: pay-by-bank discount (Sol)
 
