@@ -240,6 +240,14 @@ export default function ProposalPaymentPlan({
   const discountFactor = annual && annualSavingsPercent > 0 && annualSavingsPercent < 100 ? 1 - annualSavingsPercent / 100 : 1;
   const grossMonthly = Math.round(recurringMonthlyTotal / discountFactor * 100) / 100;
   const grossRecurringDueNow = Math.round(grossMonthly * schedule.prepaidMonths * 100) / 100;
+  // When the ongoing monthly charge begins: the month after whatever today's payment covers.
+  const ongoingBeginsLabel = (() => {
+    if (!displayStartMonth) return null;
+    const [year, month] = displayStartMonth.split("-").map(Number);
+    const offset = chargesServiceToday ? schedule.prepaidMonths : 0;
+    const first = new Date(Date.UTC(year, month - 1 + offset, 1));
+    return first.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  })();
   const annualSavings = discountFactor < 1 ? Math.round((grossRecurringDueNow - schedule.recurringDueNow) * 100) / 100 : 0;
   const requiredTotal = requiredOneTime.reduce((total, row) => total + row.price, 0);
   const migrationOneTimeTotal = migrationOneTime && Number.isFinite(migrationOneTime.price) && migrationOneTime.price > 0
@@ -253,7 +261,7 @@ export default function ProposalPaymentPlan({
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Ongoing service</p>
         <dl className="mt-3 space-y-2">
           <div className="flex justify-between gap-3">
-            <dt>Monthly service</dt>
+            <dt>Monthly service{ongoingBeginsLabel ? <span className="block text-sm text-slate-500">beginning {ongoingBeginsLabel}</span> : null}</dt>
             <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
           </div>
           {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
@@ -310,14 +318,6 @@ export default function ProposalPaymentPlan({
             <div className="!mt-4 flex items-center justify-between gap-3 rounded-lg px-4 py-3 font-bold" style={{ backgroundColor: totalBand.background, color: totalBand.foreground }}>
               <dt className="text-base">Total due today</dt>
               <dd className="text-2xl leading-8">{fmt(amountDueNow ?? schedule.amountDueNow)}</dd>
-            </div>
-          ) : null}
-          {/* What comes after today (Tom, 2026-12-09). */}
-          {totalBand ? (
-            <div className="!mt-2 text-right text-base font-semibold text-slate-700">
-              {chargesServiceToday
-                ? (annual ? "Covers your first 12 months of service." : `Then ${fmt(recurringMonthlyTotal)}/month after your first month.`)
-                : `Then ${fmt(recurringMonthlyTotal)}/month once monthly service starts.`}
             </div>
           ) : (
             <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>Total due today</dt><dd>{fmt(amountDueNow ?? schedule.amountDueNow)}</dd></div>
