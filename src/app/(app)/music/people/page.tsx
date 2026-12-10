@@ -35,7 +35,7 @@ export default async function MusicPeoplePage({ searchParams }: { searchParams: 
     <div className="p-4 sm:p-8">
       <h1 className="text-2xl font-semibold text-slate-900">People</h1>
       <p className="mt-2 max-w-2xl text-sm text-slate-600">
-        People who go to a lot of weddings. Ask them what to play, then add their picks on the Set list tab. Calls, texts and notes live on each contact card.
+        People who go to a lot of weddings. Ask them what to play, then add their picks on the Wedding tab. Calls, texts and notes live on each contact card.
       </p>
 
       {!active && contacts.length < SET_LIST_CONTACTS.length ? <AddPeopleButton count={SET_LIST_CONTACTS.length} /> : null}

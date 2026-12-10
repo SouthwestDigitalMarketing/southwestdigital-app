@@ -16,12 +16,12 @@ function reason(error: unknown): string {
 export async function startSetListAction(): Promise<{ error?: string }> {
   const { dataContext } = await requireStaffBrandOrThrow();
   try {
-    await withBrandDataTransaction(dataContext, (tx) => tx.musicSetList.upsert({
-      where: { brandId: dataContext.brandId },
-      create: { brandId: dataContext.brandId, songs: starterSongs() as unknown as Prisma.InputJsonValue },
-      // A double tap or a second tab must never replace an existing list.
-      update: {},
-    }));
+    await withBrandDataTransaction(dataContext, async (tx) => {
+      const starter = starterSongs() as unknown as Prisma.InputJsonValue;
+      await tx.musicSetList.upsert({ where: { brandId: dataContext.brandId }, create: { brandId: dataContext.brandId, songs: starter }, update: {} });
+      // The row may exist from a named set list. A double tap or a second tab must never replace songs already there.
+      await tx.musicSetList.updateMany({ where: { brandId: dataContext.brandId, songs: { equals: [] } }, data: { songs: starter } });
+    });
   } catch (error) { return { error: reason(error) }; }
   revalidatePath("/music/set-list");
   return {};
