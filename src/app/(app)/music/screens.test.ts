@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -16,6 +17,8 @@ const song = (id: string, over: Partial<typeof base> = {}) => ({ ...base, id, ..
 const base = {
   id: "", title: refugee.title, artist: refugee.artist, key: refugee.key, numbersKey: "", tempo: refugee.tempo as number | null, feel: "straight",
   chart: refugee.chart, countIn: 1, firstBarAt: null as number | null, backingUrl: refugee.backingUrl, originalUrl: "", notes: "",
+  lyrics: "", chartDraft: false, backingStatus: "", backingNote: "", writers: "", firstRecorded: "", history: "",
+  versions: [] as Prisma.JsonValue, infoSources: [] as Prisma.JsonValue, infoAt: null as Date | null,
 };
 const html = (el: unknown) => renderToStaticMarkup(el as never);
 
@@ -35,8 +38,18 @@ describe("music screens", () => {
     for (const tab of ["Type or paste", "Spreadsheet", "From your songs"]) expect(out).toContain(tab);
   });
 
-  it("song page: the Nashville chart, backing video and Practice", () => {
-    const out = html(createElement(SongClient, { song: song("1"), lists: [{ id: "b", name: "Blues night" }], backTo: "b" }));
+  it("song page: info, versions, chord shapes, chart with lyrics, backing request", () => {
+    const out = html(createElement(SongClient, { song: song("1", {
+      chartDraft: true, lyrics: "Intro:\nhum along", writers: "Tom Petty, Mike Campbell", firstRecorded: "Tom Petty and the Heartbreakers, 1979", history: "From Damn the Torpedoes.",
+      infoAt: new Date(), versions: [{ artist: "Tom Petty and the Heartbreakers", year: 1979, note: "The original" }, { artist: "Somebody Else", year: 2001, note: "Slower" }],
+      infoSources: [{ title: "Wikipedia", url: "https://en.wikipedia.org/wiki/Refugee_(Tom_Petty_song)" }],
+    }), lists: [{ id: "b", name: "Blues night" }], backTo: "b" }));
+    expect(out).toContain("First recorded by</span> Tom Petty and the Heartbreakers, 1979");
+    expect(out).toMatch(/Tom Petty and the Heartbreakers<\/span>[^]*You play this one[^]*Somebody Else[^]*Use this version/);
+    expect(out).toContain("This chart is an AI draft");
+    expect(out).toContain('aria-label="F#m chord shape"');
+    expect(out).toContain("hum along");
+    expect(out).toContain("Build a new one in Ardour");
     expect(out).toContain("Numbers in A (key F#m)");
     expect(out).toContain(">6m<");
     expect(out).toContain("youtube-nocookie.com/embed/KgFsm2F_300");

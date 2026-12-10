@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { BACKING_CATALOG } from "@/lib/music/catalog";
 import { songKey } from "@/lib/music/songs";
-import { createSongAction, importCatalogAction } from "../actions";
+import { createSongAction, importCatalogAction, songInfoAction } from "../actions";
 import { ErrorLine, input, primary, quiet, useRun } from "../ui";
 
-type Row = { id: string; title: string; artist: string; key: string; tempo: number | null; hasChart: boolean; hasBacking: boolean; lists: string[] };
+type Row = { id: string; title: string; artist: string; key: string; tempo: number | null; hasChart: boolean; hasBacking: boolean; hasInfo: boolean; firstRecorded: string; lists: string[] };
 
 export function SongsClient({ songs }: { songs: Row[] }) {
   const router = useRouter();
@@ -16,6 +16,21 @@ export function SongsClient({ songs }: { songs: Row[] }) {
   const [q, setQ] = useState("");
   const shown = songs.filter((s) => `${s.title} ${s.artist}`.toLowerCase().includes(q.trim().toLowerCase()));
   const catalogLeft = BACKING_CATALOG.filter((c) => !songs.some((s) => songKey(s) === songKey(c))).length;
+  const [progress, setProgress] = useState<string | null>(null);
+  const missingInfo = songs.filter((s) => !s.hasInfo);
+  /** One song at a time, so each lookup stays well inside a request's time limit. */
+  const lookUpAll = async () => {
+    let done = 0;
+    const failed: string[] = [];
+    for (const s of missingInfo) {
+      setProgress(`Looking up ${s.title} (${done + 1} of ${missingInfo.length})…`);
+      const result = await songInfoAction(s.id).catch(() => ({ error: "failed" }));
+      if (result.error) failed.push(s.title);
+      done++;
+    }
+    setProgress(`Looked up ${done - failed.length} of ${missingInfo.length} songs.${failed.length ? ` Not found: ${failed.join(", ")}.` : ""}`);
+    router.refresh();
+  };
   const add = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -32,6 +47,15 @@ export function SongsClient({ songs }: { songs: Row[] }) {
           Refugee and the ZZ Top songs, with charts and the YouTube backing tracks.
         </p>
       ) : null}
+      {missingInfo.length ? (
+        <p className="mt-3 text-sm text-slate-700">
+          <button type="button" disabled={pending || (progress?.endsWith("…") ?? false)} onClick={lookUpAll} className={quiet}>
+            Get song info for {missingInfo.length === 1 ? "1 song" : `all ${missingInfo.length} songs`}
+          </button>{" "}
+          Who wrote each one, who recorded it first and when, and the best-known versions (about a minute a song).
+        </p>
+      ) : null}
+      {progress ? <p className="mt-1 text-sm text-slate-600" role="status">{progress}</p> : null}
       <form onSubmit={add} className="mt-4 flex flex-wrap gap-2">
         <input name="title" required placeholder="Song" aria-label="New song" className={`${input} w-56`} />
         <input name="artist" placeholder="Artist" aria-label="Artist" className={`${input} w-48`} />
@@ -46,6 +70,7 @@ export function SongsClient({ songs }: { songs: Row[] }) {
               <span className="font-medium text-slate-900">{s.title}</span>
               {s.artist ? <span className="text-slate-600">{s.artist}</span> : null}
               <span className="text-xs text-slate-500">{[s.key, s.tempo ? `${s.tempo} BPM` : "", s.hasChart ? "chart" : "", s.hasBacking ? "backing track" : ""].filter(Boolean).join(" · ")}</span>
+              {s.firstRecorded ? <span className="w-full text-xs text-slate-500">First recorded by {s.firstRecorded}</span> : null}
               <span className="ml-auto text-xs text-slate-500">{s.lists.join(", ")}</span>
             </Link>
           </li>

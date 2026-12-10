@@ -35,6 +35,16 @@ tailnet IP for dev; adding `ripley` there is an auth change for Ummon, not done 
 Checks: `tsc` clean; eslint clean on touched files; vitest `src/lib/run-sheet` 6 pass; Playwright
 screenshots at 412 px and 1280 px, 0 px horizontal overflow; spinner frames change.
 
+## 2026-12-10 — Music song page: info, versions, chord shapes, AI chart draft, lyrics, Ardour requests (Ummon)
+
+- **Ask (Tom):** after "What's playing?" found Winter Wonderland, the stage screen was empty. He wants to see how to play a song, the history (who first recorded it, when), the versions/covers to choose from, a backing track made in Ardour to practice/record/jam with, and chart + lyrics on screen as it plays. Tom picked: Draft chart button in SWapp, full Ardour mix like Refugee, tracks on YouTube Unlisted.
+- **Data:** migration `20261210240000_music_song_lyrics_backing` adds to `MusicSong`: lyrics, chartDraft, backingStatus/RequestedAt/Note, writers, firstRecorded, history, versions (JSON), infoSources (JSON), infoAt. `artist` is the version Tom plays; "Use this version" changes it and marks a checked chart to check again.
+- **AI** (`@anthropic-ai/sdk@1.14.0`, `ANTHROPIC_API_KEY`, `claude-opus-5-5` with `fallbacks: "default"`): `src/lib/music/draft.ts` (chart in the backing-track format, marked draft until "It's right" or a hand edit) and `src/lib/music/songInfo.ts` (web search research, then structured fields; sources kept and shown). Never lyrics.
+- **Lyrics:** Tom pastes his own copy; `parseLyrics`/`lineLyrics` in chart.ts follow video.py (line k of a section run). Shown under the chart on the song page and in stage mode. Private: never in public videos.
+- **Chord shapes:** `src/lib/music/shapes.ts` (open shapes, else E/A barre), SVG `ChordDiagram` in ui.tsx.
+- **Backing requests:** song page button sets `backingStatus=requested`. Agent queue: `GET/POST /api/music/backing` (operations token, docs/operations-api.md). The build itself is hand work in Ardour on ripley (`~/Music/setlist-backing`, `ardour9-*`), upload Unlisted, then POST `ready` with the link.
+- **Needs Tom:** add `ANTHROPIC_API_KEY` to Vercel production (staged in `~/ummon`); optional `AUDD_API_TOKEN` (lookups now ride AudD's free daily allowance).
+
 ## 2026-12-10 — Music: songs, set lists, stage mode, What's playing? (Ummon)
 
 - **Ask (Tom):** named set lists (blues night, Christmas, open mic jam, top 40) in play order; spreadsheet upload; a page per song to learn it; stage mode (phone on a stand, Go plays the backing track and shows the Nashville chart); "Shazam" in a cafe that offers the right list or a new one. Tom picked AudD for recognition and "app plays YouTube + draws its own chart".

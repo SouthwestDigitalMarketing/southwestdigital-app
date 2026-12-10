@@ -20,6 +20,7 @@ export const songFieldsSchema = z.object({
   backingUrl: url.default(""),
   originalUrl: url.default(""),
   notes: text(5000).default(""),
+  lyrics: text(20000).default(""),
 });
 export type SongFields = z.infer<typeof songFieldsSchema>;
 export type NewSong = Pick<SongFields, "title" | "artist"> & Partial<SongFields>;
@@ -149,4 +150,21 @@ export function suggestList(heard: Heard, lists: Array<{ id: string; name: strin
   const name = first?.name ?? (genre ? `${genre} night` : null);
   if (name && !lists.some((l) => l.name.toLowerCase() === name.toLowerCase())) return { listId: null, newName: name };
   return { listId: null, newName: null };
+}
+
+export type SongVersion = { artist: string; year: number | null; note: string };
+
+/** Stored song-info JSON (versions, sources) is trusted only after these. */
+export function readVersions(value: unknown): SongVersion[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((v) => (v && typeof v === "object" && typeof (v as SongVersion).artist === "string"
+    ? [{ artist: (v as SongVersion).artist, year: typeof (v as SongVersion).year === "number" ? (v as SongVersion).year : null, note: String((v as SongVersion).note ?? "") }]
+    : []));
+}
+
+export function readSources(value: unknown): Array<{ title: string; url: string }> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((s) => (s && typeof s === "object" && typeof (s as { url?: unknown }).url === "string" && /^https?:\/\//.test((s as { url: string }).url)
+    ? [{ title: String((s as { title?: unknown }).title ?? (s as { url: string }).url), url: (s as { url: string }).url }]
+    : []));
 }

@@ -138,3 +138,41 @@ export function barLabel(chords: [string, string], tonic: number | null): string
   const [a, b] = tonic === null ? chords : chords.map((c) => nashville(c, tonic));
   return a === b ? a : `${a}  ${b}`;
 }
+
+/**
+ * Lyrics as Tom pastes them: a section name line ("Verse 1:") then one line per chart line.
+ * Same rule as video.py: inside each run of a section, line k gets that section's lyric k, so a
+ * repeated "Chorus" shows the chorus words again.
+ */
+export function parseLyrics(text: string): Map<string, string[]> {
+  const sections = new Map<string, string[]>();
+  let current: string[] | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const head = line.match(/^\[?([^:\]]{1,40})\]?:?$/);
+    if (head && (line.endsWith(":") || line.startsWith("["))) {
+      current = [];
+      sections.set(head[1].trim().toLowerCase(), current);
+      continue;
+    }
+    if (line && current) current.push(line);
+  }
+  return sections;
+}
+
+/** The lyric for each display line, or "" where there is none. */
+export function lineLyrics(lines: ChartLine[], lyrics: Map<string, string[]>): string[] {
+  let k = 0;
+  return lines.map((line, n) => {
+    k = line.firstOfSection || n === 0 ? 0 : k + 1;
+    return lyrics.get(line.section.toLowerCase())?.[k] ?? "";
+  });
+}
+
+/** Distinct chords in a chart, in the order they first appear (for the chord-shape diagrams). */
+export function chordsIn(chart: Chart): string[] {
+  const seen = new Set<string>();
+  for (const section of chart.sections) for (const bar of section.bars) for (const c of bar) if (c !== NO_CHORD) seen.add(c);
+  if (chart.end && chart.end !== NO_CHORD) seen.add(chart.end);
+  return [...seen];
+}

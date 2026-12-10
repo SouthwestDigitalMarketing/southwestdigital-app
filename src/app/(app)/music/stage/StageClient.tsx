@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { barAt, barLabel, barSeconds, parseChart, timeline, tonicOf } from "@/lib/music/chart";
+import { barAt, barLabel, barSeconds, lineLyrics, parseChart, parseLyrics, timeline, tonicOf } from "@/lib/music/chart";
 import { youtubeId } from "@/lib/music/songs";
 import type { SongView } from "@/lib/music/data";
 import { setFirstBarAction } from "../actions";
@@ -57,9 +57,9 @@ export function StageClient({ listId, name, songs, start }: { listId: string | n
   const video = youtubeId(song.backingUrl);
   const firstBarAt = song.id in firstBar ? firstBar[song.id] : song.firstBarAt;
 
-  const { bars, lines, tonic } = useMemo(() => {
-    const chart = parseChart(song.chart);
-    return { ...timeline(chart, song.tempo ?? 120, song.countIn, firstBarAt), tonic: tonicOf(song.key, song.numbersKey) };
+  const { bars, lines, tonic, words } = useMemo(() => {
+    const laid = timeline(parseChart(song.chart), song.tempo ?? 120, song.countIn, firstBarAt);
+    return { ...laid, tonic: tonicOf(song.key, song.numbersKey), words: lineLyrics(laid.lines, parseLyrics(song.lyrics)) };
   }, [song, firstBarAt]);
   const lineOf = useMemo(() => {
     const map = new Map<number, number>();
@@ -216,11 +216,11 @@ export function StageClient({ listId, name, songs, start }: { listId: string | n
             {ROWS.map((off) => {
               const n = current + off;
               const line = lines[n];
-              if (!line) return <div key={off} className="h-[clamp(3rem,11vh,7rem)]" />;
+              if (!line) return <div key={off} className="min-h-[clamp(3rem,11vh,7rem)]" />;
               return (
                 <div
                   key={`${n}`}
-                  className={`grid h-[clamp(3rem,11vh,7rem)] grid-cols-[minmax(4rem,7rem)_repeat(4,minmax(0,1fr))] items-center gap-x-2 rounded-lg px-2 ${off === 0 ? "bg-[#20262a]" : ""} ${off < 0 ? "opacity-40" : off > 0 ? "opacity-75" : ""}`}
+                  className={`grid min-h-[clamp(3rem,11vh,7rem)] grid-cols-[minmax(4rem,7rem)_repeat(4,minmax(0,1fr))] items-center gap-x-2 rounded-lg px-2 ${off === 0 ? "bg-[#20262a]" : ""} ${off < 0 ? "opacity-40" : off > 0 ? "opacity-75" : ""}`}
                 >
                   <span className={`truncate text-[clamp(0.8rem,2.2vw,1.4rem)] font-semibold ${off === 0 && line.firstOfSection ? "text-[#FFD733]" : "text-slate-300"}`}>
                     {line.firstOfSection ? line.section : ""}
@@ -232,6 +232,7 @@ export function StageClient({ listId, name, songs, start }: { listId: string | n
                       {bars[i].end ? <span className="ml-2 text-[0.4em] font-normal text-slate-400">(end)</span> : null}
                     </span>
                   ))}
+                  {words[n] ? <span className="col-start-2 col-end-6 truncate text-[clamp(0.9rem,2.6vw,1.6rem)] italic leading-tight text-slate-200">{words[n]}</span> : null}
                 </div>
               );
             })}

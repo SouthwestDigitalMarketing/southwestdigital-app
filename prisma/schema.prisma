@@ -2458,29 +2458,46 @@ model VanHunt {
 
 /// A song Tom plays (Tom, 2026-12-10): what he needs to learn it and play it on stage.
 model MusicSong {
-  id          String          @id @default(cuid())
-  brandId     String
-  title       String
-  artist      String          @default("")
+  id                 String          @id @default(cuid())
+  brandId            String
+  title              String
+  artist             String          @default("")
   /// Key as played, e.g. "F#m"; Nashville numbers count from it (minor keys from the relative major).
-  key         String          @default("")
+  key                String          @default("")
   /// Optional key the numbers count from instead, e.g. "G" for a minor blues in Gm.
-  numbersKey  String          @default("")
-  tempo       Int?
-  feel        String          @default("")
+  numbersKey         String          @default("")
+  tempo              Int?
+  feel               String          @default("")
   /// Chart text, one line per section: "Verse 1: F#m | A E | F#m | A E"; "End: F#m" is the final hit.
-  chart       String          @default("")
+  chart              String          @default("")
   /// Bars of count-in before bar 1 of the backing track.
-  countIn     Int             @default(1)
+  countIn            Int             @default(1)
   /// Seconds into the backing video where bar 1 starts; empty = count-in bars at the tempo (our own tracks).
-  firstBarAt  Float?
-  backingUrl  String          @default("")
-  originalUrl String          @default("")
-  notes       String          @default("")
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-  brand       Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  lists       MusicListSong[]
+  firstBarAt         Float?
+  backingUrl         String          @default("")
+  originalUrl        String          @default("")
+  notes              String          @default("")
+  /// Tom's own copy, private to SWapp: "Verse 1:" then one line per chart line. Never in public videos.
+  lyrics             String          @default("")
+  /// True while the chart is an AI draft Tom has not checked.
+  chartDraft         Boolean         @default(false)
+  /// Backing track in Ardour: "" | "requested" | "building" | "ready" (Tom, 2026-12-10).
+  backingStatus      String          @default("")
+  backingRequestedAt DateTime?
+  backingNote        String          @default("")
+  /// Song info (Tom, 2026-12-10): researched with web search, checked by Tom. `artist` is the version he plays.
+  writers            String          @default("")
+  firstRecorded      String          @default("")
+  history            String          @default("")
+  /// [{ artist, year, note }]: the original and notable covers.
+  versions           Json            @default("[]")
+  /// [{ title, url }] the info came from.
+  infoSources        Json            @default("[]")
+  infoAt             DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  brand              Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  lists              MusicListSong[]
 
   @@index([brandId, title])
 }

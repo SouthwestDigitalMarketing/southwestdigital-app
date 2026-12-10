@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { barLabel, parseChart, timeline, tonicOf } from "@/lib/music/chart";
+import { barLabel, chordsIn, lineLyrics, parseChart, parseLyrics, timeline, tonicOf } from "@/lib/music/chart";
+import { chordShape } from "@/lib/music/shapes";
 import { youtubeId } from "@/lib/music/songs";
 import { addSongToListAction, createListAction, createSongAction, whatsPlayingAction, type HeardResult } from "./actions";
 
@@ -45,11 +46,12 @@ export function YouTube({ url, title }: { url: string; title: string }) {
 }
 
 /** The whole chart on one page, for learning: numbers big, chord letters under them. */
-export function ChartView({ chart, songKey, numbersKey, tempo }: { chart: string; songKey: string; numbersKey: string; tempo: number | null }) {
+export function ChartView({ chart, songKey, numbersKey, tempo, lyrics = "" }: { chart: string; songKey: string; numbersKey: string; tempo: number | null; lyrics?: string }) {
   const parsed = parseChart(chart);
   if (!parsed.sections.length) return <p className="text-sm text-slate-500">No chart yet.</p>;
   const tonic = tonicOf(songKey, numbersKey);
   const { bars, lines } = timeline(parsed, tempo ?? 120);
+  const words = lineLyrics(lines, parseLyrics(lyrics));
   return (
     <div className="max-w-3xl rounded-lg bg-[#15171c] p-4 text-white">
       <p className="text-sm text-slate-300">
@@ -59,19 +61,53 @@ export function ChartView({ chart, songKey, numbersKey, tempo }: { chart: string
       {parsed.problems.length ? <p className="mt-1 text-sm text-amber-300">Not read as chords: {parsed.problems.join(", ")}</p> : null}
       <div className="mt-3 space-y-1">
         {lines.map((line, n) => (
-          <div key={n} className="grid grid-cols-[6.5rem_repeat(4,minmax(0,1fr))] items-baseline gap-x-2">
-            <span className="truncate text-sm font-semibold text-slate-300">{line.firstOfSection ? line.section : ""}</span>
-            {line.bars.map((i) => (
-              <span key={i} className="border-l border-slate-600 pl-2">
-                <span className="block text-xl font-bold tabular-nums">{barLabel(bars[i].chords, tonic?.pc ?? null)}</span>
-                {tonic ? <span className="block text-xs text-slate-400">{barLabel(bars[i].chords, null)}</span> : null}
-              </span>
-            ))}
+          <div key={n}>
+            <div className="grid grid-cols-[6.5rem_repeat(4,minmax(0,1fr))] items-baseline gap-x-2">
+              <span className="truncate text-sm font-semibold text-slate-300">{line.firstOfSection ? line.section : ""}</span>
+              {line.bars.map((i) => (
+                <span key={i} className="border-l border-slate-600 pl-2">
+                  <span className="block text-xl font-bold tabular-nums">{barLabel(bars[i].chords, tonic?.pc ?? null)}</span>
+                  {tonic ? <span className="block text-xs text-slate-400">{barLabel(bars[i].chords, null)}</span> : null}
+                </span>
+              ))}
+            </div>
+            {words[n] ? <p className="ml-[7rem] text-sm italic text-slate-300">{words[n]}</p> : null}
           </div>
         ))}
       </div>
     </div>
   );
+}
+
+/** One chord box: six strings, frets down from the nut (or the base fret), dots where fingers go. */
+export function ChordDiagram({ chord }: { chord: string }) {
+  const shape = chordShape(chord);
+  const W = 70, H = 84, left = 10, top = 18, gap = 10, fretH = 13, frets = 5;
+  return (
+    <figure className="w-[78px] text-center">
+      <figcaption className="text-sm font-semibold text-slate-900">{chord}</figcaption>
+      {shape ? (
+        <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto h-[84px] w-[70px] text-slate-800" role="img" aria-label={`${chord} chord shape`}>
+          {shape.baseFret > 1 ? <text x="0" y={top + fretH * 0.8} fontSize="8" fill="currentColor">{shape.baseFret}</text> : <rect x={left} y={top - 2} width={gap * 5} height="2" fill="currentColor" />}
+          {Array.from({ length: frets + 1 }, (_, f) => <line key={`f${f}`} x1={left} x2={left + gap * 5} y1={top + f * fretH} y2={top + f * fretH} stroke="currentColor" strokeWidth="0.6" />)}
+          {Array.from({ length: 6 }, (_, s) => <line key={`s${s}`} x1={left + s * gap} x2={left + s * gap} y1={top} y2={top + frets * fretH} stroke="currentColor" strokeWidth="0.6" />)}
+          {shape.frets.map((f, s) => {
+            const x = left + s * gap;
+            if (f < 0) return <text key={s} x={x} y={top - 5} fontSize="8" textAnchor="middle" fill="currentColor">×</text>;
+            if (f === 0) return <circle key={s} cx={x} cy={top - 7} r="2.5" fill="none" stroke="currentColor" strokeWidth="0.8" />;
+            const row = f - (shape.baseFret > 1 ? shape.baseFret - 1 : 0);
+            return <circle key={s} cx={x} cy={top + (row - 0.5) * fretH} r="3.6" fill="currentColor" />;
+          })}
+        </svg>
+      ) : <p className="mt-6 text-xs text-slate-500">No shape</p>}
+    </figure>
+  );
+}
+
+export function ChordShapes({ chart }: { chart: string }) {
+  const chords = chordsIn(parseChart(chart));
+  if (!chords.length) return null;
+  return <div className="flex flex-wrap gap-3">{chords.map((c) => <ChordDiagram key={c} chord={c} />)}</div>;
 }
 
 const LISTEN_MS = 9000;

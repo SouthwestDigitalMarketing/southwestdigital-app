@@ -11,12 +11,12 @@ export default async function MusicSongsPage() {
     tx.musicSong.findMany({
       where: { brandId: dataContext.brandId },
       orderBy: { title: "asc" },
-      select: { id: true, title: true, artist: true, key: true, tempo: true, chart: true, backingUrl: true, lists: { select: { list: { select: { name: true } } } } },
+      select: { id: true, title: true, artist: true, key: true, tempo: true, chart: true, backingUrl: true, infoAt: true, firstRecorded: true, lists: { select: { list: { select: { name: true } } } } },
     }),
   );
   return (
     <SongsClient
-      songs={songs.map((s) => ({ id: s.id, title: s.title, artist: s.artist, key: s.key, tempo: s.tempo, hasChart: Boolean(s.chart), hasBacking: Boolean(s.backingUrl), lists: s.lists.map((l) => l.list.name) }))}
+      songs={songs.map((s) => ({ id: s.id, title: s.title, artist: s.artist, key: s.key, tempo: s.tempo, hasChart: Boolean(s.chart), hasBacking: Boolean(s.backingUrl), hasInfo: Boolean(s.infoAt), firstRecorded: s.firstRecorded, lists: s.lists.map((l) => l.list.name) }))}
     />
   );
 }
