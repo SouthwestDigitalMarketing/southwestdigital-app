@@ -271,7 +271,7 @@ export default function ProposalPaymentPlan({
   // Card prices per row: the premium goes on the one-time rows (service keeps its monthly price), else on service.
   const cardOf = (() => {
     const map = new Map<string, number>();
-    const premium = bankDiscount ? cardPriceCents(Math.round(bankTotal * 100)) - Math.round(bankTotal * 100) : 0;
+    const premium = bankDiscount && !(payChoice === "bank" && !onPayChoice) ? cardPriceCents(Math.round(bankTotal * 100)) - Math.round(bankTotal * 100) : 0;
     if (premium <= 0) return map;
     const rows: Array<[string, number]> = [
       ...(onboardingFee > 0 ? [["onboarding", onboardingFee] as [string, number]] : []),
@@ -398,11 +398,11 @@ export default function ProposalPaymentPlan({
               <dd className="text-2xl leading-8">{fmt(card("total", bankTotal))}</dd>
             </div>
           ) : (
-            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>{bankSavings > 0 ? "Total due today by card" : "Total due today"}</dt><dd>{fmt(card("total", bankTotal))}</dd></div>
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><dt>{bankSavings > 0 ? "Total due today by card" : bankDiscount && payChoice === "bank" && !onPayChoice ? "Total due today by bank transfer (ACH)" : "Total due today"}</dt><dd>{fmt(card("total", bankTotal))}</dd></div>
           )}
           {bankSavings > 0 && !totalBand ? (
             <div className="!mt-2 flex items-center justify-between gap-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-4 py-3 font-bold text-emerald-900">
-              <dt className="text-base">Bank transfer (ACH)<span className="block text-sm font-semibold text-emerald-700">Save 3% · {fmt(bankSavings)}</span></dt>
+              <dt className="text-base"><span className="whitespace-nowrap">Bank transfer (ACH)</span><span className="block text-sm font-semibold text-emerald-700">Save 3% · {fmt(bankSavings)}</span></dt>
               <dd className="text-2xl leading-8">{fmt(bankTotal)}</dd>
             </div>
           ) : null}

@@ -2350,10 +2350,18 @@ function OfferProposalPreviewView({
     },
   );
   const displayedAgreementText = engagementId ? agreementText : embeddedAgreementText;
+  // Picked one-time add-ons by name, same as the pricing step (Tom, 2026-12-10).
+  const paymentSummaryAddOns = selectedOptionId
+    ? additionalOptionRowsFor(selectedOptionId)
+      .filter((row) => !row.billEvery && additionalOptionSelections[selectedOptionId]?.[row.id])
+      .map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))
+    : [];
   const selectedPaymentPlan = stagedPayment && selectedOptionId ? (
     <>
     <ProposalPaymentPlan
       bankDiscount
+      payChoice={payChoice}
+      selectedOneTimeItems={paymentSummaryAddOns}
       cleanupMonths={checkoutSummary?.cleanupMonths ?? selectedCleanupMonths}
       cleanupMonthlyRate={checkoutSummary?.cleanupMonthlyRate ?? options.maintain.monthlyPrice}
       onboardingFee={checkoutSummary?.onboardingFee ?? selectedOnboardingFee ?? 0}
