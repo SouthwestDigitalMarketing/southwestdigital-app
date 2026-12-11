@@ -6,13 +6,30 @@
 // Env (default file ~/.config/lochside-sales/env, the same one `pipe` uses):
 //   SWAPP_BASE_URL, SWAPP_PIPE_TOKEN; ALL_THING_DIR overrides the vault path.
 // Usage: node scripts/sync-run-sheet-sops.mjs [--dry-run]
+// No packages: ripley runs an installed copy hourly
+// (~/.local/share/swapp-run-sheet/sync-run-sheet-sops.mjs, swapp-run-sheet-sops.timer).
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import dotenv from "dotenv";
 
-dotenv.config({ path: process.env.SWAPP_ENV_FILE ?? join(homedir(), ".config", "lochside-sales", "env"), quiet: true });
+/** KEY=value lines; values already in the environment win. */
+function loadEnv(path) {
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return;
+  }
+  for (const line of text.split("\n")) {
+    const match = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (!match || process.env[match[1]] !== undefined) continue;
+    process.env[match[1]] = match[2].replace(/^(["'])(.*)\1$/, "$2");
+  }
+}
+
+loadEnv(process.env.SWAPP_ENV_FILE ?? join(homedir(), ".config", "lochside-sales", "env"));
 
 const vault = process.env.ALL_THING_DIR ?? join(homedir(), "vaults", "all-thing");
 const dryRun = process.argv.includes("--dry-run");
