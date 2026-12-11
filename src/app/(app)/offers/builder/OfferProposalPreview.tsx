@@ -99,8 +99,7 @@ import {
 } from "./heroButtons";
 import { resolveCoverMedia, resolveVideoPosterUrl } from "./coverMedia";
 import { useProposalTracking } from "./useProposalTracking";
-import { DEFAULT_URGENCY_OFFER, getUrgencyOfferDisplay } from "./urgencyOffer";
-import { ProposalUrgencyNote } from "./ProposalUrgencyBanner";
+import type { getUrgencyOfferDisplay } from "./urgencyOffer";
 import {
   DEFAULT_AGREEMENT_TEMPLATE_NAME,
   DEFAULT_BOOKKEEPING_AGREEMENT_TEMPLATE,
@@ -1188,7 +1187,6 @@ function OfferProposalPreviewView({
   embedded = false,
   assessment,
   contactInfo,
-  catalogOffer = null,
   engagementId: engagementIdProp = null,
   agreementTemplate = null,
   isTestProposal = false,
@@ -1319,7 +1317,6 @@ function OfferProposalPreviewView({
   // header still reads as a subtle band on the dark preview.
   const subtleAccentBg = getProposalSectionHeaderBackground(proposalMode, brandDark);
   const accentHeaderBg = getProposalAccentHeaderBackground(proposalMode, accentColor);
-  const urgencyOffer = catalogOffer?.active ? catalogOffer : getUrgencyOfferDisplay(DEFAULT_URGENCY_OFFER);
 
   const options = buildOptions(
     assessment,
@@ -2592,7 +2589,6 @@ function OfferProposalPreviewView({
                         />
                       </button>
                       {introVideoError ? <p role="alert" className="mt-2 text-sm text-red-700">{introVideoError}</p> : null}
-                      <ProposalUrgencyNote offer={urgencyOffer} color={inkColor} />
                     </div>
                   </div>
                   {embedUrl ? (
