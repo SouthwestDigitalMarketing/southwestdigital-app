@@ -24,7 +24,8 @@ export default async function RunSheetPage() {
       </div>
       <p className="mt-1 text-xs text-slate-500">
         {sheet.counts.working} agent{sheet.counts.working === 1 ? "" : "s"} working · {sheet.counts.you} need you ·{" "}
-        {sheet.counts.auto} auto
+        {sheet.counts.auto} auto · SOPs on {sheet.counts.withSop} of {sheet.counts.now + sheet.counts.later} ·{" "}
+        {sheet.counts.trusted} trusted
         {sheet.agentsVisible ? null : " · live agents show only on ripley"}
       </p>
 

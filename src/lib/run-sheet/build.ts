@@ -45,8 +45,16 @@ export type RunItem = {
   ownerDetail: string | null;
   dueOn: string | null;
   state: RunState;
-  /** Where the whole row goes; the item's own page when one exists. */
+  /** The Run Sheet details page, where the SOP and the Trust button are. */
   href: string;
+  /** The item's own page elsewhere in SWapp (Operations, the offer), if any. */
+  sourceHref: string | null;
+  /** Which kind of work this is ("duty:monthly-close"); trust and the SOP link hang off it. Null for agent rows. */
+  kind: string | null;
+  /** The SOP that says how to do it, once linked. */
+  sop: { path: string; title: string } | null;
+  /** Tom trusts an agent to do this kind of item by its SOP (Tom, 2026-12-11). */
+  trusted: boolean;
   /** Longer text for the details page. */
   detail: string | null;
   agent: AgentOnRow | null;
@@ -61,7 +69,16 @@ export type RunSheet = {
   monthEnd: string;
   now: RunItem[];
   later: Array<{ date: string; marks: string[]; items: RunItem[] }>;
-  counts: { now: number; auto: number; you: number; working: number; later: number };
+  counts: {
+    now: number;
+    auto: number;
+    you: number;
+    working: number;
+    later: number;
+    /** Rows with an SOP linked, and rows whose kind Tom trusts. */
+    withSop: number;
+    trusted: number;
+  };
   /** False when this server cannot see Herdr (e.g. production on Vercel). */
   agentsVisible: boolean;
 };
@@ -132,6 +149,10 @@ export function attachAgents(items: RunItem[], agents: LiveAgent[]): RunItem[] {
       dueOn: null,
       state: agent.status === "blocked" ? "blocked" : "due",
       href: `/run-sheet/agent-${encodeId(agent.paneId)}`,
+      sourceHref: null,
+      kind: null,
+      sop: null,
+      trusted: false,
       detail: about,
       agent: onRow,
     });
@@ -189,6 +210,8 @@ export function arrange(input: {
       you: all.filter((i) => i.owner === "you").length,
       working: all.filter((i) => i.agent?.status === "working").length,
       later: all.length - now.length,
+      withSop: all.filter((i) => i.sop).length,
+      trusted: all.filter((i) => i.trusted).length,
     },
     agentsVisible: input.agentsVisible,
   };

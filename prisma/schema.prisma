@@ -4096,3 +4096,36 @@ model MusicSetList {
   updatedAt DateTime @updatedAt
   brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
 }
+
+// ─── Run Sheet (platform-level) ──────────────────────────────────────────────
+
+/// Firm SOPs mirrored from the All Thing (ripley `~/vaults/all-thing/sops`) by
+/// scripts/sync-run-sheet-sops.mjs. Platform-level: the operating firm's
+/// handbook, not brand data. The All Thing stays the source of truth.
+model RunSheetSop {
+  /// Vault path, e.g. "sops/sop-monthly-close.md".
+  path     String   @id
+  title    String
+  summary  String?
+  body     String
+  sha      String
+  syncedAt DateTime @default(now()) @updatedAt
+}
+
+/// One kind of Run Sheet item ("duty:monthly-close", "task:<pipeId>"): which SOP
+/// covers it and whether Tom trusts an agent to do it by that SOP (Tom,
+/// 2026-12-11). Platform-level; only a platform operator writes it.
+model RunSheetKind {
+  key        String    @id
+  /// null = use the built-in default link; "" = no SOP, chosen on purpose.
+  sopPath    String?
+  /// "manual" or "trusted".
+  trust      String    @default("manual")
+  trustedAt  DateTime?
+  trustedBy  String?
+  /// The SOP version (RunSheetSop.sha) Tom trusted. A newer version needs his look again.
+  trustedSha String?
+  updatedBy  String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
