@@ -21,6 +21,10 @@ the AI to fix or write the SOP; step 3: ripley's agents pick up trusted items). 
   all of them to `POST /api/run-sheet/sops` (pipe's bearer token: `SWAPP_BASE_URL` /
   `SWAPP_PIPE_TOKEN` from `~/.config/lochside-sales/env`); SOPs gone from the vault are removed.
   Idempotent by sha. The All Thing stays the source; SWapp never writes to it.
+  Production filled 2026-12-11 (54 SOPs). Ripley runs an installed copy hourly:
+  `~/.local/share/swapp-run-sheet/sync-run-sheet-sops.mjs` via `swapp-run-sheet-sops.timer`
+  (journal: `journalctl --user -u swapp-run-sheet-sops`). The script needs no packages; after
+  changing it, copy it there again.
 - **Screens.** Every row now opens `/run-sheet/[id]` (the old target is the "Open" link). Row: green
   dot = SOP linked, hollow = none; chip "Trusted" (green) beats Auto / Needs you. Header: "SOPs on N
   of M · K trusted". Details: trust state, "I trust this SOP. The AI does these." / "Take back
