@@ -10,6 +10,8 @@ import { loadBoard } from "@/lib/operations/api";
 import { PLAYBOOK, dutiesDueOn, type Duty } from "@/lib/operations/playbook";
 import { firmDateKey, firmInstant, type BoardItem, type DutyState } from "@/lib/operations/schedule";
 import { loadLiveAgents } from "./agents";
+import { linkKinds } from "./kinds";
+import { loadKinds, loadSopIndex } from "./sops";
 import {
   arrange,
   attachAgents,
@@ -30,6 +32,7 @@ import {
  * - Offers (Quote) that expire this month, still open.
  * - Unpaid invoices (CustomerArSnapshot) due by month end.
  * - Live agents (Herdr + board) on ripley; see agents.ts.
+ * - Each row's SOP and Tom's trust, by kind; see kinds.ts and sops.ts.
  *
  * A platform operator (Tom) sees every brand; anyone else sees the active brand.
  */
@@ -48,12 +51,14 @@ export async function loadRunSheet(input: { brand: Scope; isPlatformOperator: bo
   const brandIds = brands.map((b) => b.id);
   const brandName = new Map(brands.map((b) => [b.id, b.name]));
 
-  const [tasks, duties, offers, invoices, live] = await Promise.all([
+  const [tasks, duties, offers, invoices, live, kinds, sops] = await Promise.all([
     taskRows(brandIds, brandName, today),
     dutyRows(brands, now, today, monthEnd),
     offerRows(brandIds, today, monthEnd),
     invoiceRows(brandIds, today, monthEnd),
     loadLiveAgents(now),
+    loadKinds(),
+    loadSopIndex(),
   ]);
 
   const marks: DayMark[] = [...offers.marks];
@@ -65,7 +70,11 @@ export async function loadRunSheet(input: { brand: Scope; isPlatformOperator: bo
     );
   }
 
-  const items = attachAgents([...tasks, ...duties, ...offers.items, ...invoices], live.agents);
+  const items = linkKinds(
+    attachAgents([...tasks, ...duties, ...offers.items, ...invoices], live.agents),
+    kinds,
+    sops,
+  );
   return arrange({ today, items, marks, agentsVisible: live.visible });
 }
 
@@ -101,6 +110,10 @@ async function taskRows(brandIds: string[], brandName: Map<string, string>, toda
       dueOn,
       state: waiting ? "waiting" : dueState(dueOn, today),
       href: `/run-sheet/task-${t.id}`,
+      sourceHref: null,
+      kind: `task:${t.pipeId}`,
+      sop: null,
+      trusted: false,
       detail:
         [t.instructions, ...t.notes.map((n) => `${firmDateKey(n.notedAt)}: ${n.body}`)].filter(Boolean).join("\n\n") ||
         null,
@@ -129,6 +142,7 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
     where: { brandId: { in: brands.map((b) => b.id) }, active: true },
   });
   const rows: RunItem[] = [];
+  const page = (id: string) => `/run-sheet/${id}`;
   for (const brand of brands.filter((b) => enrolled.some((e) => e.brandId === b.id))) {
     const { items } = await loadBoard(brand.id, now);
     // One row per duty and state, as on Operations: 8 clients' bank feeds read as one line.
@@ -143,8 +157,9 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
       const state = first.state as Exclude<DutyState, "done">;
       const clients = new Set(group.map((i) => i.client?.name ?? "Firm-wide"));
       const oldest = group.map((i) => i.period).sort()[0];
+      const id = `duty-${encodeId(`${brand.slug}|${key}`)}`;
       rows.push({
-        id: `duty-${encodeId(`${brand.slug}|${key}`)}`,
+        id,
         source: "duty",
         title: first.duty.title,
         who: first.client ? (clients.size === 1 ? [...clients][0] : `${clients.size} clients`) : brand.name,
@@ -152,7 +167,11 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
         ownerDetail: first.duty.owner,
         dueOn: oldest,
         state: DUTY_STATE[state],
-        href: "/operations",
+        href: page(id),
+        sourceHref: "/operations",
+        kind: `duty:${first.duty.id}`,
+        sop: null,
+        trusted: false,
         detail: `${first.duty.what}\n\nEvidence: ${first.duty.evidence}\n\n${[...clients].join(", ")}`,
         agent: null,
       });
@@ -161,8 +180,9 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
     for (let key = addDays(today, 1); key <= monthEnd; key = addDays(key, 1)) {
       for (const duty of dutiesDueOn(firmInstant(key, 12), PLAYBOOK)) {
         if (duty.cadence === "daily") continue;
+        const id = `duty-${encodeId(`${brand.slug}|${duty.id}|${key}`)}`;
         rows.push({
-          id: `duty-${encodeId(`${brand.slug}|${duty.id}|${key}`)}`,
+          id,
           source: "duty",
           title: duty.title,
           who: duty.scope === "client" ? "All clients" : brand.name,
@@ -170,7 +190,11 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
           ownerDetail: duty.owner,
           dueOn: key,
           state: "scheduled",
-          href: "/operations",
+          href: page(id),
+          sourceHref: "/operations",
+          kind: `duty:${duty.id}`,
+          sop: null,
+          trusted: false,
           detail: `${duty.what}\n\nEvidence: ${duty.evidence}`,
           agent: null,
         });
@@ -205,7 +229,11 @@ async function offerRows(brandIds: string[], today: string, monthEnd: string) {
       ownerDetail: "Tom",
       dueOn,
       state: dueState(dueOn, today),
-      href: `/offers/${q.id}`,
+      href: `/run-sheet/offer-${q.id}`,
+      sourceHref: `/offers/${q.id}`,
+      kind: "offer:expiry",
+      sop: null,
+      trusted: false,
       detail: `Offer status: ${q.status}. Expires ${dueOn}.`,
       agent: null,
     });
@@ -233,6 +261,10 @@ async function invoiceRows(brandIds: string[], today: string, monthEnd: string):
       dueOn,
       state: dueState(dueOn, today),
       href: `/run-sheet/inv-${r.id}`,
+      sourceHref: null,
+      kind: "invoice:unpaid",
+      sop: null,
+      trusted: false,
       detail: `Open balance ${amount}, due ${dueOn}. Mirrored from QuickBooks.`,
       agent: null,
     } satisfies RunItem;

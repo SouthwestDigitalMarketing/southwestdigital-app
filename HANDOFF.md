@@ -1,5 +1,43 @@
 # SWapp handoff
 
+## 2026-12-11 — Run Sheet step 1: an SOP on every row, and Trust (Ummon)
+
+Tom (2026-12-11): every item should show its SOP in SWapp; if he is confident the SOP gets the item
+done right and safely, one tap sets it so the AI does it; if not, other options (step 2: a chat with
+the AI to fix or write the SOP; step 3: ripley's agents pick up trusted items). This is step 1.
+
+- **Kinds.** Trust and the SOP link hang off the kind of item, not one row: `duty:<dutyId>`,
+  `offer:expiry`, `invoice:unpaid`, `task:<pipeId>` (one-offs are their own kind). Built-in links
+  (`src/lib/run-sheet/kinds.ts` `DEFAULT_SOP`) only where the SOP plainly covers the work: bank feeds,
+  client messages, monthly close, the six onboarding duties -> client setup. Everything else shows
+  "No SOP" on purpose.
+- **Tables** (migration `20261211150000_run_sheet_sops_and_trust`, platform-level, no brandId/RLS;
+  only a platform operator writes): `RunSheetSop` (All Thing SOP text, path/title/summary/body/sha)
+  and `RunSheetKind` (sopPath override, trust, trustedAt/By, `trustedSha`). Trust holds only for the
+  SOP version Tom trusted: a changed SOP shows "changed since you trusted it" and counts as not
+  trusted. Linking a different SOP drops trust. The Trust action refuses if the SOP changed since his
+  page loaded.
+- **Sync.** `scripts/sync-run-sheet-sops.mjs` reads ripley `~/vaults/all-thing/sops/sop-*.md` and posts
+  all of them to `POST /api/run-sheet/sops` (pipe's bearer token: `SWAPP_BASE_URL` /
+  `SWAPP_PIPE_TOKEN` from `~/.config/lochside-sales/env`); SOPs gone from the vault are removed.
+  Idempotent by sha. The All Thing stays the source; SWapp never writes to it.
+  Production filled 2026-12-11 (54 SOPs). Ripley runs an installed copy hourly:
+  `~/.local/share/swapp-run-sheet/sync-run-sheet-sops.mjs` via `swapp-run-sheet-sops.timer`
+  (journal: `journalctl --user -u swapp-run-sheet-sops`). The script needs no packages; after
+  changing it, copy it there again.
+- **Screens.** Every row now opens `/run-sheet/[id]` (the old target is the "Open" link). Row: green
+  dot = SOP linked, hollow = none; chip "Trusted" (green) beats Auto / Needs you. Header: "SOPs on N
+  of M · K trusted". Details: trust state, "I trust this SOP. The AI does these." / "Take back
+  trust", SOP picker, then the SOP text (`SopText.tsx`: Markdown as plain React text, no HTML), then
+  the item's notes (folded when there is an SOP). Trust only records the choice for now.
+- **Checks:** typecheck clean; lint 0 errors (11 warnings elsewhere); `npm test` 3119 passed / 5
+  skipped (new: kinds 6, sops 3, SopText 2). Dev server on ripley :3031 against the local DB: synced
+  54 SOPs (re-run: 0 changed; wrong token: 401), trusted bank feeds in the browser -> row chip
+  Trusted -> took it back; 412 px no horizontal overflow.
+- **Local DB quirk:** `swapp_live` on :5434 holds another app's `_prisma_migrations` rows, so
+  `prisma migrate dev` asks to reset it. Do not. Write the migration with `prisma migrate diff`
+  (from `origin/main`'s schema) and apply with `prisma migrate deploy`.
+
 ## 2026-12-10 — Run Sheet (Ummon, for Donna on Tom's ask)
 
 Branch `donna/run-sheet`, worktree `~/projects/worktrees/run-sheet`. Tom saw it on dev ("very close

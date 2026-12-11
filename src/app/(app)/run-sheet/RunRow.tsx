@@ -35,6 +35,16 @@ export function RunRow({ item, today }: { item: RunItem; today: string }) {
           <span className="text-slate-900">{item.title}</span>
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>
+        {item.kind ? (
+          <span
+            role="img"
+            aria-label={item.sop ? `SOP: ${item.sop.title}` : "No SOP yet"}
+            title={item.sop ? item.sop.title : "No SOP yet"}
+            className={`shrink-0 text-[10px] leading-none ${item.sop ? "text-emerald-600" : "text-slate-300"}`}
+          >
+            {item.sop ? "●" : "○"}
+          </span>
+        ) : null}
         <OwnerChip item={item} />
         <span
           className={`w-11 shrink-0 text-right text-xs tabular-nums ${item.state === "overdue" ? "text-red-600" : "text-slate-500"}`}
@@ -45,6 +55,13 @@ export function RunRow({ item, today }: { item: RunItem; today: string }) {
 }
 
 function OwnerChip({ item }: { item: RunItem }) {
+  if (item.trusted) {
+    return (
+      <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+        Trusted
+      </span>
+    );
+  }
   if (item.owner === "you") {
     return (
       <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
