@@ -1,6 +1,6 @@
 "use client";
 
-import { pricingCardServices } from "./pricingCardServices";
+import { cardServiceKey, pricingCardServices, sharedIncludedServiceKeys } from "./pricingCardServices";
 import ProposalPaymentPlan from "./ProposalPaymentPlan";
 import CompanyBundleSummary from "./CompanyBundleSummary";
 import DesktopMigrationSummary from "./DesktopMigrationSummary";
@@ -2716,6 +2716,32 @@ function OfferProposalPreviewView({
                 </div>
               </div>
 
+              {/* Services on every package, listed once so each card shows only what sets it apart (Tom, 2026-12-12). */}
+              {(() => {
+                const sharedKeys = sharedIncludedServiceKeys(optionMeta.map(({ id }) => options[id]));
+                const sharedRows = pricingCardServices(options[optionMeta[0].id]).includedRows.filter((row) => sharedKeys.has(cardServiceKey(row)));
+                if (!sharedRows.length) return null;
+                return (
+                  <section aria-label="Every plan includes" className="mx-auto mb-4 max-w-2xl overflow-hidden rounded-lg border-2 border-emerald-800 bg-white lg:mx-[calc(50%-50vw+2rem)] lg:max-w-none">
+                    <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
+                    <ul className="flex flex-wrap gap-x-6 gap-y-1 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.3] text-slate-700">
+                      {sharedRows.map((row) => (
+                        <li key={row.id}>
+                          <button
+                            type="button"
+                            onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
+                            className="-mx-2 inline-flex items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                          >
+                            <CircleHelp aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span>{serviceLevelTitle(row.serviceName)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })()}
+
               {/* Mobile package tabs above the cards; a slim copy also rides in the bottom bar */}
               <MobilePackageTabs className="mx-auto mb-4 max-w-2xl lg:hidden" options={options} activeId={activePackageId} discountMultiplier={recurringDiscountMultiplier}
                 tierColors={tierColors} inkColor={inkColor} onSelect={showPackage} />
@@ -2787,12 +2813,15 @@ function OfferProposalPreviewView({
 
                   const lowerTierId: OptionId | null = id === "grow" ? "improve" : id === "improve" ? "maintain" : null;
                   const { includedRows } = pricingCardServices(option, lowerTierId ? options[lowerTierId] : undefined);
-                  // One package is in view at a time, so each card lists everything; rows new at this tier stay highlighted.
+                  // Each card lists what is not on every package; rows new at this tier stay highlighted.
                   const newAtThisTier = new Set(includedRows.map((row) => row.id));
                   // Order: service level first, then what this tier adds, then what it carries over.
                   const includedRank = (row: (typeof includedRows)[number]) =>
                     row.serviceName.endsWith("Client Support") ? 0 : newAtThisTier.has(row.id) ? 1 : 2;
+                  // Services on every package are listed once above the cards (Tom, 2026-12-12).
+                  const sharedKeys = sharedIncludedServiceKeys(optionMeta.map((meta) => options[meta.id]));
                   const allIncludedRows = pricingCardServices(option).includedRows
+                    .filter((row) => !sharedKeys.has(cardServiceKey(row)))
                     .map((row, index) => ({ row, index }))
                     .sort((a, b) => includedRank(a.row) - includedRank(b.row) || a.index - b.index)
                     .map(({ row }) => row);
