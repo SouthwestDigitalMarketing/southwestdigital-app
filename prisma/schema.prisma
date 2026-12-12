@@ -631,6 +631,8 @@ model Brand {
   musicSongs              MusicSong[]
   musicLists              MusicList[]
   musicListSongs          MusicListSong[]
+  vehicles                Vehicle[]
+  vehicleItems            VehicleItem[]
   operationsClients       OperationsClient[]
   operationsEvidence      OperationsEvidence[]
   serviceRecords          ServiceRecord[]
@@ -2529,6 +2531,56 @@ model MusicListSong {
   @@unique([listId, songId])
   @@index([listId, position])
   @@index([songId])
+}
+
+/// A vehicle the firm owns (Tom, 2026-12-12: the Isuzu tab covers only the Rodeo we own).
+model Vehicle {
+  id          String        @id @default(cuid())
+  brandId     String
+  /// Stable key, e.g. "isuzu-rodeo"; the menu tab opens this one.
+  key         String
+  name        String
+  /// One line: "2001 Isuzu Rodeo LS · 3.2L V6 · automatic · 2WD".
+  description String        @default("")
+  vin         String        @default("")
+  /// Odometer as last told to us, and when.
+  mileage     Int?
+  mileageAt   DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  brand       Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  items       VehicleItem[]
+
+  @@unique([brandId, key])
+}
+
+/// One row on the Maintenance, Repairs or Upgrades tab; each opens its own details page.
+model VehicleItem {
+  id             String    @id @default(cuid())
+  brandId        String
+  vehicleId      String
+  /// "maintenance" | "repair" | "upgrade".
+  kind           String
+  /// URL part, unique per vehicle and kind, e.g. "trans".
+  slug           String
+  title          String
+  /// Repairs: To do | Waiting | In progress | Done. Upgrades: Idea | Planned | In progress | Done. Maintenance: "".
+  status         String    @default("")
+  summary        String    @default("")
+  notes          String    @default("")
+  position       Int       @default(0)
+  /// Maintenance only: repeat every N months and/or N miles; next due counts from the last time done.
+  intervalMonths Int?
+  intervalMiles  Int?
+  lastDoneAt     DateTime?
+  lastDoneMiles  Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  brand          Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  vehicle        Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleId, kind, slug])
+  @@index([brandId, vehicleId, kind, position])
 }
 
 model ShowrunnerStudio {

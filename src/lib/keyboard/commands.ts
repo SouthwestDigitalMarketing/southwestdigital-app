@@ -45,6 +45,7 @@ export const NAV_DESTINATIONS: Array<{
   { id: "nav.showrunner", title: "Showrunner", href: "/showrunner", keys: "g y", aliases: ["youtube", "episode", "series", "video"] },
   { id: "nav.travel", title: "Japan", href: "/travel", aliases: ["travel", "trip", "trips", "itinerary", "fukuoka"] },
   { id: "nav.music", title: "Music", href: "/music", aliases: ["band", "wedding band", "gigs", "easy wedding band"] },
+  { id: "nav.isuzu", title: "Isuzu", href: "/isuzu", aliases: ["rodeo", "truck", "car", "vehicle", "maintenance", "repairs"] },
   { id: "nav.musicSetList", title: "Music: Wedding songs", href: "/music/set-list", aliases: ["wedding songs", "wedding set list", "song list"] },
   { id: "nav.musicLists", title: "Music: Set lists", href: "/music/lists", aliases: ["set list", "set lists", "blues night", "christmas songs", "open mic", "top 40"] },
   { id: "nav.musicSongs", title: "Music: Songs", href: "/music/songs", aliases: ["songs", "song library", "charts", "backing tracks"] },

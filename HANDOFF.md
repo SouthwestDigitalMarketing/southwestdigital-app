@@ -1863,6 +1863,22 @@ ChatGPT message that never reached Gmail. Preview lessons: dev DB copy needs a `
 `localhost`; run `next dev` with `AUTH_SECRET=...` and `SWAPP_DEV_SKIP_LOCK=1`; main's
 `api/proposal/[token]` vs `[engagementId]` breaks `next dev` (moved aside for the preview only).
 
+## 2026-12-12 — Isuzu tab: Maintenance, Repairs, Upgrades (Ummon)
+
+Tom: the vehicle feature covers only the vehicle we own; tab "Isuzu" (Tesla savings goes elsewhere).
+Migration `20261212210000_isuzu_vehicle`: `Vehicle` (brand-scoped, key `isuzu-rodeo`, mileage +
+mileageAt) and `VehicleItem` (kind maintenance|repair|upgrade, slug, status, summary, notes,
+intervalMonths/intervalMiles, lastDoneAt/lastDoneMiles). Rows are seeded on first page load by
+`ensureIsuzu` (src/lib/vehicle/data.ts; adds missing rows, never overwrites). Seed facts from All Thing
+entities/isuzu-rodeo.md; maintenance intervals are typical values marked "not yet checked against the
+owner's manual"; timing belt has none. `/isuzu` → Maintenance (most urgent first, Coming up box, odometer
+update; due = whichever of miles/date comes first; soon = 30 days or 500 mi). Repairs (trans, brakes,
+tires, lights, seatbelt) and Upgrades (wrap, aircon, privacy, storage): tables, each row → details page
+(status, summary, notes). Nav item Isuzu (Car icon), keyboard alias rodeo/truck/vehicle. Checks: tsc,
+eslint, vitest 3130 passed (6 new in src/lib/vehicle), local preview on swapp_live at 1280 and 412 px,
+save + overdue path exercised and reverted. Follow-ups: real intervals from the owner's manual; photos/
+documents and costs per repair are not built.
+
 ## Lessons and open follow-ups (Ummon, 2026-11-22 wrapup)
 
 - Before telling Tom a video is stuck, re-read live status (production `ShowrunnerVideoStatus`
