@@ -43,6 +43,7 @@ import {
   FileText,
   EyeOff,
   Mic,
+  Car,
 } from "lucide-react";
 import { useBrand } from "@/lib/brands/context";
 import {
@@ -81,6 +82,8 @@ const NAV: Array<{
   { label: "Japan", href: "/travel", icon: Plane },
   // Music (Tom, 2026-11-28): overview page, one more tap opens easyweddingband.com.
   { label: "Music", href: "/music", icon: Music },
+  // Isuzu (Tom, 2026-12-12): the Rodeo we own — maintenance, repairs, upgrades.
+  { label: "Isuzu", href: "/isuzu", icon: Car },
   { label: "Reviews", href: "/reviews", icon: Star, dividerAfter: true },
   { label: "Contacts", href: "/contacts", icon: Contact },
   { label: "CRM", href: "/pipeline", icon: TrendingUp },
