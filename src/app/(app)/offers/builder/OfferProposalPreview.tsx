@@ -2724,9 +2724,10 @@ function OfferProposalPreviewView({
                 return (
                   <section aria-label="Every plan includes" className="mx-auto mb-4 max-w-2xl overflow-hidden rounded-lg border-2 border-emerald-800 bg-white lg:mx-[calc(50%-50vw+2rem)] lg:max-w-none">
                     <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
-                    <ul className="flex flex-wrap gap-x-6 gap-y-1 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.3] text-slate-700">
+                    {/* Inline items so the list centers and wraps into balanced lines (Tom, 2026-12-12). */}
+                    <ul className="px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-balance text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6] text-slate-700">
                       {sharedRows.map((row) => (
-                        <li key={row.id}>
+                        <li key={row.id} className="mx-3 inline-block">
                           <button
                             type="button"
                             onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
