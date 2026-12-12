@@ -2723,24 +2723,27 @@ function OfferProposalPreviewView({
                 if (!sharedRows.length) return null;
                 return (
                   // The box hugs its items: one line when they fit, balanced lines only when they do not (Tom, 2026-12-12).
-                  <section aria-label="Every plan includes" className="mx-auto mb-4 w-fit max-w-2xl overflow-hidden rounded-lg border-2 border-emerald-800 bg-white lg:max-w-full">
-                    <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
-                    {/* Inline items so the list centers and wraps into balanced lines (Tom, 2026-12-12). */}
-                    <ul className="px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-balance text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6] text-slate-700">
-                      {sharedRows.map((row) => (
-                        <li key={row.id} className="mx-3 inline-block">
-                          <button
-                            type="button"
-                            onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
-                            className="-mx-2 inline-flex items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                          >
-                            <CircleHelp aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                            <span>{serviceLevelTitle(row.serviceName)}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
+                  // On desktop it may use the full window like the cards, not just the page column.
+                  <div className="mb-4 flex justify-center lg:mx-[calc(50%-50vw+2rem)]">
+                    <section aria-label="Every plan includes" className="w-fit max-w-2xl overflow-hidden rounded-lg border-2 border-emerald-800 bg-white lg:max-w-full">
+                      <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
+                      {/* Inline items so the list centers and wraps into balanced lines (Tom, 2026-12-12). */}
+                      <ul className="px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-balance text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6] text-slate-700">
+                        {sharedRows.map((row) => (
+                          <li key={row.id} className="mx-3 inline-block">
+                            <button
+                              type="button"
+                              onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
+                              className="-mx-2 inline-flex items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                            >
+                              <CircleHelp aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              <span>{serviceLevelTitle(row.serviceName)}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  </div>
                 );
               })()}
 
