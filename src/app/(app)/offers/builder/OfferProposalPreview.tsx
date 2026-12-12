@@ -3134,8 +3134,9 @@ function OfferProposalPreviewView({
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               {/* One fluid grid: two tiles per row when there is room, one when not;
-                                  "one time" / "/mo" on each price replaces the section headings (Tom, 2026-12-08). */}
-                              <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-[clamp(0.375rem,1vh,0.75rem)]">
+                                  "one time" / "/mo" on each price replaces the section headings (Tom, 2026-12-08).
+                                  An odd last tile spans the whole row so no half-empty row is left (Tom, 2026-12-12). */}
+                              <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-[clamp(0.375rem,1vh,0.75rem)] [&>li:last-child:nth-child(odd)]:col-span-full">
                                 {/* The proposal's own add-on order (set per offer in the builder), one-time and monthly mixed (Tom, 2026-12-08). */}
                                 {optionalAdditionalRows.map((row) => ({ row, suffix: row.billEvery ? "/mo" : " one time" })).map(({ row, suffix }) => (
                                   <AddOnTile
