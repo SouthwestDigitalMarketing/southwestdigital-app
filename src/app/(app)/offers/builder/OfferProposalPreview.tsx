@@ -2722,10 +2722,10 @@ function OfferProposalPreviewView({
                 const sharedRows = pricingCardServices(options[optionMeta[0].id]).includedRows.filter((row) => sharedKeys.has(cardServiceKey(row)));
                 if (!sharedRows.length) return null;
                 return (
-                  // The box hugs its items: one line when they fit, wrapping only when they do not (Tom, 2026-12-12).
+                  // The box fills the width, like the row of cards below it (Tom, 2026-12-12).
                   // On desktop it may use the full window like the cards, not just the page column.
                   <div className="mb-4 flex justify-center lg:mx-[calc(50%-50vw+2rem)]">
-                    <section aria-label="Every plan includes" className="w-fit max-w-2xl overflow-hidden rounded-lg border-2 border-emerald-800 bg-white lg:max-w-full">
+                    <section aria-label="Every plan includes" className="w-full max-w-2xl overflow-hidden rounded-lg border-2 border-emerald-800 bg-white lg:max-w-none">
                       <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
                       {/* Inline items so the list centers; no balanced wrapping (Tom, 2026-12-12). */}
                       <ul className="px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6] text-slate-700">
