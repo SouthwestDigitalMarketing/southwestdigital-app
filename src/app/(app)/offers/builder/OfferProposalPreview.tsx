@@ -2853,7 +2853,7 @@ function OfferProposalPreviewView({
 
                   return (
                     // Light 1px neutral border on every tier card (Tom, 2026-12-12).
-                    <section key={id} ref={(el) => { packageCardRefs.current[id] = el; }} data-track-package={id} data-track-position={optionMeta.findIndex((meta) => meta.id === id)} className="w-full shrink-0 snap-start overflow-hidden rounded-xl border border-slate-200 bg-white transition-shadow lg:flex lg:flex-col" style={{ boxShadow: selected ? `0 0 0 2px ${brandDark}, ${PACKAGE_CARD_SHADOW}` : PACKAGE_CARD_SHADOW }}>
+                    <section key={id} ref={(el) => { packageCardRefs.current[id] = el; }} data-track-package={id} data-track-position={optionMeta.findIndex((meta) => meta.id === id)} className="w-full shrink-0 snap-start overflow-hidden rounded-xl border border-slate-300 bg-white transition-shadow lg:flex lg:flex-col" style={{ boxShadow: selected ? `0 0 0 2px ${brandDark}, ${PACKAGE_CARD_SHADOW}` : PACKAGE_CARD_SHADOW }}>
                       {/* Card header + service level (one grid row so the cards stay aligned) */}
                       <div>
                         {/* Header in the package color (Tom, 2026-12-08). */}
