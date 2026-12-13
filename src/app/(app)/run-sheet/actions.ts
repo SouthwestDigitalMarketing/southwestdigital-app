@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { sopPathFor } from "@/lib/run-sheet/kinds";
 import { isPriority } from "@/lib/run-sheet/build";
+import { prisma } from "@/lib/prisma";
 import { handBack, setTomPriority, validTarget } from "@/lib/run-sheet/priorityStore";
+import { addTask, addTaskNote, finishTask, moveTask } from "@/lib/run-sheet/tasks";
 import { loadKinds, loadSop, setKindSop, setKindTrust } from "@/lib/run-sheet/sops";
 
 /** Trust and SOP links are Tom's call: platform operators only. */
@@ -62,6 +64,29 @@ export async function setPriority(target: string, kind: string | null, priority:
   } else {
     await handBack(target, kind);
   }
+  revalidatePath("/run-sheet");
+  revalidatePath(`/run-sheet/${itemId}`);
+}
+
+/** A task added straight in the Run Sheet (tasks live in SWapp now; pipe is retired). */
+export async function addTaskAction(input: { title: string; brandSlug: string; dueOn: string }) {
+  const by = await operator();
+  const brand = await prisma.brand.findFirst({ where: { slug: input.brandSlug, deletedAt: null }, select: { id: true, slug: true } });
+  if (!brand) throw new Error("Pick a brand.");
+  const task = await addTask({ title: input.title, brandId: brand.id, brandSlug: brand.slug, dueOn: input.dueOn || null, by });
+  revalidatePath("/run-sheet");
+  return { number: task.pipeId };
+}
+
+/** Done, Waiting, Back to to-do, or a note, on a task row ("task-<id>"). */
+export async function taskAction(itemId: string, op: "done" | "waiting" | "todo" | "note", text = "") {
+  const by = await operator();
+  const match = itemId.match(/^task-([A-Za-z0-9]+)$/);
+  if (!match) throw new Error("Not a task.");
+  const taskId = match[1];
+  if (op === "done") await finishTask(taskId, by);
+  else if (op === "waiting" || op === "todo") await moveTask(taskId, op, by);
+  else await addTaskNote(taskId, text, by);
   revalidatePath("/run-sheet");
   revalidatePath(`/run-sheet/${itemId}`);
 }

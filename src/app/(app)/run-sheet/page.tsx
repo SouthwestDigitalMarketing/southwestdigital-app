@@ -2,6 +2,8 @@ import { requireStaffBrand } from "@/lib/brands/staff";
 import { PRIORITIES, PRIORITY_LABEL } from "@/lib/run-sheet/build";
 import { loadRunSheet } from "@/lib/run-sheet/load";
 import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import { AddTask } from "./AddTask";
 import { AutoRefresh } from "./AutoRefresh";
 import { PRIORITY_STYLE } from "./priorityStyle";
 import { RunRow } from "./RunRow";
@@ -23,6 +25,9 @@ export default async function RunSheetPage({
   // look can be seen when no agent happens to be working (Tom, 2026-12-13). Never in production.
   const previewShimmer = process.env.NODE_ENV === "development" && params.preview === "shimmer";
   const sheet = previewShimmer ? withShimmerPreview(loaded) : loaded;
+  const brands = isPlatformOperator
+    ? await prisma.brand.findMany({ where: { deletedAt: null }, select: { slug: true, name: true }, orderBy: { name: "asc" } })
+    : [];
   const everything = [...sheet.now, ...sheet.later.flatMap((day) => day.items)];
   const movedUp = everything.filter((item) => item.priorityMoved === "up").length;
   const movedDown = everything.filter((item) => item.priorityMoved === "down").length;
@@ -62,6 +67,11 @@ export default async function RunSheetPage({
         <p className="mt-1 text-xs text-violet-700">
           The agent moved {movedUp} up and {movedDown} down today (marked ↑ ↓; open an item to see why).
         </p>
+      ) : null}
+      {isPlatformOperator && !sorting ? (
+        <div className="mt-3">
+          <AddTask brands={brands} defaultBrand={brand.slug} />
+        </div>
       ) : null}
       {sorting ? (
         <p className="mt-3 rounded-lg bg-slate-900 px-3 py-2 text-sm text-white">

@@ -10,11 +10,12 @@ import { PriorityPicker } from "../PriorityPicker";
 import { ClaudeStar } from "../ClaudeStar";
 import { SopControls } from "../SopControls";
 import { SopText } from "../SopText";
+import { TaskControls } from "../TaskControls";
 
 export const dynamic = "force-dynamic";
 
 const SOURCE_LABEL: Record<RunItem["source"], string> = {
-  task: "Front Desk task (pipe)",
+  task: "Task",
   duty: "Operations duty",
   offer: "Offer",
   invoice: "Unpaid invoice",
@@ -88,6 +89,7 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
           </div>
         ))}
       </dl>
+      {item.source === "task" && isPlatformOperator ? <TaskControls itemId={item.id} waiting={item.state === "waiting"} /> : null}
       {target ? (
         <PriorityPicker
           target={target}
