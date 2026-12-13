@@ -1,5 +1,23 @@
 # SWapp handoff
 
+## 2026-12-13 — Tasks live in SWapp; pipe is being decommissioned (Ummon)
+
+Tom (2026-12-13): decommission `pipe`; everything lives in SWapp; reviews, upsells and referrals
+pipelines move into SWapp too ("we don't need terminal commands for that stuff anymore").
+- **Step 1 (this change):** Run Sheet "Add task" (title, optional due date, brand; numbering continues
+  pipe's, next free number across all `PipeTask.pipeId`s) and, on a task's page, Done (archived +
+  `completed` tag + closedAt, as `pipe task complete` did), Waiting on someone / Back to to-do, Add
+  note. `src/lib/run-sheet/tasks.ts`, `AddTask.tsx`, `TaskControls.tsx`, actions in
+  `src/app/(app)/run-sheet/actions.ts` (platform operator only). Detail label now just "Task".
+- **Still on pipe (next steps):** voicemail-intake timer (`pipe contact`/`task add`), bookbot
+  onboarding-watch (`pipe next/note/contact untag`), the SWapp scanner MCP tool (`pipe task …`),
+  `/lead-invite`, ~15 All Thing SOPs, agent guidance and machine-setup. Deal notes pipe writes stay
+  in its local sales.db (deal push was disabled), 39 in the last 30 days. Reviews / upsells /
+  referrals pipelines exist only in pipe. Keep `~/.config/lochside-sales/env`, `sales-sync.timer`
+  and `sales.db` (other jobs use them). Full inventory: Ummon's 2026-12-13 board note.
+- Checks: typecheck clean; lint 0 errors; `npm test` passed. Dev server: added #29, noted, Waiting,
+  Back, Done (gone from the list).
+
 ## 2026-12-13 — Run Sheet: an agent keeps priorities current (Ummon)
 
 Tom (2026-12-13): prioritization is the most important feature, and it must be ongoing ("our list
