@@ -82,23 +82,19 @@ export default async function RunSheetPage({
       {sheet.later.length === 0 ? (
         <p className="mt-2 px-1 text-sm text-slate-500">Nothing else this month.</p>
       ) : (
-        sheet.later.map((day) => (
-          <section key={day.date} className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <h3 className="truncate border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
+        // One card, like Now (Tom, 2026-12-13: no card per day). A slim date line starts each day,
+        // naming the day when it is special (Reminder Day, an offer that expires).
+        <ul className="mt-2 divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {sheet.later.flatMap((day) => [
+            <li key={`day-${day.date}`} className="truncate bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-500">
               {dayLabel(day.date)}
               {day.marks.map((mark) => (
-                <span key={mark} className="text-slate-900"> · {mark}</span>
+                <span key={mark} className="text-slate-800"> · {mark}</span>
               ))}
-            </h3>
-            {day.items.length > 0 ? (
-              <ul className="divide-y divide-slate-100">
-                {day.items.map((item) => (
-                  <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />
-                ))}
-              </ul>
-            ) : null}
-          </section>
-        ))
+            </li>,
+            ...day.items.map((item) => <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />),
+          ])}
+        </ul>
       )}
     </div>
   );
