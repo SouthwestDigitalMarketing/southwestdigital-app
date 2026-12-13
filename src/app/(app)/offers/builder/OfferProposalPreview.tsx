@@ -826,9 +826,23 @@ function OfferCountdownBanner({ discount, year }: { discount: CleanupDiscount; y
   );
 }
 
-// Sign-by-date onboarding waiver (Tom, 2026-12-13): its name, the date, and a live countdown to the
-// moment it ends, which is when checkout stops waiving the fee.
-function SignupWaiverBanner({ offer }: { offer: NonNullable<OfferProposalPreviewProps["catalogOffer"]> }) {
+// Sign-by-date onboarding waiver (Tom, 2026-12-13): a bar fixed to the top of the screen on every
+// step, with its name, the date, and a live countdown to the moment checkout stops waiving the fee.
+// Reports its height so the page and scroll targets clear it.
+function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposalPreviewProps["catalogOffer"]>; onHeight: (height: number) => void }) {
+  const barRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const report = () => onHeight(el.offsetHeight);
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      onHeight(0);
+    };
+  }, [onHeight]);
   const ends = offer.expiresAt ? new Date(offer.expiresAt) : null;
   // The end day in Conroe time, whatever the server's own time zone, e.g. "Fri. Dec. 19, 2026".
   const endsLabel = ends
@@ -841,11 +855,9 @@ function SignupWaiverBanner({ offer }: { offer: NonNullable<OfferProposalPreview
     })()
     : null;
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-100 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-center text-amber-900">
-      <p className="text-lg font-bold">{offer.title || "Limited-time offer"}: onboarding fee waived</p>
-      {endsLabel && ends ? (
-        <p className="mt-0.5 text-base">Sign and pay by {endsLabel} · <OfferCountdown endsOn="" endsAt={ends.toISOString()} /></p>
-      ) : null}
+    <div ref={barRef} role="status" className="fixed inset-x-0 top-0 z-50 border-b border-amber-300 bg-amber-100 px-4 py-2 text-center text-base text-amber-950 shadow-md">
+      <strong className="font-bold">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
+      {endsLabel && ends ? <> if you sign and pay by {endsLabel} · <OfferCountdown endsOn="" endsAt={ends.toISOString()} /></> : null}
     </div>
   );
 }
@@ -2140,6 +2152,14 @@ function OfferProposalPreviewView({
   // active until its date (Tom, 2026-12-13). Checkout applies the same waiver in the select route.
   const deadlineWaiver = catalogOffer?.active && catalogOffer.kind === "onboarding-waiver" ? catalogOffer : null;
   const deadlineWaiverLabel = deadlineWaiver ? deadlineWaiver.title || "Limited-time offer" : null;
+  const [waiverBarHeight, setWaiverBarHeight] = useState(0);
+  // Steps scroll into view below the bar, not under it.
+  useEffect(() => {
+    if (!waiverBarHeight) return;
+    const root = document.documentElement;
+    root.style.scrollPaddingTop = `${waiverBarHeight}px`;
+    return () => { root.style.scrollPaddingTop = ""; };
+  }, [waiverBarHeight]);
   // A chosen add-on marked waivesOnboardingFee (the Desktop migration) waives onboarding (Tom, 2026-12-13).
   const feeAssessmentFor = (packageId: OptionId) =>
     deadlineWaiver || additionalOptionRowsFor(packageId).some((row) => row.waivesOnboardingFee && additionalOptionSelections[packageId][row.id])
@@ -2528,6 +2548,7 @@ function OfferProposalPreviewView({
   // proposals keep the all-in-one cards.
   const stagedServices = !embedded && paymentStatus !== "succeeded";
   const showMobileSelectBar = !embedded && paymentStatus !== "succeeded" && !stagedServices;
+  const showWaiverBar = Boolean(deadlineWaiver) && !embedded && paymentStatus !== "succeeded" && paymentStatus !== "processing";
 
   return (
     <main
@@ -2548,8 +2569,10 @@ function OfferProposalPreviewView({
         "--proposal-ink": inkColor,
         "--color-accent-500": accentColor,
         "--color-accent-100": accentHeaderBg,
+        ...(showWaiverBar && waiverBarHeight ? { paddingTop: waiverBarHeight + 24 } : {}),
       } as unknown as React.CSSProperties}
     >
+      {showWaiverBar && deadlineWaiver ? <SignupWaiverBar offer={deadlineWaiver} onHeight={setWaiverBarHeight} /> : null}
       <svg aria-hidden="true" viewBox="0 0 1600 1000" preserveAspectRatio="none" className={`pointer-events-none inset-0 z-0 h-full w-full text-brandnavy opacity-[0.045] ${embedded ? "absolute" : "fixed"}`}>
         <g fill="none" stroke="currentColor" strokeWidth="1.5">
           <path d="M-120 70C120 20 285 115 330 280S220 545-45 610" />
@@ -3508,7 +3531,6 @@ function OfferProposalPreviewView({
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
-                              {deadlineWaiver ? <div className="mb-[clamp(0.5rem,1.6vh,1rem)]"><SignupWaiverBanner offer={deadlineWaiver} /></div> : null}
                               <ProposalPaymentPlan bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)} onboardingWaiverLabel={deadlineWaiverLabel}
@@ -3674,7 +3696,6 @@ function OfferProposalPreviewView({
                   </div>
                   <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
                   {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
-                  {deadlineWaiver ? <SignupWaiverBanner offer={deadlineWaiver} /> : null}
                   {/* No price summary here: the pricing step and the payment screen show it (Tom, 2026-12-10). */}
                   <div>
                     <h3 className="text-lg font-bold text-slate-900">{agreementTitle}</h3>
