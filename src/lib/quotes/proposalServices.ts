@@ -86,6 +86,14 @@ export type ProposalServiceAddOn = {
   billingCadence: "monthly" | "one-time";
   packageIds: ServiceTier[];
   required?: boolean;
+  /** Included bonus: the value shown struck through; checkout charges monthlyPrice (Tom, 2026-12-12). */
+  bonusValue?: number;
+  // Own-step add-ons (Tom, 2026-12-12): a struck compare-at price, and a step of its own with a title, intro, bullets and fine print.
+  compareAtPrice?: number;
+  stepTitle?: string;
+  stepIntro?: string;
+  stepBullets?: string[];
+  stepNote?: string;
 };
 
 export function proposalIncludedServices(assessmentValue: unknown, tier: ServiceTier) {
@@ -151,6 +159,16 @@ export function proposalServiceAddOns(
             : fallbackCadence,
       packageIds: packages,
       ...(item.required === true ? { required: true } : {}),
+      ...(item.required === true && typeof item.bonusValue === "number" && item.bonusValue > 0
+        ? { bonusValue: item.bonusValue }
+        : {}),
+      ...(typeof item.compareAtPrice === "number" && item.compareAtPrice > 0 ? { compareAtPrice: item.compareAtPrice } : {}),
+      ...(typeof item.stepTitle === "string" && item.stepTitle.trim() ? {
+        stepTitle: item.stepTitle.trim(),
+        ...(typeof item.stepIntro === "string" && item.stepIntro.trim() ? { stepIntro: item.stepIntro.trim() } : {}),
+        stepBullets: Array.isArray(item.stepBullets) ? item.stepBullets.filter((line): line is string => typeof line === "string" && line.trim() !== "") : [],
+        ...(typeof item.stepNote === "string" && item.stepNote.trim() ? { stepNote: item.stepNote.trim() } : {}),
+      } : {}),
     });
   };
   for (const option of records(assessment.additionalOptions)) {

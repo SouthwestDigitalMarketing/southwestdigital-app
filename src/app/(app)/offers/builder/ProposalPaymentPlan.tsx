@@ -49,7 +49,7 @@ export function splitCatchUpLabel(label: string): { name: string; period: string
 
 export default function ProposalPaymentPlan({
   cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal,
-  additionalOneTimeTotal, requiredOneTime = [], selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
+  additionalOneTimeTotal, requiredOneTime = [], bonusItems = [], selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
   cleanupPlan = null, cleanupInstallments, brandName = "us", complexityCleanupAdd = 0, cleanupIsEstimate = false,
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
@@ -74,6 +74,8 @@ export default function ProposalPaymentPlan({
   onboardingFee: number;
   recurringMonthlyTotal: number;
   additionalOneTimeTotal: number;
+  /** Included bonuses (Tom, 2026-12-12): shown at their value struck through; not charged. */
+  bonusItems?: Array<{ name: string; value: number; monthly: boolean }>;
   /** Required one-time services (e.g. a platform migration), listed by name instead of as a selected add-on. Already included in additionalOneTimeTotal. */
   requiredOneTime?: Array<{ name: string; price: number }>;
   /**
@@ -298,6 +300,19 @@ export default function ProposalPaymentPlan({
             <dt>Monthly service{ongoingBeginsLabel ? <span className="block text-sm text-slate-500">beginning {ongoingBeginsLabel}</span> : null}</dt>
             <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
           </div>
+          {/* Included bonuses at their value, struck through, and what the plan is worth vs what they pay (Tom, 2026-12-12). */}
+          {bonusItems.filter((item) => item.monthly).map((item) => (
+            <div key={item.name} className="flex justify-between gap-3">
+              <dt>{item.name} <span className="text-sm font-semibold text-emerald-700">· bonus</span></dt>
+              <dd><span className="mr-1.5 text-slate-400 line-through">{fmt(item.value)}/month</span><span className="font-semibold text-emerald-700">Included</span></dd>
+            </div>
+          ))}
+          {bonusItems.some((item) => item.monthly) && !annual ? (
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+              <dt>You pay</dt>
+              <dd><span className="mr-1.5 font-semibold text-slate-400 line-through">{fmt(recurringMonthlyTotal + bonusItems.filter((item) => item.monthly).reduce((total, item) => total + item.value, 0))}</span>{fmt(recurringMonthlyTotal)}/month</dd>
+            </div>
+          ) : null}
           {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
           {totalBand && !annual ? null : (
             <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
