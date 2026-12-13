@@ -327,6 +327,11 @@ export type ProposalAdditionalOption = {
   stepIntro?: string;
   stepBullets?: string[];
   stepNote?: string;
+  stepYesLabel?: string;
+  stepNoLabel?: string;
+  stepNoBullets?: string[];
+  // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
+  waivesOnboardingFee?: boolean;
   realEstateSpecific?: boolean;
   applicable?: boolean;
   applicabilityReason?: string;
@@ -351,6 +356,10 @@ export type ProposalBonus = {
   stepIntro?: string;
   stepBullets?: string[];
   stepNote?: string;
+  stepYesLabel?: string;
+  stepNoLabel?: string;
+  stepNoBullets?: string[];
+  waivesOnboardingFee?: boolean;
   applicable?: boolean;
   applicabilityReason?: string;
 };

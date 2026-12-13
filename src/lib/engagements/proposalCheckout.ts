@@ -442,7 +442,9 @@ export function buildProposalCheckoutSummary(
       }, 0);
   const maintainMonthly = money(finiteNumber(maintainPricing.monthly));
 
-  const waived = assessment.waiveOnboardingFee === true || assessment.onboardingFeeOverride === 0;
+  // A chosen add-on marked waivesOnboardingFee (the Desktop migration) waives onboarding (Tom, 2026-12-13).
+  const waivedByAddOn = selectedAdditionalOptionIds.some((id) => availableAdditionalOptions.get(id)?.waivesOnboardingFee === true);
+  const waived = waivedByAddOn || assessment.waiveOnboardingFee === true || assessment.onboardingFeeOverride === 0;
   const override = assessment.onboardingFeeOverride;
   const onboardingFee = waived
     ? 0

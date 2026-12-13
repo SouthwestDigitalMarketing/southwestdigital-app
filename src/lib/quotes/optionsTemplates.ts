@@ -42,6 +42,12 @@ export type OptionsTemplateAdditionalOption = {
   stepIntro?: string;
   stepBullets?: string[];
   stepNote?: string;
+  // Two choices instead of yes / no: the yes choice's name, and the no choice's name and bullets (Tom, 2026-12-13).
+  stepYesLabel?: string;
+  stepNoLabel?: string;
+  stepNoBullets?: string[];
+  // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
+  waivesOnboardingFee?: boolean;
 };
 
 export type OptionsTemplateBonus = {
@@ -64,6 +70,12 @@ export type OptionsTemplateBonus = {
   stepIntro?: string;
   stepBullets?: string[];
   stepNote?: string;
+  // Two choices instead of yes / no: the yes choice's name, and the no choice's name and bullets (Tom, 2026-12-13).
+  stepYesLabel?: string;
+  stepNoLabel?: string;
+  stepNoBullets?: string[];
+  // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
+  waivesOnboardingFee?: boolean;
 };
 
 export type OptionsTemplateSnapshot = {
@@ -194,6 +206,7 @@ function sanitizeAddOnExtras(record: Record<string, unknown>) {
   return {
     bonusValue: money(record.bonusValue),
     compareAtPrice: money(record.compareAtPrice),
+    ...(record.waivesOnboardingFee === true ? { waivesOnboardingFee: true } : {}),
     ...(stepTitle
       ? {
           stepTitle,
@@ -202,6 +215,15 @@ function sanitizeAddOnExtras(record: Record<string, unknown>) {
             ? record.stepBullets.filter((line): line is string => typeof line === "string")
             : [],
           stepNote: text(record.stepNote) ?? "",
+          ...(text(record.stepNoLabel)?.trim()
+            ? {
+                stepYesLabel: text(record.stepYesLabel) ?? "",
+                stepNoLabel: text(record.stepNoLabel)!.trim(),
+                stepNoBullets: Array.isArray(record.stepNoBullets)
+                  ? record.stepNoBullets.filter((line): line is string => typeof line === "string")
+                  : [],
+              }
+            : {}),
         }
       : {}),
   };

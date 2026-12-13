@@ -73,7 +73,8 @@ export const PROPOSAL_THEMES: ProposalTheme[] = [
     light: "#1e293b",
     accent: "#2563eb",
     pageBg: {
-      light: "linear-gradient(180deg,#f8fafc 0%,#ffffff 100%)",
+      // Light neutral so white cards stand out (Tom, 2026-12-12).
+      light: "#ececec",
       dark: "linear-gradient(180deg,#0f172a 0%,#1e293b 100%)",
     },
   },

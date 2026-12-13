@@ -258,7 +258,9 @@ export default function ProposalPaymentPlan({
     const [year, month] = displayStartMonth.split("-").map(Number);
     const offset = chargesServiceToday ? schedule.prepaidMonths : 0;
     const first = new Date(Date.UTC(year, month - 1 + offset, 1));
-    return first.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+    // Client dates as "Feb. 1, 2027" (Tom, 2026-12-13): short months take a period; March to July stay whole.
+    const monthName = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][first.getUTCMonth()];
+    return `${monthName} ${first.getUTCDate()}, ${first.getUTCFullYear()}`;
   })();
   const annualSavings = discountFactor < 1 ? Math.round((grossRecurringDueNow - schedule.recurringDueNow) * 100) / 100 : 0;
   const requiredTotal = requiredOneTime.reduce((total, row) => total + row.price, 0);
@@ -288,42 +290,14 @@ export default function ProposalPaymentPlan({
     map.set("total", (Math.round(bankTotal * 100) + premium) / 100);
     return map;
   })();
-  const card = (key: string, amount: number) => cardOf.get(key) ?? amount;
+  // With a real pay choice, the rows follow it: bank picked shows the bank prices, so the rows add up
+  // to the picked total (Tom, 2026-12-13). The card total itself always comes from the map.
+  const card = (key: string, amount: number) =>
+    key !== "total" && onPayChoice && (payChoice ?? "bank") === "bank" ? amount : cardOf.get(key) ?? amount;
   const bankSavings = cardOf.has("total") ? Math.round((card("total", bankTotal) - bankTotal) * 100) / 100 : 0;
   return (
     <section aria-label="Payment plan" className={`${totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
-      {/* Same box as Due today (Tom, 2026-12-07), placed before it (Tom, 2026-12-08). */}
-      <div className="rounded-xl bg-slate-50 p-4">
-        <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Ongoing service</p>
-        <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-2" : "mt-3 space-y-2"}>
-          <div className="flex justify-between gap-3">
-            <dt>Monthly service{ongoingBeginsLabel ? <span className="block text-sm text-slate-500">beginning {ongoingBeginsLabel}</span> : null}</dt>
-            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
-          </div>
-          {/* Included bonuses at their value, struck through, and what the plan is worth vs what they pay (Tom, 2026-12-12). */}
-          {bonusItems.filter((item) => item.monthly).map((item) => (
-            <div key={item.name} className="flex justify-between gap-3">
-              <dt>{item.name} <span className="text-sm font-semibold text-emerald-700">· bonus</span></dt>
-              <dd><span className="mr-1.5 text-slate-400 line-through">{fmt(item.value)}/month</span><span className="font-semibold text-emerald-700">Included</span></dd>
-            </div>
-          ))}
-          {bonusItems.some((item) => item.monthly) && !annual ? (
-            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
-              <dt>You pay</dt>
-              <dd><span className="mr-1.5 font-semibold text-slate-400 line-through">{fmt(recurringMonthlyTotal + bonusItems.filter((item) => item.monthly).reduce((total, item) => total + item.value, 0))}</span>{fmt(recurringMonthlyTotal)}/month</dd>
-            </div>
-          ) : null}
-          {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
-          {totalBand && !annual ? null : (
-            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
-              <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
-              <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
-            </div>
-          )}
-        </dl>
-        {annual && chargesServiceToday ? <p className="mt-2 text-sm text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-        {annual && !chargesServiceToday ? <p className="mt-2 text-sm text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
-      </div>
+      {/* Due today first, then ongoing service with its start date in the header (Tom, 2026-12-13). */}
       <div className="rounded-xl bg-slate-50 p-4">
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Due today</p>
         <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-[clamp(0.375rem,1.2vh,0.75rem)]" : "mt-3 space-y-3"}>
@@ -423,6 +397,37 @@ export default function ProposalPaymentPlan({
           ) : null}
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
+      </div>
+      <div className="rounded-xl bg-slate-50 p-4">
+        <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Ongoing service{ongoingBeginsLabel ? <span className="font-semibold normal-case tracking-normal"> · starting {ongoingBeginsLabel}</span> : null}</p>
+        <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-2" : "mt-3 space-y-2"}>
+          <div className="flex justify-between gap-3">
+            <dt>Monthly service</dt>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
+          </div>
+          {/* Included bonuses at their value, struck through, and what the plan is worth vs what they pay (Tom, 2026-12-12). */}
+          {bonusItems.filter((item) => item.monthly).map((item) => (
+            <div key={item.name} className="flex justify-between gap-3">
+              <dt>{item.name} <span className="text-sm font-semibold text-emerald-700">· bonus</span></dt>
+              <dd><span className="mr-1.5 text-red-600 line-through">{fmt(item.value)}/month</span><span className="font-semibold text-emerald-700">Included</span></dd>
+            </div>
+          ))}
+          {bonusItems.some((item) => item.monthly) && !annual ? (
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+              <dt>You pay</dt>
+              <dd><span className="mr-1.5 font-semibold text-red-600 line-through">{fmt(recurringMonthlyTotal + bonusItems.filter((item) => item.monthly).reduce((total, item) => total + item.value, 0))}</span>{fmt(recurringMonthlyTotal)}/month</dd>
+            </div>
+          ) : null}
+          {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
+          {totalBand && !annual ? null : (
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+              <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
+              <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>
+            </div>
+          )}
+        </dl>
+        {annual && chargesServiceToday ? <p className="mt-2 text-sm text-slate-600">12-month commitment, paid in full today. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
+        {annual && !chargesServiceToday ? <p className="mt-2 text-sm text-slate-600">12-month commitment, not due today. Billed when monthly service begins after cleanup is complete. Excludes onboarding, cleanup, and one-time add-ons.</p> : null}
       </div>
       {/* Tom, 2026-12-07: a catch-up paid at signing shows only on the Due today list. */}
       {cleanupDueNow === null && schedule.hasCleanup ? (
