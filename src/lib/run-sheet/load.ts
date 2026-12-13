@@ -13,6 +13,7 @@ import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/
 import { ISUZU_KEY, KIND_PATH, nextDue as vehicleDue, onRunSheet, runSheetTitle, type VehicleKind } from "@/lib/vehicle/isuzu";
 import { loadLiveAgents } from "./agents";
 import { linkKinds } from "./kinds";
+import { applyPriorities, type PriorityRow } from "./priority";
 import { loadKinds, loadSopIndex } from "./sops";
 import {
   arrange,
@@ -61,7 +62,7 @@ export async function loadRunSheet(input: {
   const brandIds = brands.map((b) => b.id);
   const brandName = new Map(brands.map((b) => [b.id, b.name]));
 
-  const [tasks, duties, offers, invoices, isuzu, live, kinds, sops] = await Promise.all([
+  const [tasks, duties, offers, invoices, isuzu, live, kinds, sops, priorityRows] = await Promise.all([
     taskRows(brandIds, brandName, today),
     dutyRows(brands, now, today, monthEnd),
     offerRows(brandIds, today, monthEnd),
@@ -70,6 +71,7 @@ export async function loadRunSheet(input: {
     loadLiveAgents(now),
     loadKinds(),
     loadSopIndex(),
+    loadPriorityRows(),
   ]);
 
   const marks: DayMark[] = [...offers.marks];
@@ -81,10 +83,12 @@ export async function loadRunSheet(input: {
     );
   }
 
-  const items = linkKinds(
-    attachAgents([...tasks, ...duties, ...offers.items, ...invoices, ...isuzu], live.agents),
-    kinds,
-    sops,
+  const items = applyPriorities(
+    linkKinds(attachAgents([...tasks, ...duties, ...offers.items, ...invoices, ...isuzu], live.agents), kinds, sops),
+    priorityRows,
+    new Map([...kinds].map(([key, state]) => [key, state.priority])),
+    today,
+    now,
   );
   return arrange({ today, items, marks, agentsVisible: live.visible });
 }
@@ -94,6 +98,13 @@ export async function loadRunItem(input: Parameters<typeof loadRunSheet>[0] & { 
   const sheet = await loadRunSheet(input);
   const item = [...sheet.now, ...sheet.later.flatMap((d) => d.items)].find((i) => i.id === input.id) ?? null;
   return { sheet, item };
+}
+
+export async function loadPriorityRows(): Promise<Map<string, PriorityRow>> {
+  const rows = await prisma.runSheetPriority.findMany({
+    select: { target: true, priority: true, setBy: true, reason: true, fingerprint: true, changedAt: true, previous: true },
+  });
+  return new Map(rows.map((r) => [r.target, r]));
 }
 
 function dueState(dueOn: string | null, today: string): RunState {
@@ -128,6 +139,9 @@ async function taskRows(brandIds: string[], brandName: Map<string, string>, toda
       // Tom's pipe "big three" are his top tasks of the day.
       priority: t.stage === "big3" ? "urgent" : "normal",
       since: dueOn ?? firmDateKey(t.createdAt),
+      prioritySetBy: "default",
+      priorityReason: "",
+      priorityMoved: null,
       detail:
         [t.instructions, ...t.notes.map((n) => `${firmDateKey(n.notedAt)}: ${n.body}`)].filter(Boolean).join("\n\n") ||
         null,
@@ -188,6 +202,9 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
         trusted: false,
         priority: "normal",
         since: oldest,
+        prioritySetBy: "default",
+        priorityReason: "",
+        priorityMoved: null,
         detail: `${first.duty.what}\n\nEvidence: ${first.duty.evidence}\n\n${[...clients].join(", ")}`,
         agent: null,
       });
@@ -213,6 +230,9 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
           trusted: false,
           priority: "normal",
           since: key,
+          prioritySetBy: "default",
+          priorityReason: "",
+          priorityMoved: null,
           detail: `${duty.what}\n\nEvidence: ${duty.evidence}`,
           agent: null,
         });
@@ -254,6 +274,9 @@ async function offerRows(brandIds: string[], today: string, monthEnd: string) {
       trusted: false,
       priority: "normal",
       since: dueOn,
+      prioritySetBy: "default",
+      priorityReason: "",
+      priorityMoved: null,
       detail: `Offer status: ${q.status}. Expires ${dueOn}.`,
       agent: null,
     });
@@ -287,6 +310,9 @@ async function invoiceRows(brandIds: string[], today: string, monthEnd: string):
       trusted: false,
       priority: "normal",
       since: dueOn,
+      prioritySetBy: "default",
+      priorityReason: "",
+      priorityMoved: null,
       detail: `Open balance ${amount}, due ${dueOn}. Mirrored from QuickBooks.`,
       agent: null,
     } satisfies RunItem;
@@ -345,6 +371,9 @@ async function isuzuRows(brandIds: string[], actorUserId: string, now: Date, tod
         trusted: false,
         priority: "normal",
         since: dueOn ?? firmDateKey(item.createdAt),
+        prioritySetBy: "default",
+        priorityReason: "",
+        priorityMoved: null,
         detail: item.summary || null,
         agent: null,
       });

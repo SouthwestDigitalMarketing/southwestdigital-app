@@ -89,12 +89,3 @@ export async function setKindTrust(key: string, trusted: { sha: string } | null,
     : { trust: "manual", trustedAt: null, trustedBy: null, trustedSha: null, updatedBy: by };
   await prisma.runSheetKind.upsert({ where: { key }, create: { key, ...fields }, update: fields });
 }
-
-/** Tom's priority group for a kind; null puts it back to the default. */
-export async function setKindPriority(key: string, priority: string | null, by: string) {
-  await prisma.runSheetKind.upsert({
-    where: { key },
-    create: { key, priority, updatedBy: by },
-    update: { priority, updatedBy: by },
-  });
-}

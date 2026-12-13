@@ -23,6 +23,9 @@ export default async function RunSheetPage({
   // look can be seen when no agent happens to be working (Tom, 2026-12-13). Never in production.
   const previewShimmer = process.env.NODE_ENV === "development" && params.preview === "shimmer";
   const sheet = previewShimmer ? withShimmerPreview(loaded) : loaded;
+  const everything = [...sheet.now, ...sheet.later.flatMap((day) => day.items)];
+  const movedUp = everything.filter((item) => item.priorityMoved === "up").length;
+  const movedDown = everything.filter((item) => item.priorityMoved === "down").length;
   const month = new Date(`${sheet.monthStart}T12:00:00Z`).toLocaleDateString("en-US", {
     timeZone: "UTC",
     month: "long",
@@ -55,6 +58,11 @@ export default async function RunSheetPage({
         {sheet.counts.trusted} trusted
         {sheet.agentsVisible ? null : " · live agents show only on ripley"}
       </p>
+      {movedUp + movedDown > 0 ? (
+        <p className="mt-1 text-xs text-violet-700">
+          The agent moved {movedUp} up and {movedDown} down today (marked ↑ ↓; open an item to see why).
+        </p>
+      ) : null}
       {sorting ? (
         <p className="mt-3 rounded-lg bg-slate-900 px-3 py-2 text-sm text-white">
           Tap U, H, N or L on a row to move it to Urgent, High, Normal or Low. It applies to every item of that kind.

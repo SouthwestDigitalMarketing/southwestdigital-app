@@ -68,6 +68,12 @@ export type RunItem = {
   priority: Priority;
   /** How old the item is, for ordering within a group: its (oldest) due day, else the day it was created. */
   since: string | null;
+  /** Who put it in its group: Tom (locked), the prioritizing agent, the no-AI rules, or the default. */
+  prioritySetBy: "tom" | "agent" | "rules" | "default";
+  /** Why, in one line (the agent's or the rule's words); "" when Tom set it or by default. */
+  priorityReason: string;
+  /** The agent moved it up or down in the last day. */
+  priorityMoved: "up" | "down" | null;
   /** Longer text for the details page. */
   detail: string | null;
   agent: AgentOnRow | null;
@@ -179,6 +185,9 @@ export function attachAgents(items: RunItem[], agents: LiveAgent[]): RunItem[] {
       trusted: false,
       priority: "normal",
       since: null,
+      prioritySetBy: "default",
+      priorityReason: "",
+      priorityMoved: null,
       detail: about,
       agent: onRow,
     });
