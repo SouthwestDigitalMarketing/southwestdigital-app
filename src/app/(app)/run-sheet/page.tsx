@@ -9,11 +9,20 @@ import { RunRow } from "./RunRow";
 export const dynamic = "force-dynamic";
 
 /** Run Sheet (Tom, 2026-12-10): everything to do this month on one scroll. */
-export default async function RunSheetPage({ searchParams }: { searchParams: Promise<{ sort?: string }> }) {
+export default async function RunSheetPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sort?: string; preview?: string }>;
+}) {
   const { brand, isPlatformOperator, session } = await requireStaffBrand();
   // Sort mode (Tom, 2026-12-13): U H N L on every row; only the firm owner can change priority.
-  const sorting = isPlatformOperator && (await searchParams).sort === "1";
-  const sheet = await loadRunSheet({ brand, isPlatformOperator, actorUserId: session.user.id });
+  const params = await searchParams;
+  const sorting = isPlatformOperator && params.sort === "1";
+  const loaded = await loadRunSheet({ brand, isPlatformOperator, actorUserId: session.user.id });
+  // Dev server only: ?preview=shimmer shows the working shimmer on the first three Now rows, so the
+  // look can be seen when no agent happens to be working (Tom, 2026-12-13). Never in production.
+  const previewShimmer = process.env.NODE_ENV === "development" && params.preview === "shimmer";
+  const sheet = previewShimmer ? withShimmerPreview(loaded) : loaded;
   const month = new Date(`${sheet.monthStart}T12:00:00Z`).toLocaleDateString("en-US", {
     timeZone: "UTC",
     month: "long",
@@ -93,6 +102,15 @@ export default async function RunSheetPage({ searchParams }: { searchParams: Pro
       )}
     </div>
   );
+}
+
+function withShimmerPreview(sheet: Awaited<ReturnType<typeof loadRunSheet>>) {
+  const now = sheet.now.map((item, index) =>
+    index < 3 && !item.agent
+      ? { ...item, agent: { kind: "claude" as const, name: "preview", status: "working" as const, title: "", paneId: "preview" } }
+      : item,
+  );
+  return { ...sheet, now };
 }
 
 /** What the row colours mean. */
