@@ -319,6 +319,14 @@ export type ProposalAdditionalOption = {
   packageIds?: PackageId[];
   // Charged on every package without the client ticking a box (e.g. a required migration).
   required?: boolean;
+  // Included bonus: shown at this value struck through, charged monthlyPrice (0) (Tom, 2026-12-12).
+  bonusValue?: number;
+  // Own-step add-ons (Tom, 2026-12-12): a struck compare-at price, and a step of its own with a title, intro, bullets and fine print.
+  compareAtPrice?: number;
+  stepTitle?: string;
+  stepIntro?: string;
+  stepBullets?: string[];
+  stepNote?: string;
   realEstateSpecific?: boolean;
   applicable?: boolean;
   applicabilityReason?: string;
@@ -335,6 +343,14 @@ export type ProposalBonus = {
   defaultPackageIds?: PackageId[];
   addOnPrice?: number;
   addOnPackageIds?: PackageId[];
+  // Same meaning as on ProposalAdditionalOption, for rows kept as bonuses (Tom, 2026-12-12).
+  required?: boolean;
+  bonusValue?: number;
+  compareAtPrice?: number;
+  stepTitle?: string;
+  stepIntro?: string;
+  stepBullets?: string[];
+  stepNote?: string;
   applicable?: boolean;
   applicabilityReason?: string;
 };

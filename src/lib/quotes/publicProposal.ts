@@ -62,6 +62,14 @@ const option = z.object({
   includedPlacement: z.enum(["main", "included"]).optional(),
   packageIds: z.array(tier).optional(),
   required: z.boolean().optional(),
+  /** Included bonus: the value shown struck through; the charge is monthlyPrice (0) (Tom, 2026-12-12). */
+  bonusValue: money.optional(),
+  // Own-step add-ons (Tom, 2026-12-12): a struck compare-at price, and a step of its own with a title, intro, bullets and fine print.
+  compareAtPrice: money.optional(),
+  stepTitle: text.optional(),
+  stepIntro: text.optional(),
+  stepBullets: z.array(text).optional(),
+  stepNote: text.optional(),
   /**
    * Spec 05 staff marker for the legacy flat Desktop → Online migration
    * option. Whitelisted (like the Spec 02/03 staff knobs the public page
@@ -80,6 +88,14 @@ const bonus = z.object({
   defaultPackageIds: z.array(tier).optional(),
   addOnPrice: money.optional(),
   addOnPackageIds: z.array(tier).optional(),
+  // Required / included-bonus add-ons kept as bonus rows (Tom, 2026-12-12).
+  required: z.boolean().optional(),
+  bonusValue: money.optional(),
+  compareAtPrice: money.optional(),
+  stepTitle: text.optional(),
+  stepIntro: text.optional(),
+  stepBullets: z.array(text).optional(),
+  stepNote: text.optional(),
 });
 
 // Deliberately allowlisted at every object boundary. New staff fields must not

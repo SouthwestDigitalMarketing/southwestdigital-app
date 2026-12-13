@@ -28,6 +28,39 @@ function assessment() {
   };
 }
 describe("offer-specific service configuration", () => {
+  it("turns an included row into an included-bonus add-on card on every package", () => {
+    const saved = { ...assessment(), bonuses: [
+      { id: "doc-100", name: "Receipt & Invoice Matching", description: "", archived: false, billingCadence: "monthly", defaultPackageIds: ["maintain", "improve", "grow"] },
+    ] as ProposalBonus[], bonusPackageSelections: { "doc-100": ["maintain", "improve", "grow"] } as Record<string, ("maintain" | "improve" | "grow")[]> };
+    const config = readServiceConfiguration(saved, { id: "doc-100", bonus: saved.bonuses[0] });
+    const next = applyServiceConfiguration(saved, "doc-100", { ...config, included: [], optional: ["maintain", "improve", "grow"], price: 230, bonus: true });
+    expect(next.bonuses[0]).toMatchObject({ required: true, bonusValue: 230, addOnPrice: 0, defaultPackageIds: [] });
+    expect(proposalServiceAddOns(next).find((item) => item.id === "doc-100")).toMatchObject({
+      required: true, monthlyPrice: 0, bonusValue: 230, packageIds: ["maintain", "improve", "grow"],
+    });
+  });
+  it("stores an included bonus as required, charged $0, with its value kept for display", () => {
+    const saved = assessment();
+    saved.additionalOptions[0] = { ...saved.additionalOptions[0], billingCadence: "monthly" };
+    const config = readServiceConfiguration(saved, { id: "reports", option: saved.additionalOptions[0] });
+    const bonus = applyServiceConfiguration(saved, "reports", { ...config, price: 150, bonus: true });
+    expect(bonus.additionalOptions[0]).toMatchObject({ required: true, monthlyPrice: 0, bonusValue: 150 });
+    expect(proposalServiceAddOns(bonus)[0]).toMatchObject({ required: true, monthlyPrice: 0, bonusValue: 150 });
+    const reopened = readServiceConfiguration(bonus, { id: "reports", option: bonus.additionalOptions[0] });
+    expect(reopened).toMatchObject({ bonus: true, required: true, price: 150 });
+  });
+  it("keeps a required add-on required through an edit, and can turn it off", () => {
+    const saved = assessment();
+    saved.additionalOptions[0] = { ...saved.additionalOptions[0], billingCadence: "monthly", required: true };
+    const row = { id: "reports", option: saved.additionalOptions[0] };
+    const config = readServiceConfiguration(saved, row);
+    expect(config.required).toBe(true);
+    const repriced = applyServiceConfiguration(saved, "reports", { ...config, price: 150 });
+    expect(repriced.additionalOptions[0]).toMatchObject({ required: true, monthlyPrice: 150 });
+    expect(proposalServiceAddOns(repriced)[0]).toMatchObject({ id: "reports", required: true });
+    const optional = applyServiceConfiguration(saved, "reports", { ...config, required: false });
+    expect(optional.additionalOptions[0].required).toBeUndefined();
+  });
   it("keeps the published service order when editing an existing included row", () => {
     const saved = { ...assessment(), bonuses: [
       { id: "first", name: "First", description: "", archived: false },
