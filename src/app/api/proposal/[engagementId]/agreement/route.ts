@@ -186,6 +186,9 @@ export async function GET(
     serviceStartMonth: checkout?.serviceStartMonth ?? null,
     // Monthly alongside cleanup, frozen on the checkout (absent: legacy text).
     monthlyAlongsideCleanup: checkout?.monthlyAlongsideCleanup === true,
+    // Cleanup charged with today's payment (Tom, 2026-12-07); absent on
+    // older checkouts, which keep their "not due today" terms.
+    cleanupPaidAtSigning: checkout?.cleanupPaidAtSigning === true,
     // The applied-credit label reads the stored reason when one exists —
     // the checkout carries it whenever a credit with a reason exists; fall
     // back to the stored assessment's reason for legacy checkouts that

@@ -546,17 +546,17 @@ class WorkerTests(unittest.TestCase):
     def test_folder_counts_go_out_every_two_minutes_from_the_main_thread_only(self):
         import threading as _threading
         with patch.object(donna, "folder_counts", return_value=[{"folder": "INBOX", "messages": 61}]) as counts, \
-                patch.dict(donna._folder_counts, {"at": 0.0}):
+                patch.dict(donna._folder_counts, {"at": float("-inf")}):
             self.assertEqual(donna.due_folder_counts(), [{"folder": "INBOX", "messages": 61}])
             self.assertIsNone(donna.due_folder_counts())  # not due again yet
-            donna._folder_counts["at"] = 0.0
+            donna._folder_counts["at"] = float("-inf")
             seen = []
             t = _threading.Thread(target=lambda: seen.append(donna.due_folder_counts()))
             t.start(); t.join()
             self.assertEqual(seen, [None])  # never from the lease keeper thread
             self.assertEqual(counts.call_count, 1)
         with patch.object(donna, "folder_counts", side_effect=RuntimeError("imap down")), \
-                patch.dict(donna._folder_counts, {"at": 0.0}):
+                patch.dict(donna._folder_counts, {"at": float("-inf")}):
             self.assertIsNone(donna.due_folder_counts())
 
     SCAM = [{"key": "scam", "title": "Account locked", "category": "noise", "owner": "Donna", "state": "needs-you",

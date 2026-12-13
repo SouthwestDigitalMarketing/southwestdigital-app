@@ -21,6 +21,17 @@ export type ServiceConfiguration = {
   cadence: "monthly" | "one-time";
   price: number;
   visible: boolean;
+  /** Add-ons only: the client cannot untick it; checkout charges it on every package it is offered on. */
+  required?: boolean;
+  /** Add-ons only: an included bonus, shown at `price` struck through and charged $0. */
+  bonus?: boolean;
+  /** Struck-through price shown next to the real one. */
+  compareAtPrice?: number;
+  /** Own step: shown on a step of its own instead of the add-ons grid when a title is set. */
+  stepTitle?: string;
+  stepIntro?: string;
+  stepBullets?: string[];
+  stepNote?: string;
 };
 type ServiceAssessment = Pick<
   AssessmentState,
@@ -48,8 +59,14 @@ export function readServiceConfiguration(
         : row.bonus?.addOnPackageIds,
     ).filter((id) => !included.includes(id)),
     cadence: item.billingCadence ?? (row.option ? "monthly" : "one-time"),
-    price: row.option?.monthlyPrice ?? row.bonus?.addOnPrice ?? 0,
+    price: (item.bonusValue ?? 0) > 0
+      ? item.bonusValue!
+      : row.option?.monthlyPrice ?? row.bonus?.addOnPrice ?? 0,
     visible: !item.archived && row.option?.showInProposal !== false,
+    ...(item.required === true ? { required: true } : {}),
+    ...(item.required === true && (item.bonusValue ?? 0) > 0 ? { bonus: true } : {}),
+    ...((item.compareAtPrice ?? 0) > 0 ? { compareAtPrice: item.compareAtPrice } : {}),
+    ...(item.stepTitle ? { stepTitle: item.stepTitle, stepIntro: item.stepIntro ?? "", stepBullets: item.stepBullets ?? [], stepNote: item.stepNote ?? "" } : {}),
   };
 }
 
@@ -85,8 +102,17 @@ export function applyServiceConfiguration<T extends ServiceAssessment>(
     ...shared,
     archived: !config.visible,
     defaultPackageIds: included,
-    addOnPrice: config.price,
+    addOnPrice: config.bonus ? 0 : config.price,
     addOnPackageIds: optional,
+    ...(config.required || config.bonus ? { required: true } : {}),
+    ...(config.bonus ? { bonusValue: config.price } : {}),
+    ...((config.compareAtPrice ?? 0) > 0 ? { compareAtPrice: config.compareAtPrice } : {}),
+    ...(config.stepTitle?.trim() ? {
+      stepTitle: config.stepTitle.trim(),
+      stepIntro: config.stepIntro?.trim() ?? "",
+      stepBullets: (config.stepBullets ?? []).map((line) => line.trim()).filter(Boolean),
+      stepNote: config.stepNote?.trim() ?? "",
+    } : {}),
   };
   return {
     ...assessment,
@@ -99,8 +125,18 @@ export function applyServiceConfiguration<T extends ServiceAssessment>(
                 ...shared,
                 archived: false,
                 showInProposal: config.visible,
-                monthlyPrice: config.price,
+                monthlyPrice: config.bonus ? 0 : config.price,
                 packageIds: optional,
+                // Applying an edit used to drop the flag (Tom, 2026-12-12).
+                ...(config.required || config.bonus ? { required: true } : {}),
+                ...(config.bonus ? { bonusValue: config.price } : {}),
+                ...((config.compareAtPrice ?? 0) > 0 ? { compareAtPrice: config.compareAtPrice } : {}),
+                ...(config.stepTitle?.trim() ? {
+                  stepTitle: config.stepTitle.trim(),
+                  stepIntro: config.stepIntro?.trim() ?? "",
+                  stepBullets: (config.stepBullets ?? []).map((line) => line.trim()).filter(Boolean),
+                  stepNote: config.stepNote?.trim() ?? "",
+                } : {}),
               }
             : entry,
         ),

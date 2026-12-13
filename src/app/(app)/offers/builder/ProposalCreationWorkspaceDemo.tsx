@@ -319,6 +319,14 @@ export type ProposalAdditionalOption = {
   packageIds?: PackageId[];
   // Charged on every package without the client ticking a box (e.g. a required migration).
   required?: boolean;
+  // Included bonus: shown at this value struck through, charged monthlyPrice (0) (Tom, 2026-12-12).
+  bonusValue?: number;
+  // Own-step add-ons (Tom, 2026-12-12): a struck compare-at price, and a step of its own with a title, intro, bullets and fine print.
+  compareAtPrice?: number;
+  stepTitle?: string;
+  stepIntro?: string;
+  stepBullets?: string[];
+  stepNote?: string;
   realEstateSpecific?: boolean;
   applicable?: boolean;
   applicabilityReason?: string;
@@ -335,6 +343,14 @@ export type ProposalBonus = {
   defaultPackageIds?: PackageId[];
   addOnPrice?: number;
   addOnPackageIds?: PackageId[];
+  // Same meaning as on ProposalAdditionalOption, for rows kept as bonuses (Tom, 2026-12-12).
+  required?: boolean;
+  bonusValue?: number;
+  compareAtPrice?: number;
+  stepTitle?: string;
+  stepIntro?: string;
+  stepBullets?: string[];
+  stepNote?: string;
   applicable?: boolean;
   applicabilityReason?: string;
 };
@@ -463,6 +479,8 @@ export type AssessmentState = {
   cleanupDiscountPercent?: number;
   /** Client-facing label for the discount; "" / absent = "Catch-up discount". */
   cleanupDiscountLabel?: string;
+  /** Optional "YYYY-MM-DD"; the client tag reads "50% off · expires Dec 15th". */
+  cleanupDiscountExpires?: string;
   showOriginalOneTimePrices: boolean;
   annualSavingsPercent: number;
   packageNames: ProposalPackageNames;
@@ -2073,13 +2091,13 @@ export function getProposalPricingSnapshotCleanupCard(
 
   if (grossOneTime <= 0) return undefined;
 
-  // This total is the one-time value of the deal, not the signing charge. The
-  // client pays onboarding/discovery at signing; cleanup is an estimate they
-  // approve after discovery. Label the rows so staff read the same split.
+  // This total is the one-time value of the deal. Since Tom's 2026-12-07
+  // rule the client pays onboarding/discovery and the net cleanup at
+  // signing. Label the rows so staff read the same split.
   const detailRows: string[] = [];
   if (staged) {
     detailRows.push(
-      `Cleanup estimate (not charged at signing): ${formatCurrency(maintainPricing.monthly)} x ${cleanupMonths} ${
+      `Cleanup (charged at signing): ${formatCurrency(maintainPricing.monthly)} x ${cleanupMonths} ${
         cleanupMonths === 1 ? "month" : "months"
       } = ${formatCurrency(maintainPricing.catchUpBase)}`,
     );
@@ -2090,7 +2108,7 @@ export function getProposalPricingSnapshotCleanupCard(
       .map((line) => line.label)
       .join(", ");
     detailRows.push(
-      `Complexity cleanup add (${drivers}, not charged at signing): ${formatCurrency(complexityCleanupPerMonth)} x ${cleanupMonths} ${
+      `Complexity cleanup add (${drivers}, charged at signing): ${formatCurrency(complexityCleanupPerMonth)} x ${cleanupMonths} ${
         cleanupMonths === 1 ? "month" : "months"
       } = ${formatCurrency(complexityCleanupTotal)}`,
     );
@@ -3625,6 +3643,16 @@ export default function ProposalCreationWorkspaceDemo({
                                   className={INPUT_CLASS_NAME}
                                 />
                               </FieldLabel>
+                              <FieldLabel label="Discount expires (shown on the tag)">
+                                <input
+                                  type="date"
+                                  value={assessment.cleanupDiscountExpires ?? ""}
+                                  onChange={(event) => {
+                                    updateAssessment("cleanupDiscountExpires", event.target.value);
+                                  }}
+                                  className={INPUT_CLASS_NAME}
+                                />
+                              </FieldLabel>
                             </div>
                             <p className="mt-2 text-base text-slate-500">Takes this percent off the historical cleanup (catch-up) estimate only, for every package. Monthly service, onboarding and add-ons do not change. The proposal shows the original struck through. 0 = no discount.</p>
                             <label className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-medium text-slate-700">
@@ -3674,7 +3702,7 @@ export default function ProposalCreationWorkspaceDemo({
                                       }}
                                       className="h-4 w-4 rounded border-slate-300 text-brandnavy focus:ring-brandnavy"
                                     />
-                                    <span><span className="block">Start monthly service now, alongside the cleanup</span><span className="block text-base font-normal text-slate-500">The first month is due at signing with onboarding. Cleanup pricing and installments do not change.</span></span>
+                                    <span><span className="block">Start monthly service now, alongside the cleanup</span><span className="block text-base font-normal text-slate-500">The first month is due at signing with onboarding and the cleanup. Cleanup pricing does not change.</span></span>
                                   </label>
                                 );
                                 if (alongside) {

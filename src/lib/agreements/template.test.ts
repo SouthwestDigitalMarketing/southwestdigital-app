@@ -527,3 +527,71 @@ describe("renderAgreementTemplate", () => {
     expect(rendered).not.toMatch(/{{(?:brandName|clientName|contactLine|date|engagementType|packageName|scopeOfWork|feeStructure|volumeClause)}}/);
   });
 });
+
+describe("cleanup paid at signing (Tom, 2026-12-07)", () => {
+  const plan: CleanupPlan = {
+    caughtUpThrough: "2025-12",
+    startDate: "2026-01-05",
+    wrapUpDate: "2026-03-05",
+    wrapUpSource: "default",
+    paymentPlan: "monthly",
+  };
+  const paid = {
+    brandName: "Example", clientName: "Client", selectedTierLabel: "Improve",
+    paymentScheduleVersion: 2 as const, hasCleanup: true, cleanupMonths: 3,
+    cleanupMonthlyRate: 300, cleanupTotal: 900, onboardingFee: 560,
+    recurringMonthlyTotal: 360, amountDueNow: 1460, agreementTerm: "month-to-month" as const,
+    cleanupPaidAtSigning: true,
+  };
+
+  it("says the cleanup is paid at signing and drops the not-due-today wording", () => {
+    const text = generateProposalAgreementText(paid);
+    expect(text).toContain("Cleanup (paid at signing): 3 months × $300.00 = $900.00");
+    expect(text).toContain("Total Due Upon Signing: $1,460.00");
+    expect(text).toContain("the selected historical cleanup in full");
+    expect(text).toContain("Stage 2 — Discovery and cleanup: The selected cleanup is paid in full at signing");
+    expect(text).toContain("Onboarding + Discovery; Cleanup and Monthly Bookkeeping");
+    expect(text).not.toContain("Estimated Cleanup");
+    expect(text).not.toContain("not due today): 3 months");
+    expect(text).not.toContain("is estimated only and is not authorized");
+    expect(text).not.toContain("payment milestones");
+  });
+
+  it("prints no installment plan but keeps the wrap-up clause", () => {
+    const text = generateProposalAgreementText({ ...paid, cleanupPlan: plan, monthlyRate: 360 });
+    expect(text).toContain("Cleanup (paid at signing): 3 months × $300.00 = $900.00\n");
+    expect(text).not.toContain("Cleanup is paid in");
+    expect(text).not.toContain("installment");
+    expect(text).toContain("Cleanup Wrap-Up and Extension");
+    expect(text).toContain("We will have your books caught up through December 2025 by March 5, 2026.");
+  });
+
+  it("itemizes the complexity add and the discount on the paid-at-signing lines", () => {
+    const text = generateProposalAgreementText({
+      ...paid, cleanupTotal: 547.5, complexityCleanupAdd: 195, amountDueNow: 1107.5,
+      cleanupDiscountPercent: 50, cleanupDiscountLabel: "Catch-up discount", cleanupTotalBeforeDiscount: 1095,
+    });
+    expect(text).toContain("Cleanup (paid at signing): 3 months × $300.00 = $900.00");
+    expect(text).toContain("Complexity adjustment: $195.00");
+    expect(text).toContain("Cleanup Total (paid at signing): $1,095.00, less 50% catch-up discount = $547.50");
+    expect(text).toContain("Total Due Upon Signing: $1,107.50");
+  });
+
+  it("names the cleanup alongside the first month when monthly runs alongside", () => {
+    const text = generateProposalAgreementText({
+      ...paid, amountDueNow: 1820, monthlyAlongsideCleanup: true, serviceStartMonth: "2026-12",
+    });
+    expect(text).toContain("the selected historical cleanup in full, your first month of monthly service");
+    expect(text).toContain("First Month (due today): $360.00");
+    expect(text).toContain("Total Due Upon Signing: $1,820.00");
+  });
+
+  it("renders the older terms unchanged without the flag", () => {
+    const { cleanupPaidAtSigning: _flag, ...legacy } = paid;
+    void _flag;
+    const text = generateProposalAgreementText({ ...legacy, amountDueNow: 560 });
+    expect(text).toContain("Estimated Cleanup (not due today): 3 months × $300.00 = $900.00");
+    expect(text).not.toContain("paid at signing");
+    expect(generateProposalAgreementText({ ...legacy, amountDueNow: 560, cleanupPaidAtSigning: false })).toBe(text);
+  });
+});

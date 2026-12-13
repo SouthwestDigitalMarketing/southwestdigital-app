@@ -628,6 +628,11 @@ model Brand {
   speakingSettings        SpeakingSettings?
   speakingPresentations   SpeakingPresentation[]
   musicSetList            MusicSetList?
+  musicSongs              MusicSong[]
+  musicLists              MusicList[]
+  musicListSongs          MusicListSong[]
+  vehicles                Vehicle[]
+  vehicleItems            VehicleItem[]
   operationsClients       OperationsClient[]
   operationsEvidence      OperationsEvidence[]
   serviceRecords          ServiceRecord[]
@@ -2453,6 +2458,131 @@ model VanHunt {
   brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
 }
 
+/// A song Tom plays (Tom, 2026-12-10): what he needs to learn it and play it on stage.
+model MusicSong {
+  id                 String          @id @default(cuid())
+  brandId            String
+  title              String
+  artist             String          @default("")
+  /// Key as played, e.g. "F#m"; Nashville numbers count from it (minor keys from the relative major).
+  key                String          @default("")
+  /// Optional key the numbers count from instead, e.g. "G" for a minor blues in Gm.
+  numbersKey         String          @default("")
+  tempo              Int?
+  feel               String          @default("")
+  /// Chart text, one line per section: "Verse 1: F#m | A E | F#m | A E"; "End: F#m" is the final hit.
+  chart              String          @default("")
+  /// Bars of count-in before bar 1 of the backing track.
+  countIn            Int             @default(1)
+  /// Seconds into the backing video where bar 1 starts; empty = count-in bars at the tempo (our own tracks).
+  firstBarAt         Float?
+  backingUrl         String          @default("")
+  originalUrl        String          @default("")
+  notes              String          @default("")
+  /// Tom's own copy, private to SWapp: "Verse 1:" then one line per chart line. Never in public videos.
+  lyrics             String          @default("")
+  /// True while the chart is an AI draft Tom has not checked.
+  chartDraft         Boolean         @default(false)
+  /// Backing track in Ardour: "" | "requested" | "building" | "ready" (Tom, 2026-12-10).
+  backingStatus      String          @default("")
+  backingRequestedAt DateTime?
+  backingNote        String          @default("")
+  /// Song info (Tom, 2026-12-10): researched with web search, checked by Tom. `artist` is the version he plays.
+  writers            String          @default("")
+  firstRecorded      String          @default("")
+  history            String          @default("")
+  /// [{ artist, year, note }]: the original and notable covers.
+  versions           Json            @default("[]")
+  /// [{ title, url }] the info came from.
+  infoSources        Json            @default("[]")
+  infoAt             DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  brand              Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  lists              MusicListSong[]
+
+  @@index([brandId, title])
+}
+
+/// A named set list (blues night, Christmas, open mic jam, top 40), songs in play order.
+model MusicList {
+  id        String          @id @default(cuid())
+  brandId   String
+  name      String
+  position  Int             @default(0)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  brand     Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  songs     MusicListSong[]
+
+  @@unique([brandId, name])
+}
+
+model MusicListSong {
+  id       String    @id @default(cuid())
+  brandId  String
+  listId   String
+  songId   String
+  position Int
+  brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  list     MusicList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  song     MusicSong @relation(fields: [songId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, songId])
+  @@index([listId, position])
+  @@index([songId])
+}
+
+/// A vehicle the firm owns (Tom, 2026-12-12: the Isuzu tab covers only the Rodeo we own).
+model Vehicle {
+  id          String        @id @default(cuid())
+  brandId     String
+  /// Stable key, e.g. "isuzu-rodeo"; the menu tab opens this one.
+  key         String
+  name        String
+  /// One line: "2001 Isuzu Rodeo LS · 3.2L V6 · automatic · 2WD".
+  description String        @default("")
+  vin         String        @default("")
+  /// Odometer as last told to us, and when.
+  mileage     Int?
+  mileageAt   DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  brand       Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  items       VehicleItem[]
+
+  @@unique([brandId, key])
+}
+
+/// One row on the Maintenance, Repairs or Upgrades tab; each opens its own details page.
+model VehicleItem {
+  id             String    @id @default(cuid())
+  brandId        String
+  vehicleId      String
+  /// "maintenance" | "repair" | "upgrade".
+  kind           String
+  /// URL part, unique per vehicle and kind, e.g. "trans".
+  slug           String
+  title          String
+  /// Repairs: To do | Waiting | In progress | Done. Upgrades: Idea | Planned | In progress | Done. Maintenance: "".
+  status         String    @default("")
+  summary        String    @default("")
+  notes          String    @default("")
+  position       Int       @default(0)
+  /// Maintenance only: repeat every N months and/or N miles; next due counts from the last time done.
+  intervalMonths Int?
+  intervalMiles  Int?
+  lastDoneAt     DateTime?
+  lastDoneMiles  Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  brand          Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  vehicle        Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleId, kind, slug])
+  @@index([brandId, vehicleId, kind, position])
+}
+
 model ShowrunnerStudio {
   id                 String   @id @default(cuid())
   brandId            String   @unique
@@ -4017,4 +4147,37 @@ model MusicSetList {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
+// ─── Run Sheet (platform-level) ──────────────────────────────────────────────
+
+/// Firm SOPs mirrored from the All Thing (ripley `~/vaults/all-thing/sops`) by
+/// scripts/sync-run-sheet-sops.mjs. Platform-level: the operating firm's
+/// handbook, not brand data. The All Thing stays the source of truth.
+model RunSheetSop {
+  /// Vault path, e.g. "sops/sop-monthly-close.md".
+  path     String   @id
+  title    String
+  summary  String?
+  body     String
+  sha      String
+  syncedAt DateTime @default(now()) @updatedAt
+}
+
+/// One kind of Run Sheet item ("duty:monthly-close", "task:<pipeId>"): which SOP
+/// covers it and whether Tom trusts an agent to do it by that SOP (Tom,
+/// 2026-12-11). Platform-level; only a platform operator writes it.
+model RunSheetKind {
+  key        String    @id
+  /// null = use the built-in default link; "" = no SOP, chosen on purpose.
+  sopPath    String?
+  /// "manual" or "trusted".
+  trust      String    @default("manual")
+  trustedAt  DateTime?
+  trustedBy  String?
+  /// The SOP version (RunSheetSop.sha) Tom trusted. A newer version needs his look again.
+  trustedSha String?
+  updatedBy  String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 }

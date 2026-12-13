@@ -30,7 +30,7 @@ const PUBLISHED_AT = new Date("2026-01-15T00:00:00.000Z");
 
 function call() {
   return GET(new Request("https://firm.example.test/api/proposal/tok/version"), {
-    params: Promise.resolve({ token: "tok" }),
+    params: Promise.resolve({ engagementId: "tok" }),
   });
 }
 

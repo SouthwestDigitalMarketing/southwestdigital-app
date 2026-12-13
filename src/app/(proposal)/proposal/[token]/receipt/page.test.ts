@@ -155,8 +155,53 @@ describe("public proposal receipt page", () => {
     expect(markup).toContain("Your agreed payment schedule");
     expect(markup).toContain("We will have your books caught up through March 2026 by April 15, 2026.");
     expect(markup).toContain("Monthly service and billing begin on April 15, 2026 or when cleanup is complete, whichever comes first.");
-    expect(markup).toContain("Cleanup is paid in 2 monthly installments of $750.00.");
+    // Tom, 2026-12-07: the cleanup was in the initial payment; no installments.
+    expect(markup).toContain("Initial payment: $2,100.00.");
+    expect(markup).toContain("Cleanup (paid at signing): 5 months × $300.00 = $1,500.00. Included in the initial payment.");
+    expect(markup).not.toContain("Cleanup is paid in");
+    expect(markup).not.toContain("not part of the initial payment");
+    expect(markup).not.toContain("payment milestones");
     expect(markup).toContain("If cleanup runs past the wrap-up date");
+  });
+
+  it("receipt page keeps a pre-2026-12-07 checkout's frozen installment terms", async () => {
+    const plan = { caughtUpThrough: "2026-03", startDate: "2026-02-15", wrapUpDate: "2026-04-15", wrapUpSource: "default", paymentPlan: "monthly" } as const;
+    const legacy = {
+      tier: "improve", tierLabel: "Improve", hasTwelveMonthAgreement: false,
+      selectedCleanupPeriodKeys: ["2026-1-3", "2025-11-12"], selectedAdditionalOptionIds: [],
+      baseMonthlyTotal: 450, recurringMonthlyTotal: 450, cleanupTotal: 1500,
+      onboardingFee: 600, oneTimeTotal: 600, amountDueNow: 600,
+      chargeKind: "onboarding_and_discovery", selectionHash: "legacy-hash",
+      paymentScheduleVersion: 2, cleanupMonths: 5, cleanupMonthlyRate: 300,
+      additionalOneTimeTotal: 0, prepaidMonths: 1, includedServices: [],
+      cleanupPlan: plan,
+      cleanupInstallments: [
+        { label: "Cleanup installment 1 of 2", amountCents: 75000, due: "monthly", dueDate: "2026-02-15" },
+        { label: "Cleanup installment 2 of 2", amountCents: 75000, due: "monthly", dueDate: "2026-03-15" },
+      ],
+    };
+    mocks.quoteFindFirst.mockResolvedValue(signedReceiptRow({
+      engagement: {
+        brandId: "brand",
+        clientName: "Alex",
+        status: "SIGNED",
+        onboardingFeeStatus: "REQUIRED",
+        onboardingData: { proposalAcceptance: { selection: legacy } },
+        agreementText: "Signed agreement",
+        agreementTextHash: "hash",
+        signerName: "Alex Example",
+        signerTitle: "Owner",
+        billingContactEmail: "alex@example.test",
+        signedAt: new Date("2026-01-02T00:00:00Z"),
+        agreementManagerStatus: "ACTIVE",
+        isTestProposal: false,
+      },
+    }));
+    const markup = renderToStaticMarkup(await openReceipt() as never);
+    expect(markup).toContain("Cleanup estimate: 5 months × $300.00 = $1,500.00.");
+    expect(markup).toContain("This estimate was not part of the initial payment.");
+    expect(markup).toContain("Cleanup is paid in 2 monthly installments of $750.00.");
+    expect(markup).not.toContain("paid at signing");
   });
 
   it("receipt page names the $150 fee only when the signed agreement charges it", async () => {
@@ -274,8 +319,8 @@ describe("public proposal receipt page", () => {
     const el = await openReceipt();
     const markup = renderToStaticMarkup(el as never);
     // 5 months × $300 base + $325 complexity add = $1,825 frozen total.
-    expect(markup).toContain("Cleanup estimate: 5 months × $300.00 = $1,500.00.");
-    expect(markup).toContain("Complexity adjustment: $325.00. Estimated Cleanup Total: $1,825.00.");
+    expect(markup).toContain("Cleanup (paid at signing): 5 months × $300.00 = $1,500.00.");
+    expect(markup).toContain("Complexity adjustment: $325.00. Cleanup total: $1,825.00. Included in the initial payment.");
   });
 
   it("receipt page omits the wrap-up plan for legacy stored checkouts", async () => {

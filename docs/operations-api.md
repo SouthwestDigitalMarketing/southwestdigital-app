@@ -159,3 +159,16 @@ Tom's ON/OFF switch for the ChatGPT <-> Herdr Gmail bridge (2026-11-28): SWapp
 
 Ripley side: `ripley:~/controllers/chatgpt-bridge` (README there). Off means
 ripley holds no Gmail connection; it only asks this endpoint every 30 s.
+
+## Music backing tracks
+
+Song pages can ask for a backing track built in Ardour (Tom, 2026-12-10). Same
+bearer token as the rest of this API.
+
+- `GET /api/music/backing?brand=...`: songs with `backingStatus` `requested`
+  or `building`, oldest first, with title, artist (the version Tom plays),
+  key, numbersKey, tempo, feel, chart text and countIn.
+- `POST /api/music/backing`: `brand`, `songId`, `status` (`building` |
+  `ready` | `failed`); `backingUrl` (a YouTube link) is required for `ready`;
+  optional `note` (shown on the song page). `ready` also clears any saved
+  "Tap on bar 1" offset, since our own tracks start bar 1 after the count-in.

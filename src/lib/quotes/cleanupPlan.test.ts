@@ -241,12 +241,31 @@ describe("paymentSchedule with a cleanupPlan", () => {
       recurringMonthlyTotal: 360,
       additionalOneTimeTotal: 65,
     };
-    const withPlan = proposalPaymentSchedule({ ...base, cleanupPlan: PLAN });
+    // Frozen pre-2026-12-07 terms: the legacy opt-out still cuts installments.
+    const legacy = { ...base, legacyCleanupNotDueToday: true };
+    const withPlan = proposalPaymentSchedule({ ...legacy, cleanupPlan: PLAN });
     if (!("cleanupInstallments" in withPlan)) throw new Error("expected installments with a cleanupPlan");
     expect(withPlan.monthlyStartText).toBe(
       "Monthly service and billing begin on April 15, 2026 or when cleanup is complete, whichever comes first.",
     );
     expect(withPlan.cleanupInstallments.map((p) => p.amountCents)).toEqual([30000, 30000, 30000]);
+    const { monthlyStartText, cleanupInstallments, ...rest } = withPlan;
+    expect({ monthlyStartText, cleanupInstallments }).toBeDefined();
+    expect(rest).toEqual(proposalPaymentSchedule(legacy));
+  });
+
+  it("cuts no installments when the cleanup is paid at signing (Tom, 2026-12-07)", () => {
+    const base = {
+      cleanupMonths: 3,
+      cleanupMonthlyRate: 300,
+      onboardingFee: 560,
+      recurringMonthlyTotal: 360,
+      additionalOneTimeTotal: 65,
+    };
+    const withPlan = proposalPaymentSchedule({ ...base, cleanupPlan: PLAN });
+    if (!("cleanupInstallments" in withPlan)) throw new Error("expected the plan shape");
+    expect(withPlan.cleanupInstallments).toEqual([]);
+    expect(withPlan).toMatchObject({ cleanupDueNow: 900, amountDueNow: 1525 });
     const { monthlyStartText, cleanupInstallments, ...rest } = withPlan;
     expect({ monthlyStartText, cleanupInstallments }).toBeDefined();
     expect(rest).toEqual(proposalPaymentSchedule(base));

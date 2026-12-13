@@ -1,6 +1,6 @@
 // Spec 04 shared proposal-terms rendering for a wrap-up plan: the wrap-up
 // line, the fixed monthly-start rule, the cleanup payment plan line with its
-// installment list, and the extension clause. One source for the builder
+// installment list (legacy checkouts only), and the extension clause. One source for the builder
 // preview (ProposalPaymentPlan), the public proposal, and the receipt page —
 // all three assert the same contract text builders, so they cannot drift.
 //
@@ -37,6 +37,7 @@ export default function CleanupTermsBlock({
   dateWording = "exact",
   mentionFileFee,
   alongsideStartMonth = null,
+  showPaymentPlan = true,
 }: {
   plan: CleanupPlan;
   installments: CleanupInstallment[];
@@ -71,6 +72,11 @@ export default function CleanupTermsBlock({
    * running monthly service. Null (default) renders exactly as today.
    */
   alongsideStartMonth?: string | null;
+  /**
+   * False when the cleanup is paid at signing (Tom, 2026-12-07): no payment
+   * plan line or installment list. True (default) renders as today.
+   */
+  showPaymentPlan?: boolean;
 }) {
   const length = dateWording === "length";
   const alongside = isServiceStartMonth(alongsideStartMonth) ? alongsideStartMonth : null;
@@ -79,8 +85,8 @@ export default function CleanupTermsBlock({
       {isEstimate ? <p><em>Estimate — based on the full cleanup scope. Your selected periods set the final price.</em></p> : null}
       <p>{length ? cleanupWrapUpLengthText(plan) : cleanupWrapUpText(plan)}</p>
       <p>{alongside ? monthlyAlongsideStartText(alongside, { prepaidAnnual: annual }) : length ? monthlyStartLengthText({ hasCleanup: true, plan, prepaidAnnual: annual }) : monthlyStartText({ hasCleanup: true, plan, prepaidAnnual: annual })}</p>
-      <p>{cleanupPaymentPlanText(plan, installments)}</p>
-      {installments.length > 0 ? (
+      {showPaymentPlan ? <p>{cleanupPaymentPlanText(plan, installments)}</p> : null}
+      {showPaymentPlan && installments.length > 0 ? (
         <ul className="list-disc space-y-1 pl-5">
           {installments.map((installment) => (
             <li key={installment.label}>

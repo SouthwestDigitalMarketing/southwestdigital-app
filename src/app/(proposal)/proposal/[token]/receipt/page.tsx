@@ -130,7 +130,23 @@ export default async function ProposalReceiptPage({ params }: { params: Promise<
               <h2 className="font-bold">Your agreed payment schedule</h2>
               <p>Initial payment: {formatUsd(checkout.amountDueNow)}.</p>
               {carryLine ? <p>{carryLine}</p> : null}
-              {(checkout.cleanupMonths ?? 0) > 0 ? <p>Cleanup estimate: {checkout.cleanupMonths} months × {formatUsd(checkout.cleanupMonthlyRate ?? 0)} = {cleanupDiscountLine && (checkout.complexityCleanupAdd ?? 0) <= 0 ? cleanupDiscountLine : formatUsd((cleanupDiscountGross ?? checkout.cleanupTotal) - (checkout.complexityCleanupAdd ?? 0))}.{(checkout.complexityCleanupAdd ?? 0) > 0 ? ` Complexity adjustment: ${formatUsd(checkout.complexityCleanupAdd ?? 0)}. Estimated Cleanup Total: ${cleanupDiscountLine ?? formatUsd(checkout.cleanupTotal)}.` : ""} This estimate was not part of the initial payment. Cleanup scope, price, and payment milestones require your approval after discovery.</p> : null}
+              {(checkout.cleanupMonths ?? 0) > 0 && checkout.cleanupPaidAtSigning ? <p>Cleanup (paid at signing): {checkout.cleanupMonths} months × {formatUsd(checkout.cleanupMonthlyRate ?? 0)} = {cleanupDiscountLine && (checkout.complexityCleanupAdd ?? 0) <= 0 ? cleanupDiscountLine : formatUsd((cleanupDiscountGross ?? checkout.cleanupTotal) - (checkout.complexityCleanupAdd ?? 0))}.{(checkout.complexityCleanupAdd ?? 0) > 0 ? ` Complexity adjustment: ${formatUsd(checkout.complexityCleanupAdd ?? 0)}. Cleanup total: ${cleanupDiscountLine ?? formatUsd(checkout.cleanupTotal)}.` : ""} Included in the initial payment.</p> : null}
+              {checkout.cleanupPlan && (checkout.cleanupMonths ?? 0) > 0 && checkout.cleanupPaidAtSigning ? (
+                <div className="space-y-2 border-t border-slate-200 pt-3">
+                  <CleanupTermsBlock
+                    plan={checkout.cleanupPlan}
+                    installments={[]}
+                    showPaymentPlan={false}
+                    monthlyRate={checkout.recurringMonthlyTotal}
+                    brandName={brand.name}
+                    annual={checkout.hasTwelveMonthAgreement}
+                    mentionFileFee={agreementMentionsFileFee(quote.engagement.agreementText ?? "")}
+                    alongsideStartMonth={checkout.monthlyAlongsideCleanup ? checkout.serviceStartMonth ?? null : null}
+                  />
+                </div>
+              ) : null}
+              {/* Checkouts stored before Tom's 2026-12-07 rule keep their frozen "not part of the initial payment" terms. */}
+              {(checkout.cleanupMonths ?? 0) > 0 && !checkout.cleanupPaidAtSigning ? <p>Cleanup estimate: {checkout.cleanupMonths} months × {formatUsd(checkout.cleanupMonthlyRate ?? 0)} = {cleanupDiscountLine && (checkout.complexityCleanupAdd ?? 0) <= 0 ? cleanupDiscountLine : formatUsd((cleanupDiscountGross ?? checkout.cleanupTotal) - (checkout.complexityCleanupAdd ?? 0))}.{(checkout.complexityCleanupAdd ?? 0) > 0 ? ` Complexity adjustment: ${formatUsd(checkout.complexityCleanupAdd ?? 0)}. Estimated Cleanup Total: ${cleanupDiscountLine ?? formatUsd(checkout.cleanupTotal)}.` : ""} This estimate was not part of the initial payment. Cleanup scope, price, and payment milestones require your approval after discovery.</p> : null}
               {checkout.cleanupPlan && (checkout.cleanupMonths ?? 0) > 0 && checkout.cleanupInstallments ? (
                 <div className="space-y-2 border-t border-slate-200 pt-3">
                   <CleanupTermsBlock

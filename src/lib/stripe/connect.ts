@@ -39,6 +39,21 @@ export async function getBrandStripeConnect(brandId: string) {
   });
 }
 
+let ownAccountId: Promise<string> | null = null;
+
+/**
+ * The Stripe account the server keys belong to. When it is the firm's own
+ * account, proposal payments are direct charges with no platform in between
+ * (Tom, 2026-12-10: break from Southwest Digital Marketing).
+ */
+export function getOwnStripeAccountId(): Promise<string> {
+  if (!ownAccountId) {
+    ownAccountId = getStripeClient().accounts.retrieveCurrent().then((account) => account.id);
+    ownAccountId.catch(() => { ownAccountId = null; });
+  }
+  return ownAccountId;
+}
+
 export async function getChargeableConnectedAccountId(brandId: string) {
   const integration = await getBrandStripeConnect(brandId);
   if (!integration?.externalAccountId || integration.status !== IntegrationStatus.ACTIVE) return null;

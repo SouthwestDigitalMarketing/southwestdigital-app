@@ -6,14 +6,15 @@ import { buildAcceptedPayment, readAcceptedPayment, readAcceptedSelection, readS
 const hourly = buildHourlyCheckoutSummary({ kind: "consulting", catalogItemId: "consult", catalogItemLabel: "Consulting", quantity: 2, unitPrice: 150, intakeFee: 50 });
 
 describe("accepted payment obligation", () => {
-  it("freezes only onboarding and discovery, not the estimated cleanup charge", () => {
+  it("freezes onboarding, discovery and the cleanup paid at signing (Tom, 2026-12-07)", () => {
     const selection = buildProposalCheckoutSummary({
       pricing: { maintain: { monthly: 300 }, improve: { monthly: 450 } },
       assessment: { historicalCleanupPeriods: [{ year: 2026, startMonth: 1, endMonth: 3 }] },
     }, { tier: "improve", hasTwelveMonthAgreement: true, selectedCleanupPeriodKeys: ["2026-1-3"], selectedAdditionalOptionIds: [] });
     expect(selection.cleanupTotal).toBe(900);
     const obligation = buildAcceptedPayment(selection, false);
-    expect(obligation).toMatchObject({ amountInCents: 56000, chargeKind: "onboarding_and_discovery" });
+    // Onboarding 560 + cleanup 900; the prepaid year waits for the cleanup.
+    expect(obligation).toMatchObject({ amountInCents: 146000, chargeKind: "onboarding_and_cleanup" });
     const saved = { proposalAcceptance: { selection, paymentObligation: obligation } };
     expect(readAcceptedPayment(saved)).toEqual(obligation);
     expect(readAcceptedSelection(saved).bookkeeping).toEqual(selection);

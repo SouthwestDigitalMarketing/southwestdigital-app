@@ -1,0 +1,62 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { SUGGESTED_LIST_NAMES } from "@/lib/music/songs";
+import { createListAction, moveListAction } from "../actions";
+import { ErrorLine, input, primary, useRun } from "../ui";
+
+type Row = { id: string; name: string; titles: string[] };
+const arrow = "rounded border border-slate-300 px-2 text-sm text-slate-600 hover:border-slate-500 disabled:opacity-30";
+
+export function ListsClient({ lists }: { lists: Row[] }) {
+  const router = useRouter();
+  const { pending, error, run } = useRun();
+  const [name, setName] = useState("");
+  const create = (value: string) => run(() => createListAction(value), (r) => { setName(""); if (r.id) router.push(`/music/lists/${r.id}`); });
+  const onSubmit = (event: FormEvent) => { event.preventDefault(); create(name); };
+  const suggestions = SUGGESTED_LIST_NAMES.filter((s) => !lists.some((l) => l.name.toLowerCase() === s.toLowerCase()));
+
+  return (
+    <>
+      {lists.length ? (
+        <ol className="mt-6 max-w-4xl divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+          {lists.map((list, i) => (
+            <li key={list.id} className="flex items-center gap-3 px-4 py-3">
+              <span className="w-6 text-right text-sm tabular-nums text-slate-400">{i + 1}.</span>
+              <Link href={`/music/lists/${list.id}`} className="min-w-0 flex-1">
+                <span className="block font-semibold text-slate-900 hover:underline">{list.name}</span>
+                <span className="block truncate text-sm text-slate-600">
+                  {list.titles.length === 1 ? "1 song" : `${list.titles.length} songs`}
+                  {list.titles.length ? ` · ${list.titles.slice(0, 4).join(", ")}${list.titles.length > 4 ? "…" : ""}` : ""}
+                </span>
+              </Link>
+              {list.titles.length ? <Link href={`/music/stage?list=${list.id}`} className="rounded-full bg-emerald-700 px-3 py-1 text-sm font-semibold text-white">Go</Link> : null}
+              <span className="flex gap-1">
+                <button type="button" disabled={pending || i === 0} onClick={() => run(() => moveListAction(list.id, i - 1))} aria-label={`Move ${list.name} up`} className={arrow}>↑</button>
+                <button type="button" disabled={pending || i === lists.length - 1} onClick={() => run(() => moveListAction(list.id, i + 1))} aria-label={`Move ${list.name} down`} className={arrow}>↓</button>
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <section className="mt-8 max-w-4xl">
+        <h2 className="text-lg font-semibold text-slate-900">New list</h2>
+        <form onSubmit={onSubmit} className="mt-2 flex flex-wrap gap-2">
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} placeholder="Name, e.g. Blues night" aria-label="New list name" className={`${input} w-64`} />
+          <button type="submit" disabled={pending} className={primary}>Make the list</button>
+        </form>
+        {suggestions.length ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-slate-500">Or start:</span>
+            {suggestions.map((s) => (
+              <button key={s} type="button" disabled={pending} onClick={() => create(s)} className="rounded-full border border-slate-300 px-3 py-1 text-slate-700 hover:border-slate-500 disabled:opacity-60">{s}</button>
+            ))}
+          </div>
+        ) : null}
+        <ErrorLine error={error} />
+      </section>
+    </>
+  );
+}

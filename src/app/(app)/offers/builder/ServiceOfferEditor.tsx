@@ -183,6 +183,84 @@ export default function ServiceOfferEditor({
         />
         Show this service in the offer
       </label>
+      {draft.optional.length > 0 ? (
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={draft.required === true}
+            onChange={(event) =>
+              setDraft((saved) => ({ ...saved, required: event.target.checked }))
+            }
+          />
+          <span>
+            Required: the client cannot remove it, and it is in the price of
+            every package it is offered on
+          </span>
+        </label>
+      ) : null}
+      {draft.optional.length > 0 ? (
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={draft.bonus === true}
+            onChange={(event) =>
+              setDraft((saved) => ({ ...saved, bonus: event.target.checked }))
+            }
+          />
+          <span>
+            Included bonus: shown ticked with this price struck through, and
+            charged $0
+          </span>
+        </label>
+      ) : null}
+      {draft.optional.length > 0 && !draft.bonus ? (
+        <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3">
+          <label className="grid gap-1 text-sm font-medium text-slate-700">
+            Compare-at price (shown struck through; blank for none)
+            <input
+              type="number"
+              min={0}
+              className={CONTROL}
+              value={draft.compareAtPrice ?? ""}
+              onChange={(event) =>
+                setDraft((saved) => ({ ...saved, compareAtPrice: event.target.value === "" ? undefined : Number(event.target.value) }))
+              }
+            />
+          </label>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={draft.stepTitle !== undefined}
+              onChange={(event) =>
+                setDraft((saved) => ({ ...saved, stepTitle: event.target.checked ? name : undefined }))
+              }
+            />
+            Give it a step of its own (instead of a tile with the other add-ons)
+          </label>
+          {draft.stepTitle !== undefined ? (
+            <>
+              <label className="grid gap-1 text-sm font-medium text-slate-700">
+                Step title
+                <input className={CONTROL} value={draft.stepTitle} onChange={(event) => setDraft((saved) => ({ ...saved, stepTitle: event.target.value }))} />
+              </label>
+              <label className="grid gap-1 text-sm font-medium text-slate-700">
+                One-line intro
+                <input className={CONTROL} value={draft.stepIntro ?? ""} onChange={(event) => setDraft((saved) => ({ ...saved, stepIntro: event.target.value }))} />
+              </label>
+              <label className="grid gap-1 text-sm font-medium text-slate-700">
+                What is included (one per line)
+                <textarea rows={5} className={CONTROL} value={(draft.stepBullets ?? []).join("\n")} onChange={(event) => setDraft((saved) => ({ ...saved, stepBullets: event.target.value.split("\n") }))} />
+              </label>
+              <label className="grid gap-1 text-sm font-medium text-slate-700">
+                Fine print under the price
+                <textarea rows={2} className={CONTROL} value={draft.stepNote ?? ""} onChange={(event) => setDraft((saved) => ({ ...saved, stepNote: event.target.value }))} />
+              </label>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {!draft.included.length && !draft.optional.length ? (
         <p className="text-sm text-amber-800">
           This service is not assigned to any package.

@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/engagements/publicProposalAccess", () => ({ hasPublicProposalAccess: mocks.access, publicProposalNotFound: () => Response.json({}, { status: 404 }) }));
 vi.mock("@/lib/prisma", () => ({ prisma: { engagement: { findUnique: mocks.engagement, updateMany: mocks.update } } }));
 vi.mock("@/lib/stripe", () => ({ getStripeClient: () => ({ paymentIntents: { retrieve: mocks.retrieve, create: mocks.create, cancel: mocks.cancel } }) }));
-vi.mock("@/lib/stripe/connect", () => ({ getChargeableConnectedAccountId: mocks.account }));
+vi.mock("@/lib/stripe/connect", () => ({ getChargeableConnectedAccountId: mocks.account, getOwnStripeAccountId: async () => "acct_platform" }));
 vi.mock("@/lib/stripe/reconcileProposalPayment", () => ({
   reconcileProposalPayment: mocks.reconcile, matchesProposalPayment: mocks.matches,
   PaymentReconciliationError: class extends Error { constructor() { super("Payment needs review"); } },
@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 
 describe("proposal payment preparation", () => {
-  it("prepares only the frozen discovery payment even when the selection contains a cleanup estimate", async () => {
+  it("prepares the frozen signing payment, cleanup included (Tom, 2026-12-07)", async () => {
     const selection = buildProposalCheckoutSummary({
       pricing: { maintain: { monthly: 300 }, improve: { monthly: 450 } },
       assessment: { historicalCleanupPeriods: [{ year: 2026, startMonth: 1, endMonth: 3 }] },
@@ -40,7 +40,8 @@ describe("proposal payment preparation", () => {
     } });
     expect((await call()).status).toBe(200);
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
-      amount: 56000, metadata: expect.objectContaining({ chargeKind: "onboarding_and_discovery" }),
+      // Onboarding 560 + cleanup 900; never the draft's 9999.
+      amount: 146000, metadata: expect.objectContaining({ chargeKind: "onboarding_and_cleanup" }),
     }), expect.any(Object));
   });
   it("creates from signed totals and saves destination evidence before returning a secret", async () => {

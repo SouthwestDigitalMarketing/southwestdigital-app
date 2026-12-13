@@ -45,15 +45,22 @@ function clarityEvent(name: string) {
   }
 }
 
+// crypto.randomUUID exists only in secure contexts (https or localhost); plain-http dev hosts lack it.
+function newSessionId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function getSessionId(): string {
   try {
     const existing = window.sessionStorage.getItem(SESSION_KEY);
     if (existing) return existing;
-    const created = crypto.randomUUID();
+    const created = newSessionId();
     window.sessionStorage.setItem(SESSION_KEY, created);
     return created;
   } catch {
-    return crypto.randomUUID();
+    return newSessionId();
   }
 }
 

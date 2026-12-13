@@ -353,7 +353,7 @@ describe("spec 02 golden: legacy builder package pricing", () => {
         cleanupCard: {
           amountLabel: "$4,580",
           detailRows: [
-            "Cleanup estimate (not charged at signing): $600 x 6 months = $3,600",
+            "Cleanup (charged at signing): $600 x 6 months = $3,600",
             "$360 required adjustments",
             "Onboarding + Discovery (due at signing): $620",
           ],

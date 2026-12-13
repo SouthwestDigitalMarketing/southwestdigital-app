@@ -1,5 +1,128 @@
 # SWapp handoff
 
+## 2026-12-11 — Run Sheet step 1: an SOP on every row, and Trust (Ummon)
+
+Tom (2026-12-11): every item should show its SOP in SWapp; if he is confident the SOP gets the item
+done right and safely, one tap sets it so the AI does it; if not, other options (step 2: a chat with
+the AI to fix or write the SOP; step 3: ripley's agents pick up trusted items). This is step 1.
+
+- **Kinds.** Trust and the SOP link hang off the kind of item, not one row: `duty:<dutyId>`,
+  `offer:expiry`, `invoice:unpaid`, `task:<pipeId>` (one-offs are their own kind). Built-in links
+  (`src/lib/run-sheet/kinds.ts` `DEFAULT_SOP`) only where the SOP plainly covers the work: bank feeds,
+  client messages, monthly close, the six onboarding duties -> client setup. Everything else shows
+  "No SOP" on purpose.
+- **Tables** (migration `20261211150000_run_sheet_sops_and_trust`, platform-level, no brandId/RLS;
+  only a platform operator writes): `RunSheetSop` (All Thing SOP text, path/title/summary/body/sha)
+  and `RunSheetKind` (sopPath override, trust, trustedAt/By, `trustedSha`). Trust holds only for the
+  SOP version Tom trusted: a changed SOP shows "changed since you trusted it" and counts as not
+  trusted. Linking a different SOP drops trust. The Trust action refuses if the SOP changed since his
+  page loaded.
+- **Sync.** `scripts/sync-run-sheet-sops.mjs` reads ripley `~/vaults/all-thing/sops/sop-*.md` and posts
+  all of them to `POST /api/run-sheet/sops` (pipe's bearer token: `SWAPP_BASE_URL` /
+  `SWAPP_PIPE_TOKEN` from `~/.config/lochside-sales/env`); SOPs gone from the vault are removed.
+  Idempotent by sha. The All Thing stays the source; SWapp never writes to it.
+  Production filled 2026-12-11 (54 SOPs). Ripley runs an installed copy hourly:
+  `~/.local/share/swapp-run-sheet/sync-run-sheet-sops.mjs` via `swapp-run-sheet-sops.timer`
+  (journal: `journalctl --user -u swapp-run-sheet-sops`). The script needs no packages; after
+  changing it, copy it there again.
+- **Screens.** Every row now opens `/run-sheet/[id]` (the old target is the "Open" link). Row: green
+  dot = SOP linked, hollow = none; chip "Trusted" (green) beats Auto / Needs you. Header: "SOPs on N
+  of M · K trusted". Details: trust state, "I trust this SOP. The AI does these." / "Take back
+  trust", SOP picker, then the SOP text (`SopText.tsx`: Markdown as plain React text, no HTML), then
+  the item's notes (folded when there is an SOP). Trust only records the choice for now.
+- **Checks:** typecheck clean; lint 0 errors (11 warnings elsewhere); `npm test` 3119 passed / 5
+  skipped (new: kinds 6, sops 3, SopText 2). Dev server on ripley :3031 against the local DB: synced
+  54 SOPs (re-run: 0 changed; wrong token: 401), trusted bank feeds in the browser -> row chip
+  Trusted -> took it back; 412 px no horizontal overflow.
+- **Local DB quirk:** `swapp_live` on :5434 holds another app's `_prisma_migrations` rows, so
+  `prisma migrate dev` asks to reset it. Do not. Write the migration with `prisma migrate diff`
+  (from `origin/main`'s schema) and apply with `prisma migrate deploy`.
+
+## 2026-12-10 — Run Sheet (Ummon, for Donna on Tom's ask)
+
+Branch `donna/run-sheet`, worktree `~/projects/worktrees/run-sheet`. Tom saw it on dev ("very close
+already to my vision") and said ship it, 2026-12-10; full width on his ask. `/run-sheet` (nav item under Dashboard): one scroll for
+the firm month (America/Chicago). **Now** = due, overdue, undated or an agent on it; **Later this month**
+= grouped by day, with day names (Reminder Day 23rd, Late fees 8th, "<company> offer expires").
+One-line rows: glyph or live spinner · title · who · Auto / Needs you · due. Row opens the item's own
+page (Operations, Offers) or `/run-sheet/[id]`. Page re-reads every 8 s while visible.
+
+Sources (`src/lib/run-sheet/load.ts`, read-only): open `PipeTask` rows (pipe's Front Desk tasks;
+ownerKind `agent` = Auto); Operations playbook + evidence via `loadBoard` (open items grouped per duty
+and state, plus weekly/monthly duties still ahead this month); open `Quote`s expiring this month (not
+test proposals); `CustomerArSnapshot` unpaid invoices due by month end. Platform operator sees every
+brand; others the active brand.
+
+Live agents (`src/lib/run-sheet/agents.ts`): `herdr agent list` (kind, status, title per pane) plus
+live board `now` notes from `~/controllers/bridge.jsonl` (last 24 h, not yet `now-done`). A working or
+blocked agent lights the row whose title shares 2+ keywords with its pane title / its lead's `now`
+note; one that matches nothing becomes its own row in Now. Blocked pane = Needs you. Spinners
+(`AgentSpinner.tsx`) echo each CLI: Claude star, Codex braille, Grok half-moon, Muse quadrants,
+others `|/-\`; still under `prefers-reduced-motion`. Only works where Herdr runs (ripley): on Vercel
+the sheet says "live agents show only on ripley". Matching is keyword-only, a first cut.
+
+Not done / stubbed: no Double close status (SWapp has none to read; Operations `monthly-close` stands
+in); no month switcher; done items not listed; offer rows say "follow up" (no send). Local DB is an
+older copy with no Operations evidence, so most duties show overdue locally.
+
+Dev server: `NODE_OPTIONS=--max-http-header-size=32768 npx next dev -H 0.0.0.0 -p 3031`, env
+`.env.development.local` copied from `swapp-music-setlists` with
+`PLATFORM_BASE_URL=http://100.98.89.93:3031`. Open **http://100.98.89.93:3031/run-sheet**. The name
+`http://ripley:3031` shows "Portal not configured": `src/auth.ts` and `allowedDevOrigins` trust only the
+tailnet IP for dev; adding `ripley` there is an auth change for Ummon, not done here.
+Checks: `tsc` clean; eslint clean on touched files; vitest `src/lib/run-sheet` 6 pass; Playwright
+screenshots at 412 px and 1280 px, 0 px horizontal overflow; spinner frames change.
+
+## 2026-12-10 — Music song page: info, versions, chord shapes, AI chart draft, lyrics, Ardour requests (Ummon)
+
+- **Ask (Tom):** after "What's playing?" found Winter Wonderland, the stage screen was empty. He wants to see how to play a song, the history (who first recorded it, when), the versions/covers to choose from, a backing track made in Ardour to practice/record/jam with, and chart + lyrics on screen as it plays. Tom picked: Draft chart button in SWapp, full Ardour mix like Refugee, tracks on YouTube Unlisted.
+- **Data:** migration `20261210240000_music_song_lyrics_backing` adds to `MusicSong`: lyrics, chartDraft, backingStatus/RequestedAt/Note, writers, firstRecorded, history, versions (JSON), infoSources (JSON), infoAt. `artist` is the version Tom plays; "Use this version" changes it and marks a checked chart to check again.
+- **AI** (`@anthropic-ai/sdk@1.14.0`, `ANTHROPIC_API_KEY`, `claude-opus-5-5` with `fallbacks: "default"`): `src/lib/music/draft.ts` (chart in the backing-track format, marked draft until "It's right" or a hand edit) and `src/lib/music/songInfo.ts` (web search research, then structured fields; sources kept and shown). Never lyrics.
+- **Lyrics:** Tom pastes his own copy; `parseLyrics`/`lineLyrics` in chart.ts follow video.py (line k of a section run). Shown under the chart on the song page and in stage mode. Private: never in public videos.
+- **Chord shapes:** `src/lib/music/shapes.ts` (open shapes, else E/A barre), SVG `ChordDiagram` in ui.tsx.
+- **Backing requests:** song page button sets `backingStatus=requested`. Agent queue: `GET/POST /api/music/backing` (operations token, docs/operations-api.md). The build itself is hand work in Ardour on ripley (`~/Music/setlist-backing`, `ardour9-*`), upload Unlisted, then POST `ready` with the link.
+- **Needs Tom:** add `ANTHROPIC_API_KEY` to Vercel production (staged in `~/ummon`); optional `AUDD_API_TOKEN` (lookups now ride AudD's free daily allowance).
+
+## 2026-12-10 — Music: songs, set lists, stage mode, What's playing? (Ummon)
+
+- **Ask (Tom):** named set lists (blues night, Christmas, open mic jam, top 40) in play order; spreadsheet upload; a page per song to learn it; stage mode (phone on a stand, Go plays the backing track and shows the Nashville chart); "Shazam" in a cafe that offers the right list or a new one. Tom picked AudD for recognition and "app plays YouTube + draws its own chart".
+- **Data:** `MusicSong` (title, artist, key, numbersKey, tempo, feel, chart text, countIn, firstBarAt, backingUrl, originalUrl, notes), `MusicList` (name, position), `MusicListSong` (position). Forced RLS on all three. Migration `20261210220000_music_songs_and_lists` moves the morning's JSON `MusicSetList.lists` into rows and drops the column. Wedding list (`MusicSetList.songs`) unchanged.
+- **Chart rules** (`src/lib/music/chart.ts`) match ripley:~/Music/setlist-backing/video.py: chart text `Section: F#m | A E`, `End: X` final hit, one bar = 240/BPM s, 1-bar count-in, lines break at sections and every 4 bars, numbers from the relative major for minor keys unless `numbersKey` is set (minor blues). `src/lib/music/catalog.ts` holds Refugee + 6 ZZ Top charts generated from songs.py (bar counts checked against each bars.json) with their YouTube backing links; "Add our backing-track songs" imports them.
+- **Screens:** tabs Overview, Set lists, Songs, Wedding, People. `/music/lists` (What's playing?, ordered lists, Go), `/music/lists/[id]` (drag or arrows, type/paste, spreadsheet .xlsx/.csv via `read-excel-file@9.3.20` in the browser with column picker, from library), `/music/songs`, `/music/songs/[id]` (chart editor with live preview, YouTube embeds, find links), `/music/stage?list=&song=` (YouTube IFrame API, chart follows `getCurrentTime()`, "Tap on bar 1" saves `firstBarAt` for other people's tracks, click count-in when no backing track, wake lock, arrow/PageUp/PageDown for pedals).
+- **What's playing?:** `whatsPlayingAction` sends ~9 s of mic audio to AudD (`AUDD_API_TOKEN`, not set yet; AudD allows a few test lookups without it), then `suggestList` picks a list from genre/year. The microphone needs https: it will not work on the http ripley preview.
+- **Checks:** unit tests (chart, songs, AudD reader) and server-render tests of the four screens; full vitest, tsc, eslint clean. Not seen signed in by an agent; Tom's preview `http://100.98.89.93:3150/music/lists` (local `swapp_live`, migration applied there by hand).
+- **Open:** Tom creates the AudD account and the key goes into Vercel `AUDD_API_TOKEN`; building new backing tracks from the app (today: ripley scripts); offline use on stage (needs network for YouTube).
+
+## 2026-12-10 — Proposal payment: pay-by-bank discount (Sol)
+
+- **Rule (Tom):** never eat card fees on the one-time proposal payment. The card price is the posted price; Bank transfer (ACH) takes 3% off (`src/lib/stripe/bankDiscount.ts`, card = round(bank / 0.97)). A discount, not a surcharge: card networks bar surcharges on debit cards; discounts are always allowed.
+- **Money path:** `buildAcceptedPayment` freezes `cardAmountInCents` beside `amountInCents` (bank) at signing. `payment-intent` takes `{method: "bank"|"card"}` (bank default) and makes a single-method intent at that price; switching cancels and recreates. `matchesProposalPayment` requires the one method type, `metadata.payMethod`, and that method's price. `markEngagementDepositPaid` accepts either signed price. Obligations signed before this have no card price and keep the old one-intent, both-methods flow.
+- **UI:** pricing step has real Bank transfer (ACH) / Credit or debit card buttons, bank preselected; Review and sign has no price box; the payment screen opens on the picked method and its summary shows that method's prices. Link is off in the Payment Element (it offered Klarna, about 6%).
+- **Not covered:** the PayPal create-order route still charges the bank price (no client UI reaches it). Earlier steps (catch-up tile, add-on tiles) still show bank prices.
+- **Dev Stripe:** test keys must be the platform account's (Southwest Digital Marketing). Dev Bookkeeping Conroe points at a test connected account; after `swapp-live refresh` run `psql <dev db> -f ~/.config/swapp/dev-stripe-connect.sql` on ripley. Plain-http dev hosts lack `crypto.randomUUID`; `useProposalTracking` falls back.
+
+## 2026-12-08 — Proposal page: staged plan → add-ons → total (Sol)
+
+Branch `sol/proposal-desktop-tiers` (not merged; Tom iterating on the ripley dev server
+`http://100.98.89.93:3140`, worktree `~/projects/worktrees/swapp-tom-dev`, db `swapp_live`).
+
+- Desktop (lg+) shows all three plan cards side by side, full window width; phones keep tabs + swipe.
+- Client page (`!embedded`, unpaid) runs the services step in three stages: plan cards with
+  **Choose**, then step 2 (one-time + monthly add-ons) and step 3 (Your pricing + Select) render
+  below the cards through portals. Builder preview and paid proposals keep the all-in-one cards.
+- Stepper bar removed; "Go back" link on the plans heading line, "Back to plans/add-ons" above steps.
+- **Readable text (Tom):** many leads are older — client copy is 16px body, 14px notes, 12px tags
+  minimum. Don't add `text-xs`/`text-[10px]` to client-facing proposal copy. On the desktop plans
+  step, body copy is fluid (`clamp(0.875rem,2.2vh,1rem)`): 16px on tall windows, 14px floor.
+- **Above the fold (Tom):** every staged step fits a 1366x768 laptop (657px of page). Spacing is
+  fluid with `clamp()` on `vh`, never breakpoints, and content is never dropped to fit. Re-measure
+  1366x657, 1440x757, 1536x730 and 1920x950 after layout changes. `leading-[clamp(...)]` mixing
+  unitless and vh is invalid CSS and silently ignored; use a plain number.
+- **Test trap:** `OfferProposalPreview.spec06.test.ts` mocks `useState` by counting `null`, `0` and
+  `false` initial values. New state in `OfferProposalPreview` must not start as `null`/`0`/`false`
+  (use an object or `undefined`), or the staff-preview tests break.
+- Ref callbacks that set state must be stable (`useCallback`); inline ones loop ("Maximum update depth").
+
 ## 2026-12-06 — Showrunner two-part episodes, idea score, storylines (Johnny)
 
 Branch `johnny/phase-labels` (PR #446, not merged). Tom-directed polish of the Plan/Make/Ship screens, then:
@@ -1739,6 +1862,22 @@ Server actions `(app)/bridgeActions.ts`. Reads only while the tab is visible and
 ChatGPT message that never reached Gmail. Preview lessons: dev DB copy needs a `BrandDomain` row for
 `localhost`; run `next dev` with `AUTH_SECRET=...` and `SWAPP_DEV_SKIP_LOCK=1`; main's
 `api/proposal/[token]` vs `[engagementId]` breaks `next dev` (moved aside for the preview only).
+
+## 2026-12-12 — Isuzu tab: Maintenance, Repairs, Upgrades (Ummon)
+
+Tom: the vehicle feature covers only the vehicle we own; tab "Isuzu" (Tesla savings goes elsewhere).
+Migration `20261212210000_isuzu_vehicle`: `Vehicle` (brand-scoped, key `isuzu-rodeo`, mileage +
+mileageAt) and `VehicleItem` (kind maintenance|repair|upgrade, slug, status, summary, notes,
+intervalMonths/intervalMiles, lastDoneAt/lastDoneMiles). Rows are seeded on first page load by
+`ensureIsuzu` (src/lib/vehicle/data.ts; adds missing rows, never overwrites). Seed facts from All Thing
+entities/isuzu-rodeo.md; maintenance intervals are typical values marked "not yet checked against the
+owner's manual"; timing belt has none. `/isuzu` → Maintenance (most urgent first, Coming up box, odometer
+update; due = whichever of miles/date comes first; soon = 30 days or 500 mi). Repairs (trans, brakes,
+tires, lights, seatbelt) and Upgrades (wrap, aircon, privacy, storage): tables, each row → details page
+(status, summary, notes). Nav item Isuzu (Car icon), keyboard alias rodeo/truck/vehicle. Checks: tsc,
+eslint, vitest 3130 passed (6 new in src/lib/vehicle), local preview on swapp_live at 1280 and 412 px,
+save + overdue path exercised and reverted. Follow-ups: real intervals from the owner's manual; photos/
+documents and costs per repair are not built.
 
 ## Lessons and open follow-ups (Ummon, 2026-11-22 wrapup)
 

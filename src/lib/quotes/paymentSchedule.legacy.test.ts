@@ -36,6 +36,8 @@ describe("payment schedule legacy freeze (no cleanupPlan)", () => {
       onboardingFee: 560,
       recurringMonthlyTotal: 360,
       additionalOneTimeTotal: 65,
+      // Pre-2026-12-07 frozen terms: cleanup kept out of today's payment.
+      legacyCleanupNotDueToday: true,
     };
     expect(proposalPaymentSchedule(base)).toEqual({
       hasCleanup: true,

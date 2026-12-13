@@ -34,7 +34,7 @@ import uuid
 UTC = dt.timezone.utc
 LEASE_KEEPER_SECONDS = 25
 FOLDER_COUNT_SECONDS = 120
-_folder_counts = {"at": 0.0}
+_folder_counts = {"at": float("-inf")}  # monotonic() can be under 120 s on a fresh machine
 
 
 class ReviewBudgetReached(RuntimeError):

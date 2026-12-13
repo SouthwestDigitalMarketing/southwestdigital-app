@@ -11,5 +11,7 @@ export default async function SetListPage() {
   const row = await withBrandDataTransaction(dataContext, (tx) =>
     tx.musicSetList.findUnique({ where: { brandId: dataContext.brandId }, select: { songs: true } }),
   );
-  return <SetListClient songs={row ? parseSongs(row.songs) : null} />;
+  // The row can exist with no songs when a named set list was made first; that still means "not started".
+  const songs = row ? parseSongs(row.songs) : [];
+  return <SetListClient songs={songs.length ? songs : null} />;
 }

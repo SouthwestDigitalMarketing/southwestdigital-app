@@ -26,7 +26,7 @@ const snapshot = {
 };
 
 describe("spec 03 checkout complexity cleanup", () => {
-  it("adds the snapshot's per-month cleanup weight to the estimate only", () => {
+  it("adds the snapshot's per-month cleanup weight to the cleanup charged today", () => {
     const result = buildProposalCheckoutSummary(snapshot, {
       tier: "maintain",
       hasTwelveMonthAgreement: false,
@@ -37,9 +37,10 @@ describe("spec 03 checkout complexity cleanup", () => {
     expect(result.cleanupMonths).toBe(3);
     expect(result.cleanupTotal).toBe(900 + 195);
     expect(result.complexityCleanupAdd).toBe(195);
-    // The monthly rate and today's charge are untouched by the add.
+    // The monthly rate is untouched; today adds the whole cleanup, add
+    // included (Tom, 2026-12-07).
     expect(result.cleanupMonthlyRate).toBe(300);
-    expect(result.amountDueNow).toBe(560);
+    expect(result.amountDueNow).toBe(560 + 1095);
     expect(result.oneTimeTotal).toBe(560);
     expect(parseStoredProposalCheckout(JSON.parse(JSON.stringify(result)))).toEqual(result);
   });
@@ -72,6 +73,6 @@ describe("spec 03 checkout complexity cleanup", () => {
     });
     expect(result.cleanupTotal).toBe(900);
     expect(result.complexityCleanupAdd).toBeUndefined();
-    expect(result.amountDueNow).toBe(560);
+    expect(result.amountDueNow).toBe(560 + 900);
   });
 });

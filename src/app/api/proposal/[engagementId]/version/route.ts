@@ -13,9 +13,11 @@ import { getSchemaCapabilities } from "@/lib/database/schemaCapabilities";
  */
 export async function GET(
   _request: Request,
-  { params }: { params: Promise<{ token: string }> },
+  { params }: { params: Promise<{ engagementId: string }> },
 ) {
-  const { token } = await params;
+  // Next allows one slug name per path segment, and /api/proposal/[engagementId]
+  // already exists, so this segment carries the public token under that name.
+  const { engagementId: token } = await params;
   const requestHeaders = await headers();
   const hostname = requestHeaders.get("x-hostname");
   const found = await findPublishedPublicQuote({ hostname, token });

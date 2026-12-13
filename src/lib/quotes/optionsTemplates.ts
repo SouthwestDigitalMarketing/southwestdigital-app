@@ -34,6 +34,14 @@ export type OptionsTemplateAdditionalOption = {
   required?: boolean;
   realEstateSpecific?: boolean;
   role?: OptionsTemplateAdditionalOptionRole;
+  // Included-bonus value, struck anchor price and own-step copy
+  // (Tom, 2026-12-12). Kept here so saves do not drop them.
+  bonusValue?: number;
+  compareAtPrice?: number;
+  stepTitle?: string;
+  stepIntro?: string;
+  stepBullets?: string[];
+  stepNote?: string;
 };
 
 export type OptionsTemplateBonus = {
@@ -47,6 +55,15 @@ export type OptionsTemplateBonus = {
   defaultPackageIds?: OptionsTemplatePackageId[];
   addOnPrice?: number;
   addOnPackageIds?: OptionsTemplatePackageId[];
+  required?: boolean;
+  // Included-bonus value, struck anchor price and own-step copy
+  // (Tom, 2026-12-12). Kept here so saves do not drop them.
+  bonusValue?: number;
+  compareAtPrice?: number;
+  stepTitle?: string;
+  stepIntro?: string;
+  stepBullets?: string[];
+  stepNote?: string;
 };
 
 export type OptionsTemplateSnapshot = {
@@ -169,6 +186,27 @@ function sanitizePackageIds(value: unknown): OptionsTemplatePackageId[] {
   return [...new Set(value.filter(isPackageId))];
 }
 
+function sanitizeAddOnExtras(record: Record<string, unknown>) {
+  const money = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+  const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+  const stepTitle = text(record.stepTitle)?.trim();
+  return {
+    bonusValue: money(record.bonusValue),
+    compareAtPrice: money(record.compareAtPrice),
+    ...(stepTitle
+      ? {
+          stepTitle,
+          stepIntro: text(record.stepIntro) ?? "",
+          stepBullets: Array.isArray(record.stepBullets)
+            ? record.stepBullets.filter((line): line is string => typeof line === "string")
+            : [],
+          stepNote: text(record.stepNote) ?? "",
+        }
+      : {}),
+  };
+}
+
 function sanitizeAdditionalOption(raw: unknown): OptionsTemplateAdditionalOption | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
@@ -192,6 +230,7 @@ function sanitizeAdditionalOption(raw: unknown): OptionsTemplateAdditionalOption
     required: record.required === true ? true : undefined,
     realEstateSpecific: record.realEstateSpecific === true ? true : undefined,
     role: record.role === "desktop-migration" ? "desktop-migration" : undefined,
+    ...sanitizeAddOnExtras(record),
   };
 }
 
@@ -222,6 +261,8 @@ function sanitizeBonus(raw: unknown): OptionsTemplateBonus | null {
     addOnPackageIds: Array.isArray(record.addOnPackageIds)
       ? sanitizePackageIds(record.addOnPackageIds)
       : undefined,
+    required: record.required === true ? true : undefined,
+    ...sanitizeAddOnExtras(record),
   };
   const hasLegacyAuditClaim =
     bonus.id === "document-organization" &&
