@@ -1,5 +1,22 @@
 # SWapp handoff
 
+## 2026-12-13 — Run Sheet: one card, priority as row background (Ummon)
+
+Tom (2026-12-13): one card instead of a card per priority group; show priority with a background
+colour, since it takes no extra column or element.
+- Now is one card in `sheet.now` order (lone live agents, then Urgent, High, Normal, Low; oldest first
+  inside each). Row backgrounds (`priorityStyle.ts`): Urgent red-100, High orange-100, Normal white,
+  Low slate-100; agent rows white. A small key (four swatches) sits right of the "Now" heading.
+  Later this month uses the same backgrounds; the "Urgent ·" / "High ·" title prefix and the left
+  stripes are gone. Chips got a thin ring so they stay readable on tinted rows. `nowGroups` is still
+  computed (tests) but the page no longer draws per-group cards.
+- Dev server: `swapp-run-sheet-dev` (systemd user service on ripley, port 3031, local DB, worktree
+  `~/projects/worktrees/run-sheet`, Tom 2026-12-13 "give us a dev server for runsheet development");
+  open http://100.98.89.93:3031/run-sheet. The dev DB has demo priorities set (Comptroller letter
+  Urgent, unpaid invoices High, Purchase items Low).
+- Checks: typecheck clean; lint 0 errors; `npm test` 3139 passed / 5 skipped. Dev server at 412 and
+  1280 px: one card, tinted rows, no horizontal overflow.
+
 ## 2026-12-13 — Run Sheet: Sort mode, all four groups visible, colour stripes (Ummon)
 
 Tom (2026-12-13): the priority groups were not apparent (everything sat in Normal, empty groups were
