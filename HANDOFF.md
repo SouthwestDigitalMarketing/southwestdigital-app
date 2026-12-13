@@ -1,5 +1,21 @@
 # SWapp handoff
 
+## 2026-12-13 — Run Sheet priority groups (Ummon)
+
+Tom (2026-12-13): items go into priority groups, highest first; inside a group, oldest first.
+- Groups: Urgent, High, Normal, Low (`PRIORITIES` in `src/lib/run-sheet/build.ts`). Set per kind on
+  the item's details page (`PriorityPicker.tsx`, operator only), stored in `RunSheetKind.priority`
+  (migration `20261213170000_run_sheet_priority`; null = default). Defaults: Normal; pipe tasks in
+  the `big3` stage start Urgent.
+- "Oldest" is `RunItem.since`: the (oldest) due day, else the day the task was created (undated pipe
+  tasks). No date sorts last.
+- Now: live agents that match no item get their own band on top ("Agents at work"), then the
+  priority groups. State (overdue etc.) no longer orders rows; the glyph still shows it. Later this
+  month stays by day, highest priority first inside a day, with "Urgent ·" / "High ·" before titles.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3137 passed / 5 skipped (new ordering tests in
+  build.test.ts and kinds.test.ts). Dev server (local DB): set bank feeds Urgent -> own Urgent group
+  on top; Normal oldest first; back to default; 412 px no horizontal overflow.
+
 ## 2026-12-11 — Run Sheet step 1: an SOP on every row, and Trust (Ummon)
 
 Tom (2026-12-11): every item should show its SOP in SWapp; if he is confident the SOP gets the item

@@ -1,4 +1,4 @@
-import type { RunItem } from "./build";
+import { isPriority, type RunItem } from "./build";
 
 /**
  * Kinds of Run Sheet work and the SOP that covers each (Tom, 2026-12-11:
@@ -35,6 +35,7 @@ export type KindState = {
   trustedAt: Date | null;
   trustedBy: string | null;
   trustedSha: string | null;
+  priority: string | null;
 };
 
 export type SopIndex = Map<string, { title: string; sha: string }>;
@@ -60,7 +61,7 @@ export function sopPathFor(kind: string, state: KindState | undefined): string |
 }
 
 /**
- * Puts each row's SOP and trust on it. Trust only counts while the kind has an
+ * Puts each row's SOP, trust and Tom's priority (when he set one) on it. Trust only counts while the kind has an
  * SOP that exists: an agent with no instructions is not trusted to do anything.
  */
 export function linkKinds(items: RunItem[], kinds: Map<string, KindState>, sops: SopIndex): RunItem[] {
@@ -70,7 +71,8 @@ export function linkKinds(items: RunItem[], kinds: Map<string, KindState>, sops:
     const path = sopPathFor(item.kind, state);
     const found = path ? sops.get(path) : undefined;
     const sop = path && found ? { path, title: found.title } : null;
-    return { ...item, sop, trusted: trustOf(item.kind, state, sops) === "trusted" };
+    const priority = isPriority(state?.priority) ? state.priority : item.priority;
+    return { ...item, sop, trusted: trustOf(item.kind, state, sops) === "trusted", priority };
   });
 }
 

@@ -68,7 +68,7 @@ export async function loadSop(path: string) {
 
 export async function loadKinds(): Promise<Map<string, KindState>> {
   const rows = await prisma.runSheetKind.findMany({
-    select: { key: true, sopPath: true, trust: true, trustedAt: true, trustedBy: true, trustedSha: true },
+    select: { key: true, sopPath: true, trust: true, trustedAt: true, trustedBy: true, trustedSha: true, priority: true },
   });
   return new Map(rows.map((r) => [r.key, r]));
 }
@@ -88,4 +88,13 @@ export async function setKindTrust(key: string, trusted: { sha: string } | null,
     ? { trust: "trusted", trustedAt: new Date(), trustedBy: by, trustedSha: trusted.sha, updatedBy: by }
     : { trust: "manual", trustedAt: null, trustedBy: null, trustedSha: null, updatedBy: by };
   await prisma.runSheetKind.upsert({ where: { key }, create: { key, ...fields }, update: fields });
+}
+
+/** Tom's priority group for a kind; null puts it back to the default. */
+export async function setKindPriority(key: string, priority: string | null, by: string) {
+  await prisma.runSheetKind.upsert({
+    where: { key },
+    create: { key, priority, updatedBy: by },
+    update: { priority, updatedBy: by },
+  });
 }
