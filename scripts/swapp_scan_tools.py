@@ -1,9 +1,13 @@
 """Bounded stdio MCP bridge for source-review CLIs, shared by Codex and Claude."""
 import json
+import os
 from pathlib import Path
 import swapp_quo_intake
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 
 SALES = Path.home() / "projects/sales/bin"
 MAIL = Path.home() / ".local/share/swapp-mail/bin/mail"
@@ -11,10 +15,65 @@ VERBS = {
     "quo": ("status", "list", "help"),
     "sms": ("ls", "show", "status", "help"),
     "calls": ("ls", "show", "status", "help"),
-    "pipe": ("help", "all", "show", "today", "tasks", "task ls", "task show",
-             "task add", "task note", "task instructions"),
+    # Tasks live in SWapp's Run Sheet now that pipe is retired (Tom, 2026-12-13):
+    #   tasks ls [todo|waiting|blocked|archived]   tasks show <n>
+    #   tasks add <title> [--brand slug] [--due YYYY-MM-DD|today] [--instructions text]
+    #   tasks note <n> <text>   tasks instructions <n> <text>
+    "tasks": ("ls", "show", "add", "note", "instructions"),
     "mail": ("ls", "read", "search", "draft", "move", "folders"),
 }
+
+
+def _swapp_env():
+    """SWAPP_BASE_URL and SWAPP_PIPE_TOKEN from ~/.config/lochside-sales/env, the ripley token."""
+    env = {}
+    try:
+        for line in (Path.home() / ".config/lochside-sales/env").read_text().splitlines():
+            key, sep, value = line.strip().partition("=")
+            if sep and not key.startswith("#"):
+                env[key.strip()] = value.strip().strip("'\"")
+    except OSError:
+        pass
+    return os.environ.get("SWAPP_BASE_URL") or env.get("SWAPP_BASE_URL", ""), \
+        os.environ.get("SWAPP_PIPE_TOKEN") or env.get("SWAPP_PIPE_TOKEN", "")
+
+
+def _tasks_api(method, query=None, body=None):
+    base, token = _swapp_env()
+    url = base.rstrip("/") + "/api/run-sheet/tasks" + ("?" + urllib.parse.urlencode(query) if query else "")
+    req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.load(resp)
+
+
+def run_tasks(arguments):
+    """The Run Sheet's tasks, through SWapp's API (no shell, no pipe)."""
+    verb, rest = arguments[0], arguments[1:]
+    try:
+        if verb == "ls":
+            out = _tasks_api("GET", {"stage": rest[0]} if rest else None)
+        elif verb == "show":
+            out = _tasks_api("GET", {"number": rest[0]})
+        elif verb == "add":
+            title, opts, i = [], {}, 0
+            while i < len(rest):
+                if rest[i] in ("--brand", "--due", "--instructions") and i + 1 < len(rest):
+                    opts[rest[i][2:]] = rest[i + 1]
+                    i += 2
+                else:
+                    title.append(rest[i])
+                    i += 1
+            out = _tasks_api("POST", body={"op": "add", "title": " ".join(title), "brand": opts.get("brand", "personal"),
+                                           "due": opts.get("due"), "instructions": opts.get("instructions"),
+                                           "by": "SWapp scanner"})
+        else:  # note | instructions
+            out = _tasks_api("POST", body={"op": verb, "number": rest[0], "text": " ".join(rest[1:]),
+                                           "by": "SWapp scanner"})
+        return {"exit_code": 0, "stdout": json.dumps(out)[:60000], "stderr": ""}
+    except (urllib.error.HTTPError, urllib.error.URLError, IndexError) as err:
+        detail = err.read().decode()[:500] if isinstance(err, urllib.error.HTTPError) else str(err)
+        return {"exit_code": 1, "stdout": "", "stderr": detail[:1000]}
 
 
 def run_command(command, arguments):
@@ -22,6 +81,8 @@ def run_command(command, arguments):
         raise ValueError("Unknown command or invalid arguments")
     if not any(arguments[:len(verb.split())] == verb.split() for verb in VERBS[command]):
         raise ValueError("This operation is outside the source review permissions")
+    if command == "tasks":
+        return run_tasks(arguments)
     executable = MAIL if command == "mail" else SALES / command
     # Arguments are passed directly, never through a shell.
     result = subprocess.run([str(executable), *arguments], input="", capture_output=True,
