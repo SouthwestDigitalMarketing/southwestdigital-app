@@ -839,7 +839,8 @@ function SignupWaiverBar({ offer, fee, onHeight }: { offer: NonNullable<OfferPro
     };
   }, [onHeight]);
   const ends = offer.expiresAt ? new Date(offer.expiresAt) : null;
-  // The end day in Conroe time, whatever the server's own time zone, e.g. "Fri. Dec. 19, 2026".
+  // The end day in Conroe time, whatever the server's own time zone, e.g. "Sat. Dec. 19, 2026".
+  // The bar shows it without the year, which is obvious this close to the date (Tom, 2026-12-13).
   const endsLabel = ends
     ? (() => {
       const part = (type: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "numeric", day: "numeric", year: "numeric" })
@@ -859,7 +860,7 @@ function SignupWaiverBar({ offer, fee, onHeight }: { offer: NonNullable<OfferPro
         <strong className="font-bold text-[#b91c1c]">{offer.title || "Limited-time offer"}:</strong>{" "}
         {/* "Save $395 on onboarding" (Tom, 2026-12-13; a struck fee was tried first). */}
         {fee > 0 ? <>save <strong className="font-bold text-[#047857]">{Number.isInteger(fee) ? `$${fee.toLocaleString("en-US")}` : fmt(fee)}</strong> on onboarding</> : "onboarding fee waived"}
-        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#b91c1c]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
+        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel.replace(/, \d{4}$/, "")}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#b91c1c]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
       </span>
     </div>
   );
