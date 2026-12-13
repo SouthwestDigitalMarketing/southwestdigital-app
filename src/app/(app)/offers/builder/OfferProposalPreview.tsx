@@ -828,6 +828,8 @@ function OfferCountdownBanner({ discount, year }: { discount: CleanupDiscount; y
 
 // Sign-by-date onboarding waiver (Tom, 2026-12-13): a bar fixed to the top of the screen on every
 // step, with its name, the date, and a live countdown to the moment checkout stops waiving the fee.
+// It drops in after load (globals.css .proposal-waiver-bar). This replaces the Dec. 8 rule of no
+// limited-time banner above the packages: Tom wants this one on every step.
 // Reports its height so the page and scroll targets clear it.
 function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposalPreviewProps["catalogOffer"]>; onHeight: (height: number) => void }) {
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -855,7 +857,7 @@ function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposal
     })()
     : null;
   return (
-    <div ref={barRef} role="status" className="fixed inset-x-0 top-0 z-50 border-b border-amber-300 bg-amber-100 px-4 py-1.5 text-center text-sm text-amber-950 shadow-md sm:py-2 sm:text-base">
+    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 border-b border-amber-300 bg-amber-100 px-4 py-1.5 text-center text-sm text-amber-950 shadow-md sm:py-2 sm:text-base">
       {/* Phones get the short form so the bar stays two lines. */}
       <strong className="font-bold">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
       {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/, \d{4}$/, "")}</span> · <OfferCountdown endsOn="" endsAt={ends.toISOString()} /></> : null}
