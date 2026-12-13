@@ -1,5 +1,22 @@
 # SWapp handoff
 
+## 2026-12-13 — Isuzu items on the Run Sheet, broad lines only (Ummon)
+
+Tom (2026-12-13): the Isuzu details live in the Isuzu tab; the Run Sheet item is just broad, like
+"Replace Isuzu transmission".
+- `src/lib/run-sheet/load.ts` `isuzuRows`: reads each brand's `Vehicle` (key `isuzu-rodeo`) and its
+  `VehicleItem`s inside that brand's RLS context (`createBrandDataContext` with the viewer's user id,
+  so `loadRunSheet` now takes `actorUserId`). Read only; never calls `ensureIsuzu`.
+- Which items: open repairs (status not Done), upgrades Planned / In progress (not Idea),
+  maintenance due soon or overdue (`onRunSheet` in `src/lib/vehicle/isuzu.ts`). Titles from
+  `runSheetTitle` (named lines for the five seeded repairs, else "Isuzu repair: X" etc.).
+- Row: source `isuzu`, kind `isuzu:<kind>-<slug>` (priority/SOP/trust work like any kind), owner
+  Needs you, "Open" link = the Isuzu tab page. Maintenance due by miles only counts as due today.
+- Possible duplicate: pipe Front Desk task 27 "Rodeo transmission swap" also shows if still open.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3138 passed / 5 skipped (new isuzu.test.ts
+  case). Dev server: five Isuzu lines on the Run Sheet, the transmission one opens
+  `/isuzu/repairs/trans` from its details page.
+
 ## 2026-12-13 — Run Sheet priority groups (Ummon)
 
 Tom (2026-12-13): items go into priority groups, highest first; inside a group, oldest first.

@@ -17,6 +17,7 @@ const SOURCE_LABEL: Record<RunItem["source"], string> = {
   duty: "Operations duty",
   offer: "Offer",
   invoice: "Unpaid invoice",
+  isuzu: "Isuzu",
   agent: "Agent at work",
 };
 
@@ -30,8 +31,8 @@ const STATE_LABEL: Record<RunItem["state"], string> = {
 
 export default async function RunItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { brand, isPlatformOperator } = await requireStaffBrand();
-  const { item } = await loadRunItem({ brand, isPlatformOperator, id });
+  const { brand, isPlatformOperator, session } = await requireStaffBrand();
+  const { item } = await loadRunItem({ brand, isPlatformOperator, actorUserId: session.user.id, id });
   if (!item) notFound();
   const [kinds, sops] = await Promise.all([loadKinds(), loadSopIndex()]);
   const kindState = item.kind ? kinds.get(item.kind) : undefined;
@@ -66,7 +67,7 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
     rows.push([
       "Open",
       <Link key="open" href={item.sourceHref} className="text-sky-700 underline">
-        {item.source === "offer" ? "The offer" : "Operations"}
+        {item.source === "offer" ? "The offer" : item.source === "isuzu" ? "Details in the Isuzu tab" : "Operations"}
       </Link>,
     ]);
   }

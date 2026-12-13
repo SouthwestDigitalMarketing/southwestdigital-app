@@ -9,7 +9,7 @@
  * them into rows. Dates are firm-local (America/Chicago) "YYYY-MM-DD" keys.
  */
 
-export type RunSource = "task" | "duty" | "offer" | "invoice" | "agent";
+export type RunSource = "task" | "duty" | "offer" | "invoice" | "isuzu" | "agent";
 
 /** Priority groups, highest first (Tom, 2026-12-13). Within a group the oldest item comes first. */
 export const PRIORITIES = ["urgent", "high", "normal", "low"] as const;

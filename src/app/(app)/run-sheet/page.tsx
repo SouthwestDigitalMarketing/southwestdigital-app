@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 
 /** Run Sheet (Tom, 2026-12-10): everything to do this month on one scroll. */
 export default async function RunSheetPage() {
-  const { brand, isPlatformOperator } = await requireStaffBrand();
-  const sheet = await loadRunSheet({ brand, isPlatformOperator });
+  const { brand, isPlatformOperator, session } = await requireStaffBrand();
+  const sheet = await loadRunSheet({ brand, isPlatformOperator, actorUserId: session.user.id });
   const month = new Date(`${sheet.monthStart}T12:00:00Z`).toLocaleDateString("en-US", {
     timeZone: "UTC",
     month: "long",

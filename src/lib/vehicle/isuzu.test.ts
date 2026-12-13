@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byUrgency, intervalLabel, ISUZU_SEED, nextDue } from "./isuzu";
+import { byUrgency, intervalLabel, ISUZU_SEED, nextDue, onRunSheet, runSheetTitle } from "./isuzu";
 
 const today = new Date("2026-12-12T12:00:00Z");
 const item = (over: Partial<Parameters<typeof nextDue>[0]> = {}) => ({ intervalMonths: null, intervalMiles: null, lastDoneAt: null, lastDoneMiles: null, ...over });
@@ -42,5 +42,19 @@ describe("seed", () => {
     expect(intervalLabel({ intervalMonths: 6, intervalMiles: 5000 })).toBe("Every 5,000 mi or 6 months");
     expect(intervalLabel({ intervalMonths: 24, intervalMiles: null })).toBe("Every 2 years");
     expect(intervalLabel({ intervalMonths: null, intervalMiles: null })).toBe("Not set");
+  });
+});
+
+describe("Run Sheet lines", () => {
+  it("are broad and only cover real to-dos", () => {
+    expect(runSheetTitle({ kind: "repair", slug: "trans", title: "Transmission" })).toBe("Replace Isuzu transmission");
+    expect(runSheetTitle({ kind: "upgrade", slug: "wrap", title: "Wrap" })).toBe("Isuzu upgrade: Wrap");
+    expect(runSheetTitle({ kind: "maintenance", slug: "oil", title: "Oil and filter" })).toBe("Isuzu: Oil and filter due");
+    expect(onRunSheet({ kind: "repair", status: "Waiting" }, null)).toBe(true);
+    expect(onRunSheet({ kind: "repair", status: "Done" }, null)).toBe(false);
+    expect(onRunSheet({ kind: "upgrade", status: "Idea" }, null)).toBe(false);
+    expect(onRunSheet({ kind: "upgrade", status: "Planned" }, null)).toBe(true);
+    expect(onRunSheet({ kind: "maintenance", status: "" }, { state: "soon", date: null, miles: 158400 })).toBe(true);
+    expect(onRunSheet({ kind: "maintenance", status: "" }, { state: "unknown", date: null, miles: null })).toBe(false);
   });
 });
