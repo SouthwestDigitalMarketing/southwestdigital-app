@@ -69,6 +69,8 @@ export type UrgencyOfferDisplay = {
   details: string;
   ctaHint: string;
   kind: UrgencyKind | null;
+  /** The discount's own name, e.g. "Pre-holiday sign-up discount" (Tom, 2026-12-13). */
+  title: string;
 };
 
 function isKind(value: unknown): value is UrgencyKind {
@@ -198,6 +200,7 @@ export function getUrgencyOfferDisplay(
     details: "",
     ctaHint: "",
     kind: null,
+    title: "",
   };
   if (!config.enabled) return inactive;
 
@@ -220,5 +223,6 @@ export function getUrgencyOfferDisplay(
     details,
     ctaHint: `Includes this limited-time offer if you start by ${dateLabel}`,
     kind: config.kind,
+    title: config.title.trim(),
   };
 }

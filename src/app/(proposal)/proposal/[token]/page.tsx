@@ -282,8 +282,15 @@ export default async function PublicProposalPage({
   const primaryContactId = quoteContactSummaryFromSnapshot(snapshot).contactId;
   const quoteId = quote?.id ?? "";
   const [discounts, engagement] = await Promise.all([
+    // Suppressed offers (fresh duplicates) skip inherited promotions, but a discount staff
+    // assigned to this very offer still applies (Tom, 2026-12-13).
     suppressPromotions
-      ? Promise.resolve([])
+      ? (quoteId
+        ? prisma.brandDiscount.findMany({
+            where: { brandId: brand.id, active: true, offerAssignments: { some: { quoteId, brandId: brand.id } } },
+            orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          })
+        : Promise.resolve([]))
       : prisma.brandDiscount.findMany({
           where: {
             brandId: brand.id,

@@ -18,14 +18,14 @@ export async function resolveOnboardingWaiverForEngagement(engagementId: string)
   if (!quote) return false;
 
   const publishedSnapshot = quote.publishedSnapshotJson ?? quote.snapshotJson;
-  if (
+  // Suppressed offers (fresh duplicates) skip inherited promotions; only a discount
+  // assigned to this very offer still applies (Tom, 2026-12-13).
+  const suppressed = Boolean(
     publishedSnapshot &&
     typeof publishedSnapshot === "object" &&
     !Array.isArray(publishedSnapshot) &&
-    (publishedSnapshot.isFreshDuplicate === true || publishedSnapshot.suppressPromotions === true)
-  ) {
-    return false;
-  }
+    (publishedSnapshot.isFreshDuplicate === true || publishedSnapshot.suppressPromotions === true),
+  );
 
   const summary = quoteContactSummaryFromSnapshot(publishedSnapshot);
   const primaryContactId = summary.contactId;
@@ -34,11 +34,13 @@ export async function resolveOnboardingWaiverForEngagement(engagementId: string)
     where: {
       brandId: quote.brandId,
       active: true,
-      OR: [
-        { contactId: null },
-        ...(primaryContactId ? [{ contactId: primaryContactId }] : []),
-        { offerAssignments: { some: { quoteId: quote.id, brandId: quote.brandId } } },
-      ],
+      OR: suppressed
+        ? [{ offerAssignments: { some: { quoteId: quote.id, brandId: quote.brandId } } }]
+        : [
+            { contactId: null },
+            ...(primaryContactId ? [{ contactId: primaryContactId }] : []),
+            { offerAssignments: { some: { quoteId: quote.id, brandId: quote.brandId } } },
+          ],
     },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });

@@ -49,7 +49,7 @@ export function splitCatchUpLabel(label: string): { name: string; period: string
 
 export default function ProposalPaymentPlan({
   cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal,
-  additionalOneTimeTotal, requiredOneTime = [], bonusItems = [], compareItems = [], selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
+  additionalOneTimeTotal, requiredOneTime = [], bonusItems = [], compareItems = [], onboardingWaiverLabel = null, selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
   cleanupPlan = null, cleanupInstallments, brandName = "us", complexityCleanupAdd = 0, cleanupIsEstimate = false,
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
@@ -78,6 +78,8 @@ export default function ProposalPaymentPlan({
   bonusItems?: Array<{ name: string; value: number; monthly: boolean }>;
   /** Picked monthly add-ons with a compare-at price (e.g. D&M): listed on their own line, struck price then the real one. Already in recurringMonthlyTotal. */
   compareItems?: Array<{ name: string; value: number; price: number }>;
+  /** Why onboarding is $0.00, e.g. "Pre-holiday sign-up discount"; shown beside the row name. */
+  onboardingWaiverLabel?: string | null;
   /** Required one-time services (e.g. a platform migration), listed by name instead of as a selected add-on. Already included in additionalOneTimeTotal. */
   requiredOneTime?: Array<{ name: string; price: number }>;
   /**
@@ -329,8 +331,8 @@ export default function ProposalPaymentPlan({
           ) : (
             // Plain row like the others: red struck fee, then $0.00 (Tom, 2026-12-13; was "Waived").
             <div className="flex justify-between gap-3">
-              <dt>Onboarding</dt>
-              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}<span className="font-semibold text-emerald-700">{fmt(0)}</span></dd>
+              <dt>Onboarding{onboardingWaiverLabel ? <span className="block text-sm font-semibold text-emerald-700">{onboardingWaiverLabel}</span> : null}</dt>
+              <dd className="shrink-0 text-right">{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}<span className="font-semibold text-emerald-700">{fmt(0)}</span></dd>
             </div>
           )}
           {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(card(`required:${row.name}`, row.price))}</dd></div>)}

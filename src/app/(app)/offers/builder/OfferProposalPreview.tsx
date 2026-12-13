@@ -826,9 +826,33 @@ function OfferCountdownBanner({ discount, year }: { discount: CleanupDiscount; y
   );
 }
 
+// Sign-by-date onboarding waiver (Tom, 2026-12-13): its name, the date, and a live countdown to the
+// moment it ends, which is when checkout stops waiving the fee.
+function SignupWaiverBanner({ offer }: { offer: NonNullable<OfferProposalPreviewProps["catalogOffer"]> }) {
+  const ends = offer.expiresAt ? new Date(offer.expiresAt) : null;
+  // The end day in Conroe time, whatever the server's own time zone, e.g. "Fri. Dec. 19, 2026".
+  const endsLabel = ends
+    ? (() => {
+      const part = (type: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "numeric", day: "numeric", year: "numeric" })
+        .formatToParts(ends).find((item) => item.type === type)?.value ?? "";
+      const month = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][Number(part("month")) - 1];
+      const weekday = { Sun: "Sun.", Mon: "Mon.", Tue: "Tue.", Wed: "Wed.", Thu: "Thu.", Fri: "Fri.", Sat: "Sat." }[part("weekday")] ?? part("weekday");
+      return `${weekday} ${month} ${part("day")}, ${part("year")}`;
+    })()
+    : null;
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-100 px-5 py-[clamp(0.5rem,1.4vh,0.75rem)] text-center text-amber-900">
+      <p className="text-lg font-bold">{offer.title || "Limited-time offer"}: onboarding fee waived</p>
+      {endsLabel && ends ? (
+        <p className="mt-0.5 text-base">Sign and pay by {endsLabel} · <OfferCountdown endsOn="" endsAt={ends.toISOString()} /></p>
+      ) : null}
+    </div>
+  );
+}
+
 // Live countdown to the end of the offer day, Conroe time (Tom, 2026-12-08).
 // Renders nothing until mounted, so server and client markup match.
-function OfferCountdown({ endsOn }: { endsOn: string }) {
+function OfferCountdown({ endsOn, endsAt }: { endsOn: string; endsAt?: string }) {
   const [now, setNow] = useState<number | undefined>(undefined);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -841,7 +865,7 @@ function OfferCountdown({ endsOn }: { endsOn: string }) {
   }, []);
   if (now === undefined) return <span aria-hidden="true">&nbsp;</span>;
   // End of the offer day in Central time (UTC-6 in December).
-  const left = Math.max(0, new Date(`${endsOn}T23:59:59-06:00`).getTime() - now);
+  const left = Math.max(0, new Date(endsAt ?? `${endsOn}T23:59:59-06:00`).getTime() - now);
   if (left === 0) return <strong className="font-bold">this offer has ended</strong>;
   const seconds = Math.floor(left / 1000);
   const parts = [
@@ -1214,6 +1238,7 @@ function HydratedOfferProposalPreview({
 
 function OfferProposalPreviewView({
   live = false,
+  catalogOffer = null,
   embedded = false,
   assessment,
   contactInfo,
@@ -2111,9 +2136,13 @@ function OfferProposalPreviewView({
       },
     ]),
   ) as Record<OptionId, Record<string, boolean>>;
+  // A sign-by-date onboarding waiver from the discounts list (e.g. "Pre-holiday sign-up discount"),
+  // active until its date (Tom, 2026-12-13). Checkout applies the same waiver in the select route.
+  const deadlineWaiver = catalogOffer?.active && catalogOffer.kind === "onboarding-waiver" ? catalogOffer : null;
+  const deadlineWaiverLabel = deadlineWaiver ? deadlineWaiver.title || "Limited-time offer" : null;
   // A chosen add-on marked waivesOnboardingFee (the Desktop migration) waives onboarding (Tom, 2026-12-13).
   const feeAssessmentFor = (packageId: OptionId) =>
-    additionalOptionRowsFor(packageId).some((row) => row.waivesOnboardingFee && additionalOptionSelections[packageId][row.id])
+    deadlineWaiver || additionalOptionRowsFor(packageId).some((row) => row.waivesOnboardingFee && additionalOptionSelections[packageId][row.id])
       ? { ...assessment, waiveOnboardingFee: true }
       : assessment;
   // Lines with an amount for the totals (Tom, 2026-12-13): included bonuses, and picked monthly add-ons with a compare-at price.
@@ -2427,6 +2456,7 @@ function OfferProposalPreviewView({
       payChoice={payChoice}
       selectedOneTimeItems={paymentSummaryAddOns}
       bonusItems={bonusItemsFor(selectedOptionId)}
+      onboardingWaiverLabel={deadlineWaiverLabel}
       compareItems={compareItemsFor(selectedOptionId)}
       cleanupMonths={checkoutSummary?.cleanupMonths ?? selectedCleanupMonths}
       cleanupMonthlyRate={checkoutSummary?.cleanupMonthlyRate ?? options.maintain.monthlyPrice}
@@ -3063,7 +3093,7 @@ function OfferProposalPreviewView({
                         <div className="mt-3">
                           <ProposalPaymentPlan bankDiscount totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
-                            bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)}
+                            bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)} onboardingWaiverLabel={deadlineWaiverLabel}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
                             annual={hasTwelveMonthAgreement} amountDueNow={isTestProposal ? 1 : undefined}
@@ -3478,9 +3508,10 @@ function OfferProposalPreviewView({
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
+                              {deadlineWaiver ? <div className="mb-[clamp(0.5rem,1.6vh,1rem)]"><SignupWaiverBanner offer={deadlineWaiver} /></div> : null}
                               <ProposalPaymentPlan bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
-                            bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)}
+                            bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)} onboardingWaiverLabel={deadlineWaiverLabel}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
                             annual={hasTwelveMonthAgreement} amountDueNow={isTestProposal ? 1 : undefined}
@@ -3643,6 +3674,7 @@ function OfferProposalPreviewView({
                   </div>
                   <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
                   {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
+                  {deadlineWaiver ? <SignupWaiverBanner offer={deadlineWaiver} /> : null}
                   {/* No price summary here: the pricing step and the payment screen show it (Tom, 2026-12-10). */}
                   <div>
                     <h3 className="text-lg font-bold text-slate-900">{agreementTitle}</h3>
