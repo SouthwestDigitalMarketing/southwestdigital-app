@@ -9,6 +9,10 @@ pipelines move into SWapp too ("we don't need terminal commands for that stuff a
   `completed` tag + closedAt, as `pipe task complete` did), Waiting on someone / Back to to-do, Add
   note. `src/lib/run-sheet/tasks.ts`, `AddTask.tsx`, `TaskControls.tsx`, actions in
   `src/app/(app)/run-sheet/actions.ts` (platform operator only). Detail label now just "Task".
+- **Task API for scripts and agents** (replaces `pipe task`): `/api/run-sheet/tasks` on the pipe
+  token. GET `?stage=&q=&number=`; POST `{op:"add", title, brand, due ("today" ok), instructions,
+  owner | agent, tags, by}` returns `{number}`; `{op:"note"|"instructions", number, text}`,
+  `{op:"move", number, stage:"todo"|"waiting"}`, `{op:"done", number}`. Tested on dev (#30).
 - **Still on pipe (next steps):** voicemail-intake timer (`pipe contact`/`task add`), bookbot
   onboarding-watch (`pipe next/note/contact untag`), the SWapp scanner MCP tool (`pipe task …`),
   `/lead-invite`, ~15 All Thing SOPs, agent guidance and machine-setup. Deal notes pipe writes stay
