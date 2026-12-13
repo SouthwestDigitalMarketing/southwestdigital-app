@@ -1,16 +1,25 @@
 # SWapp handoff
 
-## 2026-12-13 — Run Sheet: prismatic shimmer instead of spinners (Ummon)
+## 2026-12-13 — Run Sheet: Claude star on working rows, Later in one card (Ummon)
 
-Tom (2026-12-13): instead of a spinner, a Codex-style colour effect: the item changes colours,
-"prismatic ... cyberpunk-ish". A row an agent is working on now shows its title in a moving
-cyan / violet / pink / amber gradient (`.run-working` in `src/app/globals.css`: gradient clipped to
-the text, background-position sweep every 2.4 s; static gradient under prefers-reduced-motion). The
-glyph column shows the item's state again; a blocked agent shows an amber "?". The details page
-shimmers the Agent line. `AgentSpinner.tsx` is deleted; the agent kind is in the title tooltip.
-Live agents still come only from a ripley-run server (the dev server shows them; production does not).
-Checks: typecheck clean; lint 0 errors; `npm test` passed. Dev server: `.run-working` on the working
-row, animation running (background-position 24% -> 75% over 1.2 s).
+- **Working rows:** Tom tried a gradient sweep (shipped in #484), then blinking text colours, then
+  random per-row blinking, and liked none: "using the 'claude' animation in front of the title" won.
+  `ClaudeStar.tsx`: Claude Code's star frames (· ✢ ✶ ✻ ✽, orange #d97757) in the glyph column for any
+  row an agent is working on, whatever the agent kind; each star starts at a random frame so rows do
+  not tick together; still under reduced motion. No ✳ frame: some systems draw it as a green emoji
+  even with U+FE0E. The `.run-working` gradient CSS is gone. Blocked agent: amber "?".
+- **Later this month:** one card (Tom: no card per day), a slim grey date line starts each day and
+  carries its marks ("Wed 12/23 · Reminder Day").
+- **Dev preview:** `/run-sheet?preview=shimmer` puts the working star on the first three Now rows,
+  only when `NODE_ENV=development`.
+- **Dev server data:** `swapp-run-sheet-dev` now uses its own database `swapp_runsheet` (restored from
+  `~/.local/share/swapp-live/prod.dump`, the production copy from 2026-12-13 11:40), set in the
+  worktree's `.env.development.local`. It used to share `swapp_live`, which Sol's
+  `swapp-dev-reset-bbq` / `-ari` drop and reload, wiping Run Sheet priorities. Refresh it with
+  `swapp-live refresh` and then the same pg_restore into `swapp_runsheet` (see `~/.local/bin/swapp-live`).
+  Demo priorities set there: Comptroller letter Urgent, unpaid invoices High, Purchase items Low.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3140 passed / 5 skipped. Dev server at 412 px:
+  two cards (Now, Later), row colours on, stars on different frames, no horizontal overflow.
 
 ## 2026-12-13 — Run Sheet: one card, priority as row background (Ummon)
 
