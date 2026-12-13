@@ -1,10 +1,9 @@
 import Link from "next/link";
-import type { RunItem, RunState } from "@/lib/run-sheet/build";
-import { AgentSpinner } from "./AgentSpinner";
+import { AGENT_LABEL, type RunItem, type RunState } from "@/lib/run-sheet/build";
 import { PRIORITY_STYLE } from "./priorityStyle";
 import { SortButtons } from "./SortButtons";
 
-/** Static glyphs for rows no agent is on. Monospace, so they line up with the spinners. */
+/** Static glyphs for rows no agent is on. Monospace, so they line up. */
 const GLYPH: Record<RunState, { char: string; className: string; label: string }> = {
   blocked: { char: "?", className: "text-amber-600", label: "Waiting for you" },
   overdue: { char: "!", className: "text-red-600", label: "Overdue" },
@@ -19,6 +18,7 @@ const GLYPH: Record<RunState, { char: string; className: string; label: string }
  */
 export function RunRow({ item, today, sorting = false }: { item: RunItem; today: string; sorting?: boolean }) {
   const glyph = GLYPH[item.state];
+  const working = item.agent?.status === "working" ? item.agent : null;
   const background = item.kind ? PRIORITY_STYLE[item.priority].row : "bg-white";
   return (
     <li className={`flex min-w-0 items-center ${background}`}>
@@ -26,8 +26,15 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
         href={item.href}
         className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm hover:bg-black/[0.04] focus-visible:bg-black/[0.04] focus-visible:outline-none"
       >
-        {item.agent ? (
-          <AgentSpinner agent={item.agent} />
+        {item.agent?.status === "blocked" ? (
+          <span
+            role="img"
+            aria-label="Agent waiting for your answer"
+            title={`${AGENT_LABEL[item.agent.kind]} · ${item.agent.name} · waiting for you`}
+            className="inline-flex w-4 shrink-0 justify-center font-mono text-sm leading-none text-amber-600"
+          >
+            ?
+          </span>
         ) : (
           <span
             role="img"
@@ -39,7 +46,17 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
           </span>
         )}
         <span className="min-w-0 flex-1 truncate">
-          <span className="text-slate-900">{item.title}</span>
+          {working ? (
+            // An agent is on it: the title shimmers through the colours (Tom, 2026-12-13).
+            <span
+              className="run-working font-medium"
+              title={`${AGENT_LABEL[working.kind]} · ${working.name} · working`}
+            >
+              {item.title}
+            </span>
+          ) : (
+            <span className="text-slate-900">{item.title}</span>
+          )}
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>
         {!sorting && item.kind ? (

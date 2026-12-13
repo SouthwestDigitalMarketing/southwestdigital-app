@@ -144,7 +144,7 @@ describe("arrange", () => {
 });
 
 describe("agentKind", () => {
-  it("maps CLI names to spinner families", () => {
+  it("maps CLI names to agent kinds", () => {
     expect(agentKind("claude")).toBe("claude");
     expect(agentKind("codex")).toBe("codex");
     expect(agentKind("gpt-5.6-sol")).toBe("codex");
