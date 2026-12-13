@@ -254,6 +254,18 @@ export default function ProposalPaymentPlan({
   const discountFactor = annual && annualSavingsPercent > 0 && annualSavingsPercent < 100 ? 1 - annualSavingsPercent / 100 : 1;
   const grossMonthly = Math.round(recurringMonthlyTotal / discountFactor * 100) / 100;
   const grossRecurringDueNow = Math.round(grossMonthly * schedule.prepaidMonths * 100) / 100;
+  // Which month(s) today's service charge covers, e.g. " (Jan. '27)" (Tom, 2026-12-13).
+  const servicePeriodLabel = (() => {
+    if (!displayStartMonth) return "";
+    const [year, month] = displayStartMonth.split("-").map(Number);
+    const short = (offset: number) => {
+      const d = new Date(Date.UTC(year, month - 1 + offset, 1));
+      const name = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][d.getUTCMonth()];
+      return `${name} '${String(d.getUTCFullYear()).slice(2)}`;
+    };
+    const months = annual ? schedule.prepaidMonths : 1;
+    return months > 1 ? ` (${short(0)} to ${short(months - 1)})` : ` (${short(0)})`;
+  })();
   // When the ongoing monthly charge begins: the month after whatever today's payment covers.
   const ongoingBeginsLabel = (() => {
     if (!displayStartMonth) return null;
@@ -346,7 +358,7 @@ export default function ProposalPaymentPlan({
           {itemizeSelected
             ? (selectedOneTimeItems ?? []).map((item) => <div key={item.name} className="flex justify-between gap-3"><dt>{item.name}</dt><dd>{fmt(card(`addon:${item.name}`, item.price))}</dd></div>)
             : selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(card("addons", selectedOneTimeTotal))}</dd></div> : null}
-          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(card("service", serviceRowAmount))}</dd></div> : null}
+          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service${servicePeriodLabel}` : `First month of service${servicePeriodLabel}`}</dt><dd>{fmt(card("service", serviceRowAmount))}</dd></div> : null}
           {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
           {totalBand && bankSavings > 0 ? (
