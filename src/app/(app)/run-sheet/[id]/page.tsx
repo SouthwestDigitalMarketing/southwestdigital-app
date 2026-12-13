@@ -6,7 +6,7 @@ import { AGENT_LABEL, PRIORITY_LABEL, isPriority, type RunItem } from "@/lib/run
 import { shortSopTitle, sopPathFor, trustOf } from "@/lib/run-sheet/kinds";
 import { loadKinds, loadSop, loadSopIndex } from "@/lib/run-sheet/sops";
 import { PriorityPicker } from "../PriorityPicker";
-import { WorkingText } from "../WorkingText";
+import { ClaudeStar } from "../ClaudeStar";
 import { SopControls } from "../SopControls";
 import { SopText } from "../SopText";
 
@@ -56,15 +56,10 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
   if (item.agent) {
     rows.push([
       "Agent",
-      item.agent.status === "working" ? (
-        <WorkingText key="agent" className="font-medium">
-          {AGENT_LABEL[item.agent.kind]} · {item.agent.name} · working · pane {item.agent.paneId}
-        </WorkingText>
-      ) : (
-        <span key="agent">
-          {AGENT_LABEL[item.agent.kind]} · {item.agent.name} · {item.agent.status} · pane {item.agent.paneId}
-        </span>
-      ),
+      <span key="agent" className="inline-flex items-center gap-2">
+        {item.agent.status === "working" ? <ClaudeStar label="Working" /> : null}
+        {AGENT_LABEL[item.agent.kind]} · {item.agent.name} · {item.agent.status} · pane {item.agent.paneId}
+      </span>,
     ]);
   }
 

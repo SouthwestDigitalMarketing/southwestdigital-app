@@ -2,7 +2,7 @@
  * Run Sheet (Tom, 2026-12-10): one scrolling list of everything to do this
  * month. "Now" holds what is due, overdue, undated or being worked on; "Later
  * this month" holds the rest, grouped by day. Every row says whether an agent
- * does it (Auto) or it waits on Tom (Needs you), and its title shimmers when
+ * does it (Auto) or it waits on Tom (Needs you), and shows Claude's working star when
  * a working agent maps to it.
  *
  * Pure: the loaders (load.ts, agents.ts) gather the sources; this file turns

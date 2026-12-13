@@ -19,7 +19,7 @@ export default async function RunSheetPage({
   const params = await searchParams;
   const sorting = isPlatformOperator && params.sort === "1";
   const loaded = await loadRunSheet({ brand, isPlatformOperator, actorUserId: session.user.id });
-  // Dev server only: ?preview=shimmer shows the working shimmer on the first three Now rows, so the
+  // Dev server only: ?preview=shimmer shows the working star on the first three Now rows, so the
   // look can be seen when no agent happens to be working (Tom, 2026-12-13). Never in production.
   const previewShimmer = process.env.NODE_ENV === "development" && params.preview === "shimmer";
   const sheet = previewShimmer ? withShimmerPreview(loaded) : loaded;
