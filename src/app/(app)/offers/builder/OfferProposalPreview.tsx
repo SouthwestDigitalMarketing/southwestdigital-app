@@ -858,8 +858,8 @@ function SignupWaiverBar({ offer, fee, onHeight }: { offer: NonNullable<OfferPro
       {/* Phones get the short form so the bar stays two lines. */}
       <span>
         <strong className="font-bold text-[#b91c1c]">{offer.title || "Limited-time offer"}:</strong>{" "}
-        {/* "Save $395 on onboarding" (Tom, 2026-12-13; a struck fee was tried first). */}
-        {fee > 0 ? <>save <strong className="font-bold text-[#047857]">{Number.isInteger(fee) ? `$${fee.toLocaleString("en-US")}` : fmt(fee)}</strong> on onboarding</> : "onboarding fee waived"}
+        {/* "Save $395" as a green pill, then "on onboarding" (Tom, 2026-12-13; a struck fee was tried first). */}
+        {fee > 0 ? <><strong className="mx-0.5 inline-block whitespace-nowrap rounded-full bg-[#047857] px-2.5 py-0.5 text-sm font-extrabold text-white shadow-sm sm:text-base">Save {Number.isInteger(fee) ? `$${fee.toLocaleString("en-US")}` : fmt(fee)}</strong> on onboarding</> : "onboarding fee waived"}
         {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel.replace(/, \d{4}$/, "")}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#b91c1c]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
       </span>
     </div>
