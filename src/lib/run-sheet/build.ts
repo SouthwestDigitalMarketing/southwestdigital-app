@@ -218,7 +218,8 @@ export function arrange(input: {
   const nowGroups: RunSheet["nowGroups"] = [
     { key: "agents" as const, items: agents },
     ...PRIORITIES.map((key) => ({ key, items: rest.filter((i) => i.priority === key) })),
-  ].filter((group) => group.items.length > 0);
+    // Every priority group shows, even empty, so the order is plain (Tom, 2026-12-13).
+  ].filter((group) => group.key !== "agents" || group.items.length > 0);
   now.splice(0, now.length, ...agents, ...rest);
   const markDays = input.marks.filter((m) => m.date > today && m.date <= monthEnd);
   const days = new Set([...laterByDay.keys(), ...markDays.map((m) => m.date)]);

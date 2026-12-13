@@ -119,6 +119,16 @@ describe("arrange", () => {
     expect(sheet.now.map((i) => i.id)).toEqual(["agent-x", "u", "h", "n-old", "n-new", "n-undated", "l"]);
   });
 
+  it("always shows the four priority groups, but the agents band only when there are agents", () => {
+    const sheet = arrange({ today: "2026-12-13", marks: [], agentsVisible: true, items: [item({ id: "n" })] });
+    expect(sheet.nowGroups.map((g) => [g.key, g.items.length])).toEqual([
+      ["urgent", 0],
+      ["high", 0],
+      ["normal", 1],
+      ["low", 0],
+    ]);
+  });
+
   it("orders a later day by priority", () => {
     const sheet = arrange({
       today: "2026-12-13",
