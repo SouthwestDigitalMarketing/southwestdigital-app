@@ -850,28 +850,47 @@ function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposal
     })()
     : null;
   return (
-    // Holiday styling, kept quiet (Tom, 2026-12-13): muted red bar, small type, a Christmas tree before the text.
-    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 border-b border-[#7f1d1d] bg-[#9b2c2c] px-4 py-1.5 text-center text-xs text-white shadow-md sm:text-sm">
-      <ChristmasTree className="h-5 w-5 shrink-0" />
+    // Holiday styling, kept quiet (Tom, 2026-12-13): white bar, red bottom border, red snowflakes
+    // drifting behind small type, a Christmas tree before the text.
+    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 overflow-hidden border-b-2 border-[#b91c1c] bg-white px-4 py-1.5 text-center text-xs text-[#1e293b] shadow-md sm:text-sm">
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0">
+        {SNOWFLAKES.map((flake, index) => (
+          <svg key={index} viewBox="0 0 24 24" className="proposal-snowflake absolute top-0" style={{ left: `${flake.left}%`, width: flake.size, height: flake.size, animationDuration: `${flake.duration}s`, animationDelay: `${flake.delay}s` }}>
+            <path d="M12 2v20M4 6.5l16 11M20 6.5l-16 11M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" fill="none" stroke="#dc2626" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        ))}
+      </span>
+      <ChristmasTree className="relative h-5 w-5 shrink-0" />
       {/* Phones get the short form so the bar stays two lines. */}
-      <span>
-        <strong className="font-bold text-[#fde68a]">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
-        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#fde68a]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
+      <span className="relative">
+        <strong className="font-bold text-[#b91c1c]">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
+        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#b91c1c]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
       </span>
     </div>
   );
 }
 
+// Fixed snowflake spots, sizes and timings (not random, so server and browser markup match).
+const SNOWFLAKES = [
+  { left: 3, size: 9, duration: 7, delay: -1 }, { left: 9, size: 7, duration: 9, delay: -5 },
+  { left: 16, size: 10, duration: 8, delay: -3 }, { left: 23, size: 6, duration: 10, delay: -7 },
+  { left: 31, size: 8, duration: 7.5, delay: -2 }, { left: 38, size: 7, duration: 9.5, delay: -6 },
+  { left: 46, size: 9, duration: 8.5, delay: -4 }, { left: 54, size: 6, duration: 10.5, delay: -8 },
+  { left: 61, size: 10, duration: 7, delay: -0.5 }, { left: 68, size: 7, duration: 9, delay: -4.5 },
+  { left: 75, size: 8, duration: 8, delay: -2.5 }, { left: 82, size: 6, duration: 10, delay: -6.5 },
+  { left: 89, size: 9, duration: 7.5, delay: -3.5 }, { left: 95, size: 7, duration: 9.5, delay: -1.5 },
+];
+
 // A small Christmas tree for the discount bar (drawn here, no artwork from elsewhere).
 function ChristmasTree({ className }: { className?: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
-      <path d="M12 2.5 13 4.6 15.3 4.9 13.6 6.4 14.1 8.7 12 7.5 9.9 8.7 10.4 6.4 8.7 4.9 11 4.6Z" fill="#fde68a" />
+      <path d="M12 2.5 13 4.6 15.3 4.9 13.6 6.4 14.1 8.7 12 7.5 9.9 8.7 10.4 6.4 8.7 4.9 11 4.6Z" fill="#eab308" />
       <path d="M12 7 7 13h2.5L6 18h12l-3.5-5H17Z" fill="#4ade80" stroke="#14532d" strokeWidth="0.8" strokeLinejoin="round" />
       <rect x="10.5" y="18" width="3" height="3.5" rx="0.6" fill="#a16207" />
-      <circle cx="10" cy="15" r="0.9" fill="#fde68a" />
-      <circle cx="14" cy="13.8" r="0.9" fill="#fff" />
-      <circle cx="12.5" cy="16.6" r="0.9" fill="#fde68a" />
+      <circle cx="10" cy="15" r="0.9" fill="#dc2626" />
+      <circle cx="14" cy="13.8" r="0.9" fill="#eab308" />
+      <circle cx="12.5" cy="16.6" r="0.9" fill="#dc2626" />
     </svg>
   );
 }
