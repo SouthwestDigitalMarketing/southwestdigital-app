@@ -879,6 +879,13 @@ const SNOWFLAKES = [
   { left: 61, size: 10, duration: 7, delay: -0.5 }, { left: 68, size: 7, duration: 9, delay: -4.5 },
   { left: 75, size: 8, duration: 8, delay: -2.5 }, { left: 82, size: 6, duration: 10, delay: -6.5 },
   { left: 89, size: 9, duration: 7.5, delay: -3.5 }, { left: 95, size: 7, duration: 9.5, delay: -1.5 },
+  { left: 6, size: 11, duration: 6.5, delay: -4 }, { left: 13, size: 8, duration: 8, delay: -0.5 },
+  { left: 20, size: 7, duration: 6, delay: -2 }, { left: 27, size: 11, duration: 9, delay: -3 },
+  { left: 35, size: 8, duration: 6.5, delay: -5.5 }, { left: 42, size: 10, duration: 8, delay: -1 },
+  { left: 50, size: 7, duration: 7, delay: -3 }, { left: 58, size: 11, duration: 6, delay: -4.5 },
+  { left: 65, size: 8, duration: 8.5, delay: -2 }, { left: 72, size: 10, duration: 6.5, delay: -5 },
+  { left: 79, size: 7, duration: 7.5, delay: -0.8 }, { left: 86, size: 11, duration: 8, delay: -6 },
+  { left: 92, size: 8, duration: 6, delay: -2.8 }, { left: 98, size: 10, duration: 7, delay: -4.2 },
 ];
 
 // A small Christmas tree for the discount bar (drawn here, no artwork from elsewhere).
