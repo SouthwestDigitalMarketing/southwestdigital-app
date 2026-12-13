@@ -852,7 +852,7 @@ function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposal
   return (
     // Holiday styling, kept quiet (Tom, 2026-12-13): white bar, red bottom border, red snowflakes
     // drifting behind small type, a Christmas tree before the text.
-    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 overflow-hidden border-b-2 border-[#b91c1c] bg-white px-4 py-1.5 text-center text-xs text-[#1e293b] shadow-md sm:text-sm">
+    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 overflow-hidden border-b-2 border-[#b91c1c] bg-[#ffffff]! px-4 py-1.5 text-center text-xs text-[#1e293b] shadow-md sm:text-sm">
       <span aria-hidden="true" className="pointer-events-none absolute inset-0">
         {SNOWFLAKES.map((flake, index) => (
           <svg key={index} viewBox="0 0 24 24" className="proposal-snowflake absolute top-0" style={{ left: `${flake.left}%`, width: flake.size, height: flake.size, animationDuration: `${flake.duration}s`, animationDelay: `${flake.delay}s` }}>
