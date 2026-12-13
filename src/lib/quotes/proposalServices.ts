@@ -94,6 +94,12 @@ export type ProposalServiceAddOn = {
   stepIntro?: string;
   stepBullets?: string[];
   stepNote?: string;
+  // Two choices instead of yes / no: the yes choice's name, and the no choice's name and bullets (Tom, 2026-12-13).
+  stepYesLabel?: string;
+  stepNoLabel?: string;
+  stepNoBullets?: string[];
+  // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
+  waivesOnboardingFee?: boolean;
 };
 
 export function proposalIncludedServices(assessmentValue: unknown, tier: ServiceTier) {
@@ -168,7 +174,13 @@ export function proposalServiceAddOns(
         ...(typeof item.stepIntro === "string" && item.stepIntro.trim() ? { stepIntro: item.stepIntro.trim() } : {}),
         stepBullets: Array.isArray(item.stepBullets) ? item.stepBullets.filter((line): line is string => typeof line === "string" && line.trim() !== "") : [],
         ...(typeof item.stepNote === "string" && item.stepNote.trim() ? { stepNote: item.stepNote.trim() } : {}),
+        ...(typeof item.stepNoLabel === "string" && item.stepNoLabel.trim() ? {
+          stepNoLabel: item.stepNoLabel.trim(),
+          ...(typeof item.stepYesLabel === "string" && item.stepYesLabel.trim() ? { stepYesLabel: item.stepYesLabel.trim() } : {}),
+          stepNoBullets: Array.isArray(item.stepNoBullets) ? item.stepNoBullets.filter((line): line is string => typeof line === "string" && line.trim() !== "") : [],
+        } : {}),
       } : {}),
+      ...(item.waivesOnboardingFee === true && item.required !== true ? { waivesOnboardingFee: true } : {}),
     });
   };
   for (const option of records(assessment.additionalOptions)) {

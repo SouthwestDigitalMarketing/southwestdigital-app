@@ -32,6 +32,11 @@ export type ServiceConfiguration = {
   stepIntro?: string;
   stepBullets?: string[];
   stepNote?: string;
+  stepYesLabel?: string;
+  stepNoLabel?: string;
+  stepNoBullets?: string[];
+  /** Choosing it waives the onboarding fee (Tom, 2026-12-13). */
+  waivesOnboardingFee?: boolean;
 };
 type ServiceAssessment = Pick<
   AssessmentState,
@@ -66,7 +71,8 @@ export function readServiceConfiguration(
     ...(item.required === true ? { required: true } : {}),
     ...(item.required === true && (item.bonusValue ?? 0) > 0 ? { bonus: true } : {}),
     ...((item.compareAtPrice ?? 0) > 0 ? { compareAtPrice: item.compareAtPrice } : {}),
-    ...(item.stepTitle ? { stepTitle: item.stepTitle, stepIntro: item.stepIntro ?? "", stepBullets: item.stepBullets ?? [], stepNote: item.stepNote ?? "" } : {}),
+    ...(item.stepTitle ? { stepTitle: item.stepTitle, stepIntro: item.stepIntro ?? "", stepBullets: item.stepBullets ?? [], stepNote: item.stepNote ?? "", ...(item.stepNoLabel ? { stepYesLabel: item.stepYesLabel ?? "", stepNoLabel: item.stepNoLabel, stepNoBullets: item.stepNoBullets ?? [] } : {}) } : {}),
+    ...(item.waivesOnboardingFee ? { waivesOnboardingFee: true } : {}),
   };
 }
 
@@ -111,8 +117,9 @@ export function applyServiceConfiguration<T extends ServiceAssessment>(
       stepTitle: config.stepTitle.trim(),
       stepIntro: config.stepIntro?.trim() ?? "",
       stepBullets: (config.stepBullets ?? []).map((line) => line.trim()).filter(Boolean),
-      stepNote: config.stepNote?.trim() ?? "",
+      stepNote: config.stepNote?.trim() ?? "", ...(config.stepNoLabel?.trim() ? { stepYesLabel: config.stepYesLabel?.trim() ?? "", stepNoLabel: config.stepNoLabel.trim(), stepNoBullets: (config.stepNoBullets ?? []).map((line) => line.trim()).filter(Boolean) } : {}),
     } : {}),
+    ...(config.waivesOnboardingFee && !config.required && !config.bonus ? { waivesOnboardingFee: true } : {}),
   };
   return {
     ...assessment,
@@ -135,8 +142,9 @@ export function applyServiceConfiguration<T extends ServiceAssessment>(
                   stepTitle: config.stepTitle.trim(),
                   stepIntro: config.stepIntro?.trim() ?? "",
                   stepBullets: (config.stepBullets ?? []).map((line) => line.trim()).filter(Boolean),
-                  stepNote: config.stepNote?.trim() ?? "",
+                  stepNote: config.stepNote?.trim() ?? "", ...(config.stepNoLabel?.trim() ? { stepYesLabel: config.stepYesLabel?.trim() ?? "", stepNoLabel: config.stepNoLabel.trim(), stepNoBullets: (config.stepNoBullets ?? []).map((line) => line.trim()).filter(Boolean) } : {}),
                 } : {}),
+                ...(config.waivesOnboardingFee && !config.required && !config.bonus ? { waivesOnboardingFee: true } : {}),
               }
             : entry,
         ),

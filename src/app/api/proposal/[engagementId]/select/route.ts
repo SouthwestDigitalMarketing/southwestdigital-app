@@ -163,7 +163,9 @@ export async function POST(
     updatedAt: new Date().toISOString(),
   };
 
-  const onboardingFeeStatus = checkout.onboardingFee === 0 ? "WAIVED" : "REQUIRED";
+  // WAIVED counts as paid (lifecycle), so it is only set when nothing is due today; a waived fee
+  // with a migration or first month still due stays REQUIRED until the payment lands (2026-12-13).
+  const onboardingFeeStatus = checkout.onboardingFee === 0 && checkout.amountDueNow === 0 ? "WAIVED" : "REQUIRED";
 
   const updated = await prisma.$transaction(async (tx) => {
     const quote = await tx.quote.findFirst({ where: { engagementId, brandId: engagement.brandId }, select: { id: true } });
