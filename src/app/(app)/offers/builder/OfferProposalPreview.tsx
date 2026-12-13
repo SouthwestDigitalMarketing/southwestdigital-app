@@ -917,29 +917,32 @@ function OfferCountdown({ endsOn, endsAt, hideSeconds = false }: { endsOn: strin
 type StepReviewQuote = { name: string; image: string | null; text: string };
 const STEP_REVIEWS: Record<"catchup" | "addons" | "total" | "sign", StepReviewQuote> & { features: StepReviewQuote[] } = {
   catchup: { name: "Becky C.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/becky-chatham.png", text: "Straightened out my books." },
-  addons: { name: "Chelsea G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Chelsea-Gronemeyer.png", text: "I really feel like he puts his clients first and I wouldn\u2019t want to work with anyone else." },
-  total: { name: "Chris S.", image: null, text: "Finding a qualified, trustworthy, and easy to work with bookkeeper is incredibly difficult\u2026 Highly recommend." },
+  addons: { name: "Chelsea G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Chelsea-Gronemeyer.png", text: "I really feel like he puts his clients first\u2026" },
+  total: { name: "Geoff L.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/geoff-lohnes.png", text: "I\u2019m blown away by his vast knowledge of bookkeeping." },
   sign: { name: "Sara M.", image: null, text: "Thomas is a gem! He got me out of a pickle on an audit!" },
   features: [
-    { name: "Dagny G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Dagny-Yznaga.png", text: "He is a loyal and reliable professional who treats all his clients in the best possible way\u2026" },
+    { name: "Dagny G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Dagny-Yznaga.png", text: "He is a loyal and reliable professional\u2026" },
     { name: "Brandon F.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/brandon-fallis.png", text: "He immediately had a fix for my company books. Can\u2019t thank him enough!" },
-    { name: "Geoff L.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/geoff-lohnes.png", text: "He seems extremely trustworthy, and I\u2019ll be going back to him again next year." },
+    { name: "Chris S.", image: null, text: "Highly recommend." },
   ],
 };
 
 function StepReview({ review }: { review: StepReviewQuote }) {
   const initials = review.name.split(" ").map((part) => part[0]).join("");
   return (
-    <figure className="hidden max-w-sm shrink-0 items-center gap-3 lg:flex">
+    // Compact so the header does not grow: two lines of quote at most, stars on the name line.
+    <figure className="hidden max-w-[17rem] shrink-0 items-center gap-2.5 lg:flex">
       {review.image ? (
-        <img src={review.image} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-white/70" />
+        <img src={review.image} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-white/70" />
       ) : (
-        <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-base font-bold ring-2 ring-white/70">{initials}</span>
+        <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-bold ring-2 ring-white/70">{initials}</span>
       )}
-      <div className="text-left">
-        <p role="img" aria-label="5 out of 5 stars" className="text-sm leading-none tracking-wider text-[#fbbf24]">{"\u2605\u2605\u2605\u2605\u2605"}</p>
-        <blockquote className="mt-1 text-sm italic leading-snug opacity-95">{`\u201c${review.text}\u201d`}</blockquote>
-        <figcaption className="mt-0.5 text-xs font-semibold opacity-80">{`${review.name} \u00b7 Google review`}</figcaption>
+      <div className="min-w-0 text-left">
+        <blockquote className="line-clamp-2 text-[13px] italic leading-snug opacity-95">{`\u201c${review.text}\u201d`}</blockquote>
+        <figcaption className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold opacity-80">
+          <span role="img" aria-label="5 out of 5 stars" className="tracking-wider text-[#fbbf24]">{"\u2605\u2605\u2605\u2605\u2605"}</span>
+          {`${review.name} \u00b7 Google`}
+        </figcaption>
       </div>
     </figure>
   );
