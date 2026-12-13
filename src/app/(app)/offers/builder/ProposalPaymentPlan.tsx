@@ -49,7 +49,7 @@ export function splitCatchUpLabel(label: string): { name: string; period: string
 
 export default function ProposalPaymentPlan({
   cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal,
-  additionalOneTimeTotal, requiredOneTime = [], bonusItems = [], selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
+  additionalOneTimeTotal, requiredOneTime = [], bonusItems = [], compareItems = [], selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
   cleanupPlan = null, cleanupInstallments, brandName = "us", complexityCleanupAdd = 0, cleanupIsEstimate = false,
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
@@ -76,6 +76,8 @@ export default function ProposalPaymentPlan({
   additionalOneTimeTotal: number;
   /** Included bonuses (Tom, 2026-12-12): shown at their value struck through; not charged. */
   bonusItems?: Array<{ name: string; value: number; monthly: boolean }>;
+  /** Picked monthly add-ons with a compare-at price (e.g. D&M): listed on their own line, struck price then the real one. Already in recurringMonthlyTotal. */
+  compareItems?: Array<{ name: string; value: number; price: number }>;
   /** Required one-time services (e.g. a platform migration), listed by name instead of as a selected add-on. Already included in additionalOneTimeTotal. */
   requiredOneTime?: Array<{ name: string; price: number }>;
   /**
@@ -95,7 +97,7 @@ export default function ProposalPaymentPlan({
   /** Dollars credited against today's payment; the line appears only when the schedule can apply some. */
   creditApplied?: number;
   creditLabel?: string;
-  /** The fee before a waiver; shown struck through beside "Waived" when given. */
+  /** The fee before a waiver; shown struck through beside $0.00 when given. */
   originalOnboardingFee?: number;
   /** The offer's 12-month saving, in percent. Annual mode only: shows the gross price and the saving. */
   annualSavingsPercent?: number;
@@ -294,9 +296,17 @@ export default function ProposalPaymentPlan({
   // to the picked total (Tom, 2026-12-13). The card total itself always comes from the map.
   const card = (key: string, amount: number) =>
     key !== "total" && onPayChoice && (payChoice ?? "bank") === "bank" ? amount : cardOf.get(key) ?? amount;
+  const monthlyBonuses = bonusItems.filter((item) => item.monthly);
+  // Struck price above the real one in a narrow card (the payment page's side column), beside it when wide.
+  const STRUCK = "block text-sm text-red-600 line-through @md:mr-1.5 @md:inline @md:text-base";
+  // Compare-at lines only month to month: on a prepaid year the discount would make the parts not add up.
+  const itemizeCompare = compareItems.length > 0 && discountFactor === 1;
+  const comparePaid = compareItems.reduce((total, item) => total + item.price, 0);
+  const compareValue = compareItems.reduce((total, item) => total + item.value, 0);
+  const showYouPay = !annual && (monthlyBonuses.length > 0 || itemizeCompare);
   const bankSavings = cardOf.has("total") ? Math.round((card("total", bankTotal) - bankTotal) * 100) / 100 : 0;
   return (
-    <section aria-label="Payment plan" className={`${totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
+    <section aria-label="Payment plan" className={`@container ${totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
       {/* Due today first, then ongoing service with its start date in the header (Tom, 2026-12-13). */}
       <div className="rounded-xl bg-slate-50 p-4">
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Due today</p>
@@ -305,10 +315,10 @@ export default function ProposalPaymentPlan({
           {onboardingFee > 0 ? (
             <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(card("onboarding", onboardingFee))}</dd></div>
           ) : (
-            // Plain row like the others (Tom, 2026-12-08): red struck fee, then "Waived".
+            // Plain row like the others: red struck fee, then $0.00 (Tom, 2026-12-13; was "Waived").
             <div className="flex justify-between gap-3">
               <dt>Onboarding</dt>
-              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
+              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}<span className="font-semibold text-emerald-700">{fmt(0)}</span></dd>
             </div>
           )}
           {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(card(`required:${row.name}`, row.price))}</dd></div>)}
@@ -403,23 +413,29 @@ export default function ProposalPaymentPlan({
         <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-2" : "mt-3 space-y-2"}>
           <div className="flex justify-between gap-3">
             <dt>Monthly service</dt>
-            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(itemizeCompare ? recurringMonthlyTotal - comparePaid : recurringMonthlyTotal)}/month</dd>
           </div>
-          {/* Included bonuses at their value, struck through, and what the plan is worth vs what they pay (Tom, 2026-12-12). */}
-          {bonusItems.filter((item) => item.monthly).map((item) => (
+          {/* Every line with an amount, struck price then what they pay, $0.00 for included bonuses (Tom, 2026-12-13). */}
+          {itemizeCompare ? compareItems.map((item) => (
+            <div key={item.name} className="flex justify-between gap-3">
+              <dt>{item.name}</dt>
+              <dd className="shrink-0 text-right"><span className={STRUCK}>{fmt(item.value)}/month</span>{fmt(item.price)}/month</dd>
+            </div>
+          )) : null}
+          {monthlyBonuses.map((item) => (
             <div key={item.name} className="flex justify-between gap-3">
               <dt>{item.name} <span className="text-sm font-semibold text-emerald-700">· bonus</span></dt>
-              <dd><span className="mr-1.5 text-red-600 line-through">{fmt(item.value)}/month</span><span className="font-semibold text-emerald-700">Included</span></dd>
+              <dd className="shrink-0 text-right"><span className={STRUCK}>{fmt(item.value)}/month</span><span className="font-semibold text-emerald-700">{fmt(0)}/month</span></dd>
             </div>
           ))}
-          {bonusItems.some((item) => item.monthly) && !annual ? (
+          {showYouPay ? (
             <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
               <dt>You pay</dt>
-              <dd><span className="mr-1.5 font-semibold text-red-600 line-through">{fmt(recurringMonthlyTotal + bonusItems.filter((item) => item.monthly).reduce((total, item) => total + item.value, 0))}</span>{fmt(recurringMonthlyTotal)}/month</dd>
+              <dd className="shrink-0 text-right"><span className={`${STRUCK} font-semibold`}>{fmt(recurringMonthlyTotal + monthlyBonuses.reduce((total, item) => total + item.value, 0) + (itemizeCompare ? compareValue - comparePaid : 0))}</span>{fmt(recurringMonthlyTotal)}/month</dd>
             </div>
           ) : null}
           {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
-          {totalBand && !annual ? null : (
+          {(totalBand || showYouPay) && !annual ? null : (
             <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
               <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
               <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>

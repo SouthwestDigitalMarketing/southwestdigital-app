@@ -2116,6 +2116,15 @@ function OfferProposalPreviewView({
     additionalOptionRowsFor(packageId).some((row) => row.waivesOnboardingFee && additionalOptionSelections[packageId][row.id])
       ? { ...assessment, waiveOnboardingFee: true }
       : assessment;
+  // Lines with an amount for the totals (Tom, 2026-12-13): included bonuses, and picked monthly add-ons with a compare-at price.
+  const bonusItemsFor = (packageId: OptionId) =>
+    additionalOptionRowsFor(packageId)
+      .filter((row) => row.required && row.bonusValue)
+      .map((row) => ({ name: row.serviceName, value: row.bonusValue! * row.quantity, monthly: Boolean(row.billEvery) }));
+  const compareItemsFor = (packageId: OptionId) =>
+    additionalOptionRowsFor(packageId)
+      .filter((row) => row.billEvery && !row.required && (row.compareAtPrice ?? 0) > row.price && additionalOptionSelections[packageId][row.id])
+      .map((row) => ({ name: row.serviceName, value: row.compareAtPrice! * row.quantity, price: row.price * row.quantity }));
   // Package prices shown with required monthly add-ons, which checkout always charges (Tom, 2026-12-12).
   const requiredMonthlyFor = (packageId: OptionId) =>
     additionalOptionRowsFor(packageId)
@@ -2417,6 +2426,8 @@ function OfferProposalPreviewView({
       bankDiscount
       payChoice={payChoice}
       selectedOneTimeItems={paymentSummaryAddOns}
+      bonusItems={bonusItemsFor(selectedOptionId)}
+      compareItems={compareItemsFor(selectedOptionId)}
       cleanupMonths={checkoutSummary?.cleanupMonths ?? selectedCleanupMonths}
       cleanupMonthlyRate={checkoutSummary?.cleanupMonthlyRate ?? options.maintain.monthlyPrice}
       onboardingFee={checkoutSummary?.onboardingFee ?? selectedOnboardingFee ?? 0}
@@ -3052,7 +3063,7 @@ function OfferProposalPreviewView({
                         <div className="mt-3">
                           <ProposalPaymentPlan bankDiscount totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
-                            bonusItems={requiredAddOnRows.filter((row) => row.bonusValue).map((row) => ({ name: row.serviceName, value: row.bonusValue! * row.quantity, monthly: Boolean(row.billEvery) }))}
+                            bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
                             annual={hasTwelveMonthAgreement} amountDueNow={isTestProposal ? 1 : undefined}
@@ -3469,7 +3480,7 @@ function OfferProposalPreviewView({
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               <ProposalPaymentPlan bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
-                            bonusItems={requiredAddOnRows.filter((row) => row.bonusValue).map((row) => ({ name: row.serviceName, value: row.bonusValue! * row.quantity, monthly: Boolean(row.billEvery) }))}
+                            bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
                             annual={hasTwelveMonthAgreement} amountDueNow={isTestProposal ? 1 : undefined}
