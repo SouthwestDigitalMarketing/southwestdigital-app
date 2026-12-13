@@ -857,11 +857,39 @@ function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposal
     })()
     : null;
   return (
-    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 border-b border-amber-300 bg-amber-100 px-4 py-1.5 text-center text-sm text-amber-950 shadow-md sm:py-2 sm:text-base">
+    // Holiday styling (Tom, 2026-12-13): evergreen bar, red ribbon edge, a wreath and a Santa hat.
+    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2.5 border-b-4 border-[#b91c1c] bg-[#14532d] px-4 py-1.5 text-center text-sm text-white shadow-md sm:gap-3 sm:py-2 sm:text-base">
+      <HolidayWreath className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
       {/* Phones get the short form so the bar stays two lines. */}
-      <strong className="font-bold">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
-      {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/, \d{4}$/, "")}</span> · <OfferCountdown endsOn="" endsAt={ends.toISOString()} /></> : null}
+      <span>
+        <strong className="font-bold text-[#fde047]">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
+        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/, \d{4}$/, "")}</span> · <span className="text-[#fde047]"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span></> : null}
+      </span>
+      <SantaHat className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
     </div>
+  );
+}
+
+// Small holiday drawings for the discount bar (drawn here, no artwork from elsewhere).
+function HolidayWreath({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 32 32" className={className}>
+      <circle cx="16" cy="15" r="9.5" fill="none" stroke="#22c55e" strokeWidth="5.5" />
+      <circle cx="16" cy="15" r="9.5" fill="none" stroke="#15803d" strokeWidth="2" strokeDasharray="3 3" />
+      {[[16, 5.5], [24.5, 10.5], [24, 20], [8, 20], [7.5, 10.5]].map(([cx, cy]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.6" fill="#ef4444" stroke="#fff" strokeWidth="0.5" />)}
+      <path d="M16 24 11 21.5 11.5 27Z M16 24 21 21.5 20.5 27Z" fill="#dc2626" stroke="#fff" strokeWidth="0.6" strokeLinejoin="round" />
+      <circle cx="16" cy="24" r="1.8" fill="#b91c1c" stroke="#fff" strokeWidth="0.6" />
+    </svg>
+  );
+}
+
+function SantaHat({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 32 32" className={className}>
+      <path d="M6 22C8 12 14 6 21 7c3 .5 5 3 5.5 6.5L24 15c-1-2-2.5-3-4-2.5C17 13.5 15 18 14 22Z" fill="#ef4444" stroke="#fff" strokeWidth="0.8" strokeLinejoin="round" />
+      <rect x="4" y="21" width="17" height="5" rx="2.5" fill="#fff" />
+      <circle cx="25.5" cy="16" r="3" fill="#fff" />
+    </svg>
   );
 }
 
