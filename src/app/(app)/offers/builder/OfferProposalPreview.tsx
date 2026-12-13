@@ -912,6 +912,39 @@ function OfferCountdown({ endsOn, endsAt, hideSeconds = false }: { endsOn: strin
   );
 }
 
+// One short Google review in the right side of each step header (Tom, 2026-12-13). Exact words
+// from the reviews in ProposalReviewsSection, shortened only with an ellipsis. Desktop only.
+type StepReviewQuote = { name: string; image: string | null; text: string };
+const STEP_REVIEWS: Record<"catchup" | "addons" | "total" | "sign", StepReviewQuote> & { features: StepReviewQuote[] } = {
+  catchup: { name: "Becky C.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/becky-chatham.png", text: "Straightened out my books." },
+  addons: { name: "Chelsea G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Chelsea-Gronemeyer.png", text: "I really feel like he puts his clients first and I wouldn\u2019t want to work with anyone else." },
+  total: { name: "Chris S.", image: null, text: "Finding a qualified, trustworthy, and easy to work with bookkeeper is incredibly difficult\u2026 Highly recommend." },
+  sign: { name: "Sara M.", image: null, text: "Thomas is a gem! He got me out of a pickle on an audit!" },
+  features: [
+    { name: "Dagny G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Dagny-Yznaga.png", text: "He is a loyal and reliable professional who treats all his clients in the best possible way\u2026" },
+    { name: "Brandon F.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/brandon-fallis.png", text: "He immediately had a fix for my company books. Can\u2019t thank him enough!" },
+    { name: "Geoff L.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/geoff-lohnes.png", text: "He seems extremely trustworthy, and I\u2019ll be going back to him again next year." },
+  ],
+};
+
+function StepReview({ review }: { review: StepReviewQuote }) {
+  const initials = review.name.split(" ").map((part) => part[0]).join("");
+  return (
+    <figure className="hidden max-w-sm shrink-0 items-center gap-3 lg:flex">
+      {review.image ? (
+        <img src={review.image} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-white/70" />
+      ) : (
+        <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-base font-bold ring-2 ring-white/70">{initials}</span>
+      )}
+      <div className="text-left">
+        <p role="img" aria-label="5 out of 5 stars" className="text-sm leading-none tracking-wider text-[#fbbf24]">{"\u2605\u2605\u2605\u2605\u2605"}</p>
+        <blockquote className="mt-1 text-sm italic leading-snug opacity-95">{`\u201c${review.text}\u201d`}</blockquote>
+        <figcaption className="mt-0.5 text-xs font-semibold opacity-80">{`${review.name} \u00b7 Google review`}</figcaption>
+      </div>
+    </figure>
+  );
+}
+
 // Add-on as a wide tile (Tom, 2026-12-08): the description is always visible, so no
 // modal, and the whole tile is the checkbox, an easy target for every client.
 function AddOnTile({ row, selected, onToggle, priceSuffix }: {
@@ -3190,9 +3223,12 @@ function OfferProposalPreviewView({
                               Back to plans
                             </button>
                           <section aria-label="Catch-up" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                              <div className="min-w-0">
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of {stepCount}</p>
                               <h2 className="text-2xl font-bold">Catch up your books</h2>
+                              </div>
+                              <StepReview review={STEP_REVIEWS.catchup} />
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               <ul className="space-y-3 text-base text-slate-700">
@@ -3280,11 +3316,14 @@ function OfferProposalPreviewView({
                               {optionalCleanup.length ? "Back to catch-up" : "Back to plans"}
                             </button>
                           <section aria-label="Add-ons" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                              <div className="min-w-0">
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {addOnsStepNo} of {stepCount}</p>
                               {/* Speak to the lead's load, not our plan name (Tom, 2026-12-08). */}
                               <h2 className="text-2xl font-bold">Take more off your plate</h2>
                               <p className="mt-0.5 text-base opacity-90">Optional extras that save you time and headaches.</p>
+                              </div>
+                              <StepReview review={STEP_REVIEWS.addons} />
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               {/* One fluid grid: two tiles per row when there is room, one when not;
@@ -3415,10 +3454,13 @@ function OfferProposalPreviewView({
                                   {k > 0 ? `Back to ${featureRows[k - 1].serviceName}` : "Back to add-ons"}
                                 </button>
                                 <section aria-label={row.stepTitle} className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                                  <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                                  <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                                    <div className="min-w-0">
                                     <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {featureStepNo - featureAt + k} of {stepCount}</p>
                                     <h2 className="text-2xl font-bold">{row.stepTitle}</h2>
                                     {row.stepIntro ? <p className="mt-0.5 text-base opacity-90">{row.stepIntro}</p> : null}
+                                    </div>
+                                    <StepReview review={STEP_REVIEWS.features[k % STEP_REVIEWS.features.length]} />
                                   </div>
                                   {row.stepNoLabel ? (
                                     // Two choices, one of which must be picked (Tom, 2026-12-13): e.g. QuickBooks
@@ -3542,9 +3584,12 @@ function OfferProposalPreviewView({
                               {featureRows.length ? `Back to ${featureRows[featureRows.length - 1].serviceName}` : "Back to add-ons"}
                             </button>
                           <section aria-label="Your total" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                              <div className="min-w-0">
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalStepNo} of {stepCount}</p>
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
+                              </div>
+                              <StepReview review={STEP_REVIEWS.total} />
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               <ProposalPaymentPlan bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
@@ -3706,9 +3751,12 @@ function OfferProposalPreviewView({
                     Back to your pricing
                   </button>
                   <section aria-label="Review and sign" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                  <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                  <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                    <div className="min-w-0">
                     <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalSteps} of {totalSteps}</p>
                     <h2 className="text-2xl font-bold">Review and sign</h2>
+                    </div>
+                    <StepReview review={STEP_REVIEWS.sign} />
                   </div>
                   <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
                   {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
