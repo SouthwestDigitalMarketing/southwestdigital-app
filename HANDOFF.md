@@ -1,5 +1,35 @@
 # SWapp handoff
 
+## 2026-12-13 — Run Sheet: an agent keeps priorities current (Ummon)
+
+Tom (2026-12-13): prioritization is the most important feature, and it must be ongoing ("our list
+regularly crawled by an agent"); every 5 minutes, but only re-reading what changed.
+- **Who decides** (`src/lib/run-sheet/priority.ts`): Tom (`RunSheetPriority.setBy = "tom"`, or an old
+  `RunSheetKind.priority` from the first Sort) > the agent (`setBy = "agent"`, with a reason) > no-AI
+  rules (big-three task Urgent; offer expiring today/tomorrow Urgent, in 2-3 days High; over 30 days
+  late at least High) > Normal. Target = the item id (tasks, offers, invoices, Isuzu) or, for recurring
+  duties, the kind. Migration `20261213200000_run_sheet_item_priority`.
+- **Change detection:** `fingerprint(item, today)` hashes title, who, owner, state, due, a coarse due
+  step (late>30 / 8-30 / 1-7 / today / 1-3 / 4-7 / later), notes and agent status. The agent only
+  re-judges an item whose fingerprint changed, plus everything on the morning full pass.
+- **API (pipe token):** `GET /api/run-sheet/judge[?full=1]` (items to judge + whole-list context,
+  never Tom's), `POST /api/run-sheet/priorities` (`saveJudgments` skips Tom's rows; records `previous`
+  and `changedAt` when the group changes).
+- **Agent:** `scripts/run-sheet-prioritize.mjs`, installed copy in `~/.local/share/swapp-run-sheet/`.
+  `claude -p --model sonnet` with `--system-prompt`, `--setting-sources ""`, `--tools ""`,
+  `--strict-mcp-config`, `--disable-slash-commands`, `--json-schema` (about 1k tokens of overhead
+  instead of 32k). Skips the AI when any Claude limit in
+  `~/.local/state/omarchy/agents/usage/claude.json` is over 80% used. Batches of 40.
+  Timers: `swapp-run-sheet-prioritize.timer` (every 5 min) and `-full.timer` (06:30) against
+  production (env `~/.config/lochside-sales/env`); `-dev.timer` against the dev server
+  (env `~/.config/swapp/run-sheet-dev.env`). After changing the script, copy it there again.
+- **Screens:** purple ↑/↓ after a title the agent moved in the last 24 h, a "The agent moved N up and
+  M down today" line, and on the item page "Set by you (locked) / the agent: reason / a rule: reason /
+  Default" with Hand back to the agent. Sort and the item page now set per-item priority.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3147 passed / 5 skipped (new priority.test.ts).
+  Dev: full pass judged 39 (16 moved), a repeat pass "nothing changed" with no AI call; lock and
+  hand-back tested in the browser; the 5-minute timer re-judged a handed-back item.
+
 ## 2026-12-13 — Run Sheet: Claude star on working rows, Later in one card (Ummon)
 
 - **Working rows:** Tom tried a gradient sweep (shipped in #484), then blinking text colours, then
