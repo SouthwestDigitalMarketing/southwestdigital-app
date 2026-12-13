@@ -863,7 +863,7 @@ function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposal
       {/* Phones get the short form so the bar stays two lines. */}
       <span>
         <strong className="font-bold text-[#fde047]">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
-        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/, \d{4}$/, "")}</span> · <span className="text-[#fde047]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
+        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#fde047]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
       </span>
       <SantaHat className="h-6 w-6 shrink-0 sm:h-8 sm:w-8" />
     </div>
@@ -919,7 +919,7 @@ function OfferCountdown({ endsOn, endsAt, hideSeconds = false }: { endsOn: strin
   ] as const;
   return (
     <strong className="font-bold tabular-nums" aria-live="off">
-      {parts.filter(([, unit]) => !(hideSeconds && unit === "s")).map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")} left
+      {parts.filter(([, unit]) => !(hideSeconds && (unit === "s" || unit === "m"))).map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")} left
     </strong>
   );
 }
