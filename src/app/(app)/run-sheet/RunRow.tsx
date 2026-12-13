@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AGENT_LABEL, type RunItem, type RunState } from "@/lib/run-sheet/build";
 import { PRIORITY_STYLE } from "./priorityStyle";
 import { SortButtons } from "./SortButtons";
+import { WorkingText } from "./WorkingText";
 
 /** Static glyphs for rows no agent is on. Monospace, so they line up. */
 const GLYPH: Record<RunState, { char: string; className: string; label: string }> = {
@@ -47,13 +48,10 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
         )}
         <span className="min-w-0 flex-1 truncate">
           {working ? (
-            // An agent is on it: the title shimmers through the colours (Tom, 2026-12-13).
-            <span
-              className="run-working font-medium"
-              title={`${AGENT_LABEL[working.kind]} · ${working.name} · working`}
-            >
+            // An agent is on it: the title blinks through random colours (Tom, 2026-12-13).
+            <WorkingText className="font-medium" title={`${AGENT_LABEL[working.kind]} · ${working.name} · working`}>
               {item.title}
-            </span>
+            </WorkingText>
           ) : (
             <span className="text-slate-900">{item.title}</span>
           )}
