@@ -792,13 +792,6 @@ const SELECT_BUTTON_DEPTH = {
 
 // No border on the package cards, just a soft shadow (Tom, 2026-12-08); a selected card adds a 2px ring.
 const PACKAGE_CARD_SHADOW = "0 10px 30px -8px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.06)";
-// Postage-stamp edge (perforated on all four sides) so "Every plan includes" gets read
-// (Tom, 2026-12-13; jagged and wavy were tried first). Holes are 6px circles every 18px.
-const STAMP_EDGES = (() => {
-  const mask = "radial-gradient(6px, #0000 98%, #000) round -9px -9px / 18px 18px, "
-    + "linear-gradient(#000 0 0) 50% / calc(100% - 18px) calc(100% - 18px) no-repeat";
-  return { mask, WebkitMask: mask } as const;
-})();
 
 /** "2026 QuickBooks Catch-Up" (Tom, 2026-12-08); the platform follows the row. */
 function catchUpTitle(row: ServiceRow) {
@@ -2828,9 +2821,8 @@ function OfferProposalPreviewView({
                   // The box fills the width, like the row of cards below it (Tom, 2026-12-12).
                   // On desktop it may use the full window like the cards, not just the page column.
                   <div className="mb-4 flex justify-center lg:mx-[calc(50%-50vw+2rem)]">
-                    <div className="w-full max-w-2xl lg:max-w-none" style={{ filter: "drop-shadow(0 2px 4px rgba(15, 23, 42, 0.2))" }}>
-                    <div className="bg-white p-[14px]" style={STAMP_EDGES}>
-                    <section aria-label="Every plan includes" className="overflow-hidden border-2 border-emerald-800 bg-white">
+                    {/* Plain box again; the postage-stamp edge was removed (Tom, 2026-12-13). */}
+                    <section aria-label="Every plan includes" className="w-full max-w-2xl overflow-hidden rounded-lg border-2 border-emerald-800 bg-white lg:max-w-none">
                       <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
                       {/* Inline items so the list centers; no balanced wrapping (Tom, 2026-12-12). */}
                       <ul className="px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6] text-slate-700">
@@ -2848,8 +2840,6 @@ function OfferProposalPreviewView({
                         ))}
                       </ul>
                     </section>
-                    </div>
-                    </div>
                   </div>
                 );
               })()}
