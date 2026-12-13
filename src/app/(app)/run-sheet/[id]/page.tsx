@@ -2,8 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffBrand } from "@/lib/brands/staff";
 import { loadRunItem } from "@/lib/run-sheet/load";
-import { AGENT_LABEL, PRIORITY_LABEL, isPriority, type RunItem } from "@/lib/run-sheet/build";
+import { AGENT_LABEL, PRIORITY_LABEL, type RunItem } from "@/lib/run-sheet/build";
 import { shortSopTitle, sopPathFor, trustOf } from "@/lib/run-sheet/kinds";
+import { priorityTarget } from "@/lib/run-sheet/priority";
 import { loadKinds, loadSop, loadSopIndex } from "@/lib/run-sheet/sops";
 import { PriorityPicker } from "../PriorityPicker";
 import { ClaudeStar } from "../ClaudeStar";
@@ -39,6 +40,7 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
   const sopPath = item.kind ? sopPathFor(item.kind, kindState) : null;
   const sop = sopPath ? await loadSop(sopPath) : null;
   const trust = item.kind ? trustOf(item.kind, kindState, sops) : "none";
+  const target = priorityTarget(item);
 
   const rows: Array<[string, React.ReactNode]> = [
     ["What", SOURCE_LABEL[item.source]],
@@ -86,12 +88,15 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
           </div>
         ))}
       </dl>
-      {item.kind ? (
+      {target ? (
         <PriorityPicker
+          target={target}
           kind={item.kind}
           itemId={item.id}
           priority={item.priority}
-          isDefault={!isPriority(kindState?.priority)}
+          setBy={item.prioritySetBy}
+          reason={item.priorityReason}
+          perKind={item.source === "duty"}
           canEdit={isPlatformOperator}
         />
       ) : null}

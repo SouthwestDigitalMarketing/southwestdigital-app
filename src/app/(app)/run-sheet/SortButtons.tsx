@@ -6,7 +6,17 @@ import { setPriority } from "./actions";
 import { PRIORITY_STYLE } from "./priorityStyle";
 
 /** Sort mode (Tom, 2026-12-13): set a row's priority group with one tap, right on the list. */
-export function SortButtons({ kind, itemId, priority }: { kind: string; itemId: string; priority: Priority }) {
+export function SortButtons({
+  target,
+  kind,
+  itemId,
+  priority,
+}: {
+  target: string;
+  kind: string | null;
+  itemId: string;
+  priority: Priority;
+}) {
   const [pending, start] = useTransition();
   const [chosen, setChosen] = useState(priority);
   const [failed, setFailed] = useState(false);
@@ -26,7 +36,7 @@ export function SortButtons({ kind, itemId, priority }: { kind: string; itemId: 
             setFailed(false);
             start(async () => {
               try {
-                await setPriority(kind, p, itemId);
+                await setPriority(target, kind, p, itemId);
               } catch {
                 setChosen(before);
                 setFailed(true);

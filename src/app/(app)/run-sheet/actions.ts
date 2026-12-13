@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { sopPathFor } from "@/lib/run-sheet/kinds";
 import { isPriority } from "@/lib/run-sheet/build";
-import { loadKinds, loadSop, setKindPriority, setKindSop, setKindTrust } from "@/lib/run-sheet/sops";
+import { handBack, setTomPriority, validTarget } from "@/lib/run-sheet/priorityStore";
+import { loadKinds, loadSop, setKindSop, setKindTrust } from "@/lib/run-sheet/sops";
 
 /** Trust and SOP links are Tom's call: platform operators only. */
 async function operator() {
@@ -47,12 +48,20 @@ export async function setTrust(kind: string, sha: string | null, itemId: string)
   revalidatePath(`/run-sheet/${itemId}`);
 }
 
-/** Tom's priority group for a kind of item ("" = back to the default). */
-export async function setPriority(kind: string, priority: string, itemId: string) {
+/**
+ * Tom puts an item (or, for duties, the kind) in a priority group; that locks it so the agent
+ * leaves it alone. An empty priority hands it back to the agent (Tom, 2026-12-13).
+ */
+export async function setPriority(target: string, kind: string | null, priority: string, itemId: string) {
   const by = await operator();
-  validKind(kind);
-  if (priority && !isPriority(priority)) throw new Error("Unknown priority.");
-  await setKindPriority(kind, priority || null, by);
+  if (!validTarget(target)) throw new Error("Unknown item.");
+  if (kind) validKind(kind);
+  if (priority) {
+    if (!isPriority(priority)) throw new Error("Unknown priority.");
+    await setTomPriority(target, priority, by);
+  } else {
+    await handBack(target, kind);
+  }
   revalidatePath("/run-sheet");
   revalidatePath(`/run-sheet/${itemId}`);
 }

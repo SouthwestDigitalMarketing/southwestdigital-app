@@ -4183,3 +4183,24 @@ model RunSheetKind {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 }
+
+/// Who put a Run Sheet item (or, for recurring duties, a kind) in its priority group, and why
+/// (Tom, 2026-12-13: an agent keeps the list prioritized; Tom's own choice always wins).
+/// Platform-level; only a platform operator (Tom) or the ripley agent (pipe token) writes it.
+model RunSheetPriority {
+  /// A Run Sheet item id ("task-…", "offer-…", "inv-…", "isuzu-…") or, for duties, a kind ("duty:…").
+  target      String    @id
+  /// "urgent" | "high" | "normal" | "low".
+  priority    String
+  /// "tom" (locked: the agent never changes it) or "agent".
+  setBy       String
+  reason      String    @default("")
+  /// What the item looked like when the agent judged it; a different one means look again.
+  fingerprint String?
+  judgedAt    DateTime?
+  /// When the priority last changed (for the "moved" marker).
+  changedAt   DateTime  @default(now())
+  /// The priority before the last change, so the marker can say up or down.
+  previous    String?
+  updatedAt   DateTime  @updatedAt
+}

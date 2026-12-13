@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AGENT_LABEL, type RunItem, type RunState } from "@/lib/run-sheet/build";
 import { PRIORITY_STYLE } from "./priorityStyle";
 import { SortButtons } from "./SortButtons";
+import { priorityTarget } from "@/lib/run-sheet/priority";
 import { ClaudeStar } from "./ClaudeStar";
 
 /** Static glyphs for rows no agent is on. Monospace, so they line up. */
@@ -20,6 +21,7 @@ const GLYPH: Record<RunState, { char: string; className: string; label: string }
 export function RunRow({ item, today, sorting = false }: { item: RunItem; today: string; sorting?: boolean }) {
   const glyph = GLYPH[item.state];
   const working = item.agent?.status === "working" ? item.agent : null;
+  const target = priorityTarget(item);
   const background = item.kind ? PRIORITY_STYLE[item.priority].row : "bg-white";
   return (
     <li className={`flex min-w-0 items-center ${background}`}>
@@ -50,6 +52,15 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
         )}
         <span className="min-w-0 flex-1 truncate">
           <span className="text-slate-900">{item.title}</span>
+          {item.priorityMoved ? (
+            <span
+              className="ml-1 text-xs font-semibold text-violet-600"
+              title={`The agent moved this ${item.priorityMoved} today: ${item.priorityReason}`}
+              aria-label={`Moved ${item.priorityMoved} by the agent today`}
+            >
+              {item.priorityMoved === "up" ? "↑" : "↓"}
+            </span>
+          ) : null}
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>
         {!sorting && item.kind ? (
@@ -71,7 +82,7 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
           </span>
         )}
       </Link>
-      {sorting && item.kind ? <SortButtons kind={item.kind} itemId={item.id} priority={item.priority} /> : null}
+      {sorting && target ? <SortButtons target={target} kind={item.kind} itemId={item.id} priority={item.priority} /> : null}
     </li>
   );
 }
