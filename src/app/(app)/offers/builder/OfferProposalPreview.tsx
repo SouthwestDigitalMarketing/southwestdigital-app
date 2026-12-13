@@ -857,38 +857,28 @@ function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposal
     })()
     : null;
   return (
-    // Holiday styling (Tom, 2026-12-13): evergreen bar, red ribbon edge, a wreath and a Santa hat.
-    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 border-b-4 border-[#b91c1c] bg-[#14532d] px-4 py-1.5 text-center text-sm text-white shadow-md sm:gap-3 sm:py-2 sm:text-base">
-      <HolidayWreath className="h-6 w-6 shrink-0 sm:h-8 sm:w-8" />
+    // Holiday styling, kept quiet (Tom, 2026-12-13): muted red bar, small type, a Christmas tree before the text.
+    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 border-b border-[#7f1d1d] bg-[#9b2c2c] px-4 py-1.5 text-center text-xs text-white shadow-md sm:text-sm">
+      <ChristmasTree className="h-5 w-5 shrink-0" />
       {/* Phones get the short form so the bar stays two lines. */}
       <span>
-        <strong className="font-bold text-[#fde047]">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
-        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#fde047]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
+        <strong className="font-bold text-[#fde68a]">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
+        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#fde68a]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
       </span>
-      <SantaHat className="h-6 w-6 shrink-0 sm:h-8 sm:w-8" />
     </div>
   );
 }
 
-// Small holiday drawings for the discount bar (drawn here, no artwork from elsewhere).
-function HolidayWreath({ className }: { className?: string }) {
+// A small Christmas tree for the discount bar (drawn here, no artwork from elsewhere).
+function ChristmasTree({ className }: { className?: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 32 32" className={className}>
-      <circle cx="16" cy="15" r="9.5" fill="none" stroke="#22c55e" strokeWidth="5.5" />
-      <circle cx="16" cy="15" r="9.5" fill="none" stroke="#15803d" strokeWidth="2" strokeDasharray="3 3" />
-      {[[16, 5.5], [24.5, 10.5], [24, 20], [8, 20], [7.5, 10.5]].map(([cx, cy]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.6" fill="#ef4444" stroke="#fff" strokeWidth="0.5" />)}
-      <path d="M16 24 11 21.5 11.5 27Z M16 24 21 21.5 20.5 27Z" fill="#dc2626" stroke="#fff" strokeWidth="0.6" strokeLinejoin="round" />
-      <circle cx="16" cy="24" r="1.8" fill="#b91c1c" stroke="#fff" strokeWidth="0.6" />
-    </svg>
-  );
-}
-
-function SantaHat({ className }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 32 32" className={className}>
-      <path d="M6 22C8 12 14 6 21 7c3 .5 5 3 5.5 6.5L24 15c-1-2-2.5-3-4-2.5C17 13.5 15 18 14 22Z" fill="#ef4444" stroke="#fff" strokeWidth="0.8" strokeLinejoin="round" />
-      <rect x="4" y="21" width="17" height="5" rx="2.5" fill="#fff" />
-      <circle cx="25.5" cy="16" r="3" fill="#fff" />
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
+      <path d="M12 2.5 13 4.6 15.3 4.9 13.6 6.4 14.1 8.7 12 7.5 9.9 8.7 10.4 6.4 8.7 4.9 11 4.6Z" fill="#fde68a" />
+      <path d="M12 7 7 13h2.5L6 18h12l-3.5-5H17Z" fill="#4ade80" stroke="#14532d" strokeWidth="0.8" strokeLinejoin="round" />
+      <rect x="10.5" y="18" width="3" height="3.5" rx="0.6" fill="#a16207" />
+      <circle cx="10" cy="15" r="0.9" fill="#fde68a" />
+      <circle cx="14" cy="13.8" r="0.9" fill="#fff" />
+      <circle cx="12.5" cy="16.6" r="0.9" fill="#fde68a" />
     </svg>
   );
 }
