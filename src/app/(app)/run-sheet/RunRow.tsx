@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AGENT_LABEL, type RunItem, type RunState } from "@/lib/run-sheet/build";
 import { PRIORITY_STYLE } from "./priorityStyle";
 import { SortButtons } from "./SortButtons";
+import { ClaudeStar } from "./ClaudeStar";
 
 /** Static glyphs for rows no agent is on. Monospace, so they line up. */
 const GLYPH: Record<RunState, { char: string; className: string; label: string }> = {
@@ -26,7 +27,9 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
         href={item.href}
         className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm hover:bg-black/[0.04] focus-visible:bg-black/[0.04] focus-visible:outline-none"
       >
-        {item.agent?.status === "blocked" ? (
+        {working ? (
+          <ClaudeStar label={`${AGENT_LABEL[working.kind]} · ${working.name} · working`} />
+        ) : item.agent?.status === "blocked" ? (
           <span
             role="img"
             aria-label="Agent waiting for your answer"
@@ -46,17 +49,7 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
           </span>
         )}
         <span className="min-w-0 flex-1 truncate">
-          {working ? (
-            // An agent is on it: the title shimmers through the colours (Tom, 2026-12-13).
-            <span
-              className="run-working font-medium"
-              title={`${AGENT_LABEL[working.kind]} · ${working.name} · working`}
-            >
-              {item.title}
-            </span>
-          ) : (
-            <span className="text-slate-900">{item.title}</span>
-          )}
+          <span className="text-slate-900">{item.title}</span>
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>
         {!sorting && item.kind ? (

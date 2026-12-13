@@ -9,11 +9,20 @@ import { RunRow } from "./RunRow";
 export const dynamic = "force-dynamic";
 
 /** Run Sheet (Tom, 2026-12-10): everything to do this month on one scroll. */
-export default async function RunSheetPage({ searchParams }: { searchParams: Promise<{ sort?: string }> }) {
+export default async function RunSheetPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sort?: string; preview?: string }>;
+}) {
   const { brand, isPlatformOperator, session } = await requireStaffBrand();
   // Sort mode (Tom, 2026-12-13): U H N L on every row; only the firm owner can change priority.
-  const sorting = isPlatformOperator && (await searchParams).sort === "1";
-  const sheet = await loadRunSheet({ brand, isPlatformOperator, actorUserId: session.user.id });
+  const params = await searchParams;
+  const sorting = isPlatformOperator && params.sort === "1";
+  const loaded = await loadRunSheet({ brand, isPlatformOperator, actorUserId: session.user.id });
+  // Dev server only: ?preview=shimmer shows the working star on the first three Now rows, so the
+  // look can be seen when no agent happens to be working (Tom, 2026-12-13). Never in production.
+  const previewShimmer = process.env.NODE_ENV === "development" && params.preview === "shimmer";
+  const sheet = previewShimmer ? withShimmerPreview(loaded) : loaded;
   const month = new Date(`${sheet.monthStart}T12:00:00Z`).toLocaleDateString("en-US", {
     timeZone: "UTC",
     month: "long",
@@ -73,26 +82,31 @@ export default async function RunSheetPage({ searchParams }: { searchParams: Pro
       {sheet.later.length === 0 ? (
         <p className="mt-2 px-1 text-sm text-slate-500">Nothing else this month.</p>
       ) : (
-        sheet.later.map((day) => (
-          <section key={day.date} className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <h3 className="truncate border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
+        // One card, like Now (Tom, 2026-12-13: no card per day). A slim date line starts each day,
+        // naming the day when it is special (Reminder Day, an offer that expires).
+        <ul className="mt-2 divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {sheet.later.flatMap((day) => [
+            <li key={`day-${day.date}`} className="truncate bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-500">
               {dayLabel(day.date)}
               {day.marks.map((mark) => (
-                <span key={mark} className="text-slate-900"> · {mark}</span>
+                <span key={mark} className="text-slate-800"> · {mark}</span>
               ))}
-            </h3>
-            {day.items.length > 0 ? (
-              <ul className="divide-y divide-slate-100">
-                {day.items.map((item) => (
-                  <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />
-                ))}
-              </ul>
-            ) : null}
-          </section>
-        ))
+            </li>,
+            ...day.items.map((item) => <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />),
+          ])}
+        </ul>
       )}
     </div>
   );
+}
+
+function withShimmerPreview(sheet: Awaited<ReturnType<typeof loadRunSheet>>) {
+  const now = sheet.now.map((item, index) =>
+    index < 3 && !item.agent
+      ? { ...item, agent: { kind: "claude" as const, name: "preview", status: "working" as const, title: "", paneId: "preview" } }
+      : item,
+  );
+  return { ...sheet, now };
 }
 
 /** What the row colours mean. */
