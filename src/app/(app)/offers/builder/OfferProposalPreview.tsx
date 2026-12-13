@@ -855,9 +855,10 @@ function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposal
     })()
     : null;
   return (
-    <div ref={barRef} role="status" className="fixed inset-x-0 top-0 z-50 border-b border-amber-300 bg-amber-100 px-4 py-2 text-center text-base text-amber-950 shadow-md">
+    <div ref={barRef} role="status" className="fixed inset-x-0 top-0 z-50 border-b border-amber-300 bg-amber-100 px-4 py-1.5 text-center text-sm text-amber-950 shadow-md sm:py-2 sm:text-base">
+      {/* Phones get the short form so the bar stays two lines. */}
       <strong className="font-bold">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
-      {endsLabel && ends ? <> if you sign and pay by {endsLabel} · <OfferCountdown endsOn="" endsAt={ends.toISOString()} /></> : null}
+      {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/, \d{4}$/, "")}</span> · <OfferCountdown endsOn="" endsAt={ends.toISOString()} /></> : null}
     </div>
   );
 }
