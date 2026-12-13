@@ -4087,33 +4087,52 @@ function OfferProposalPreviewView({
               <div className="grid h-16 w-16 place-items-center rounded-full bg-emerald-100 text-emerald-700">
                 <BadgeCheck className="h-8 w-8" />
               </div>
-              {paymentStatus === "processing" ? (
-                <>
-                  <h1 className="mt-6 text-3xl font-bold">Your payment is processing</h1>
-                  <p className="mt-3 text-slate-600">
-                    {contractFollowsPayment ? "Your proposal is accepted." : "Your agreement is signed."} Your payment was submitted and is being confirmed.
-                    We&apos;ll email a receipt to {email || "the email you provided"} once it&apos;s confirmed.{" "}
-                    {contractFollowsPayment
-                      ? `Within 24 hours you'll receive your service agreement from ${brand.name} through QuickBooks. Please sign it as soon as you can — we start work once it's signed.`
-                      : "We'll be in touch to kick off onboarding."}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h1 className="mt-6 text-3xl font-bold">
-                    You&apos;re all set
-                  </h1>
-                  <p className="mt-3 text-slate-600">
-                    {isSimulation
-                      ? "Preview complete — nothing was signed, charged, or recorded."
-                      : engagementId
-                      ? `${contractFollowsPayment ? "Your proposal is accepted" : "Your agreement is signed"} and ${paymentWaived ? "no initial payment is due" : stagedPayment && hasCleanup ? (cleanupPaidAtSigning ? "your onboarding, discovery, and catch-up payment is complete" : "your onboarding and discovery payment is complete") : chargeIsFirstMonth ? "your first month is paid" : "your initial payment is complete"}. ${contractFollowsPayment ? `Within 24 hours you'll receive your service agreement from ${brand.name} through QuickBooks. Please sign it as soon as you can — we start work once it's signed.` : "We'll be in touch shortly to kick off onboarding."}`
-                      : "We have your selection and will be in touch to kick off onboarding. Reach out any time if you have questions."}
-                  </p>
-                </>
-              )}
+              <h1 className="mt-6 text-3xl font-bold">{paymentStatus === "processing" ? "Your payment is processing" : <>You&apos;re all set</>}</h1>
+              <p className="mt-3 text-slate-600">
+                {isSimulation
+                  ? "Preview complete — nothing was signed, charged, or recorded."
+                  : !engagementId
+                  ? "We have your selection and will be in touch to kick off onboarding. Reach out any time if you have questions."
+                  : paymentStatus === "processing"
+                  ? `${contractFollowsPayment ? "Your proposal is accepted." : "Your agreement is signed."} Your payment was submitted and is being confirmed.`
+                  : `${contractFollowsPayment ? "Your proposal is accepted" : "Your agreement is signed"} and ${paymentWaived ? "no initial payment is due" : stagedPayment && hasCleanup ? (cleanupPaidAtSigning ? "your onboarding, discovery, and catch-up payment is complete" : "your onboarding and discovery payment is complete") : chargeIsFirstMonth ? "your first month is paid" : "your initial payment is complete"}.`}
+              </p>
+              {/* Next steps called out as a numbered list instead of buried in the paragraph (Tom, 2026-12-13). */}
+              {(() => {
+                if (isSimulation || !engagementId) return null;
+                const steps: Array<{ title: string; text: string }> = [];
+                if (paymentStatus === "processing") {
+                  steps.push({ title: "Watch for your receipt", text: `We'll email it to ${email || "the email you provided"} once your payment is confirmed.` });
+                }
+                if (contractFollowsPayment) {
+                  steps.push({ title: "Sign your service agreement", text: `Within 24 hours you'll receive it from ${brand.name} through QuickBooks. Please sign it as soon as you can.` });
+                } else {
+                  steps.push({ title: "Onboarding", text: "We'll be in touch shortly to kick off onboarding." });
+                }
+                if (stagedPayment && hasCleanup) {
+                  steps.push({ title: "Discovery", text: cleanupPaidAtSigning
+                    ? "Provide access and records for discovery. We will confirm the cleanup schedule with you before starting cleanup."
+                    : "Provide access and records for discovery. We will confirm the cleanup scope, price, and payment milestones for your approval before starting cleanup." });
+                }
+                if (contractFollowsPayment) steps.push({ title: "We get started", text: "We start work once your service agreement is signed." });
+                return (
+                  <section aria-label="Next steps" className="mt-6 w-full rounded-xl border border-[#b4b4b4] bg-white p-5 text-left" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                    <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Next steps</h2>
+                    <ol className="mt-3 space-y-4">
+                      {steps.map((item, index) => (
+                        <li key={item.title} className="flex items-start gap-3">
+                          <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#059669] text-sm font-bold text-white">{index + 1}</span>
+                          <span>
+                            <span className="block text-base font-bold text-slate-900">{item.title}</span>
+                            <span className="block text-base text-slate-600">{item.text}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                );
+              })()}
               <p className="mt-4 text-sm font-semibold text-slate-700">{brand.name}</p>
-              {stagedPayment && hasCleanup ? <p className="mt-4 text-sm leading-6 text-slate-600">{cleanupPaidAtSigning ? "Next, provide access and records for discovery. We will confirm the cleanup schedule with you before starting cleanup." : "Next, provide access and records for discovery. We will confirm the cleanup scope, price, and payment milestones for your approval before starting cleanup."}</p> : null}
             </div>
           )}
 
