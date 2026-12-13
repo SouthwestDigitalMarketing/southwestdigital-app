@@ -824,7 +824,7 @@ function OfferCountdownBanner({ discount, year }: { discount: CleanupDiscount; y
 // It drops in after load (globals.css .proposal-waiver-bar). This replaces the Dec. 8 rule of no
 // limited-time banner above the packages: Tom wants this one on every step.
 // Reports its height so the page and scroll targets clear it.
-function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposalPreviewProps["catalogOffer"]>; onHeight: (height: number) => void }) {
+function SignupWaiverBar({ offer, fee, onHeight }: { offer: NonNullable<OfferProposalPreviewProps["catalogOffer"]>; fee: number; onHeight: (height: number) => void }) {
   const barRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = barRef.current;
@@ -856,7 +856,9 @@ function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposal
       <ChristmasTree className="h-5 w-5 shrink-0" />
       {/* Phones get the short form so the bar stays two lines. */}
       <span>
-        <strong className="font-bold text-[#b91c1c]">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
+        <strong className="font-bold text-[#b91c1c]">{offer.title || "Limited-time offer"}:</strong> onboarding fee{" "}
+        {/* The fee struck through, then $0.00 (Tom, 2026-12-13). */}
+        {fee > 0 ? <><span className="text-[#b91c1c] line-through">{fmt(fee)}</span> <strong className="font-bold text-[#047857]">{fmt(0)}</strong></> : "waived"}
         {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#b91c1c]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
       </span>
     </div>
@@ -2587,7 +2589,7 @@ function OfferProposalPreviewView({
         ...(showWaiverBar && waiverBarHeight ? { paddingTop: waiverBarHeight + 24 } : {}),
       } as unknown as React.CSSProperties}
     >
-      {showWaiverBar && deadlineWaiver ? <SignupWaiverBar offer={deadlineWaiver} onHeight={setWaiverBarHeight} /> : null}
+      {showWaiverBar && deadlineWaiver ? <SignupWaiverBar offer={deadlineWaiver} fee={getListedOnboardingFee({ onboardingFeeOverride: assessment.onboardingFeeOverride ?? null, historicalCleanupPeriods: assessment.historicalCleanupPeriods ?? [] }, 0)} onHeight={setWaiverBarHeight} /> : null}
       <svg aria-hidden="true" viewBox="0 0 1600 1000" preserveAspectRatio="none" className={`pointer-events-none inset-0 z-0 h-full w-full text-brandnavy opacity-[0.045] ${embedded ? "absolute" : "fixed"}`}>
         <g fill="none" stroke="currentColor" strokeWidth="1.5">
           <path d="M-120 70C120 20 285 115 330 280S220 545-45 610" />
