@@ -60,6 +60,27 @@ describe("buildOptionsTemplateSnapshot", () => {
     expect(slice.additionalOptions.find((o) => o.id === "optional-thing")?.required).toBeUndefined();
   });
 
+  it("keeps included-bonus, compare-at and own-step fields when a draft is saved", () => {
+    const slice = buildOptionsTemplateSnapshot({
+      ...baseSlice,
+      additionalOptions: [
+        { id: "inventory", name: "Inventory", description: "", monthlyPrice: 0, showInProposal: true, archived: false, required: true, bonusValue: 395 },
+        {
+          id: "dm", name: "D&M", description: "", monthlyPrice: 395, showInProposal: true, archived: false,
+          compareAtPrice: 795, stepTitle: "Separate books?", stepIntro: "Intro", stepBullets: ["One", "Two"], stepNote: "Note",
+        },
+      ],
+      bonuses: [
+        { id: "doc-100", name: "Matching", description: "", archived: false, defaultPackageIds: [], addOnPrice: 0, addOnPackageIds: ["maintain"], required: true, bonusValue: 295 },
+      ],
+    } as never);
+    expect(slice.additionalOptions[0]).toMatchObject({ required: true, bonusValue: 395 });
+    expect(slice.additionalOptions[1]).toMatchObject({
+      compareAtPrice: 795, stepTitle: "Separate books?", stepIntro: "Intro", stepBullets: ["One", "Two"], stepNote: "Note",
+    });
+    expect(slice.bonuses[0]).toMatchObject({ required: true, bonusValue: 295 });
+  });
+
   it("round-trips a well-formed slice via parse", () => {
     const snapshot = buildOptionsTemplateSnapshot(baseSlice);
     expect(snapshot.version).toBe(OPTIONS_TEMPLATE_SNAPSHOT_VERSION);
