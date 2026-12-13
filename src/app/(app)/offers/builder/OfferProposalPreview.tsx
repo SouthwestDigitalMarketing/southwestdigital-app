@@ -3463,7 +3463,8 @@ function OfferProposalPreviewView({
                                     <h2 className="text-2xl font-bold">{row.stepTitle}</h2>
                                     {row.stepIntro ? <p className="mt-0.5 text-base opacity-90">{row.stepIntro}</p> : null}
                                     </div>
-                                    <StepReview review={STEP_REVIEWS.features[k % STEP_REVIEWS.features.length]} />
+                                    {/* Only on wide two-choice steps: on a narrow yes / no step it squeezed a long title onto more lines. */}
+                                    {row.stepNoLabel ? <StepReview review={STEP_REVIEWS.features[k % STEP_REVIEWS.features.length]} /> : null}
                                   </div>
                                   {row.stepNoLabel ? (
                                     // Two choices, one of which must be picked (Tom, 2026-12-13): e.g. QuickBooks
