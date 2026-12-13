@@ -1391,23 +1391,8 @@ tr.ui-row-cursor[data-keyboard-active="true"] > *:first-child {
   0%, 100% { background-color: #9b2c2c; }
   50% { background-color: #b23b3b; }
 }
-/* A light sheen sweeps across it every 7 seconds to keep catching the eye (Tom, 2026-12-13). */
-@keyframes proposal-bar-sheen {
-  0% { transform: translateX(-100%); }
-  20%, 100% { transform: translateX(100%); }
-}
-.proposal-waiver-bar { overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   .proposal-waiver-bar { animation: proposal-bar-in 650ms cubic-bezier(0.22, 1, 0.36, 1) 400ms both, proposal-bar-glow 1200ms ease-in-out 1100ms 1; }
-  .proposal-waiver-bar::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.3) 50%, transparent 65%);
-    transform: translateX(-100%);
-    animation: proposal-bar-sheen 7s ease-in-out 2.5s infinite;
-  }
 }
 
 /* Proposal agreement scroll box: an always-visible red scroll bar with arrows (Tom, 2026-12-09). */
