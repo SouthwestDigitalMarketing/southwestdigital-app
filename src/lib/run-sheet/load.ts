@@ -9,6 +9,8 @@ import {
 import { loadBoard } from "@/lib/operations/api";
 import { PLAYBOOK, dutiesDueOn, type Duty } from "@/lib/operations/playbook";
 import { firmDateKey, firmInstant, type BoardItem, type DutyState } from "@/lib/operations/schedule";
+import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/context";
+import { ISUZU_KEY, KIND_PATH, nextDue as vehicleDue, onRunSheet, runSheetTitle, type VehicleKind } from "@/lib/vehicle/isuzu";
 import { loadLiveAgents } from "./agents";
 import { linkKinds } from "./kinds";
 import { loadKinds, loadSopIndex } from "./sops";
@@ -31,6 +33,8 @@ import {
  * - Operations duties (playbook + evidence): open ones now, monthly and weekly ones later this month.
  * - Offers (Quote) that expire this month, still open.
  * - Unpaid invoices (CustomerArSnapshot) due by month end.
+ * - The Isuzu: open repairs, planned upgrades, maintenance due soon, as one broad line each
+ *   (Tom, 2026-12-13); the details stay in the Isuzu tab.
  * - Live agents (Herdr + board) on ripley; see agents.ts.
  * - Each row's SOP and Tom's trust, by kind; see kinds.ts and sops.ts.
  *
@@ -41,7 +45,13 @@ type Scope = { id: string; name: string; slug: string };
 
 const CLOSED_OFFER = ["accepted", "completed", "archived", "declined", "expired", "replaced"];
 
-export async function loadRunSheet(input: { brand: Scope; isPlatformOperator: boolean; now?: Date }): Promise<RunSheet> {
+export async function loadRunSheet(input: {
+  brand: Scope;
+  isPlatformOperator: boolean;
+  /** The viewer; Isuzu rows sit behind row-level security and are read in each brand's context as them. */
+  actorUserId: string;
+  now?: Date;
+}): Promise<RunSheet> {
   const now = input.now ?? new Date();
   const today = firmDateKey(now);
   const { monthStart, monthEnd } = monthBounds(today);
@@ -51,11 +61,12 @@ export async function loadRunSheet(input: { brand: Scope; isPlatformOperator: bo
   const brandIds = brands.map((b) => b.id);
   const brandName = new Map(brands.map((b) => [b.id, b.name]));
 
-  const [tasks, duties, offers, invoices, live, kinds, sops] = await Promise.all([
+  const [tasks, duties, offers, invoices, isuzu, live, kinds, sops] = await Promise.all([
     taskRows(brandIds, brandName, today),
     dutyRows(brands, now, today, monthEnd),
     offerRows(brandIds, today, monthEnd),
     invoiceRows(brandIds, today, monthEnd),
+    isuzuRows(brandIds, input.actorUserId, now, today),
     loadLiveAgents(now),
     loadKinds(),
     loadSopIndex(),
@@ -71,7 +82,7 @@ export async function loadRunSheet(input: { brand: Scope; isPlatformOperator: bo
   }
 
   const items = linkKinds(
-    attachAgents([...tasks, ...duties, ...offers.items, ...invoices], live.agents),
+    attachAgents([...tasks, ...duties, ...offers.items, ...invoices, ...isuzu], live.agents),
     kinds,
     sops,
   );
@@ -280,6 +291,66 @@ async function invoiceRows(brandIds: string[], today: string, monthEnd: string):
       agent: null,
     } satisfies RunItem;
   });
+}
+
+async function isuzuRows(brandIds: string[], actorUserId: string, now: Date, today: string): Promise<RunItem[]> {
+  const rows: RunItem[] = [];
+  for (const brandId of brandIds) {
+    const context = createBrandDataContext({ brandId, actorUserId });
+    // Read only: the Isuzu tab seeds its own rows; the Run Sheet never writes them.
+    const vehicle = await withBrandDataTransaction(context, (tx) =>
+      tx.vehicle.findUnique({
+        where: { brandId_key: { brandId, key: ISUZU_KEY } },
+        select: {
+          name: true,
+          mileage: true,
+          items: {
+            orderBy: { position: "asc" },
+            select: {
+              kind: true,
+              slug: true,
+              title: true,
+              status: true,
+              summary: true,
+              intervalMonths: true,
+              intervalMiles: true,
+              lastDoneAt: true,
+              lastDoneMiles: true,
+              createdAt: true,
+            },
+          },
+        },
+      }),
+    );
+    if (!vehicle) continue;
+    for (const item of vehicle.items) {
+      const due = item.kind === "maintenance" ? vehicleDue(item, vehicle.mileage, now) : null;
+      if (!onRunSheet(item, due)) continue;
+      // Maintenance due by miles has no date: it is due now.
+      const dueOn = due ? (due.date ? firmDateKey(due.date) : today) : null;
+      const id = `isuzu-${item.kind}-${item.slug}`;
+      rows.push({
+        id,
+        source: "isuzu",
+        title: runSheetTitle(item),
+        who: vehicle.name,
+        owner: "you",
+        ownerDetail: "Tom",
+        dueOn,
+        state: item.status === "Waiting" ? "waiting" : due?.state === "overdue" ? "overdue" : dueState(dueOn, today),
+        href: `/run-sheet/${id}`,
+        sourceHref: `/isuzu/${KIND_PATH[item.kind as VehicleKind]}/${item.slug}`,
+        kind: `isuzu:${item.kind}-${item.slug}`,
+        sop: null,
+        trusted: false,
+        priority: "normal",
+        since: dueOn ?? firmDateKey(item.createdAt),
+        detail: item.summary || null,
+        agent: null,
+      });
+    }
+  }
+  return rows;
 }
 
 function addDays(key: string, days: number): string {

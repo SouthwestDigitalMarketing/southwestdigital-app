@@ -14,7 +14,7 @@ async function operator() {
 }
 
 function validKind(kind: string) {
-  if (!/^(duty|task|offer|invoice):[A-Za-z0-9_.-]{1,80}$/.test(kind)) throw new Error("Unknown kind of item.");
+  if (!/^(duty|task|offer|invoice|isuzu):[A-Za-z0-9_.-]{1,80}$/.test(kind)) throw new Error("Unknown kind of item.");
 }
 
 /** Links a kind to an SOP ("" = no SOP). Changing the SOP drops trust. */

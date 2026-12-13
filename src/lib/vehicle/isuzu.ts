@@ -120,3 +120,33 @@ export function intervalLabel(item: { intervalMonths: number | null; intervalMil
   if (item.intervalMonths) parts.push(item.intervalMonths === 12 ? "1 year" : item.intervalMonths % 12 === 0 ? `${item.intervalMonths / 12} years` : `${item.intervalMonths} months`);
   return parts.length ? `Every ${parts.join(" or ")}` : "Not set";
 }
+
+/**
+ * The one broad line an Isuzu item gets on the Run Sheet (Tom, 2026-12-13: "the runsheet item
+ * should just be broad, like 'replace isuzu transmission'"); the details stay in the Isuzu tab.
+ */
+const RUN_SHEET_TITLES: Record<string, string> = {
+  "repair/trans": "Replace Isuzu transmission",
+  "repair/brakes": "Fix Isuzu brakes",
+  "repair/tires": "Replace Isuzu front tires",
+  "repair/lights": "Fix Isuzu tail lights",
+  "repair/seatbelt": "Fix Isuzu seatbelt cover",
+};
+
+export function runSheetTitle(item: { kind: string; slug: string; title: string }): string {
+  const named = RUN_SHEET_TITLES[`${item.kind}/${item.slug}`];
+  if (named) return named;
+  if (item.kind === "maintenance") return `Isuzu: ${item.title} due`;
+  if (item.kind === "upgrade") return `Isuzu upgrade: ${item.title}`;
+  return `Isuzu repair: ${item.title}`;
+}
+
+/**
+ * Which Isuzu items are to-dos for the Run Sheet: open repairs, upgrades that are Planned or In
+ * progress (an Idea is not a to-do yet), and maintenance that is due soon or overdue.
+ */
+export function onRunSheet(item: { kind: string; status: string }, due: Due | null): boolean {
+  if (item.kind === "repair") return item.status !== "Done";
+  if (item.kind === "upgrade") return item.status === "Planned" || item.status === "In progress";
+  return due?.state === "overdue" || due?.state === "soon";
+}
