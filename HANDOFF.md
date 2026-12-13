@@ -1,5 +1,22 @@
 # SWapp handoff
 
+## 2026-12-13 — Run Sheet: Sort mode, all four groups visible, colour stripes (Ummon)
+
+Tom (2026-12-13): the priority groups were not apparent (everything sat in Normal, empty groups were
+hidden, and setting a priority took a trip to each item's page). Ummon proposed three fixes; Tom: "go
+with your recommendations".
+- **Sort mode:** a Sort button (platform operator only) opens `/run-sheet?sort=1`; every row with a kind
+  gets U H N L buttons (`SortButtons.tsx`, calls the existing `setPriority` action; optimistic, rolls
+  back with a red ring if the save fails). Chip, SOP dot and due date hide while sorting so it fits a
+  phone. Auto refresh pauses while sorting so rows do not jump between taps.
+- **All four groups always show** (`arrange` keeps empty Urgent/High/Normal/Low; the agents band only
+  when there are agents), with "Nothing here. Use Sort to move items in."
+- **Colour:** `priorityStyle.ts` holds one colour per group: left stripe on every row (Now and Later),
+  bigger coloured group headers.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3139 passed / 5 skipped (new: all four groups
+  test). Dev server: groups Urgent 0 / High 0 / Normal 41 / Low 0 shown; Sort -> U on the Comptroller
+  letter moved it to Urgent; reset to N; 412 px no horizontal overflow in Sort mode.
+
 ## 2026-12-13 — Isuzu items on the Run Sheet, broad lines only (Ummon)
 
 Tom (2026-12-13): the Isuzu details live in the Isuzu tab; the Run Sheet item is just broad, like

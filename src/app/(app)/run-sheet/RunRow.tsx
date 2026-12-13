@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { RunItem, RunState } from "@/lib/run-sheet/build";
 import { AgentSpinner } from "./AgentSpinner";
+import { PRIORITY_STYLE } from "./priorityStyle";
+import { SortButtons } from "./SortButtons";
 
 /** Static glyphs for rows no agent is on. Monospace, so they line up with the spinners. */
 const GLYPH: Record<RunState, { char: string; className: string; label: string }> = {
@@ -11,14 +13,29 @@ const GLYPH: Record<RunState, { char: string; className: string; label: string }
   scheduled: { char: "·", className: "text-slate-400", label: "Later" },
 };
 
-/** `showPriority`: rows outside the priority groups (Later) mark Urgent and High in front of the title. */
-export function RunRow({ item, today, showPriority = false }: { item: RunItem; today: string; showPriority?: boolean }) {
+/**
+ * One line. The left stripe is the row's priority colour. `showPriority`: rows outside the
+ * priority groups (Later) also name Urgent and High before the title. `sorting`: Sort mode, with
+ * the four priority buttons in place of the chip and due date.
+ */
+export function RunRow({
+  item,
+  today,
+  showPriority = false,
+  sorting = false,
+}: {
+  item: RunItem;
+  today: string;
+  showPriority?: boolean;
+  sorting?: boolean;
+}) {
   const glyph = GLYPH[item.state];
+  const stripe = item.kind ? PRIORITY_STYLE[item.priority].stripe : "border-l-transparent";
   return (
-    <li>
+    <li className={`flex min-w-0 items-center border-l-4 ${stripe}`}>
       <Link
         href={item.href}
-        className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+        className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
       >
         {item.agent ? (
           <AgentSpinner agent={item.agent} />
@@ -34,14 +51,14 @@ export function RunRow({ item, today, showPriority = false }: { item: RunItem; t
         )}
         <span className="min-w-0 flex-1 truncate">
           {showPriority && (item.priority === "urgent" || item.priority === "high") ? (
-            <span className={item.priority === "urgent" ? "font-medium text-red-700" : "font-medium text-amber-700"}>
+            <span className={`font-medium ${PRIORITY_STYLE[item.priority].text}`}>
               {item.priority === "urgent" ? "Urgent" : "High"} ·{" "}
             </span>
           ) : null}
           <span className="text-slate-900">{item.title}</span>
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>
-        {item.kind ? (
+        {!sorting && item.kind ? (
           <span
             role="img"
             aria-label={item.sop ? `SOP: ${item.sop.title}` : "No SOP yet"}
@@ -51,11 +68,16 @@ export function RunRow({ item, today, showPriority = false }: { item: RunItem; t
             {item.sop ? "●" : "○"}
           </span>
         ) : null}
-        <OwnerChip item={item} />
-        <span
-          className={`w-11 shrink-0 text-right text-xs tabular-nums ${item.state === "overdue" ? "text-red-600" : "text-slate-500"}`}
-        >{dueLabel(item, today)}</span>
+        {sorting ? null : <OwnerChip item={item} />}
+        {sorting ? null : (
+          <span
+            className={`w-11 shrink-0 text-right text-xs tabular-nums ${item.state === "overdue" ? "text-red-600" : "text-slate-500"}`}
+          >
+            {dueLabel(item, today)}
+          </span>
+        )}
       </Link>
+      {sorting && item.kind ? <SortButtons kind={item.kind} itemId={item.id} priority={item.priority} /> : null}
     </li>
   );
 }
