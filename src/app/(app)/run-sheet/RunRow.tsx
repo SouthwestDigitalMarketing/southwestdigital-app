@@ -18,7 +18,18 @@ const GLYPH: Record<RunState, { char: string; className: string; label: string }
  * One line; its background is its priority group (agent rows stay white). `sorting`: Sort mode,
  * with the four priority buttons in place of the chip and due date.
  */
-export function RunRow({ item, today, sorting = false }: { item: RunItem; today: string; sorting?: boolean }) {
+export function RunRow({
+  item,
+  today,
+  sorting = false,
+  chat = false,
+}: {
+  item: RunItem;
+  today: string;
+  sorting?: boolean;
+  /** Tapping opens the item's chat over the list (the firm owner). */
+  chat?: boolean;
+}) {
   const glyph = GLYPH[item.state];
   const working = item.agent?.status === "working" ? item.agent : null;
   const target = priorityTarget(item);
@@ -26,7 +37,9 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
   return (
     <li className={`flex min-w-0 items-center ${background}`}>
       <Link
-        href={item.href}
+        // The firm owner gets the item's chat over the list; everyone else its details page.
+        href={chat ? `/run-sheet?${sorting ? "sort=1&" : ""}item=${encodeURIComponent(item.id)}` : item.href}
+        scroll={false}
         className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm hover:bg-black/[0.04] focus-visible:bg-black/[0.04] focus-visible:outline-none"
       >
         {working ? (

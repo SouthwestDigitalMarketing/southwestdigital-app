@@ -4204,3 +4204,35 @@ model RunSheetPriority {
   previous    String?
   updatedAt   DateTime  @updatedAt
 }
+
+/// A chat with Claude about one Run Sheet item (Tom, 2026-12-13: tap a row, a chat pops up with a
+/// terse status and Tom talks it through). Claude runs on ripley (scripts/run-sheet-chat-worker.mjs);
+/// platform-level, only Tom writes messages.
+model RunSheetChat {
+  id        String            @id @default(cuid())
+  /// The Run Sheet item id ("task-…", "duty-…", "inv-…").
+  itemId    String            @unique
+  title     String
+  /// The Claude Code session on ripley, resumed for each reply.
+  sessionId String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  messages  RunSheetMessage[]
+}
+
+model RunSheetMessage {
+  id        String       @id @default(cuid())
+  chatId    String
+  /// "tom" | "claude"
+  role      String
+  body      String
+  /// Tom's messages: "pending" until Claude answers, then "answered" (or "error").
+  status    String       @default("answered")
+  /// What Claude changed on the item with this reply (notes, done, waiting, priority).
+  actions   Json?
+  createdAt DateTime     @default(now())
+  chat      RunSheetChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([chatId, createdAt])
+}

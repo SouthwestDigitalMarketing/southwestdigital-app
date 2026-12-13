@@ -7,6 +7,8 @@ import { isPriority } from "@/lib/run-sheet/build";
 import { prisma } from "@/lib/prisma";
 import { handBack, setTomPriority, validTarget } from "@/lib/run-sheet/priorityStore";
 import { addTask, addTaskNote, finishTask, moveTask } from "@/lib/run-sheet/tasks";
+import { messagesFor, openChat, sendMessage } from "@/lib/run-sheet/chat";
+import { loadRunItem } from "@/lib/run-sheet/load";
 import { loadKinds, loadSop, setKindSop, setKindTrust } from "@/lib/run-sheet/sops";
 
 /** Trust and SOP links are Tom's call: platform operators only. */
@@ -89,4 +91,25 @@ export async function taskAction(itemId: string, op: "done" | "waiting" | "todo"
   else await addTaskNote(taskId, text, by);
   revalidatePath("/run-sheet");
   revalidatePath(`/run-sheet/${itemId}`);
+}
+
+/** Opens (or starts) the chat with Claude about an item (Tom, 2026-12-13). */
+export async function openChatAction(itemId: string) {
+  await operator();
+  const { brand, isPlatformOperator, session } = await requireStaffBrandOrThrow();
+  const { item } = await loadRunItem({ brand, isPlatformOperator, actorUserId: session.user.id, id: itemId });
+  if (!item) return { title: null, messages: await messagesFor(itemId) };
+  return { title: item.title, messages: await openChat(itemId, item.title) };
+}
+
+export async function sendChatAction(itemId: string, text: string) {
+  await operator();
+  const { brand, isPlatformOperator, session } = await requireStaffBrandOrThrow();
+  const { item } = await loadRunItem({ brand, isPlatformOperator, actorUserId: session.user.id, id: itemId });
+  return sendMessage(itemId, item?.title ?? itemId, text);
+}
+
+export async function pollChatAction(itemId: string) {
+  await operator();
+  return messagesFor(itemId);
 }

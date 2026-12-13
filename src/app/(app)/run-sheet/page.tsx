@@ -5,6 +5,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { AddTask } from "./AddTask";
 import { AutoRefresh } from "./AutoRefresh";
+import { ChatModal } from "./ChatModal";
 import { PRIORITY_STYLE } from "./priorityStyle";
 import { RunRow } from "./RunRow";
 
@@ -14,12 +15,14 @@ export const dynamic = "force-dynamic";
 export default async function RunSheetPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sort?: string; preview?: string }>;
+  searchParams: Promise<{ sort?: string; preview?: string; item?: string }>;
 }) {
   const { brand, isPlatformOperator, session } = await requireStaffBrand();
   // Sort mode (Tom, 2026-12-13): U H N L on every row; only the firm owner can change priority.
   const params = await searchParams;
   const sorting = isPlatformOperator && params.sort === "1";
+  // A tapped row's chat, over the list (Tom, 2026-12-13); only the firm owner chats.
+  const chatItem = isPlatformOperator && params.item && /^[A-Za-z0-9_.-]{1,160}$/.test(params.item) ? params.item : null;
   const loaded = await loadRunSheet({ brand, isPlatformOperator, actorUserId: session.user.id });
   // Dev server only: ?preview=shimmer shows the working star on the first three Now rows, so the
   // look can be seen when no agent happens to be working (Tom, 2026-12-13). Never in production.
@@ -39,6 +42,7 @@ export default async function RunSheetPage({
 
   return (
     <div className="px-4 py-4 sm:p-8">
+      {chatItem ? <ChatModal key={chatItem} itemId={chatItem} closeHref={sorting ? "/run-sheet?sort=1" : "/run-sheet"} /> : null}
       {/* No refresh while sorting: rows would jump under a finger between taps. */}
       {sorting ? null : <AutoRefresh seconds={8} />}
       <div className="flex items-center justify-between gap-3">
@@ -91,7 +95,7 @@ export default async function RunSheetPage({
       ) : (
         <ul className="mt-2 divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200 bg-white">
           {sheet.now.map((item) => (
-            <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />
+            <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} chat={isPlatformOperator} />
           ))}
         </ul>
       )}
@@ -110,7 +114,7 @@ export default async function RunSheetPage({
                 <span key={mark} className="text-slate-800"> · {mark}</span>
               ))}
             </li>,
-            ...day.items.map((item) => <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />),
+            ...day.items.map((item) => <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} chat={isPlatformOperator} />),
           ])}
         </ul>
       )}
