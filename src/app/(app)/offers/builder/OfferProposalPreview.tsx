@@ -858,14 +858,14 @@ function SignupWaiverBar({ offer, onHeight }: { offer: NonNullable<OfferProposal
     : null;
   return (
     // Holiday styling (Tom, 2026-12-13): evergreen bar, red ribbon edge, a wreath and a Santa hat.
-    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2.5 border-b-4 border-[#b91c1c] bg-[#14532d] px-4 py-1.5 text-center text-sm text-white shadow-md sm:gap-3 sm:py-2 sm:text-base">
-      <HolidayWreath className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
+    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 border-b-4 border-[#b91c1c] bg-[#14532d] px-4 py-1.5 text-center text-sm text-white shadow-md sm:gap-3 sm:py-2 sm:text-base">
+      <HolidayWreath className="h-6 w-6 shrink-0 sm:h-8 sm:w-8" />
       {/* Phones get the short form so the bar stays two lines. */}
       <span>
         <strong className="font-bold text-[#fde047]">{offer.title || "Limited-time offer"}:</strong> onboarding fee waived
-        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/, \d{4}$/, "")}</span> · <span className="text-[#fde047]"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span></> : null}
+        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel}</span><span className="sm:hidden"> · ends {endsLabel.replace(/, \d{4}$/, "")}</span> · <span className="text-[#fde047]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
       </span>
-      <SantaHat className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
+      <SantaHat className="h-6 w-6 shrink-0 sm:h-8 sm:w-8" />
     </div>
   );
 }
@@ -895,7 +895,7 @@ function SantaHat({ className }: { className?: string }) {
 
 // Live countdown to the end of the offer day, Conroe time (Tom, 2026-12-08).
 // Renders nothing until mounted, so server and client markup match.
-function OfferCountdown({ endsOn, endsAt }: { endsOn: string; endsAt?: string }) {
+function OfferCountdown({ endsOn, endsAt, hideSeconds = false }: { endsOn: string; endsAt?: string; hideSeconds?: boolean }) {
   const [now, setNow] = useState<number | undefined>(undefined);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -919,7 +919,7 @@ function OfferCountdown({ endsOn, endsAt }: { endsOn: string; endsAt?: string })
   ] as const;
   return (
     <strong className="font-bold tabular-nums" aria-live="off">
-      {parts.map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")} left
+      {parts.filter(([, unit]) => !(hideSeconds && unit === "s")).map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")} left
     </strong>
   );
 }
