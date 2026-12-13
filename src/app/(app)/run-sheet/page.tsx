@@ -1,5 +1,5 @@
 import { requireStaffBrand } from "@/lib/brands/staff";
-import { PRIORITY_LABEL } from "@/lib/run-sheet/build";
+import { PRIORITIES, PRIORITY_LABEL } from "@/lib/run-sheet/build";
 import { loadRunSheet } from "@/lib/run-sheet/load";
 import Link from "next/link";
 import { AutoRefresh } from "./AutoRefresh";
@@ -52,38 +52,22 @@ export default async function RunSheetPage({ searchParams }: { searchParams: Pro
         </p>
       ) : null}
 
-      <h2 className="mt-4 flex items-baseline justify-between px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-        <span>Now</span>
-        <span className="font-normal text-slate-400">{sheet.now.length}</span>
+      <h2 className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <span>
+          Now <span className="font-normal text-slate-400">{sheet.now.length}</span>
+        </span>
+        <PriorityKey />
       </h2>
-      {/* Priority groups, highest first; oldest first inside each. All four always show (Tom, 2026-12-13). */}
-      {sheet.nowGroups.map((group) => {
-        const priority = group.key === "agents" ? null : PRIORITY_STYLE[group.key];
-        return (
-          <section key={group.key} className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <h3
-              className={`flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-3 py-2 text-sm font-semibold ${
-                priority?.text ?? "text-slate-700"
-              }`}
-            >
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${priority?.dot ?? "bg-[#d97757]"}`} aria-hidden />
-              <span>{group.key === "agents" ? "Agents at work" : PRIORITY_LABEL[group.key]}</span>
-              <span className="font-normal text-slate-400">{group.items.length}</span>
-            </h3>
-            {group.items.length === 0 ? (
-              <p className="px-3 py-2 text-xs text-slate-400">
-                Nothing here.{isPlatformOperator && !sorting ? " Use Sort to move items in." : ""}
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {group.items.map((item) => (
-                  <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />
-                ))}
-              </ul>
-            )}
-          </section>
-        );
-      })}
+      {/* One card. Highest priority first, oldest first inside each; the row colour is the priority (Tom, 2026-12-13). */}
+      {sheet.now.length === 0 ? (
+        <p className="mt-2 px-1 text-sm text-slate-500">Nothing due right now.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {sheet.now.map((item) => (
+            <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />
+          ))}
+        </ul>
+      )}
 
       <h2 className="mt-6 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Later this month</h2>
       {sheet.later.length === 0 ? (
@@ -100,7 +84,7 @@ export default async function RunSheetPage({ searchParams }: { searchParams: Pro
             {day.items.length > 0 ? (
               <ul className="divide-y divide-slate-100">
                 {day.items.map((item) => (
-                  <RunRow key={item.id} item={item} today={sheet.today} showPriority sorting={sorting} />
+                  <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />
                 ))}
               </ul>
             ) : null}
@@ -108,6 +92,20 @@ export default async function RunSheetPage({ searchParams }: { searchParams: Pro
         ))
       )}
     </div>
+  );
+}
+
+/** What the row colours mean. */
+function PriorityKey() {
+  return (
+    <span className="flex items-center gap-2 font-normal normal-case tracking-normal">
+      {PRIORITIES.map((p) => (
+        <span key={p} className="flex items-center gap-1">
+          <span className={`h-3 w-3 rounded-sm ring-1 ring-inset ring-slate-300 ${PRIORITY_STYLE[p].swatch}`} aria-hidden />
+          {PRIORITY_LABEL[p]}
+        </span>
+      ))}
+    </span>
   );
 }
 

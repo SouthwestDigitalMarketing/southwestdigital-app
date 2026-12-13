@@ -14,28 +14,17 @@ const GLYPH: Record<RunState, { char: string; className: string; label: string }
 };
 
 /**
- * One line. The left stripe is the row's priority colour. `showPriority`: rows outside the
- * priority groups (Later) also name Urgent and High before the title. `sorting`: Sort mode, with
- * the four priority buttons in place of the chip and due date.
+ * One line; its background is its priority group (agent rows stay white). `sorting`: Sort mode,
+ * with the four priority buttons in place of the chip and due date.
  */
-export function RunRow({
-  item,
-  today,
-  showPriority = false,
-  sorting = false,
-}: {
-  item: RunItem;
-  today: string;
-  showPriority?: boolean;
-  sorting?: boolean;
-}) {
+export function RunRow({ item, today, sorting = false }: { item: RunItem; today: string; sorting?: boolean }) {
   const glyph = GLYPH[item.state];
-  const stripe = item.kind ? PRIORITY_STYLE[item.priority].stripe : "border-l-transparent";
+  const background = item.kind ? PRIORITY_STYLE[item.priority].row : "bg-white";
   return (
-    <li className={`flex min-w-0 items-center border-l-4 ${stripe}`}>
+    <li className={`flex min-w-0 items-center ${background}`}>
       <Link
         href={item.href}
-        className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+        className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm hover:bg-black/[0.04] focus-visible:bg-black/[0.04] focus-visible:outline-none"
       >
         {item.agent ? (
           <AgentSpinner agent={item.agent} />
@@ -50,11 +39,6 @@ export function RunRow({
           </span>
         )}
         <span className="min-w-0 flex-1 truncate">
-          {showPriority && (item.priority === "urgent" || item.priority === "high") ? (
-            <span className={`font-medium ${PRIORITY_STYLE[item.priority].text}`}>
-              {item.priority === "urgent" ? "Urgent" : "High"} ·{" "}
-            </span>
-          ) : null}
           <span className="text-slate-900">{item.title}</span>
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>
@@ -85,20 +69,20 @@ export function RunRow({
 function OwnerChip({ item }: { item: RunItem }) {
   if (item.trusted) {
     return (
-      <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+      <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-inset ring-emerald-300">
         Trusted
       </span>
     );
   }
   if (item.owner === "you") {
     return (
-      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 ring-1 ring-inset ring-amber-300">
         Needs you
       </span>
     );
   }
   return (
-    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">Auto</span>
+    <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-inset ring-slate-300">Auto</span>
   );
 }
 
