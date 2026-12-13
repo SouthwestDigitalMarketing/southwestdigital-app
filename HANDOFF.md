@@ -1,5 +1,17 @@
 # SWapp handoff
 
+## 2026-12-13 — Run Sheet: prismatic shimmer instead of spinners (Ummon)
+
+Tom (2026-12-13): instead of a spinner, a Codex-style colour effect: the item changes colours,
+"prismatic ... cyberpunk-ish". A row an agent is working on now shows its title in a moving
+cyan / violet / pink / amber gradient (`.run-working` in `src/app/globals.css`: gradient clipped to
+the text, background-position sweep every 2.4 s; static gradient under prefers-reduced-motion). The
+glyph column shows the item's state again; a blocked agent shows an amber "?". The details page
+shimmers the Agent line. `AgentSpinner.tsx` is deleted; the agent kind is in the title tooltip.
+Live agents still come only from a ripley-run server (the dev server shows them; production does not).
+Checks: typecheck clean; lint 0 errors; `npm test` passed. Dev server: `.run-working` on the working
+row, animation running (background-position 24% -> 75% over 1.2 s).
+
 ## 2026-12-13 — Run Sheet: one card, priority as row background (Ummon)
 
 Tom (2026-12-13): one card instead of a card per priority group; show priority with a background

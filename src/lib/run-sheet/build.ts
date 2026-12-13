@@ -2,7 +2,7 @@
  * Run Sheet (Tom, 2026-12-10): one scrolling list of everything to do this
  * month. "Now" holds what is due, overdue, undated or being worked on; "Later
  * this month" holds the rest, grouped by day. Every row says whether an agent
- * does it (Auto) or it waits on Tom (Needs you), and shows a live spinner when
+ * does it (Auto) or it waits on Tom (Needs you), and its title shimmers when
  * a working agent maps to it.
  *
  * Pure: the loaders (load.ts, agents.ts) gather the sources; this file turns
@@ -22,7 +22,7 @@ export function isPriority(value: unknown): value is Priority {
 export type RunOwner = "auto" | "you";
 export type RunState = "overdue" | "due" | "waiting" | "blocked" | "scheduled";
 
-/** Agent kinds we draw a spinner for; anything else falls back to "other". */
+/** Agent kinds we name (in tooltips); anything else falls back to "other". */
 export const AGENT_KINDS = ["claude", "codex", "grok", "muse", "other"] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
 export const AGENT_LABEL: Record<AgentKind, string> = {
@@ -249,7 +249,7 @@ export function arrange(input: {
   };
 }
 
-/** "agent", "codex", "Kassad" ... -> the spinner family. */
+/** "agent", "codex", "Kassad" ... -> the agent kind. */
 export function agentKind(raw: string | null | undefined): AgentKind {
   const value = (raw ?? "").toLowerCase();
   if (value.includes("claude")) return "claude";
