@@ -4177,6 +4177,8 @@ model RunSheetKind {
   trustedBy  String?
   /// The SOP version (RunSheetSop.sha) Tom trusted. A newer version needs his look again.
   trustedSha String?
+  /// "urgent" | "high" | "normal" | "low"; null = the default (Tom, 2026-12-13).
+  priority   String?
   updatedBy  String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt

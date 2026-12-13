@@ -2,10 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffBrand } from "@/lib/brands/staff";
 import { loadRunItem } from "@/lib/run-sheet/load";
-import { AGENT_LABEL, type RunItem } from "@/lib/run-sheet/build";
+import { AGENT_LABEL, PRIORITY_LABEL, isPriority, type RunItem } from "@/lib/run-sheet/build";
 import { shortSopTitle, sopPathFor, trustOf } from "@/lib/run-sheet/kinds";
 import { loadKinds, loadSop, loadSopIndex } from "@/lib/run-sheet/sops";
 import { AgentSpinner } from "../AgentSpinner";
+import { PriorityPicker } from "../PriorityPicker";
 import { SopControls } from "../SopControls";
 import { SopText } from "../SopText";
 
@@ -49,6 +50,7 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
     ],
     ["Due", item.dueOn ?? "No date"],
     ["State", STATE_LABEL[item.state]],
+    ["Priority", PRIORITY_LABEL[item.priority]],
   ];
   if (item.agent) {
     rows.push([
@@ -83,6 +85,15 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
           </div>
         ))}
       </dl>
+      {item.kind ? (
+        <PriorityPicker
+          kind={item.kind}
+          itemId={item.id}
+          priority={item.priority}
+          isDefault={!isPriority(kindState?.priority)}
+          canEdit={isPlatformOperator}
+        />
+      ) : null}
       {item.kind ? (
         <>
           <h2 className="mt-6 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">

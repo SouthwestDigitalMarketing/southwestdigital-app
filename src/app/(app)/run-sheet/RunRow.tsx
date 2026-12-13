@@ -11,7 +11,8 @@ const GLYPH: Record<RunState, { char: string; className: string; label: string }
   scheduled: { char: "·", className: "text-slate-400", label: "Later" },
 };
 
-export function RunRow({ item, today }: { item: RunItem; today: string }) {
+/** `showPriority`: rows outside the priority groups (Later) mark Urgent and High in front of the title. */
+export function RunRow({ item, today, showPriority = false }: { item: RunItem; today: string; showPriority?: boolean }) {
   const glyph = GLYPH[item.state];
   return (
     <li>
@@ -32,6 +33,11 @@ export function RunRow({ item, today }: { item: RunItem; today: string }) {
           </span>
         )}
         <span className="min-w-0 flex-1 truncate">
+          {showPriority && (item.priority === "urgent" || item.priority === "high") ? (
+            <span className={item.priority === "urgent" ? "font-medium text-red-700" : "font-medium text-amber-700"}>
+              {item.priority === "urgent" ? "Urgent" : "High"} ·{" "}
+            </span>
+          ) : null}
           <span className="text-slate-900">{item.title}</span>
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>

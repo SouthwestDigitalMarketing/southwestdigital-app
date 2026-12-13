@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { sopPathFor } from "@/lib/run-sheet/kinds";
-import { loadKinds, loadSop, setKindSop, setKindTrust } from "@/lib/run-sheet/sops";
+import { isPriority } from "@/lib/run-sheet/build";
+import { loadKinds, loadSop, setKindPriority, setKindSop, setKindTrust } from "@/lib/run-sheet/sops";
 
 /** Trust and SOP links are Tom's call: platform operators only. */
 async function operator() {
@@ -42,6 +43,16 @@ export async function setTrust(kind: string, sha: string | null, itemId: string)
   } else {
     await setKindTrust(kind, null, by);
   }
+  revalidatePath("/run-sheet");
+  revalidatePath(`/run-sheet/${itemId}`);
+}
+
+/** Tom's priority group for a kind of item ("" = back to the default). */
+export async function setPriority(kind: string, priority: string, itemId: string) {
+  const by = await operator();
+  validKind(kind);
+  if (priority && !isPriority(priority)) throw new Error("Unknown priority.");
+  await setKindPriority(kind, priority || null, by);
   revalidatePath("/run-sheet");
   revalidatePath(`/run-sheet/${itemId}`);
 }

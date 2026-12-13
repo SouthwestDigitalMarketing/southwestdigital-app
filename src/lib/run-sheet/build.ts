@@ -10,6 +10,15 @@
  */
 
 export type RunSource = "task" | "duty" | "offer" | "invoice" | "agent";
+
+/** Priority groups, highest first (Tom, 2026-12-13). Within a group the oldest item comes first. */
+export const PRIORITIES = ["urgent", "high", "normal", "low"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+export const PRIORITY_LABEL: Record<Priority, string> = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
+
+export function isPriority(value: unknown): value is Priority {
+  return typeof value === "string" && (PRIORITIES as readonly string[]).includes(value);
+}
 export type RunOwner = "auto" | "you";
 export type RunState = "overdue" | "due" | "waiting" | "blocked" | "scheduled";
 
@@ -55,6 +64,10 @@ export type RunItem = {
   sop: { path: string; title: string } | null;
   /** Tom trusts an agent to do this kind of item by its SOP (Tom, 2026-12-11). */
   trusted: boolean;
+  /** Tom's priority group for this kind of item; "normal" unless he set one (big-three tasks start "urgent"). */
+  priority: Priority;
+  /** How old the item is, for ordering within a group: its (oldest) due day, else the day it was created. */
+  since: string | null;
   /** Longer text for the details page. */
   detail: string | null;
   agent: AgentOnRow | null;
@@ -68,6 +81,8 @@ export type RunSheet = {
   monthStart: string;
   monthEnd: string;
   now: RunItem[];
+  /** Now, split for display: live agents that match no item first, then each priority group in order. */
+  nowGroups: Array<{ key: Priority | "agents"; items: RunItem[] }>;
   later: Array<{ date: string; marks: string[]; items: RunItem[] }>;
   counts: {
     now: number;
@@ -90,7 +105,16 @@ export function monthBounds(today: string): { monthStart: string; monthEnd: stri
   return { monthStart: `${y}-${mm}-01`, monthEnd: `${y}-${mm}-${String(last).padStart(2, "0")}` };
 }
 
-const STATE_RANK: Record<RunState, number> = { blocked: 0, overdue: 1, due: 2, waiting: 3, scheduled: 4 };
+const PRIORITY_RANK: Record<Priority, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
+
+/** Highest priority first; then oldest first (no date last); then by title so the order holds still. */
+export function byPriorityThenAge(a: RunItem, b: RunItem): number {
+  return (
+    PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+    (a.since ?? "9999").localeCompare(b.since ?? "9999") ||
+    a.title.localeCompare(b.title)
+  );
+}
 
 const STOP = new Set(
   "the a an and or of for to in on at with from by is it this that my our your be as up out new run sheet page swapp pane task tasks agent session check finish fix add make work".split(
@@ -153,6 +177,8 @@ export function attachAgents(items: RunItem[], agents: LiveAgent[]): RunItem[] {
       kind: null,
       sop: null,
       trusted: false,
+      priority: "normal",
+      since: null,
       detail: about,
       agent: onRow,
     });
@@ -164,7 +190,11 @@ export function encodeId(raw: string): string {
   return raw.replace(/[^A-Za-z0-9_-]/g, (c) => `.${c.charCodeAt(0).toString(16)}`);
 }
 
-/** Splits rows into Now and Later this month, most urgent first. Rows past this month are dropped. */
+/**
+ * Splits rows into Now and Later this month. Now: live agents with no item of
+ * their own on top, then priority groups, oldest first inside each. Later: by
+ * day, highest priority first inside each day. Rows past this month are dropped.
+ */
 export function arrange(input: {
   today: string;
   items: RunItem[];
@@ -183,19 +213,19 @@ export function arrange(input: {
       laterByDay.set(item.dueOn, [...(laterByDay.get(item.dueOn) ?? []), item]);
     }
   }
-  now.sort(
-    (a, b) =>
-      Number(!!b.agent && b.agent.status !== "idle") - Number(!!a.agent && a.agent.status !== "idle") ||
-      STATE_RANK[a.state] - STATE_RANK[b.state] ||
-      (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") ||
-      a.title.localeCompare(b.title),
-  );
+  const agents = now.filter((i) => i.source === "agent").sort((a, b) => a.title.localeCompare(b.title));
+  const rest = now.filter((i) => i.source !== "agent").sort(byPriorityThenAge);
+  const nowGroups: RunSheet["nowGroups"] = [
+    { key: "agents" as const, items: agents },
+    ...PRIORITIES.map((key) => ({ key, items: rest.filter((i) => i.priority === key) })),
+  ].filter((group) => group.items.length > 0);
+  now.splice(0, now.length, ...agents, ...rest);
   const markDays = input.marks.filter((m) => m.date > today && m.date <= monthEnd);
   const days = new Set([...laterByDay.keys(), ...markDays.map((m) => m.date)]);
   const later = [...days].sort().map((date) => ({
     date,
     marks: [...new Set(markDays.filter((m) => m.date === date).map((m) => m.label))],
-    items: (laterByDay.get(date) ?? []).sort((a, b) => a.title.localeCompare(b.title)),
+    items: (laterByDay.get(date) ?? []).sort(byPriorityThenAge),
   }));
   const all = [...now, ...later.flatMap((d) => d.items)];
   return {
@@ -203,6 +233,7 @@ export function arrange(input: {
     monthStart,
     monthEnd,
     now,
+    nowGroups,
     later,
     counts: {
       now: now.length,

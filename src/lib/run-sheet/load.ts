@@ -114,6 +114,9 @@ async function taskRows(brandIds: string[], brandName: Map<string, string>, toda
       kind: `task:${t.pipeId}`,
       sop: null,
       trusted: false,
+      // Tom's pipe "big three" are his top tasks of the day.
+      priority: t.stage === "big3" ? "urgent" : "normal",
+      since: dueOn ?? firmDateKey(t.createdAt),
       detail:
         [t.instructions, ...t.notes.map((n) => `${firmDateKey(n.notedAt)}: ${n.body}`)].filter(Boolean).join("\n\n") ||
         null,
@@ -172,6 +175,8 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
         kind: `duty:${first.duty.id}`,
         sop: null,
         trusted: false,
+        priority: "normal",
+        since: oldest,
         detail: `${first.duty.what}\n\nEvidence: ${first.duty.evidence}\n\n${[...clients].join(", ")}`,
         agent: null,
       });
@@ -195,6 +200,8 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
           kind: `duty:${duty.id}`,
           sop: null,
           trusted: false,
+          priority: "normal",
+          since: key,
           detail: `${duty.what}\n\nEvidence: ${duty.evidence}`,
           agent: null,
         });
@@ -234,6 +241,8 @@ async function offerRows(brandIds: string[], today: string, monthEnd: string) {
       kind: "offer:expiry",
       sop: null,
       trusted: false,
+      priority: "normal",
+      since: dueOn,
       detail: `Offer status: ${q.status}. Expires ${dueOn}.`,
       agent: null,
     });
@@ -265,6 +274,8 @@ async function invoiceRows(brandIds: string[], today: string, monthEnd: string):
       kind: "invoice:unpaid",
       sop: null,
       trusted: false,
+      priority: "normal",
+      since: dueOn,
       detail: `Open balance ${amount}, due ${dueOn}. Mirrored from QuickBooks.`,
       agent: null,
     } satisfies RunItem;

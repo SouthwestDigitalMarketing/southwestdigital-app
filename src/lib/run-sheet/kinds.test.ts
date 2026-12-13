@@ -8,7 +8,7 @@ const sops: SopIndex = new Map([
 ]);
 
 function state(over: Partial<KindState>): KindState {
-  return { key: "duty:monthly-close", sopPath: null, trust: "manual", trustedAt: null, trustedBy: null, trustedSha: null, ...over };
+  return { key: "duty:monthly-close", sopPath: null, trust: "manual", trustedAt: null, trustedBy: null, trustedSha: null, priority: null, ...over };
 }
 
 function row(kind: string | null): RunItem {
@@ -26,6 +26,8 @@ function row(kind: string | null): RunItem {
     kind,
     sop: null,
     trusted: false,
+    priority: "normal",
+    since: null,
     detail: null,
     agent: null,
   };
@@ -68,6 +70,20 @@ describe("linkKinds", () => {
     expect(feeds).toMatchObject({ sop: { path: "sops/sop-bank-feed-review.md" }, trusted: false });
     expect(task).toMatchObject({ sop: null, trusted: false });
     expect(agent.sop).toBeNull();
+  });
+});
+
+describe("linkKinds priority", () => {
+  it("uses Tom's priority for the kind, else keeps the row's default", () => {
+    const kinds = new Map([
+      ["duty:monthly-close", state({ priority: "high" })],
+      ["task:9", state({ key: "task:9", priority: "nonsense" })],
+    ]);
+    const urgentTask = { ...row("task:9"), priority: "urgent" as const };
+    const [close, task, other] = linkKinds([row("duty:monthly-close"), urgentTask, row("task:1")], kinds, sops);
+    expect(close.priority).toBe("high");
+    expect(task.priority).toBe("urgent");
+    expect(other.priority).toBe("normal");
   });
 });
 
