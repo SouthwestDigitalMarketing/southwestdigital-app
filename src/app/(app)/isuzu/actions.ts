@@ -75,3 +75,33 @@ export async function saveMileage(_prev: SaveState, form: FormData): Promise<Sav
   revalidatePath("/isuzu", "layout");
   return { saved: true };
 }
+
+const taskSchema = z.object({
+  item: z.string().min(1).max(60),
+  task: z.string().min(1).max(60),
+  answer: z.string().max(5000).optional(),
+  done: z.enum(["true", "false"]).optional(),
+});
+
+/** One plan line: its answer or notes, or its done tick. */
+export async function saveTask(_prev: SaveState, form: FormData): Promise<SaveState> {
+  const { dataContext } = await requireStaffBrandOrThrow();
+  try {
+    const input = taskSchema.parse(Object.fromEntries(form));
+    await withBrandDataTransaction(dataContext, async (tx) => {
+      const vehicle = await ensureIsuzu(tx, dataContext.brandId);
+      const item = await tx.vehicleItem.findUniqueOrThrow({ where: { vehicleId_kind_slug: { vehicleId: vehicle.id, kind: "repair", slug: input.item } }, select: { id: true } });
+      await tx.vehicleTask.update({
+        where: { itemId_slug: { itemId: item.id, slug: input.task } },
+        data: {
+          ...(input.answer !== undefined ? { answer: input.answer.trim() } : {}),
+          ...(input.done !== undefined ? { done: input.done === "true" } : {}),
+        },
+      });
+    });
+  } catch (error) {
+    return { error: message(error) };
+  }
+  revalidatePath("/isuzu", "layout");
+  return { saved: true };
+}
