@@ -850,6 +850,13 @@ function SignupWaiverBar({ offer, fee, onHeight }: { offer: NonNullable<OfferPro
       return `${weekday} ${month} ${part("day")}, ${part("year")}`;
     })()
     : null;
+  // A set end time, e.g. " at 5 PM" for Fri. 5:00 PM Conroe time (Tom, 2026-12-14); nothing for end of day.
+  const endsTime = ends
+    ? (() => {
+      const text = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(ends);
+      return text === "11:59 PM" ? "" : ` at ${text.replace(":00", "")}`;
+    })()
+    : "";
   return (
     // Holiday styling, kept quiet (Tom, 2026-12-13): white bar, red bottom border, small type,
     // a Christmas tree before the text. Snowflakes were tried and removed.
@@ -861,7 +868,7 @@ function SignupWaiverBar({ offer, fee, onHeight }: { offer: NonNullable<OfferPro
         {/* "Save $395" as a flat green pill at the line's own size, so the bar does not grow
             (Tom, 2026-12-13; a struck fee and a bigger pill were tried first). */}
         {fee > 0 ? <><strong className="mx-0.5 -my-1.5 inline-block whitespace-nowrap rounded-full bg-[#047857] px-2 py-1 align-baseline font-extrabold leading-none text-white">Save {Number.isInteger(fee) ? `$${fee.toLocaleString("en-US")}` : fmt(fee)}</strong> on onboarding</> : "onboarding fee waived"}
-        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel.replace(/, \d{4}$/, "")}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}</span> · <span className="text-[#b91c1c]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
+        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel.replace(/, \d{4}$/, "")}{endsTime}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}{endsTime}</span> · <span className="text-[#b91c1c]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
       </span>
     </div>
   );

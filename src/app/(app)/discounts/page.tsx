@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { deadlineDateOf, deadlineTimeOf } from "@/lib/discounts/deadlineTime";
 import { requireStaffBrand } from "@/lib/brands/staff";
 import { withBrandDataTransaction } from "@/lib/tenancy/context";
 import { DiscountsCatalog } from "./DiscountsCatalog";
@@ -73,9 +74,8 @@ export default async function DiscountsPage() {
               activationDelayDays: discount.activationDelayDays,
               deadlineMode: discount.deadlineMode,
               durationDays: discount.durationDays,
-              deadlineDate: discount.deadlineDate
-                ? discount.deadlineDate.toISOString().slice(0, 10)
-                : null,
+              deadlineDate: discount.deadlineDate ? deadlineDateOf(discount.deadlineDate) : null,
+              deadlineTime: deadlineTimeOf(discount.deadlineDate),
               active: discount.active,
               contactId: discount.contactId,
               contactName: (discount.contactId && contactNames.get(discount.contactId)) || null,

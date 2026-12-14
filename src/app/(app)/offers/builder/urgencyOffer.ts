@@ -122,6 +122,11 @@ export function getUrgencyExpiresAt(
 ) {
   if (!config.enabled) return null;
   if (config.deadlineMode === "date") {
+    // An exact time (a full ISO instant) ends the offer then, e.g. Fri. 5 PM Conroe time.
+    if (/^\d{4}-\d{2}-\d{2}T/.test(config.deadlineDate)) {
+      const exact = new Date(config.deadlineDate);
+      return Number.isNaN(exact.getTime()) ? null : exact;
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(config.deadlineDate)) return null;
     const [year, month, day] = config.deadlineDate.split("-").map(Number);
     return endOfLocalDay(new Date(year, month - 1, day));

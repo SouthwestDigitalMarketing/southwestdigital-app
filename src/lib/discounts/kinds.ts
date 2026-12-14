@@ -79,13 +79,14 @@ export function formatDiscountSchedule(discount: {
   deadlineMode: string;
   durationDays: number;
   deadlineDate: string | null;
+  deadlineTime?: string;
 }) {
   const appears = isDiscountShownOnOpen(discount.activationMode)
     ? "Shown when they first open the proposal"
     : "Held — not shown until you turn it on";
   const validity =
     discount.deadlineMode === "date" && discount.deadlineDate
-      ? `valid until ${discount.deadlineDate}`
+      ? `valid until ${discount.deadlineDate}${discount.deadlineTime ? ` ${discount.deadlineTime} Central` : ""}`
       : `once shown, valid for ${discount.durationDays} days`;
   return `${appears}; ${validity}`;
 }
