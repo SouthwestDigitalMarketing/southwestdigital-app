@@ -950,8 +950,8 @@ function StepReview({ review, narrow = false, oneLine = false }: { review: StepR
       )}
       <div className="min-w-0 text-left">
         <div className="flex items-center gap-1.5">
-          <GoogleG className="h-3.5 w-3.5 shrink-0" />
-          <span role="img" aria-label="5 out of 5 stars" className="text-sm leading-none tracking-[0.05em] text-[#fbbc04]">{"\u2605\u2605\u2605\u2605\u2605"}</span>
+          <GoogleG className="h-[18px] w-[18px] shrink-0" />
+          <span role="img" aria-label="5 out of 5 stars" className="text-lg leading-none tracking-[0.05em] text-[#fbbc04]">{"\u2605\u2605\u2605\u2605\u2605"}</span>
         </div>
         <blockquote className={`mt-[3px] ${oneLine ? "truncate" : "line-clamp-2"} text-[13px] leading-tight opacity-90`}>{review.text}</blockquote>
         <figcaption className="mt-[3px] truncate text-xs font-semibold leading-none opacity-90">{review.name}</figcaption>
