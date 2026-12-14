@@ -926,15 +926,16 @@ function OfferCountdown({ endsOn, endsAt, hideSeconds = false }: { endsOn: strin
 // from the reviews in ProposalReviewsSection, shortened only with an ellipsis. Desktop only.
 type StepReviewQuote = { name: string; image: string | null; text: string };
 const STEP_REVIEWS: Record<"plans" | "catchup" | "addons" | "total" | "sign", StepReviewQuote> & { features: StepReviewQuote[] } = {
-  // Step 1 (Tom, 2026-12-14: moved from the migration step; D&M shows Dagny G., migration Chris S.).
+  // Who goes where (Tom, 2026-12-14): Brandon on step 1, Dagny on the total, Sara on the
+  // first own-step add-on (D&M), Geoff on review and sign, Becky on catch-up.
   plans: { name: "Brandon F.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/brandon-fallis.png", text: "He immediately had a fix for my company books. Can\u2019t thank him enough!" },
-  catchup: { name: "Geoff L.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/geoff-lohnes.png", text: "I\u2019m blown away by his vast knowledge of bookkeeping." },
+  catchup: { name: "Becky C.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/becky-chatham.png", text: "Straightened out my books." },
   addons: { name: "Chelsea G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Chelsea-Gronemeyer.png", text: "I really feel like he puts his clients first\u2026" },
-  // The total header is short, so it gets a review that fits on one line (Tom, 2026-12-14).
-  total: { name: "Becky C.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/becky-chatham.png", text: "Straightened out my books." },
-  sign: { name: "Sara M.", image: null, text: "Thomas is a gem! He got me out of a pickle on an audit!" },
+  // The total header is short, so its review shows on one line.
+  total: { name: "Dagny G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Dagny-Yznaga.png", text: "He is a loyal and reliable professional\u2026" },
+  sign: { name: "Geoff L.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/geoff-lohnes.png", text: "I\u2019m blown away by his vast knowledge of bookkeeping." },
   features: [
-    { name: "Dagny G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Dagny-Yznaga.png", text: "He is a loyal and reliable professional\u2026" },
+    { name: "Sara M.", image: null, text: "Thomas is a gem! He got me out of a pickle on an audit!" },
     { name: "Chris S.", image: null, text: "Highly recommend." },
   ],
 };
