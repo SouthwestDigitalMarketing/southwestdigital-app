@@ -935,11 +935,11 @@ const STEP_REVIEWS: Record<"plans" | "catchup" | "addons" | "total" | "sign", St
   ],
 };
 
-function StepReview({ review }: { review: StepReviewQuote }) {
+function StepReview({ review, narrow = false }: { review: StepReviewQuote; narrow?: boolean }) {
   const initials = review.name.split(" ").map((part) => part[0]).join("");
   return (
     // Compact so the header does not grow: two lines of quote at most, stars on the name line.
-    <figure className="hidden max-w-[17rem] shrink-0 items-center gap-2.5 lg:flex">
+    <figure className={`hidden ${narrow ? "max-w-[14rem]" : "max-w-[17rem]"} shrink-0 items-center gap-2.5 lg:flex`}>
       {review.image ? (
         <img src={review.image} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-white/70" />
       ) : (
@@ -2880,7 +2880,7 @@ function OfferProposalPreviewView({
                             {stagedServices ? <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 1 of {planStepCount}</p> : null}
                             <h1 className="text-2xl font-bold">Choose your plan</h1>
                             {sharedRows.length ? (
-                              <div className="mt-1 flex flex-wrap items-baseline gap-x-5 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6]">
+                              <div className="mt-1 flex flex-wrap items-baseline gap-x-4 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6]">
                                 <span className="text-sm font-bold uppercase tracking-wide opacity-80">Every plan includes:</span>
                                 <ul className="contents">
                                   {sharedRows.map((row) => (
@@ -2899,7 +2899,7 @@ function OfferProposalPreviewView({
                               </div>
                             ) : null}
                           </div>
-                          <StepReview review={STEP_REVIEWS.plans} />
+                          <StepReview review={STEP_REVIEWS.plans} narrow />
                         </div>
                       </section>
                     </div>
