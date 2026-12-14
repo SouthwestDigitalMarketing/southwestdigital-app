@@ -2030,6 +2030,23 @@ ChatGPT message that never reached Gmail. Preview lessons: dev DB copy needs a `
 `localhost`; run `next dev` with `AUTH_SECRET=...` and `SWAPP_DEV_SKIP_LOCK=1`; main's
 `api/proposal/[token]` vs `[engagementId]` breaks `next dev` (moved aside for the preview only).
 
+## 2026-12-14 — Isuzu transmission plan: 7 stages of fold-open lines (Ummon)
+
+- Tom: the question list in one Notes box was hard to read; wanted accordions split into answered / still to ask,
+  plus stages for the swap: questions, yard inspection, prep, take out, put in, fluid and test, old one.
+- Data: new `VehicleTask` (itemId, stage, slug, group, title, body, answer, done, position; forced RLS). Migration
+  `20261214230000_isuzu_repair_plan`, additive; the prod deploy applies it.
+- Content: `src/lib/vehicle/plan.ts` (`REPAIR_PLANS.trans`, 71 lines across 7 stages, written for a first-timer).
+  `ensurePlan` adds missing seed lines and never overwrites Tom's answers or ticks. Ten questions are seeded with
+  the answers from Tom's 2026-12-14 call (Quo #671); seven follow-ups are open. Torque and fluid numbers are
+  deliberately left to the shop manual.
+- UI: `/isuzu/repairs/trans` shows a "Replacement plan" list with progress per stage; `/isuzu/repairs/trans/<stage>`
+  has a stage tab strip and `<details>` rows. A question is finished once it has an answer; other lines once ticked.
+- Checks: tsc, eslint, vitest (13 in src/lib/vehicle). Local preview on a private DB copy (`swapp_isuzu`, port
+  3918, dev bypass): pages render on desktop and 390 px; saving an answer moved it to Answered.
+- Follow-ups: the Notes field on the trans row still holds the older question list and call answers (added by
+  hand on 2026-12-14); trim it once Tom has looked.
+
 ## 2026-12-12 — Isuzu tab: Maintenance, Repairs, Upgrades (Ummon)
 
 Tom: the vehicle feature covers only the vehicle we own; tab "Isuzu" (Tesla savings goes elsewhere).

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { saveItem, saveMileage, type SaveState } from "./actions";
+import { saveItem, saveMileage, saveTask, type SaveState } from "./actions";
 
 const input = "mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
 const label = "block text-sm font-medium text-slate-700";
@@ -75,6 +75,41 @@ export function ItemForm({ item, statuses, today, mileage }: { item: ItemFormIte
         <button type="submit" disabled={pending} className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">Save</button>
         <Feedback state={state} pending={pending} />
       </div>
+    </form>
+  );
+}
+
+/** A plan line's answer (questions) or notes (everything else). */
+export function TaskAnswerForm({ item, task, answer, question }: { item: string; task: string; answer: string; question: boolean }) {
+  const [state, action, pending] = useActionState(saveTask, {});
+  return (
+    <form action={action} className="mt-3 space-y-2">
+      <input type="hidden" name="item" value={item} />
+      <input type="hidden" name="task" value={task} />
+      <label className={label}>
+        {question ? "What they said" : "Notes"}
+        <textarea name="answer" rows={question ? 2 : 3} defaultValue={answer} placeholder={question ? "Type the answer here" : ""} className={input} />
+      </label>
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={pending} className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60">Save</button>
+        <Feedback state={state} pending={pending} />
+      </div>
+    </form>
+  );
+}
+
+/** Tick or untick a plan line. */
+export function TaskDoneButton({ item, task, done }: { item: string; task: string; done: boolean }) {
+  const [state, action, pending] = useActionState(saveTask, {});
+  return (
+    <form action={action} className="flex items-center gap-3">
+      <input type="hidden" name="item" value={item} />
+      <input type="hidden" name="task" value={task} />
+      <input type="hidden" name="done" value={done ? "false" : "true"} />
+      <button type="submit" disabled={pending} className={`rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-60 ${done ? "border border-slate-300 bg-white text-slate-700" : "bg-emerald-700 text-white"}`}>
+        {done ? "Mark not done" : "Mark done"}
+      </button>
+      <Feedback state={state} pending={pending} />
     </form>
   );
 }

@@ -633,6 +633,7 @@ model Brand {
   musicListSongs          MusicListSong[]
   vehicles                Vehicle[]
   vehicleItems            VehicleItem[]
+  vehicleTasks            VehicleTask[]
   operationsClients       OperationsClient[]
   operationsEvidence      OperationsEvidence[]
   serviceRecords          ServiceRecord[]
@@ -2556,7 +2557,7 @@ model Vehicle {
 
 /// One row on the Maintenance, Repairs or Upgrades tab; each opens its own details page.
 model VehicleItem {
-  id             String    @id @default(cuid())
+  id             String        @id @default(cuid())
   brandId        String
   vehicleId      String
   /// "maintenance" | "repair" | "upgrade".
@@ -2565,22 +2566,50 @@ model VehicleItem {
   slug           String
   title          String
   /// Repairs: To do | Waiting | In progress | Done. Upgrades: Idea | Planned | In progress | Done. Maintenance: "".
-  status         String    @default("")
-  summary        String    @default("")
-  notes          String    @default("")
-  position       Int       @default(0)
+  status         String        @default("")
+  summary        String        @default("")
+  notes          String        @default("")
+  position       Int           @default(0)
   /// Maintenance only: repeat every N months and/or N miles; next due counts from the last time done.
   intervalMonths Int?
   intervalMiles  Int?
   lastDoneAt     DateTime?
   lastDoneMiles  Int?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  brand          Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  vehicle        Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  brand          Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  vehicle        Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  tasks          VehicleTask[]
 
   @@unique([vehicleId, kind, slug])
   @@index([brandId, vehicleId, kind, position])
+}
+
+/// One line in a repair's step-by-step plan (Tom, 2026-12-14: the transmission swap). Stage and slug come from
+/// src/lib/vehicle/plan.ts; Tom's answer or notes and the done tick live here.
+model VehicleTask {
+  id        String      @id @default(cuid())
+  brandId   String
+  itemId    String
+  /// questions | inspect | prep | remove | install | test | disposal.
+  stage     String
+  slug      String
+  /// Sub-heading inside a stage, e.g. "Tools" or "Supplies".
+  group     String      @default("")
+  title     String
+  /// The plain-language explanation.
+  body      String      @default("")
+  /// Questions: what the yard said. Everything else: Tom's notes.
+  answer    String      @default("")
+  done      Boolean     @default(false)
+  position  Int         @default(0)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  brand     Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  item      VehicleItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, slug])
+  @@index([brandId, itemId, stage, position])
 }
 
 model ShowrunnerStudio {

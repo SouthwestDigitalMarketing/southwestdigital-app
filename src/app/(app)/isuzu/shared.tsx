@@ -85,7 +85,7 @@ export async function ItemsTable({ kind, title, intro }: { kind: Exclude<Vehicle
 }
 
 /** The details page behind any row. */
-export async function ItemDetail({ kind, slug }: { kind: VehicleKind; slug: string }) {
+export async function ItemDetail({ kind, slug, children }: { kind: VehicleKind; slug: string; children?: React.ReactNode }) {
   const { dataContext } = await requireStaffBrand();
   const { vehicle, item } = await withBrandDataTransaction(dataContext, (tx) => loadItem(tx, dataContext.brandId, kind, slug));
   if (!item) notFound();
@@ -107,6 +107,7 @@ export async function ItemDetail({ kind, slug }: { kind: VehicleKind; slug: stri
       ) : (
         <p className="mt-3"><StatusChip status={item.status} /> <span className="ml-2 text-xs text-slate-500">Updated {formatDate(item.updatedAt)}</span></p>
       )}
+      {children}
       <ItemForm
         item={{ ...item, kind, lastDoneAt: item.lastDoneAt ? item.lastDoneAt.toISOString().slice(0, 10) : null }}
         statuses={statusesFor(kind)}
