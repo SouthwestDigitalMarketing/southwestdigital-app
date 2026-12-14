@@ -2873,8 +2873,7 @@ function OfferProposalPreviewView({
                     <div className="mb-4 flex justify-center lg:mx-[calc(50%-50vw+2rem)]">
                       <section aria-label="Choose your plan" className="w-full max-w-2xl overflow-hidden rounded-xl border border-[#b4b4b4] bg-white lg:max-w-none" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
                         {/* One strip, one color (Tom, 2026-12-14): no intro line, and what every plan includes
-                            sits in the strip itself rather than a second row. No plan is chosen yet, so the
-                            strip takes the brand color the later steps' plan colors sit beside. */}
+                            sits in the strip itself rather than a second row. Brand navy, like every step header. */}
                         <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
                           <div className="min-w-0">
                             {stagedServices ? <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 1 of {planStepCount}</p> : null}
@@ -3251,7 +3250,8 @@ function OfferProposalPreviewView({
                               Back to plans
                             </button>
                           <section aria-label="Catch-up" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                            {/* Every step header is brand navy, not the plan color (Tom, 2026-12-14). */}
+                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
                               <div className="min-w-0">
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of {stepCount}</p>
                               <h2 className="text-2xl font-bold">Catch up your books</h2>
@@ -3344,7 +3344,7 @@ function OfferProposalPreviewView({
                               {optionalCleanup.length ? "Back to catch-up" : "Back to plans"}
                             </button>
                           <section aria-label="Add-ons" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
                               <div className="min-w-0">
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {addOnsStepNo} of {stepCount}</p>
                               {/* Speak to the lead's load, not our plan name (Tom, 2026-12-08). */}
@@ -3483,7 +3483,7 @@ function OfferProposalPreviewView({
                                   {k > 0 ? `Back to ${featureRows[k - 1].serviceName}` : "Back to add-ons"}
                                 </button>
                                 <section aria-label={row.stepTitle} className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                                  <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                                  <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
                                     <div className="min-w-0">
                                     <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {featureStepNo - featureAt + k} of {stepCount}</p>
                                     <h2 className="text-2xl font-bold">{row.stepTitle}</h2>
@@ -3613,7 +3613,7 @@ function OfferProposalPreviewView({
                               {featureRows.length ? `Back to ${featureRows[featureRows.length - 1].serviceName}` : "Back to add-ons"}
                             </button>
                           <section aria-label="Your total" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
                               <div className="min-w-0">
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalStepNo} of {stepCount}</p>
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
@@ -3760,9 +3760,9 @@ function OfferProposalPreviewView({
               ) : null}
               {!alreadySigned ? (() => {
                 // Stacked in a medium-width card, 64rem (Tom, 2026-12-08: full width was too wide).
-                // Step 5 of the same flow as the pricing steps (Tom, 2026-12-08): plan-color header,
+                // Step 5 of the same flow as the pricing steps (Tom, 2026-12-08): brand-navy header
+                // like every step (Tom, 2026-12-14; was the plan color),
                 // the current offer banner, a short price summary, then the agreement and signing.
-                const tier = selectedOptionId ?? "maintain";
                 const offerDiscount = readCleanupDiscount(assessment);
                 const catchUpYear = cleanupPeriods.length ? String(Math.max(...cleanupPeriods.map((period) => period.year))) : null;
                 const showOffer = Boolean(offerDiscount?.expires) && (checkoutSummary?.selectedCleanupPeriodKeys.length ?? cleanupPeriods.length) > 0;
@@ -3780,7 +3780,7 @@ function OfferProposalPreviewView({
                     Back to your pricing
                   </button>
                   <section aria-label="Review and sign" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                  <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                  <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
                     <div className="min-w-0">
                     <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalSteps} of {totalSteps}</p>
                     <h2 className="text-2xl font-bold">Review and sign</h2>
