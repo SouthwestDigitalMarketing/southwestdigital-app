@@ -1,5 +1,32 @@
 # SWapp handoff
 
+## 2026-12-14 — Proposal: holiday discount bar, payment card lines, QuickBooks plan pick, phone notice (Sol)
+
+Branch `sol/payment-card-lines` (BBQ Grill People proposal, Tom 2026-12-13/14).
+- **Rules (Tom):** a struck price is always the same font size as the price beside it (`STRUCK` in
+  `ProposalPaymentPlan.tsx` carries no size). Every line with an amount shows on the payment card:
+  each picked monthly add-on on its own line, struck price then the real one, bonuses at $0.00.
+  Client dates carry the year, except the short discount bar ("Sat. Dec. 19").
+- **Discount bar:** `SignupWaiverBar` (fixed top, website hero yellow #ffd236, "Save $X on
+  onboarding … · countdown"), shown for an active `onboarding-waiver` catalog discount. Discounts can
+  end at a set time: Discounts page "Ending at" (Conroe time) stores the exact instant in
+  `BrandDiscount.deadlineDate`; midnight values stay whole-day (`src/lib/discounts/deadlineTime.ts`).
+  Offer-assigned discounts apply even when the snapshot has `suppressPromotions`.
+- **Steps:** brand-navy step headers; step 1 is a header card with "All plans include"; Google-style
+  reviews in step headers (`STEP_REVIEWS`, desktop only, must not grow the header); total step shows
+  Ongoing service (left) and Due today (right) on desktop (`sideBySide`); picked pay-by choice is
+  slate so the green Continue stays the call to action.
+- **QuickBooks plan pick:** add-on field `qboPlanChoice` ("real-estate" | "rentals" | "general";
+  builder dropdown). Yes opens a dialog with Simple Start and Plus (`src/lib/quotes/qboPlans.ts`:
+  list prices, 30% client-billed firm discount for 12 months, 30 days free, as of 2026-12-14; update
+  with Intuit). Order turns on the client's MAIN business: Plus first only when real estate is it.
+  Nothing pre-picked. The pick is saved in `onboardingData.proposalBuilderState.qboPlans` so the
+  file can be opened right after signing. Simple Start has no per-property P&L (tags moved to custom
+  fields 2025-05-16); class tracking needs Plus.
+- **Phones:** below 1024px the public proposal shows only "Please open this on a computer" with
+  Email me the link / Copy the link (`PhoneGate`, CSS-only). Remove when the phone layout is ready.
+- **Not verified:** Intuit's 30-day trial and whether the 12 discounted months follow it.
+
 ## 2026-12-13 — Tasks live in SWapp; pipe is being decommissioned (Ummon)
 
 Tom (2026-12-13): decommission `pipe`; everything lives in SWapp; reviews, upsells and referrals
