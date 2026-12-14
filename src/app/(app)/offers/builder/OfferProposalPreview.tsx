@@ -2880,8 +2880,10 @@ function OfferProposalPreviewView({
                             {stagedServices ? <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 1 of {planStepCount}</p> : null}
                             <h1 className="text-2xl font-bold">Choose your plan</h1>
                             {sharedRows.length ? (
-                              <div className="mt-1 flex flex-wrap items-baseline gap-x-4 text-[clamp(0.875rem,2.2vh,0.9375rem)] leading-[1.6]">
-                                <span className="text-sm font-bold uppercase tracking-wide opacity-80">Every plan includes:</span>
+                              <>
+                                {/* The label on its own line so the list fits on one line at laptop width. */}
+                                <p className="mt-1 text-sm font-bold uppercase tracking-wide opacity-80">Every plan includes</p>
+                                <div className="flex flex-wrap items-baseline gap-x-4 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6]">
                                 <ul className="contents">
                                   {sharedRows.map((row) => (
                                     <li key={row.id}>
@@ -2897,6 +2899,7 @@ function OfferProposalPreviewView({
                                   ))}
                                 </ul>
                               </div>
+                              </>
                             ) : null}
                           </div>
                           <StepReview review={STEP_REVIEWS.plans} narrow />
