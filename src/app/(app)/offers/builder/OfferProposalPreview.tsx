@@ -2872,34 +2872,35 @@ function OfferProposalPreviewView({
                         On desktop it may use the full window like the cards, not just the page column. */}
                     <div className="mb-4 flex justify-center lg:mx-[calc(50%-50vw+2rem)]">
                       <section aria-label="Choose your plan" className="w-full max-w-2xl overflow-hidden rounded-xl border border-[#b4b4b4] bg-white lg:max-w-none" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                        <div className="flex items-center justify-between gap-6 bg-emerald-800 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-white">
+                        {/* One strip, one color (Tom, 2026-12-14): no intro line, and what every plan includes
+                            sits in the strip itself rather than a second row. No plan is chosen yet, so the
+                            strip takes the brand color the later steps' plan colors sit beside. */}
+                        <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
                           <div className="min-w-0">
                             {stagedServices ? <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 1 of {planStepCount}</p> : null}
                             <h1 className="text-2xl font-bold">Choose your plan</h1>
-                            <p className="mt-0.5 text-base opacity-90">All three plans include the services below. Each card shows what that plan adds.</p>
+                            {sharedRows.length ? (
+                              <div className="mt-1 flex flex-wrap items-baseline gap-x-5 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6]">
+                                <span className="text-sm font-bold uppercase tracking-wide opacity-80">Every plan includes:</span>
+                                <ul className="contents">
+                                  {sharedRows.map((row) => (
+                                    <li key={row.id}>
+                                      <button
+                                        type="button"
+                                        onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
+                                        className="-mx-1.5 inline-flex items-start gap-1.5 rounded-md px-1.5 text-left opacity-95 transition hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                                      >
+                                        <CircleHelp aria-hidden="true" className="mt-1 h-3.5 w-3.5 shrink-0 opacity-70" />
+                                        <span>{serviceLevelTitle(row.serviceName)}</span>
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ) : null}
                           </div>
                           <StepReview review={STEP_REVIEWS.plans} />
                         </div>
-                        {sharedRows.length ? (
-                          <div className="px-5 py-[clamp(0.375rem,1.2vh,0.75rem)]">
-                            <p className="text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
-                            {/* Left-aligned now that the header carries the title (Tom, 2026-12-14). */}
-                            <ul className="mt-1 flex flex-wrap gap-x-6 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6] text-slate-700">
-                              {sharedRows.map((row) => (
-                                <li key={row.id}>
-                                  <button
-                                    type="button"
-                                    onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
-                                    className="-mx-2 inline-flex items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                                  >
-                                    <CircleHelp aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                    <span>{serviceLevelTitle(row.serviceName)}</span>
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ) : null}
                       </section>
                     </div>
                   </>
