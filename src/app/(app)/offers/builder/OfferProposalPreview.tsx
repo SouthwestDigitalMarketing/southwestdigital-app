@@ -951,7 +951,14 @@ function StepReview({ review, narrow = false, oneLine = false }: { review: StepR
       <div className="min-w-0 text-left">
         <div className="flex items-center gap-1.5">
           <GoogleG className="h-[18px] w-[18px] shrink-0" />
-          <span role="img" aria-label="5 out of 5 stars" className="text-lg leading-none tracking-[0.05em] text-[#fbbc04]">{"\u2605\u2605\u2605\u2605\u2605"}</span>
+          {/* Drawn stars: the \u2605 character renders small in the page font (Tom, 2026-12-14: bigger). */}
+          <span role="img" aria-label="5 out of 5 stars" className="flex gap-px">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <svg key={i} aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 fill-[#fbbc04]">
+                <path d="M12 2.5l2.94 6.1 6.56.86-4.8 4.6 1.2 6.54L12 17.4l-5.9 3.2 1.2-6.54-4.8-4.6 6.56-.86z" />
+              </svg>
+            ))}
+          </span>
         </div>
         <blockquote className={`mt-[3px] ${oneLine ? "truncate" : "line-clamp-2"} text-[13px] leading-tight opacity-90`}>{review.text}</blockquote>
         <figcaption className="mt-[3px] truncate text-xs font-semibold leading-none opacity-90">{review.name}</figcaption>
