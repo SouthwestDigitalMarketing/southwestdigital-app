@@ -4391,6 +4391,11 @@ function OfferProposalPreviewView({
                 return `${["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][month - 1]} ${day}, ${year}`;
               })()}.`}
             </p>
+            {/* The point of the dialog: we do the work, they only choose (Tom, 2026-12-14). */}
+            <div className="mt-4 flex items-start gap-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 px-4 py-3 text-base text-emerald-950">
+              <Check aria-hidden="true" strokeWidth={3} className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+              <p><strong>We handle the rest.</strong>{` We create your QuickBooks and set it all up. You just pick a plan, then pay Intuit once your free ${QBO_FREE_TRIAL_DAYS} days are up.`}</p>
+            </div>
           </div>
         </Modal>
       ) : null}
