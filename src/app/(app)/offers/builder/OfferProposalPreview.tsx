@@ -2882,8 +2882,8 @@ function OfferProposalPreviewView({
                             {sharedRows.length ? (
                               <>
                                 {/* The label on its own line so the list fits on one line at laptop width. */}
-                                <p className="mt-1 text-sm font-bold uppercase tracking-wide opacity-80">Every plan includes</p>
-                                <div className="flex flex-wrap items-baseline gap-x-4 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6]">
+                                <p className="mt-1 text-sm font-bold uppercase tracking-wide opacity-80">All plans include</p>
+                                <div className="flex flex-wrap items-baseline gap-x-4 text-[clamp(0.875rem,2.2vh,0.9375rem)] leading-[1.6]">
                                 <ul className="contents">
                                   {sharedRows.map((row) => (
                                     <li key={row.id}>
