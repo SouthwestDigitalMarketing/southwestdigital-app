@@ -2271,10 +2271,12 @@ function OfferProposalPreviewView({
     additionalOptionRowsFor(packageId)
       .filter((row) => row.required && row.bonusValue)
       .map((row) => ({ name: row.serviceName, value: row.bonusValue! * row.quantity, monthly: Boolean(row.billEvery) }));
+  // Every picked monthly add-on gets its own line on the payment card, struck price first when
+  // it has one (Tom, 2026-12-14: Bills & Payables was folded into "Monthly service").
   const compareItemsFor = (packageId: OptionId) =>
     additionalOptionRowsFor(packageId)
-      .filter((row) => row.billEvery && !row.required && (row.compareAtPrice ?? 0) > row.price && additionalOptionSelections[packageId][row.id])
-      .map((row) => ({ name: row.serviceName, value: row.compareAtPrice! * row.quantity, price: row.price * row.quantity }));
+      .filter((row) => row.billEvery && !row.required && additionalOptionSelections[packageId][row.id])
+      .map((row) => ({ name: row.serviceName, value: Math.max(row.compareAtPrice ?? 0, row.price) * row.quantity, price: row.price * row.quantity }));
   // Package prices shown with required monthly add-ons, which checkout always charges (Tom, 2026-12-12).
   const requiredMonthlyFor = (packageId: OptionId) =>
     additionalOptionRowsFor(packageId)

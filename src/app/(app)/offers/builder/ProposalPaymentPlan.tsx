@@ -79,7 +79,7 @@ export default function ProposalPaymentPlan({
   additionalOneTimeTotal: number;
   /** Included bonuses (Tom, 2026-12-12): shown at their value struck through; not charged. */
   bonusItems?: Array<{ name: string; value: number; monthly: boolean }>;
-  /** Picked monthly add-ons with a compare-at price (e.g. D&M): listed on their own line, struck price then the real one. Already in recurringMonthlyTotal. */
+  /** Picked monthly add-ons, each on its own line (D&M with its struck compare-at price; Bills & Payables at its price). Already in recurringMonthlyTotal. */
   compareItems?: Array<{ name: string; value: number; price: number }>;
   /** Why onboarding is $0.00, e.g. "Pre-holiday sign-up discount"; inline after the row name, like "· bonus" (Tom, 2026-12-14). */
   onboardingWaiverLabel?: string | null;
@@ -440,7 +440,7 @@ export default function ProposalPaymentPlan({
           {itemizeCompare ? compareItems.map((item) => (
             <div key={item.name} className="flex justify-between gap-3">
               <dt>{item.name}</dt>
-              <dd className="shrink-0 text-right"><span className={STRUCK}>{fmt(item.value)}/month</span>{fmt(item.price)}/month</dd>
+              <dd className="shrink-0 text-right">{item.value > item.price ? <span className={STRUCK}>{fmt(item.value)}/month</span> : null}{fmt(item.price)}/month</dd>
             </div>
           )) : null}
           {monthlyBonuses.map((item) => (
