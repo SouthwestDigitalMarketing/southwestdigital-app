@@ -229,6 +229,16 @@ export default function ServiceOfferEditor({
               Waives the onboarding fee when the client chooses it
             </label>
           ) : null}
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={draft.qboPlanChoice === true}
+              onChange={(event) =>
+                setDraft((saved) => ({ ...saved, qboPlanChoice: event.target.checked || undefined }))
+              }
+            />
+            Needs a new QuickBooks Online file: the client picks the plan when they add it
+          </label>
           <label className="grid gap-1 text-sm font-medium text-slate-700">
             Compare-at price (shown struck through; blank for none)
             <input

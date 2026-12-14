@@ -53,6 +53,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { DEFAULT_QBO_PLAN, QBO_DIRECT_DISCOUNT, QBO_PLANS, QBO_PRICES_AS_OF, qboDiscountedPrice, qboPlan, type QboPlanId } from "@/lib/quotes/qboPlans";
 import { useBrand } from "@/lib/brands/context";
 import { readableForegroundColor } from "@/lib/brands/colors";
 import { overlaySurfaceCssVariables, primaryActionCssVariables } from "@/lib/brands/themeTokens";
@@ -253,6 +254,7 @@ type ServiceRow = {
   stepNoLabel?: string;
   stepNoBullets?: string[];
   waivesOnboardingFee?: boolean;
+  qboPlanChoice?: boolean;
   /**
    * Per-offer cleanup discount on a cleanup row: the price before the
    * discount (shown struck through) and the small tag ("50% off"). Absent
@@ -1594,6 +1596,10 @@ function OfferProposalPreviewView({
   // Service detail modal for Included rows (Tom, 2026-12-08). Undefined initial on
   // purpose: the staff-preview tests count useState(null) and useState(false) calls.
   const [serviceDetail, setServiceDetail] = useState<{ name: string; description: string } | undefined>(undefined);
+  // QuickBooks plan picked for an add-on that needs a new file, by add-on id (Tom, 2026-12-14),
+  // and the open "pick a plan" dialog: its add-on, the plan shown as chosen, and what Add does.
+  const [qboPlanChoices, setQboPlanChoices] = useState<Record<string, QboPlanId>>({});
+  const [qboPlanAsk, setQboPlanAsk] = useState<{ rowName: string; plan: QboPlanId; confirm: (plan: QboPlanId) => void } | undefined>(undefined);
   const [cleanupSelections, setCleanupSelections] = useState<Record<string, boolean>>({});
   const [storedAdditionalOptionSelections, setAdditionalOptionSelections] = useState<Record<OptionId, Record<string, boolean>>>({ grow: {}, improve: {}, maintain: {} });
 
@@ -1862,6 +1868,10 @@ function OfferProposalPreviewView({
           hasTwelveMonthAgreement,
           selectedCleanupPeriodKeys,
           selectedAdditionalOptionIds,
+          // Saved with the selection so we can open the QuickBooks file right after signing.
+          qboPlans: Object.fromEntries(additionalOptionRowsFor(id)
+            .filter((row) => row.qboPlanChoice && selectedAdditionalOptionIds.includes(row.id))
+            .map((row) => [row.id, qboPlanChoices[row.id] ?? DEFAULT_QBO_PLAN])),
         }),
       });
       const result = await response.json().catch(() => null) as { error?: string; checkout?: CheckoutSummary } | null;
@@ -2224,6 +2234,7 @@ function OfferProposalPreviewView({
       ...(option.compareAtPrice ? { compareAtPrice: option.compareAtPrice } : {}),
       ...(option.stepTitle ? { stepTitle: option.stepTitle, stepIntro: option.stepIntro, stepBullets: option.stepBullets, stepNote: option.stepNote, stepYesLabel: option.stepYesLabel, stepNoLabel: option.stepNoLabel, stepNoBullets: option.stepNoBullets } : {}),
       ...(option.waivesOnboardingFee ? { waivesOnboardingFee: true } : {}),
+      ...(option.qboPlanChoice ? { qboPlanChoice: true } : {}),
     }));
 
   // Required add-ons count as selected on every package; the client cannot untick them.
@@ -3592,7 +3603,17 @@ function OfferProposalPreviewView({
                                       <div className="mt-[clamp(0.75rem,2vh,1.25rem)] grid gap-3 sm:grid-cols-2">
                                         <button
                                           type="button"
-                                          onClick={() => answer(true)}
+                                          // An add-on needing a new QuickBooks file asks for the plan first (Tom, 2026-12-14).
+                                          onClick={() => row.qboPlanChoice
+                                            ? setQboPlanAsk({
+                                              rowName: row.serviceName,
+                                              plan: qboPlanChoices[row.id] ?? DEFAULT_QBO_PLAN,
+                                              confirm: (plan) => {
+                                                setQboPlanChoices((previous) => ({ ...previous, [row.id]: plan }));
+                                                answer(true);
+                                              },
+                                            })
+                                            : answer(true)}
                                           className="rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.125rem,3vh,1.375rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95"
                                           style={answered && added ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
                                         >
@@ -3612,6 +3633,22 @@ function OfferProposalPreviewView({
                                           </span>
                                         </button>
                                       </div>
+                                      {row.qboPlanChoice && answered && added ? (
+                                        <p className="mt-2 text-center text-base text-slate-700">
+                                          QuickBooks plan: <strong>{qboPlan(qboPlanChoices[row.id] ?? DEFAULT_QBO_PLAN).name.replace("QuickBooks Online ", "")}</strong>{" \u00b7 "}
+                                          <button
+                                            type="button"
+                                            onClick={() => setQboPlanAsk({
+                                              rowName: row.serviceName,
+                                              plan: qboPlanChoices[row.id] ?? DEFAULT_QBO_PLAN,
+                                              confirm: (plan) => setQboPlanChoices((previous) => ({ ...previous, [row.id]: plan })),
+                                            })}
+                                            className="font-semibold underline underline-offset-2"
+                                          >
+                                            Change
+                                          </button>
+                                        </p>
+                                      ) : null}
                                     </div>
                                   )}
                                 </section>
@@ -4309,6 +4346,87 @@ function OfferProposalPreviewView({
 
         </article>
       </section>
+
+      {/* Pick the QuickBooks plan for an add-on that needs a new file (Tom, 2026-12-14). Simple
+          Start is the default; the wording says who should pick Plus, so the choice is easy. */}
+      {qboPlanAsk ? (
+        <Modal onClose={() => setQboPlanAsk(undefined)} labelledBy="qbo-plan-title" className="max-w-3xl overflow-hidden">
+          <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="qbo-plan-title" className="text-2xl font-bold" style={{ color: inkColor }}>Pick your QuickBooks plan</h2>
+                <p className="mt-1 text-base text-slate-700">For {qboPlanAsk.rowName}. We open it for you right after you sign, so there&apos;s nothing to set up later.</p>
+              </div>
+              <button type="button" onClick={() => setQboPlanAsk(undefined)} aria-label="Close" className="ui-action-ghost -mr-2 -mt-1 rounded-lg p-2 transition">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div role="radiogroup" aria-label="QuickBooks plan" className="mt-5 grid gap-3 sm:grid-cols-2">
+              {QBO_PLANS.map((plan) => {
+                const picked = qboPlanAsk.plan === plan.id;
+                return (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={picked}
+                    onClick={() => setQboPlanAsk((previous) => previous ? { ...previous, plan: plan.id } : previous)}
+                    className={`flex flex-col rounded-xl border-2 p-4 text-left transition ${picked ? "border-emerald-600 bg-emerald-50" : "border-slate-300 bg-white hover:border-slate-400"}`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden="true" className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${picked ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-400"}`}>
+                        {picked ? <Check strokeWidth={4} className="h-3 w-3" /> : null}
+                      </span>
+                      <span className="text-lg font-bold text-slate-900">{plan.name.replace("QuickBooks Online ", "")}</span>
+                      {plan.id === DEFAULT_QBO_PLAN ? <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Recommended</span> : null}
+                    </span>
+                    <span className="mt-1.5 text-base text-slate-700">{plan.pickIf}</span>
+                    <span className="mt-3 text-lg font-bold text-slate-900">
+                      <span className="mr-1.5 text-red-600 line-through">{fmt(plan.listPrice)}/month</span>{fmt(qboDiscountedPrice(plan))}/month
+                    </span>
+                    <span className="text-sm text-slate-600">for your first {QBO_DIRECT_DISCOUNT.months} months, then {fmt(plan.listPrice)}/month</span>
+                    <ul className="mt-3 space-y-1 text-base text-slate-700">
+                      {plan.points.map((point) => (
+                        <li key={point} className="flex items-start gap-2">
+                          <Check aria-hidden="true" strokeWidth={3} className="mt-1 h-4 w-4 shrink-0 text-emerald-600" />
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-4 text-sm text-slate-600">
+              {`Intuit's prices as of ${(() => {
+                const [year, month, day] = QBO_PRICES_AS_OF.split("-").map(Number);
+                return `${["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][month - 1]} ${day}, ${year}`;
+              })()}, with our ${QBO_DIRECT_DISCOUNT.percent}% accountant discount for your first ${QBO_DIRECT_DISCOUNT.months} months. You pay Intuit directly; it's separate from our bookkeeping fee. You can switch plans later.`}
+            </p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const ask = qboPlanAsk;
+                  setQboPlanAsk(undefined);
+                  ask.confirm(ask.plan);
+                }}
+                className="rounded-lg border px-4 py-3 text-lg font-bold transition hover:brightness-105"
+                style={{ ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
+              >
+                {`Add it with ${qboPlan(qboPlanAsk.plan).name.replace("QuickBooks Online ", "")}`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setQboPlanAsk(undefined)}
+                className="rounded-lg border-2 border-slate-300 bg-white px-4 py-3 text-lg font-bold text-slate-700 transition hover:border-slate-400"
+              >
+                Back
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
 
       {/* Comparison modal */}
       {serviceDetail ? (

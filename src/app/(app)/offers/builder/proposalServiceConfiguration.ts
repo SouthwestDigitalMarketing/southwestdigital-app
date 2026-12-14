@@ -37,6 +37,8 @@ export type ServiceConfiguration = {
   stepNoBullets?: string[];
   /** Choosing it waives the onboarding fee (Tom, 2026-12-13). */
   waivesOnboardingFee?: boolean;
+  /** Asks which QuickBooks Online plan for a new file (Tom, 2026-12-14). */
+  qboPlanChoice?: boolean;
 };
 type ServiceAssessment = Pick<
   AssessmentState,
@@ -73,6 +75,7 @@ export function readServiceConfiguration(
     ...((item.compareAtPrice ?? 0) > 0 ? { compareAtPrice: item.compareAtPrice } : {}),
     ...(item.stepTitle ? { stepTitle: item.stepTitle, stepIntro: item.stepIntro ?? "", stepBullets: item.stepBullets ?? [], stepNote: item.stepNote ?? "", ...(item.stepNoLabel ? { stepYesLabel: item.stepYesLabel ?? "", stepNoLabel: item.stepNoLabel, stepNoBullets: item.stepNoBullets ?? [] } : {}) } : {}),
     ...(item.waivesOnboardingFee ? { waivesOnboardingFee: true } : {}),
+    ...(item.qboPlanChoice ? { qboPlanChoice: true } : {}),
   };
 }
 
@@ -120,6 +123,7 @@ export function applyServiceConfiguration<T extends ServiceAssessment>(
       stepNote: config.stepNote?.trim() ?? "", ...(config.stepNoLabel?.trim() ? { stepYesLabel: config.stepYesLabel?.trim() ?? "", stepNoLabel: config.stepNoLabel.trim(), stepNoBullets: (config.stepNoBullets ?? []).map((line) => line.trim()).filter(Boolean) } : {}),
     } : {}),
     ...(config.waivesOnboardingFee && !config.required && !config.bonus ? { waivesOnboardingFee: true } : {}),
+    ...(config.qboPlanChoice && !config.required && !config.bonus ? { qboPlanChoice: true } : {}),
   };
   return {
     ...assessment,
@@ -145,6 +149,8 @@ export function applyServiceConfiguration<T extends ServiceAssessment>(
                   stepNote: config.stepNote?.trim() ?? "", ...(config.stepNoLabel?.trim() ? { stepYesLabel: config.stepYesLabel?.trim() ?? "", stepNoLabel: config.stepNoLabel.trim(), stepNoBullets: (config.stepNoBullets ?? []).map((line) => line.trim()).filter(Boolean) } : {}),
                 } : {}),
                 ...(config.waivesOnboardingFee && !config.required && !config.bonus ? { waivesOnboardingFee: true } : {}),
+                ...(config.qboPlanChoice && !config.required && !config.bonus ? { qboPlanChoice: true } : {}),
+    ...(config.qboPlanChoice && !config.required && !config.bonus ? { qboPlanChoice: true } : {}),
               }
             : entry,
         ),

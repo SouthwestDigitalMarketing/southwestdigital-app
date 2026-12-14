@@ -48,6 +48,8 @@ export type OptionsTemplateAdditionalOption = {
   stepNoBullets?: string[];
   // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
   waivesOnboardingFee?: boolean;
+  // Asks which QuickBooks Online plan for a new file, e.g. D&M Investments (Tom, 2026-12-14).
+  qboPlanChoice?: boolean;
 };
 
 export type OptionsTemplateBonus = {
@@ -76,6 +78,8 @@ export type OptionsTemplateBonus = {
   stepNoBullets?: string[];
   // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
   waivesOnboardingFee?: boolean;
+  // Asks which QuickBooks Online plan for a new file, e.g. D&M Investments (Tom, 2026-12-14).
+  qboPlanChoice?: boolean;
 };
 
 export type OptionsTemplateSnapshot = {
@@ -207,6 +211,7 @@ function sanitizeAddOnExtras(record: Record<string, unknown>) {
     bonusValue: money(record.bonusValue),
     compareAtPrice: money(record.compareAtPrice),
     ...(record.waivesOnboardingFee === true ? { waivesOnboardingFee: true } : {}),
+    ...(record.qboPlanChoice === true ? { qboPlanChoice: true } : {}),
     ...(stepTitle
       ? {
           stepTitle,
