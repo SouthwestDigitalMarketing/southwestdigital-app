@@ -961,7 +961,7 @@ function StepReview({ review, narrow = false, oneLine = false }: { review: StepR
           </span>
         </div>
         <blockquote className={`mt-[3px] ${oneLine ? "truncate" : "line-clamp-2"} text-[13px] leading-tight opacity-90`}>{review.text}</blockquote>
-        <figcaption className="mt-[3px] truncate text-xs font-semibold leading-none opacity-90">{review.name}</figcaption>
+        <figcaption className="mt-[3px] truncate text-xs font-semibold leading-none opacity-90">{`\u2014 ${review.name}`}</figcaption>
       </div>
     </figure>
   );
