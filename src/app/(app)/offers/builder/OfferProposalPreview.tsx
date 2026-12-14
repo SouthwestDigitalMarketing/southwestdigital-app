@@ -939,22 +939,22 @@ const STEP_REVIEWS: Record<"plans" | "catchup" | "addons" | "total" | "sign", St
 function StepReview({ review, narrow = false, oneLine = false }: { review: StepReviewQuote; narrow?: boolean; oneLine?: boolean }) {
   const initials = review.name.split(" ").map((part) => part[0]).join("");
   return (
-    // Two columns (Tom, 2026-12-14): the Google "G", then stars, the review text and the
-    // reviewer's photo and name, stacked. Two lines of text where the header has room; one line
-    // on the short "what you'll pay" header so it does not grow.
+    // Two columns (Tom, 2026-12-14): the reviewer's photo, then stacked: the Google "G" with
+    // the stars, the review text, and the name. Two lines of text where the header has room;
+    // one line on the short "what you'll pay" header so it does not grow.
     <figure className={`hidden ${narrow ? "max-w-[16rem]" : "max-w-[20rem]"} shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 lg:grid`}>
-      <GoogleG className="h-8 w-8" />
+      {review.image ? (
+        <img src={review.image} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-white/70" />
+      ) : (
+        <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-bold ring-2 ring-white/70">{initials}</span>
+      )}
       <div className="min-w-0 text-left">
-        <span role="img" aria-label="5 out of 5 stars" className="block text-sm leading-none tracking-[0.05em] text-[#fbbc04]">{"\u2605\u2605\u2605\u2605\u2605"}</span>
+        <div className="flex items-center gap-1.5">
+          <GoogleG className="h-3.5 w-3.5 shrink-0" />
+          <span role="img" aria-label="5 out of 5 stars" className="text-sm leading-none tracking-[0.05em] text-[#fbbc04]">{"\u2605\u2605\u2605\u2605\u2605"}</span>
+        </div>
         <blockquote className={`mt-[3px] ${oneLine ? "truncate" : "line-clamp-2"} text-[13px] leading-tight opacity-90`}>{review.text}</blockquote>
-        <figcaption className="mt-[3px] flex items-center gap-1.5 text-xs font-semibold leading-none opacity-90">
-          {review.image ? (
-            <img src={review.image} alt="" className="h-4 w-4 shrink-0 rounded-full object-cover" />
-          ) : (
-            <span aria-hidden="true" className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-white/25 text-[8px] font-bold">{initials}</span>
-          )}
-          <span className="truncate">{review.name}</span>
-        </figcaption>
+        <figcaption className="mt-[3px] truncate text-xs font-semibold leading-none opacity-90">{review.name}</figcaption>
       </div>
     </figure>
   );
