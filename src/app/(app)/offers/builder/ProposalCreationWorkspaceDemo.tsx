@@ -332,7 +332,7 @@ export type ProposalAdditionalOption = {
   stepNoBullets?: string[];
   // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
   waivesOnboardingFee?: boolean;
-  qboPlanChoice?: boolean;
+  qboPlanChoice?: "real-estate" | "general";
   realEstateSpecific?: boolean;
   applicable?: boolean;
   applicabilityReason?: string;
@@ -361,7 +361,7 @@ export type ProposalBonus = {
   stepNoLabel?: string;
   stepNoBullets?: string[];
   waivesOnboardingFee?: boolean;
-  qboPlanChoice?: boolean;
+  qboPlanChoice?: "real-estate" | "general";
   applicable?: boolean;
   applicabilityReason?: string;
 };

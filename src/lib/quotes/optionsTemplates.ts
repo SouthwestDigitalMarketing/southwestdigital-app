@@ -48,8 +48,9 @@ export type OptionsTemplateAdditionalOption = {
   stepNoBullets?: string[];
   // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
   waivesOnboardingFee?: boolean;
-  // Asks which QuickBooks Online plan for a new file, e.g. D&M Investments (Tom, 2026-12-14).
-  qboPlanChoice?: boolean;
+  // Asks which QuickBooks Online plan for a new file, and what kind of business it is for:
+  // a real estate business lists Plus first (Tom, 2026-12-14).
+  qboPlanChoice?: "real-estate" | "general";
 };
 
 export type OptionsTemplateBonus = {
@@ -78,8 +79,9 @@ export type OptionsTemplateBonus = {
   stepNoBullets?: string[];
   // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
   waivesOnboardingFee?: boolean;
-  // Asks which QuickBooks Online plan for a new file, e.g. D&M Investments (Tom, 2026-12-14).
-  qboPlanChoice?: boolean;
+  // Asks which QuickBooks Online plan for a new file, and what kind of business it is for:
+  // a real estate business lists Plus first (Tom, 2026-12-14).
+  qboPlanChoice?: "real-estate" | "general";
 };
 
 export type OptionsTemplateSnapshot = {
@@ -211,7 +213,7 @@ function sanitizeAddOnExtras(record: Record<string, unknown>) {
     bonusValue: money(record.bonusValue),
     compareAtPrice: money(record.compareAtPrice),
     ...(record.waivesOnboardingFee === true ? { waivesOnboardingFee: true } : {}),
-    ...(record.qboPlanChoice === true ? { qboPlanChoice: true } : {}),
+    ...(record.qboPlanChoice === "real-estate" || record.qboPlanChoice === "general" ? { qboPlanChoice: record.qboPlanChoice as "real-estate" | "general" } : {}),
     ...(stepTitle
       ? {
           stepTitle,

@@ -101,7 +101,7 @@ export type ProposalServiceAddOn = {
   // Choosing it waives the onboarding fee, e.g. the Desktop migration (Tom, 2026-12-13).
   waivesOnboardingFee?: boolean;
   // Asks which QuickBooks Online plan for a new file, e.g. D&M Investments (Tom, 2026-12-14).
-  qboPlanChoice?: boolean;
+  qboPlanChoice?: "real-estate" | "general";
 };
 
 export function proposalIncludedServices(assessmentValue: unknown, tier: ServiceTier) {
@@ -183,7 +183,7 @@ export function proposalServiceAddOns(
         } : {}),
       } : {}),
       ...(item.waivesOnboardingFee === true && item.required !== true ? { waivesOnboardingFee: true } : {}),
-      ...(item.qboPlanChoice === true && item.required !== true ? { qboPlanChoice: true } : {}),
+      ...((item.qboPlanChoice === "real-estate" || item.qboPlanChoice === "general") && item.required !== true ? { qboPlanChoice: item.qboPlanChoice as "real-estate" | "general" } : {}),
     });
   };
   for (const option of records(assessment.additionalOptions)) {
