@@ -53,7 +53,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "@/components/Modal";
-import { QBO_DIRECT_DISCOUNT, QBO_PRICES_AS_OF, qboDiscountedPrice, qboPlansFor, qboPlanShortName, type QboBusinessKind, type QboPlanId } from "@/lib/quotes/qboPlans";
+import { QBO_DIRECT_DISCOUNT, QBO_FREE_TRIAL_DAYS, QBO_PRICES_AS_OF, qboDiscountedPrice, qboPlansFor, qboPlanShortName, type QboBusinessKind, type QboPlanId } from "@/lib/quotes/qboPlans";
 import { useBrand } from "@/lib/brands/context";
 import { readableForegroundColor } from "@/lib/brands/colors";
 import { overlaySurfaceCssVariables, primaryActionCssVariables } from "@/lib/brands/themeTokens";
@@ -4358,9 +4358,9 @@ function OfferProposalPreviewView({
           <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 id="qbo-plan-title" className="text-2xl font-bold" style={{ color: inkColor }}>Pick your QuickBooks plan</h2>
-                {/* Friendly, plain words (Tom, 2026-12-14: the first version was confusing). */}
-                <p className="mt-1 text-base text-slate-700">{`${qboPlanAsk.rowName.replace(/ Bookkeeping$/, "")} needs its own QuickBooks. Pick the plan that fits you best. We'll set it up for you as soon as you sign.`}</p>
+                {/* A question with the company's name, plain friendly words (Tom, 2026-12-14). */}
+                <h2 id="qbo-plan-title" className="text-2xl font-bold" style={{ color: inkColor }}>{`Which QuickBooks plan is best for ${qboPlanAsk.rowName.replace(/ Bookkeeping$/, "")}?`}</h2>
+                <p className="mt-1 text-base text-slate-700">It needs its own QuickBooks. We&apos;ll set it up for you as soon as you sign.</p>
               </div>
               <button type="button" onClick={() => setQboPlanAsk(undefined)} aria-label="Close" className="ui-action-ghost -mr-2 -mt-1 rounded-lg p-2 transition">
                 <X className="h-5 w-5" />
@@ -4385,10 +4385,12 @@ function OfferProposalPreviewView({
                       <span className="text-lg font-bold text-slate-900">{qboPlanShortName(plan.id)}</span>
                     </span>
                     <span className="mt-1.5 text-base text-slate-700">{plan.chooseIf}</span>
-                    <span className="mt-3 text-lg font-bold text-slate-900">
-                      <span className="mr-1.5 text-red-600 line-through">{fmt(plan.listPrice)}/month</span>{fmt(qboDiscountedPrice(plan))}/month
+                    {/* The free month and our firm discount spelled out, so neither is missed (Tom, 2026-12-14). */}
+                    <span className="mt-3 w-fit rounded-full bg-emerald-100 px-2.5 py-0.5 text-sm font-bold text-emerald-800">{`First ${QBO_FREE_TRIAL_DAYS} days free`}</span>
+                    <span className="mt-2 text-lg font-bold text-slate-900">
+                      Then <span className="mx-1 text-red-600 line-through">{fmt(plan.listPrice)}/month</span>{fmt(qboDiscountedPrice(plan))}/month
                     </span>
-                    <span className="text-sm text-slate-600">for your first {QBO_DIRECT_DISCOUNT.months} months, then {fmt(plan.listPrice)}/month</span>
+                    <span className="text-sm text-slate-700"><strong>{`Our firm discount: ${QBO_DIRECT_DISCOUNT.percent}% off`}</strong>{` for ${QBO_DIRECT_DISCOUNT.months} months. After that, ${fmt(plan.listPrice)}/month.`}</span>
                     <ul className="mt-3 space-y-1 text-base text-slate-700">
                       {plan.points.map((point) => (
                         <li key={point} className="flex items-start gap-2">
@@ -4405,7 +4407,7 @@ function OfferProposalPreviewView({
               {`Intuit's prices as of ${(() => {
                 const [year, month, day] = QBO_PRICES_AS_OF.split("-").map(Number);
                 return `${["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][month - 1]} ${day}, ${year}`;
-              })()}, with our ${QBO_DIRECT_DISCOUNT.percent}% accountant discount for your first ${QBO_DIRECT_DISCOUNT.months} months. You pay Intuit directly; it's separate from our bookkeeping fee. You can switch plans later.`}
+              })()}. You pay Intuit for QuickBooks, apart from what you pay us. You can change plans any time.`}
             </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <button

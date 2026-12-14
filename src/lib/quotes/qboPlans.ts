@@ -17,6 +17,8 @@
  */
 export const QBO_PRICES_AS_OF = "2026-12-14";
 export const QBO_DIRECT_DISCOUNT = { percent: 30, months: 12 } as const;
+/** New subscriptions opened through our firm start with a free month (Tom, 2026-12-14). */
+export const QBO_FREE_TRIAL_DAYS = 30;
 
 export type QboPlanId = "simple-start" | "plus";
 export type QboBusinessKind = "real-estate" | "general";
@@ -40,7 +42,6 @@ const PLANS: Record<QboBusinessKind, Record<QboPlanId, QboPlan>> = {
       points: [
         "A separate profit and loss for each property",
         "Budgets you can compare against",
-        "Up to 5 logins, plus our team",
       ],
     },
     "simple-start": {
@@ -51,7 +52,6 @@ const PLANS: Record<QboBusinessKind, Record<QboPlanId, QboPlan>> = {
       points: [
         "Profit and loss for all properties together",
         "Everything your CPA needs at tax time",
-        "1 login, plus our team",
       ],
     },
   },
@@ -64,7 +64,6 @@ const PLANS: Record<QboBusinessKind, Record<QboPlanId, QboPlan>> = {
       points: [
         "Profit and loss for the whole business",
         "Everything your CPA needs at tax time",
-        "1 login, plus our team",
       ],
     },
     plus: {
@@ -75,7 +74,6 @@ const PLANS: Record<QboBusinessKind, Record<QboPlanId, QboPlan>> = {
       points: [
         "Profit and loss by location, department or job",
         "Budgets you can compare against",
-        "Up to 5 logins, plus our team",
       ],
     },
   },
