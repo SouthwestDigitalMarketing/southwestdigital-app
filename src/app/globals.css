@@ -1388,8 +1388,8 @@ tr.ui-row-cursor[data-keyboard-active="true"] > *:first-child {
   100% { transform: translateY(0); opacity: 1; }
 }
 @keyframes proposal-bar-glow {
-  0%, 100% { background-color: #ffffff; }
-  50% { background-color: #fee2e2; }
+  0%, 100% { background-color: #ffd236; }
+  50% { background-color: #fff1a8; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .proposal-waiver-bar { animation: proposal-bar-in 650ms cubic-bezier(0.22, 1, 0.36, 1) 400ms both, proposal-bar-glow 1200ms ease-in-out 1100ms 1; }
