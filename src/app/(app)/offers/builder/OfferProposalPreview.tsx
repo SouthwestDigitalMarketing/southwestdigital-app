@@ -3505,7 +3505,7 @@ function OfferProposalPreviewView({
                               // Two-choice steps break out of the page column on desktop (up to 80rem) so each line fits on one row (Tom, 2026-12-13).
                               // Yes / no steps are a little wider on desktop too, so the header review fits beside a long title (Tom, 2026-12-14).
                               return (
-                                <div key={row.id} data-feature-step={k} className={`mx-auto flex min-h-[100dvh] flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] ${row.stepNoLabel ? "max-w-3xl lg:ml-[50%] lg:w-[min(80rem,calc(100vw-4rem))] lg:max-w-none lg:-translate-x-1/2" : "max-w-3xl lg:max-w-5xl"}`}>
+                                <div key={row.id} data-feature-step={k} className={`mx-auto flex min-h-[100dvh] flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] ${row.stepNoLabel ? "max-w-3xl lg:ml-[50%] lg:w-[min(80rem,calc(100vw-4rem))] lg:max-w-none lg:-translate-x-1/2" : "max-w-3xl lg:max-w-[72rem]"}`}>
                                 <button
                                   type="button"
                                   onClick={() => {
