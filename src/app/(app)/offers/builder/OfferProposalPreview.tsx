@@ -925,9 +925,10 @@ type StepReviewQuote = { name: string; image: string | null; text: string };
 const STEP_REVIEWS: Record<"plans" | "catchup" | "addons" | "total" | "sign", StepReviewQuote> & { features: StepReviewQuote[] } = {
   // Step 1 (Tom, 2026-12-14: moved from the migration step; D&M shows Dagny G., migration Chris S.).
   plans: { name: "Brandon F.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/brandon-fallis.png", text: "He immediately had a fix for my company books. Can\u2019t thank him enough!" },
-  catchup: { name: "Becky C.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/becky-chatham.png", text: "Straightened out my books." },
+  catchup: { name: "Geoff L.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/geoff-lohnes.png", text: "I\u2019m blown away by his vast knowledge of bookkeeping." },
   addons: { name: "Chelsea G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Chelsea-Gronemeyer.png", text: "I really feel like he puts his clients first\u2026" },
-  total: { name: "Geoff L.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/geoff-lohnes.png", text: "I\u2019m blown away by his vast knowledge of bookkeeping." },
+  // The total header is short, so it gets a review that fits on one line (Tom, 2026-12-14).
+  total: { name: "Becky C.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/becky-chatham.png", text: "Straightened out my books." },
   sign: { name: "Sara M.", image: null, text: "Thomas is a gem! He got me out of a pickle on an audit!" },
   features: [
     { name: "Dagny G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Dagny-Yznaga.png", text: "He is a loyal and reliable professional\u2026" },
@@ -935,17 +936,18 @@ const STEP_REVIEWS: Record<"plans" | "catchup" | "addons" | "total" | "sign", St
   ],
 };
 
-function StepReview({ review, narrow = false }: { review: StepReviewQuote; narrow?: boolean }) {
+function StepReview({ review, narrow = false, oneLine = false }: { review: StepReviewQuote; narrow?: boolean; oneLine?: boolean }) {
   const initials = review.name.split(" ").map((part) => part[0]).join("");
   return (
     // Two columns (Tom, 2026-12-14): the Google "G", then stars, the review text and the
-    // reviewer's photo and name, stacked. One line of text so the header does not grow.
+    // reviewer's photo and name, stacked. Two lines of text where the header has room; one line
+    // on the short "what you'll pay" header so it does not grow.
     <figure className={`hidden ${narrow ? "max-w-[16rem]" : "max-w-[20rem]"} shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 lg:grid`}>
       <GoogleG className="h-8 w-8" />
       <div className="min-w-0 text-left">
         <span role="img" aria-label="5 out of 5 stars" className="block text-sm leading-none tracking-[0.05em] text-[#fbbc04]">{"\u2605\u2605\u2605\u2605\u2605"}</span>
-        <blockquote className="mt-1 truncate text-[13px] leading-tight opacity-90">{review.text}</blockquote>
-        <figcaption className="mt-1 flex items-center gap-1.5 text-xs font-semibold leading-none opacity-90">
+        <blockquote className={`mt-[3px] ${oneLine ? "truncate" : "line-clamp-2"} text-[13px] leading-tight opacity-90`}>{review.text}</blockquote>
+        <figcaption className="mt-[3px] flex items-center gap-1.5 text-xs font-semibold leading-none opacity-90">
           {review.image ? (
             <img src={review.image} alt="" className="h-4 w-4 shrink-0 rounded-full object-cover" />
           ) : (
@@ -3634,7 +3636,7 @@ function OfferProposalPreviewView({
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalStepNo} of {stepCount}</p>
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
                               </div>
-                              <StepReview review={STEP_REVIEWS.total} />
+                              <StepReview review={STEP_REVIEWS.total} oneLine />
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               <ProposalPaymentPlan bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
