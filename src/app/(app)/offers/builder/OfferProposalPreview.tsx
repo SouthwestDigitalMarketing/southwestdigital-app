@@ -4358,7 +4358,8 @@ function OfferProposalPreviewView({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 id="qbo-plan-title" className="text-2xl font-bold" style={{ color: inkColor }}>Pick your QuickBooks plan</h2>
-                <p className="mt-1 text-base text-slate-700">For {qboPlanAsk.rowName}. Both plans work with our bookkeeping; the difference is how much detail you want to see. We open it for you right after you sign, so there&apos;s nothing to set up later.</p>
+                {/* Friendly, plain words (Tom, 2026-12-14: the first version was confusing). */}
+                <p className="mt-1 text-base text-slate-700">{`${qboPlanAsk.rowName.replace(/ Bookkeeping$/, "")} needs its own QuickBooks. Pick the plan that fits you best. We'll set it up for you as soon as you sign.`}</p>
               </div>
               <button type="button" onClick={() => setQboPlanAsk(undefined)} aria-label="Close" className="ui-action-ghost -mr-2 -mt-1 rounded-lg p-2 transition">
                 <X className="h-5 w-5" />
