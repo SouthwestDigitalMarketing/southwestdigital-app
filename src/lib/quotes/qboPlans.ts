@@ -4,9 +4,11 @@
  * we can open the file right after they sign and pay, without asking again.
  *
  * We explain; the client decides (Tom, 2026-12-14): no plan is pre-picked or marked
- * recommended. What we assume only sets the order. A real estate business most likely wants
- * profit by property (class tracking, Plus and up), so Plus is listed first; any other
- * business most likely does not, so Simple Start is first. Tags no longer give Simple Start
+ * recommended. What we assume only sets the order, and it turns on the client's MAIN
+ * business: when real estate is their main business they most likely want profit by
+ * property (class tracking, Plus and up), so Plus is listed first. Rentals on the side of
+ * another main business (e.g. Mike Arnett: BBQ Grill People, with D&M rentals) or any other
+ * business: Simple Start first. Rentals keep the property wording. Tags no longer give Simple Start
  * per-property reports (Intuit moved tags to custom fields from 2025-05-16).
  *
  * Clients always pay Intuit themselves (Tom, 2026-12-14). Opened through our accountant
@@ -21,7 +23,8 @@ export const QBO_DIRECT_DISCOUNT = { percent: 30, months: 12 } as const;
 export const QBO_FREE_TRIAL_DAYS = 30;
 
 export type QboPlanId = "simple-start" | "plus";
-export type QboBusinessKind = "real-estate" | "general";
+/** real-estate: their main business; rentals: rentals beside another main business; general: anything else. */
+export type QboBusinessKind = "real-estate" | "rentals" | "general";
 
 export type QboPlan = {
   id: QboPlanId;
@@ -31,7 +34,7 @@ export type QboPlan = {
   chooseIf: string;
 };
 
-const PLANS: Record<QboBusinessKind, Record<QboPlanId, QboPlan>> = {
+const PLANS: Record<Exclude<QboBusinessKind, "rentals">, Record<QboPlanId, QboPlan>> = {
   "real-estate": {
     plus: {
       id: "plus",
@@ -62,9 +65,9 @@ const PLANS: Record<QboBusinessKind, Record<QboPlanId, QboPlan>> = {
   },
 };
 
-/** The plans in the order shown: Plus first for a real estate business, else Simple Start. */
+/** The plans in the order shown: Plus first when real estate is the main business, else Simple Start. */
 export function qboPlansFor(kind: QboBusinessKind): QboPlan[] {
-  const plans = PLANS[kind];
+  const plans = PLANS[kind === "general" ? "general" : "real-estate"];
   return kind === "real-estate" ? [plans.plus, plans["simple-start"]] : [plans["simple-start"], plans.plus];
 }
 
@@ -73,7 +76,7 @@ export function isQboPlanId(value: unknown): value is QboPlanId {
 }
 
 export function qboPlan(id: QboPlanId, kind: QboBusinessKind = "general"): QboPlan {
-  return PLANS[kind][id];
+  return PLANS[kind === "general" ? "general" : "real-estate"][id];
 }
 
 /** "Simple Start" or "Plus". */

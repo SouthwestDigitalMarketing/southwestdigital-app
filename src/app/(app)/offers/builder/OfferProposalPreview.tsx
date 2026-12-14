@@ -254,7 +254,7 @@ type ServiceRow = {
   stepNoLabel?: string;
   stepNoBullets?: string[];
   waivesOnboardingFee?: boolean;
-  qboPlanChoice?: "real-estate" | "general";
+  qboPlanChoice?: "real-estate" | "rentals" | "general";
   /**
    * Per-offer cleanup discount on a cleanup row: the price before the
    * discount (shown struck through) and the small tag ("50% off"). Absent
@@ -4357,7 +4357,7 @@ function OfferProposalPreviewView({
         // Only what decides it (Tom, 2026-12-14: "strip it of all elements that aren't core"):
         // the question, each plan's name, price and one line, then one line of small print.
         // Clicking a plan picks it; the X closes without picking.
-        <Modal onClose={() => setQboPlanAsk(undefined)} labelledBy="qbo-plan-title" className="max-w-xl overflow-hidden lg:max-w-[68rem]">
+        <Modal onClose={() => setQboPlanAsk(undefined)} labelledBy="qbo-plan-title" className="max-w-xl overflow-hidden rounded-xl! border-[#b4b4b4]! lg:max-w-[68rem]">
           <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
             <div className="flex items-start justify-between gap-4">
               <h2 id="qbo-plan-title" className="text-2xl font-bold" style={{ color: inkColor }}>{`Which QuickBooks plan is best for ${qboPlanAsk.rowName.replace(/ Bookkeeping$/, "")}?`}</h2>

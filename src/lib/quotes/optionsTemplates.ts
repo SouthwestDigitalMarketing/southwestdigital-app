@@ -50,7 +50,7 @@ export type OptionsTemplateAdditionalOption = {
   waivesOnboardingFee?: boolean;
   // Asks which QuickBooks Online plan for a new file, and what kind of business it is for:
   // a real estate business lists Plus first (Tom, 2026-12-14).
-  qboPlanChoice?: "real-estate" | "general";
+  qboPlanChoice?: "real-estate" | "rentals" | "general";
 };
 
 export type OptionsTemplateBonus = {
@@ -81,7 +81,7 @@ export type OptionsTemplateBonus = {
   waivesOnboardingFee?: boolean;
   // Asks which QuickBooks Online plan for a new file, and what kind of business it is for:
   // a real estate business lists Plus first (Tom, 2026-12-14).
-  qboPlanChoice?: "real-estate" | "general";
+  qboPlanChoice?: "real-estate" | "rentals" | "general";
 };
 
 export type OptionsTemplateSnapshot = {
@@ -213,7 +213,7 @@ function sanitizeAddOnExtras(record: Record<string, unknown>) {
     bonusValue: money(record.bonusValue),
     compareAtPrice: money(record.compareAtPrice),
     ...(record.waivesOnboardingFee === true ? { waivesOnboardingFee: true } : {}),
-    ...(record.qboPlanChoice === "real-estate" || record.qboPlanChoice === "general" ? { qboPlanChoice: record.qboPlanChoice as "real-estate" | "general" } : {}),
+    ...(record.qboPlanChoice === "real-estate" || record.qboPlanChoice === "rentals" || record.qboPlanChoice === "general" ? { qboPlanChoice: record.qboPlanChoice as "real-estate" | "rentals" | "general" } : {}),
     ...(stepTitle
       ? {
           stepTitle,

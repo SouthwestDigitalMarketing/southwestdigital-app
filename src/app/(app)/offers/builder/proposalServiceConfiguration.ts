@@ -38,7 +38,7 @@ export type ServiceConfiguration = {
   /** Choosing it waives the onboarding fee (Tom, 2026-12-13). */
   waivesOnboardingFee?: boolean;
   /** Asks which QuickBooks Online plan for a new file, and what kind of business it is for (Tom, 2026-12-14). */
-  qboPlanChoice?: "real-estate" | "general";
+  qboPlanChoice?: "real-estate" | "rentals" | "general";
 };
 type ServiceAssessment = Pick<
   AssessmentState,
