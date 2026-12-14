@@ -1600,7 +1600,7 @@ function OfferProposalPreviewView({
   // QuickBooks plan picked for an add-on that needs a new file, by add-on id (Tom, 2026-12-14),
   // and the open "pick a plan" dialog: its add-on, the plan shown as chosen, and what Add does.
   const [qboPlanChoices, setQboPlanChoices] = useState<Record<string, QboPlanId>>({});
-  const [qboPlanAsk, setQboPlanAsk] = useState<{ rowName: string; kind: QboBusinessKind; plan: QboPlanId | undefined; confirm: (plan: QboPlanId) => void } | undefined>(undefined);
+  const [qboPlanAsk, setQboPlanAsk] = useState<{ rowName: string; kind: QboBusinessKind; plan: QboPlanId | undefined; picking?: boolean; confirm: (plan: QboPlanId) => void } | undefined>(undefined);
   const [cleanupSelections, setCleanupSelections] = useState<Record<string, boolean>>({});
   const [storedAdditionalOptionSelections, setAdditionalOptionSelections] = useState<Record<OptionId, Record<string, boolean>>>({ grow: {}, improve: {}, maintain: {} });
 
@@ -4367,24 +4367,41 @@ function OfferProposalPreviewView({
             </div>
             {/* Side by side on wider screens (Tom, 2026-12-14). */}
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {qboPlansFor(qboPlanAsk.kind).map((plan) => (
-                <button
-                  key={plan.id}
-                  type="button"
-                  onClick={() => {
-                    const ask = qboPlanAsk;
-                    setQboPlanAsk(undefined);
-                    ask.confirm(plan.id);
-                  }}
-                  className={`rounded-xl border-2 px-4 py-3 text-left transition hover:border-emerald-600 hover:bg-emerald-50 ${qboPlanAsk.plan === plan.id ? "border-emerald-600 bg-emerald-50" : "border-slate-300 bg-white"}`}
-                >
-                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <span className="whitespace-nowrap text-lg font-bold text-slate-900">{qboPlanShortName(plan.id)}</span>
-                    <span className="shrink-0 text-lg font-bold text-slate-900"><span className="mr-1.5 text-red-600 line-through">{fmt(plan.listPrice)}</span>{fmt(qboDiscountedPrice(plan))}/month</span>
-                  </span>
-                  <span className="mt-0.5 block text-base text-slate-700">{plan.chooseIf}</span>
-                </button>
-              ))}
+              {qboPlansFor(qboPlanAsk.kind).map((plan) => {
+                // Picked: fills green with the check pop, like the other step buttons, then closes
+                // (Tom, 2026-12-14). Hover classes carry ! so the base border and fill don't win.
+                const done = qboPlanAsk.picking === true && qboPlanAsk.plan === plan.id;
+                return (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    disabled={qboPlanAsk.picking === true}
+                    onClick={() => {
+                      const ask = qboPlanAsk;
+                      setQboPlanAsk({ ...ask, plan: plan.id, picking: true });
+                      window.setTimeout(() => {
+                        setQboPlanAsk(undefined);
+                        ask.confirm(plan.id);
+                      }, 900);
+                    }}
+                    className={`rounded-xl border-2 px-4 py-3 text-left transition-colors duration-300 ${done ? "" : "hover:border-emerald-600! hover:bg-emerald-50!"} ${!done && qboPlanAsk.plan === plan.id ? "border-emerald-600 bg-emerald-50" : done ? "" : "border-slate-300 bg-white"}`}
+                    style={done ? NEXT_STEP_BUTTON_DONE : undefined}
+                  >
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <span className={`inline-flex items-center gap-2 whitespace-nowrap text-lg font-bold ${done ? "text-white" : "text-slate-900"}`}>
+                        {qboPlanShortName(plan.id)}
+                        {done ? (
+                          <span aria-hidden="true" className="grid h-6 w-6 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
+                            <Check strokeWidth={3.5} className="h-4 w-4" />
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className={`shrink-0 text-lg font-bold ${done ? "text-white" : "text-slate-900"}`}><span className={`mr-1.5 line-through ${done ? "text-white/70" : "text-red-600"}`}>{fmt(plan.listPrice)}</span>{fmt(qboDiscountedPrice(plan))}/month</span>
+                    </span>
+                    <span className={`mt-0.5 block text-base ${done ? "text-white" : "text-slate-700"}`}>{plan.chooseIf}</span>
+                  </button>
+                );
+              })}
             </div>
             <p className="mt-4 text-sm text-slate-600">
               {`First ${QBO_FREE_TRIAL_DAYS} days free, then ${QBO_DIRECT_DISCOUNT.percent}% off for ${QBO_DIRECT_DISCOUNT.months} months with our firm discount. You pay Intuit directly. Prices as of ${(() => {
