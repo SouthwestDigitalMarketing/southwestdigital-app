@@ -3667,7 +3667,8 @@ function OfferProposalPreviewView({
                         : null}
                       {stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsConfirmed && (featureRows.length === 0 || featureAnswered) && totalSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
+                          // Wider on desktop so Ongoing service and Due today sit side by side (Tom, 2026-12-14).
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] lg:max-w-[72rem]">
                             <button
                               type="button"
                               onClick={() => {
@@ -3689,7 +3690,7 @@ function OfferProposalPreviewView({
                               <StepReview review={STEP_REVIEWS.total} oneLine />
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
-                              <ProposalPaymentPlan bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                              <ProposalPaymentPlan sideBySide bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
                             bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)} onboardingWaiverLabel={deadlineWaiverLabel}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}

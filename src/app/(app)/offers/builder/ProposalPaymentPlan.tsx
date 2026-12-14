@@ -57,8 +57,10 @@ export default function ProposalPaymentPlan({
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
   monthlyAlongsideCleanup = false, cleanupDiscount = null,
-  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null, bankDiscount = false, payChoice, onPayChoice,
+  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null, bankDiscount = false, payChoice, onPayChoice, sideBySide = false,
 }: {
+  /** On wide screens, Ongoing service on the left and Due today on the right (Tom, 2026-12-14); anything else spans both. */
+  sideBySide?: boolean;
   /** With onPayChoice, the card and bank totals are buttons and this one is picked (Tom, 2026-12-10). */
   payChoice?: "bank" | "card";
   onPayChoice?: (method: "bank" | "card") => void;
@@ -324,10 +326,10 @@ export default function ProposalPaymentPlan({
   const showYouPay = !annual && (monthlyBonuses.length > 0 || itemizeCompare);
   const bankSavings = cardOf.has("total") ? Math.round((card("total", bankTotal) - bankTotal) * 100) / 100 : 0;
   return (
-    <section aria-label="Payment plan" className={`@container ${totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
+    <section aria-label="Payment plan" className={`@container ${sideBySide ? "grid gap-[clamp(0.5rem,1.6vh,1rem)] lg:grid-cols-2 lg:items-start lg:[&>*]:order-3 lg:[&>*]:col-span-2" : totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
       {/* Due today first, then ongoing service with its start date in the header (Tom, 2026-12-13).
           Each in its own bordered box (Tom, 2026-12-14). */}
-      <div className="overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-4">
+      <div className={`overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-4 ${sideBySide ? "lg:order-2! lg:col-span-1!" : ""}`}>
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Due today</p>
         <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-[clamp(0.375rem,1.2vh,0.75rem)]" : "mt-3 space-y-3"}>
           {/* Same order as the card above (Tom, 2026-12-08): onboarding, catch-up and one-time add-ons, then service. */}
@@ -429,7 +431,7 @@ export default function ProposalPaymentPlan({
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
       </div>
-      <div className="overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-4">
+      <div className={`overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-4 ${sideBySide ? "lg:order-1! lg:col-span-1!" : ""}`}>
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Ongoing service{ongoingBeginsLabel ? <span className="font-semibold normal-case tracking-normal"> · starting {ongoingBeginsLabel}</span> : null}</p>
         <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-2" : "mt-3 space-y-2"}>
           <div className="flex justify-between gap-3">
