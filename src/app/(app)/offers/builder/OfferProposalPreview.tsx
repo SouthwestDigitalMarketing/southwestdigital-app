@@ -4377,8 +4377,8 @@ function OfferProposalPreviewView({
                   }}
                   className={`rounded-xl border-2 px-4 py-3 text-left transition hover:border-emerald-600 hover:bg-emerald-50 ${qboPlanAsk.plan === plan.id ? "border-emerald-600 bg-emerald-50" : "border-slate-300 bg-white"}`}
                 >
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="text-lg font-bold text-slate-900">{qboPlanShortName(plan.id)}</span>
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="whitespace-nowrap text-lg font-bold text-slate-900">{qboPlanShortName(plan.id)}</span>
                     <span className="shrink-0 text-lg font-bold text-slate-900"><span className="mr-1.5 text-red-600 line-through">{fmt(plan.listPrice)}</span>{fmt(qboDiscountedPrice(plan))}/month</span>
                   </span>
                   <span className="mt-0.5 block text-base text-slate-700">{plan.chooseIf}</span>
