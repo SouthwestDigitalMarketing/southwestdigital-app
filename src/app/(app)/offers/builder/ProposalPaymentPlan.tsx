@@ -47,6 +47,9 @@ export function splitCatchUpLabel(label: string): { name: string; period: string
   return { name, period: year ? `${spelled} ${year}` : spelled };
 }
 
+// The picked pay-by choice: slate, the Maintain plan color (#64748B), never the green of a next-step button.
+const PAY_CHOICE_PICKED = { backgroundColor: "#64748B", borderColor: "#64748B", color: "#ffffff" } as const;
+
 export default function ProposalPaymentPlan({
   cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal,
   additionalOneTimeTotal, requiredOneTime = [], bonusItems = [], compareItems = [], onboardingWaiverLabel = null, selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
@@ -369,9 +372,11 @@ export default function ProposalPaymentPlan({
             onPayChoice ? (
               // Real choice: bank first and preselected; the picked one is filled with a check.
               <div role="radiogroup" aria-label="How would you like to pay?" className="!mt-[clamp(0.5rem,1.6vh,1rem)] grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
+                {/* Both picked states are slate, so the green Continue button below stays the one
+                    thing to press (Tom, 2026-12-14; bank was green). */}
                 {([
-                  ["bank", "Bank transfer (ACH)", `Save 3% · ${fmt(bankSavings)}`, bankTotal, { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff" }],
-                  ["card", "Credit or debit card", "Card price", card("total", bankTotal), { backgroundColor: totalBand.background, borderColor: totalBand.background, color: totalBand.foreground }],
+                  ["bank", "Bank transfer (ACH)", `Save 3% · ${fmt(bankSavings)}`, bankTotal, PAY_CHOICE_PICKED],
+                  ["card", "Credit or debit card", "Card price", card("total", bankTotal), PAY_CHOICE_PICKED],
                 ] as const).map(([method, title, note, amount, filled]) => {
                   const picked = (payChoice ?? "bank") === method;
                   return (
