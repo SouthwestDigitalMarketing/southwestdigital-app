@@ -31,6 +31,8 @@ export type DiscountRow = {
   deadlineMode: string;
   durationDays: number;
   deadlineDate: string | null;
+  /** "HH:MM" Conroe time when the offer ends at a set time that day; "" for end of day. */
+  deadlineTime?: string;
   active: boolean;
   contactId: string | null;
   contactName: string | null;
@@ -470,6 +472,16 @@ function DiscountForm({
             type="date"
             defaultValue={discount?.deadlineDate ?? ""}
             onChange={(event) => setDeadlineMode(event.target.value ? "date" : "relative")}
+            className={inputClass}
+          />
+        </label>
+        <label className={labelClass}>
+          Ending at
+          <span className="ml-2 font-normal text-slate-400">optional, Conroe time; blank = end of day</span>
+          <input
+            name="deadlineTime"
+            type="time"
+            defaultValue={discount?.deadlineTime ?? ""}
             className={inputClass}
           />
         </label>

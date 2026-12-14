@@ -47,15 +47,20 @@ export function splitCatchUpLabel(label: string): { name: string; period: string
   return { name, period: year ? `${spelled} ${year}` : spelled };
 }
 
+// The picked pay-by choice: slate, the Maintain plan color (#64748B), never the green of a next-step button.
+const PAY_CHOICE_PICKED = { backgroundColor: "#64748B", borderColor: "#64748B", color: "#ffffff" } as const;
+
 export default function ProposalPaymentPlan({
   cleanupMonths, cleanupMonthlyRate, onboardingFee, recurringMonthlyTotal,
-  additionalOneTimeTotal, requiredOneTime = [], bonusItems = [], selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
+  additionalOneTimeTotal, requiredOneTime = [], bonusItems = [], compareItems = [], onboardingWaiverLabel = null, selectedOneTimeItems = null, migrationOneTime = null, annual, amountDueNow, creditApplied = 0, creditLabel = "Credit for work already paid", originalOnboardingFee, annualSavingsPercent = 0, showStages = false,
   cleanupPlan = null, cleanupInstallments, brandName = "us", complexityCleanupAdd = 0, cleanupIsEstimate = false,
   cleanupLengthWeeks = null, mentionFileFee,
   serviceStartMonth = null, creditRemaining = null, creditRemainingReason = null,
   monthlyAlongsideCleanup = false, cleanupDiscount = null,
-  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null, bankDiscount = false, payChoice, onPayChoice,
+  cleanupPaidAtSigning = true, cleanupLabel = null, totalBand = null, bankDiscount = false, payChoice, onPayChoice, sideBySide = false,
 }: {
+  /** On wide screens, Ongoing service on the left and Due today on the right (Tom, 2026-12-14); anything else spans both. */
+  sideBySide?: boolean;
   /** With onPayChoice, the card and bank totals are buttons and this one is picked (Tom, 2026-12-10). */
   payChoice?: "bank" | "card";
   onPayChoice?: (method: "bank" | "card") => void;
@@ -76,6 +81,10 @@ export default function ProposalPaymentPlan({
   additionalOneTimeTotal: number;
   /** Included bonuses (Tom, 2026-12-12): shown at their value struck through; not charged. */
   bonusItems?: Array<{ name: string; value: number; monthly: boolean }>;
+  /** Picked monthly add-ons, each on its own line (D&M with its struck compare-at price; Bills & Payables at its price). Already in recurringMonthlyTotal. */
+  compareItems?: Array<{ name: string; value: number; price: number }>;
+  /** Why onboarding is $0.00, e.g. "Pre-holiday sign-up discount"; inline after the row name, like "· bonus" (Tom, 2026-12-14). */
+  onboardingWaiverLabel?: string | null;
   /** Required one-time services (e.g. a platform migration), listed by name instead of as a selected add-on. Already included in additionalOneTimeTotal. */
   requiredOneTime?: Array<{ name: string; price: number }>;
   /**
@@ -95,7 +104,7 @@ export default function ProposalPaymentPlan({
   /** Dollars credited against today's payment; the line appears only when the schedule can apply some. */
   creditApplied?: number;
   creditLabel?: string;
-  /** The fee before a waiver; shown struck through beside "Waived" when given. */
+  /** The fee before a waiver; shown struck through beside $0.00 when given. */
   originalOnboardingFee?: number;
   /** The offer's 12-month saving, in percent. Annual mode only: shows the gross price and the saving. */
   annualSavingsPercent?: number;
@@ -252,6 +261,18 @@ export default function ProposalPaymentPlan({
   const discountFactor = annual && annualSavingsPercent > 0 && annualSavingsPercent < 100 ? 1 - annualSavingsPercent / 100 : 1;
   const grossMonthly = Math.round(recurringMonthlyTotal / discountFactor * 100) / 100;
   const grossRecurringDueNow = Math.round(grossMonthly * schedule.prepaidMonths * 100) / 100;
+  // Which month(s) today's service charge covers, e.g. " (Jan. '27)" (Tom, 2026-12-13).
+  const servicePeriodLabel = (() => {
+    if (!displayStartMonth) return "";
+    const [year, month] = displayStartMonth.split("-").map(Number);
+    const short = (offset: number) => {
+      const d = new Date(Date.UTC(year, month - 1 + offset, 1));
+      const name = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][d.getUTCMonth()];
+      return `${name} '${String(d.getUTCFullYear()).slice(2)}`;
+    };
+    const months = annual ? schedule.prepaidMonths : 1;
+    return months > 1 ? ` (${short(0)} to ${short(months - 1)})` : ` (${short(0)})`;
+  })();
   // When the ongoing monthly charge begins: the month after whatever today's payment covers.
   const ongoingBeginsLabel = (() => {
     if (!displayStartMonth) return null;
@@ -294,21 +315,31 @@ export default function ProposalPaymentPlan({
   // to the picked total (Tom, 2026-12-13). The card total itself always comes from the map.
   const card = (key: string, amount: number) =>
     key !== "total" && onPayChoice && (payChoice ?? "bank") === "bank" ? amount : cardOf.get(key) ?? amount;
+  const monthlyBonuses = bonusItems.filter((item) => item.monthly);
+  // Struck price above the real one in a narrow card (the payment page's side column), beside it when wide.
+  // A struck price is always the same size as the price beside it (Tom, 2026-12-14).
+  const STRUCK = "block text-red-600 line-through @md:mr-1.5 @md:inline";
+  // Compare-at lines only month to month: on a prepaid year the discount would make the parts not add up.
+  const itemizeCompare = compareItems.length > 0 && discountFactor === 1;
+  const comparePaid = compareItems.reduce((total, item) => total + item.price, 0);
+  const compareValue = compareItems.reduce((total, item) => total + item.value, 0);
+  const showYouPay = !annual && (monthlyBonuses.length > 0 || itemizeCompare);
   const bankSavings = cardOf.has("total") ? Math.round((card("total", bankTotal) - bankTotal) * 100) / 100 : 0;
   return (
-    <section aria-label="Payment plan" className={`${totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
-      {/* Due today first, then ongoing service with its start date in the header (Tom, 2026-12-13). */}
-      <div className="rounded-xl bg-slate-50 p-4">
+    <section aria-label="Payment plan" className={`@container ${sideBySide ? "grid gap-[clamp(0.5rem,1.6vh,1rem)] lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start lg:[&>*]:order-3 lg:[&>*]:col-span-2" : totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
+      {/* Due today first, then ongoing service with its start date in the header (Tom, 2026-12-13).
+          Each in its own bordered box (Tom, 2026-12-14). */}
+      <div className={`overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-4 ${sideBySide ? "lg:order-2! lg:col-span-1!" : ""}`}>
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Due today</p>
         <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-[clamp(0.375rem,1.2vh,0.75rem)]" : "mt-3 space-y-3"}>
           {/* Same order as the card above (Tom, 2026-12-08): onboarding, catch-up and one-time add-ons, then service. */}
           {onboardingFee > 0 ? (
             <div className="flex justify-between gap-3"><dt>{"Onboarding"}</dt><dd>{fmt(card("onboarding", onboardingFee))}</dd></div>
           ) : (
-            // Plain row like the others (Tom, 2026-12-08): red struck fee, then "Waived".
+            // Plain row like the others: red struck fee, then $0.00 (Tom, 2026-12-13; was "Waived").
             <div className="flex justify-between gap-3">
-              <dt>Onboarding</dt>
-              <dd>{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}Waived</dd>
+              <dt>Onboarding{onboardingWaiverLabel ? <> <span className="text-sm font-semibold text-emerald-700">· {onboardingWaiverLabel}</span></> : null}</dt>
+              <dd className="shrink-0 text-right">{originalOnboardingFee && originalOnboardingFee > 0 ? <span className="mr-1.5 text-red-600 line-through">{fmt(originalOnboardingFee)}</span> : null}<span className="font-semibold text-emerald-700">{fmt(0)}</span></dd>
             </div>
           )}
           {requiredOneTime.map((row) => <div key={row.name} className="flex justify-between gap-3"><dt>{row.name}</dt><dd>{fmt(card(`required:${row.name}`, row.price))}</dd></div>)}
@@ -336,16 +367,18 @@ export default function ProposalPaymentPlan({
           {itemizeSelected
             ? (selectedOneTimeItems ?? []).map((item) => <div key={item.name} className="flex justify-between gap-3"><dt>{item.name}</dt><dd>{fmt(card(`addon:${item.name}`, item.price))}</dd></div>)
             : selectedOneTimeTotal > 0 ? <div className="flex justify-between gap-3"><dt>Selected one-time add-ons</dt><dd>{fmt(card("addons", selectedOneTimeTotal))}</dd></div> : null}
-          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service` : "First month of service"}</dt><dd>{fmt(card("service", serviceRowAmount))}</dd></div> : null}
+          {chargesServiceToday ? <div className="flex justify-between gap-3"><dt>{annual ? `${schedule.prepaidMonths} months of service${servicePeriodLabel}` : `First month of service${servicePeriodLabel}`}</dt><dd>{fmt(card("service", serviceRowAmount))}</dd></div> : null}
           {chargesServiceToday && annualSavings > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{`12-month agreement savings (${annualSavingsPercent}%)`}</dt><dd>{`-${fmt(annualSavings)}`}</dd></div> : null}
           {schedule.creditApplied > 0 ? <div className="flex justify-between gap-3 rounded bg-emerald-100 px-2 py-1 text-emerald-800"><dt>{creditLabel}</dt><dd>{`-${fmt(schedule.creditApplied)}`}</dd></div> : null}
           {totalBand && bankSavings > 0 ? (
             onPayChoice ? (
               // Real choice: bank first and preselected; the picked one is filled with a check.
-              <div role="radiogroup" aria-label="How would you like to pay?" className="!mt-[clamp(0.5rem,1.6vh,1rem)] grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
+              <div role="radiogroup" aria-label="How would you like to pay?" className={`!mt-[clamp(0.5rem,1.6vh,1rem)] grid gap-3 ${sideBySide ? "" : "grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]"}`}>
+                {/* Both picked states are slate, so the green Continue button below stays the one
+                    thing to press (Tom, 2026-12-14; bank was green). */}
                 {([
-                  ["bank", "Bank transfer (ACH)", `Save 3% · ${fmt(bankSavings)}`, bankTotal, { backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff" }],
-                  ["card", "Credit or debit card", "Card price", card("total", bankTotal), { backgroundColor: totalBand.background, borderColor: totalBand.background, color: totalBand.foreground }],
+                  ["bank", "Bank transfer (ACH)", `Save 3% · ${fmt(bankSavings)}`, bankTotal, PAY_CHOICE_PICKED],
+                  ["card", "Credit or debit card", "Card price", card("total", bankTotal), PAY_CHOICE_PICKED],
                 ] as const).map(([method, title, note, amount, filled]) => {
                   const picked = (payChoice ?? "bank") === method;
                   return (
@@ -398,28 +431,35 @@ export default function ProposalPaymentPlan({
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
       </div>
-      <div className="rounded-xl bg-slate-50 p-4">
+      <div className={`overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-4 ${sideBySide ? "lg:order-1! lg:col-span-1!" : ""}`}>
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Ongoing service{ongoingBeginsLabel ? <span className="font-semibold normal-case tracking-normal"> · starting {ongoingBeginsLabel}</span> : null}</p>
         <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-2" : "mt-3 space-y-2"}>
           <div className="flex justify-between gap-3">
             <dt>Monthly service</dt>
-            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(recurringMonthlyTotal)}/month</dd>
+            <dd>{discountFactor < 1 ? <span className="mr-1.5 text-red-600 line-through">{fmt(grossMonthly)}</span> : null}{fmt(itemizeCompare ? recurringMonthlyTotal - comparePaid : recurringMonthlyTotal)}/month</dd>
           </div>
-          {/* Included bonuses at their value, struck through, and what the plan is worth vs what they pay (Tom, 2026-12-12). */}
-          {bonusItems.filter((item) => item.monthly).map((item) => (
+          {/* Every line with an amount, struck price then what they pay, $0.00 for included bonuses (Tom, 2026-12-13). */}
+          {itemizeCompare ? compareItems.map((item) => (
+            <div key={item.name} className="flex justify-between gap-3">
+              <dt>{item.name}</dt>
+              <dd className="shrink-0 text-right">{item.value > item.price ? <span className={STRUCK}>{fmt(item.value)}/month</span> : null}{fmt(item.price)}/month</dd>
+            </div>
+          )) : null}
+          {monthlyBonuses.map((item) => (
             <div key={item.name} className="flex justify-between gap-3">
               <dt>{item.name} <span className="text-sm font-semibold text-emerald-700">· bonus</span></dt>
-              <dd><span className="mr-1.5 text-red-600 line-through">{fmt(item.value)}/month</span><span className="font-semibold text-emerald-700">Included</span></dd>
+              <dd className="shrink-0 text-right"><span className={STRUCK}>{fmt(item.value)}/month</span><span className="font-semibold text-emerald-700">{fmt(0)}/month</span></dd>
             </div>
           ))}
-          {bonusItems.some((item) => item.monthly) && !annual ? (
-            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
-              <dt>You pay</dt>
-              <dd><span className="mr-1.5 font-semibold text-red-600 line-through">{fmt(recurringMonthlyTotal + bonusItems.filter((item) => item.monthly).reduce((total, item) => total + item.value, 0))}</span>{fmt(recurringMonthlyTotal)}/month</dd>
+          {showYouPay ? (
+            // Says what and when, on one line (Tom, 2026-12-14: "You pay" left them asking "pay what? pay now?").
+            <div className="flex items-baseline justify-between gap-3 border-t border-slate-300 pt-2 font-bold text-slate-900">
+              <dt>{ongoingBeginsLabel ? `Your monthly cost from ${ongoingBeginsLabel}` : "Your monthly cost"}</dt>
+              <dd className="shrink-0 text-right text-lg"><span className={`${STRUCK} font-semibold`}>{fmt(recurringMonthlyTotal + monthlyBonuses.reduce((total, item) => total + item.value, 0) + (itemizeCompare ? compareValue - comparePaid : 0))}/month</span>{fmt(recurringMonthlyTotal)}/month</dd>
             </div>
           ) : null}
           {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
-          {totalBand && !annual ? null : (
+          {(totalBand || showYouPay) && !annual ? null : (
             <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
               <dt>{annual ? "Total for 12 months" : "Total per month"}</dt>
               <dd>{annual ? fmt(schedule.annualTotal) : `${fmt(recurringMonthlyTotal)}/month`}</dd>

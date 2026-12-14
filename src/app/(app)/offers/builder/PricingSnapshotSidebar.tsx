@@ -64,7 +64,7 @@ export default function PricingSnapshotSidebar({
                 </p>
                 <p className="shrink-0 whitespace-nowrap text-xl font-semibold tabular-nums text-slate-900">
                   {cleanupCard.originalAmountLabel ? (
-                    <span className="mr-1.5 text-base font-normal text-slate-400 line-through">{cleanupCard.originalAmountLabel}</span>
+                    <span className="mr-1.5 font-normal text-slate-400 line-through">{cleanupCard.originalAmountLabel}</span>
                   ) : null}
                   {cleanupCard.amountLabel}
                 </p>

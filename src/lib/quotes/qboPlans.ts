@@ -1,0 +1,101 @@
+/**
+ * QuickBooks Online plans a client picks when an add-on needs a new QuickBooks file
+ * (e.g. separate books for D&M Investments; Tom, 2026-12-14). They pick on the proposal so
+ * we can open the file right after they sign and pay, without asking again.
+ *
+ * We explain; the client decides (Tom, 2026-12-14): no plan is pre-picked or marked
+ * recommended. What we assume only sets the order, and it turns on the client's MAIN
+ * business: when real estate is their main business they most likely want profit by
+ * property (class tracking, Plus and up), so Plus is listed first. Rentals on the side of
+ * another main business (e.g. Mike Arnett: BBQ Grill People, with D&M rentals) or any other
+ * business: Simple Start first. Rentals keep the property wording. Tags no longer give Simple Start
+ * per-property reports (Intuit moved tags to custom fields from 2025-05-16).
+ *
+ * Clients always pay Intuit themselves (Tom, 2026-12-14). Opened through our accountant
+ * account on the client-billed "Direct discount": 30% off list for the first 12 months,
+ * then list price (Intuit ProAdvisor pricing page and terms, checked 2026-12-14).
+ * List prices: Simple Start $38, Plus $140 (Plus rose for renewals from 2026-08-01).
+ * Update the prices and QBO_PRICES_AS_OF together when Intuit changes them.
+ */
+export const QBO_PRICES_AS_OF = "2026-12-14";
+export const QBO_DIRECT_DISCOUNT = { percent: 30, months: 12 } as const;
+/** New subscriptions opened through our firm start with a free month (Tom, 2026-12-14). */
+export const QBO_FREE_TRIAL_DAYS = 30;
+
+export type QboPlanId = "simple-start" | "plus";
+/** real-estate: their main business; rentals: rentals beside another main business; general: anything else. */
+export type QboBusinessKind = "real-estate" | "rentals" | "general";
+
+export type QboPlan = {
+  id: QboPlanId;
+  name: string;
+  listPrice: number;
+  /** When to choose it, one short line in the client's terms. */
+  chooseIf: string;
+};
+
+const PLANS: Record<Exclude<QboBusinessKind, "rentals">, Record<QboPlanId, QboPlan>> = {
+  "real-estate": {
+    plus: {
+      id: "plus",
+      name: "QuickBooks Online Plus",
+      listPrice: 140,
+      chooseIf: "See how each property is doing on its own.",
+    },
+    "simple-start": {
+      id: "simple-start",
+      name: "QuickBooks Online Simple Start",
+      listPrice: 38,
+      chooseIf: "One set of numbers for all your properties.",
+    },
+  },
+  general: {
+    "simple-start": {
+      id: "simple-start",
+      name: "QuickBooks Online Simple Start",
+      listPrice: 38,
+      chooseIf: "One set of numbers for the whole business.",
+    },
+    plus: {
+      id: "plus",
+      name: "QuickBooks Online Plus",
+      listPrice: 140,
+      chooseIf: "See numbers by location, department or job.",
+    },
+  },
+};
+
+/** The plans in the order shown: Plus first when real estate is the main business, else Simple Start. */
+export function qboPlansFor(kind: QboBusinessKind): QboPlan[] {
+  const plans = PLANS[kind === "general" ? "general" : "real-estate"];
+  return kind === "real-estate" ? [plans.plus, plans["simple-start"]] : [plans["simple-start"], plans.plus];
+}
+
+export function isQboPlanId(value: unknown): value is QboPlanId {
+  return value === "simple-start" || value === "plus";
+}
+
+export function qboPlan(id: QboPlanId, kind: QboBusinessKind = "general"): QboPlan {
+  return PLANS[kind === "general" ? "general" : "real-estate"][id];
+}
+
+/** "Simple Start" or "Plus". */
+export function qboPlanShortName(id: QboPlanId): string {
+  return id === "plus" ? "Plus" : "Simple Start";
+}
+
+/** The monthly price for the first 12 months with our discount. */
+export function qboDiscountedPrice(plan: QboPlan): number {
+  return Math.round(plan.listPrice * (100 - QBO_DIRECT_DISCOUNT.percent)) / 100;
+}
+
+/** { addOnId: planId } from a request body, keeping only known plans and selected add-ons. */
+export function parseQboPlanChoices(value: unknown, selectedAddOnIds: string[]): Record<string, QboPlanId> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const allowed = new Set(selectedAddOnIds);
+  const out: Record<string, QboPlanId> = {};
+  for (const [addOnId, planId] of Object.entries(value as Record<string, unknown>)) {
+    if (allowed.has(addOnId) && isQboPlanId(planId)) out[addOnId] = planId;
+  }
+  return out;
+}

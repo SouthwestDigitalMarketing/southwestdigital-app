@@ -230,6 +230,21 @@ export default function ServiceOfferEditor({
             </label>
           ) : null}
           <label className="grid gap-1 text-sm font-medium text-slate-700">
+            New QuickBooks Online file (the client picks the plan when they add it)
+            <select
+              value={draft.qboPlanChoice ?? ""}
+              onChange={(event) =>
+                setDraft((saved) => ({ ...saved, qboPlanChoice: event.target.value === "real-estate" || event.target.value === "rentals" || event.target.value === "general" ? event.target.value : undefined }))
+              }
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+            >
+              <option value="">No new file</option>
+              <option value="real-estate">Yes: real estate is the client&apos;s main business (Plus listed first)</option>
+              <option value="rentals">Yes: rentals on the side of another main business (Simple Start listed first)</option>
+              <option value="general">Yes: another kind of business (Simple Start listed first)</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-medium text-slate-700">
             Compare-at price (shown struck through; blank for none)
             <input
               type="number"

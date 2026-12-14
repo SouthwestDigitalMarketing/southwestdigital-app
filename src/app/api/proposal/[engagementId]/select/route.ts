@@ -14,6 +14,7 @@ import { asCompanyBundleSnapshot } from "@/lib/quotes/companyBundle";
 import { getSchemaCapabilities } from "@/lib/database/schemaCapabilities";
 import { lockQuoteMutation, QuoteMutationConflictError } from "@/lib/quotes/mutationLock";
 import { isQuoteFrozen } from "@/lib/quotes/isQuoteFrozen";
+import { parseQboPlanChoices, qboDiscountedPrice, qboPlan, QBO_PRICES_AS_OF } from "@/lib/quotes/qboPlans";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -25,7 +26,8 @@ export async function POST(
 ) {
   const { engagementId } = await params;
   if (!await hasPublicProposalAccess(request, engagementId, "select")) return publicProposalNotFound();
-  const selection = parseProposalCheckoutSelection(await request.json().catch(() => null));
+  const body: unknown = await request.json().catch(() => null);
+  const selection = parseProposalCheckoutSelection(body);
   if (!selection) return NextResponse.json({ error: "Invalid proposal selection" }, { status: 400 });
 
   const engagement = await prisma.engagement.findUnique({
@@ -159,6 +161,13 @@ export async function POST(
       selectedTierLabel: checkout.tierLabel,
       selectedAt: new Date().toISOString(),
     },
+    // QuickBooks plan picked for an add-on that needs a new file (Tom, 2026-12-14), so we can
+    // open it right after signing. Only plans for add-ons in this selection are kept.
+    qboPlans: Object.entries(parseQboPlanChoices(isRecord(body) ? body.qboPlans : null, selection.selectedAdditionalOptionIds))
+      .map(([addOnId, planId]) => {
+        const plan = qboPlan(planId);
+        return { addOnId, planId, planName: plan.name, listPrice: plan.listPrice, firstYearPrice: qboDiscountedPrice(plan), pricesAsOf: QBO_PRICES_AS_OF };
+      }),
     version: 1,
     updatedAt: new Date().toISOString(),
   };

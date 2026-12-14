@@ -1,3 +1,4 @@
+import { deadlineConfigValue } from "./deadlineTime";
 import {
   getUrgencyOfferDisplay,
   type UrgencyKind,
@@ -56,12 +57,7 @@ export function evaluateDiscountOffer(
   const kind: UrgencyKind = isDiscountKind(discount.kind) ? discount.kind : "custom";
   const deadlineMode: DiscountDeadlineMode =
     discount.deadlineMode === "date" ? "date" : "relative";
-  const deadlineDate =
-    discount.deadlineDate instanceof Date
-      ? discount.deadlineDate.toISOString().slice(0, 10)
-      : typeof discount.deadlineDate === "string"
-        ? discount.deadlineDate.slice(0, 10)
-        : "";
+  const deadlineDate = deadlineConfigValue(discount.deadlineDate);
 
   const display = getUrgencyOfferDisplay(
     {
