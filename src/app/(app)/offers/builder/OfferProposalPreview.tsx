@@ -944,9 +944,9 @@ function StepReview({ review, narrow = false, oneLine = false }: { review: StepR
     // one line on the short "what you'll pay" header so it does not grow.
     <figure className={`hidden ${narrow ? "max-w-[16rem]" : "max-w-[20rem]"} shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 lg:grid`}>
       {review.image ? (
-        <img src={review.image} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-white/70" />
+        <img src={review.image} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white/70" />
       ) : (
-        <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-bold ring-2 ring-white/70">{initials}</span>
+        <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/20 text-base font-bold ring-2 ring-white/70">{initials}</span>
       )}
       <div className="min-w-0 text-left">
         <div className="flex items-center gap-1.5">
@@ -961,7 +961,7 @@ function StepReview({ review, narrow = false, oneLine = false }: { review: StepR
           </span>
         </div>
         <blockquote className={`mt-[3px] ${oneLine ? "truncate" : "line-clamp-2"} text-[13px] leading-tight opacity-90`}>{review.text}</blockquote>
-        <figcaption className="mt-[3px] truncate text-xs font-semibold leading-none opacity-90">{`\u2014 ${review.name}`}</figcaption>
+        <figcaption className="mt-[3px] truncate text-right text-xs font-semibold leading-none opacity-90">{`\u2014 ${review.name}`}</figcaption>
       </div>
     </figure>
   );
