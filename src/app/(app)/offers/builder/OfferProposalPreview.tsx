@@ -2880,7 +2880,7 @@ function OfferProposalPreviewView({
                             {stagedServices ? <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 1 of {planStepCount}</p> : null}
                             <h1 className="text-2xl font-bold">Choose your plan</h1>
                             {sharedRows.length ? (
-                              <div className="mt-1 flex flex-wrap items-baseline gap-x-4 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6]">
+                              <div className="mt-1 flex flex-wrap items-baseline gap-x-4 text-[clamp(0.875rem,2.2vh,0.9375rem)] leading-[1.6]">
                                 <span className="text-sm font-bold uppercase tracking-wide opacity-80">Every plan includes:</span>
                                 <ul className="contents">
                                   {sharedRows.map((row) => (
