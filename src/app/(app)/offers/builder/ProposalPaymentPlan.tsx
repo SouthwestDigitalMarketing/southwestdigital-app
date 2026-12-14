@@ -445,9 +445,9 @@ export default function ProposalPaymentPlan({
             </div>
           ))}
           {showYouPay ? (
-            // Says what and when (Tom, 2026-12-14: "You pay" left them asking "pay what? pay now?").
+            // Says what and when, on one line (Tom, 2026-12-14: "You pay" left them asking "pay what? pay now?").
             <div className="flex items-baseline justify-between gap-3 border-t border-slate-300 pt-2 font-bold text-slate-900">
-              <dt>Your monthly cost{ongoingBeginsLabel ? <span className="block text-sm font-semibold text-slate-600">starting {ongoingBeginsLabel}</span> : null}</dt>
+              <dt>{ongoingBeginsLabel ? `Your monthly cost from ${ongoingBeginsLabel}` : "Your monthly cost"}</dt>
               <dd className="shrink-0 text-right text-lg"><span className={`${STRUCK} font-semibold`}>{fmt(recurringMonthlyTotal + monthlyBonuses.reduce((total, item) => total + item.value, 0) + (itemizeCompare ? compareValue - comparePaid : 0))}/month</span>{fmt(recurringMonthlyTotal)}/month</dd>
             </div>
           ) : null}
