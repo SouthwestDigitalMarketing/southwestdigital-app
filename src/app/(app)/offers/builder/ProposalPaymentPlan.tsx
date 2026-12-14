@@ -321,8 +321,9 @@ export default function ProposalPaymentPlan({
   const bankSavings = cardOf.has("total") ? Math.round((card("total", bankTotal) - bankTotal) * 100) / 100 : 0;
   return (
     <section aria-label="Payment plan" className={`@container ${totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
-      {/* Due today first, then ongoing service with its start date in the header (Tom, 2026-12-13). */}
-      <div className="rounded-xl bg-slate-50 p-4">
+      {/* Due today first, then ongoing service with its start date in the header (Tom, 2026-12-13).
+          Each in its own bordered box (Tom, 2026-12-14). */}
+      <div className="overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-4">
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Due today</p>
         <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-[clamp(0.375rem,1.2vh,0.75rem)]" : "mt-3 space-y-3"}>
           {/* Same order as the card above (Tom, 2026-12-08): onboarding, catch-up and one-time add-ons, then service. */}
@@ -422,7 +423,7 @@ export default function ProposalPaymentPlan({
         </dl>
         {carryLine ? <p className="mt-2 text-xs leading-5 text-slate-600">{carryLine}</p> : null}
       </div>
-      <div className="rounded-xl bg-slate-50 p-4">
+      <div className="overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-4">
         <p className="-mx-4 -mt-4 rounded-t-xl bg-slate-200 px-4 py-2 text-sm font-bold uppercase tracking-wide text-slate-700">Ongoing service{ongoingBeginsLabel ? <span className="font-semibold normal-case tracking-normal"> · starting {ongoingBeginsLabel}</span> : null}</p>
         <dl className={totalBand ? "mt-[clamp(0.375rem,1.2vh,0.75rem)] space-y-2" : "mt-3 space-y-2"}>
           <div className="flex justify-between gap-3">
@@ -443,9 +444,10 @@ export default function ProposalPaymentPlan({
             </div>
           ))}
           {showYouPay ? (
-            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
-              <dt>You pay</dt>
-              <dd className="shrink-0 text-right"><span className={`${STRUCK} font-semibold`}>{fmt(recurringMonthlyTotal + monthlyBonuses.reduce((total, item) => total + item.value, 0) + (itemizeCompare ? compareValue - comparePaid : 0))}</span>{fmt(recurringMonthlyTotal)}/month</dd>
+            // Says what and when (Tom, 2026-12-14: "You pay" left them asking "pay what? pay now?").
+            <div className="flex items-baseline justify-between gap-3 border-t border-slate-300 pt-2 font-bold text-slate-900">
+              <dt>Your monthly cost{ongoingBeginsLabel ? <span className="block text-sm font-semibold text-slate-600">starting {ongoingBeginsLabel}</span> : null}</dt>
+              <dd className="shrink-0 text-right text-lg"><span className={`${STRUCK} font-semibold`}>{fmt(recurringMonthlyTotal + monthlyBonuses.reduce((total, item) => total + item.value, 0) + (itemizeCompare ? compareValue - comparePaid : 0))}/month</span>{fmt(recurringMonthlyTotal)}/month</dd>
             </div>
           ) : null}
           {annual ? <div className="flex justify-between gap-3"><dt>{fmt(recurringMonthlyTotal)} × 12 months</dt><dd>{fmt(schedule.annualTotal)}</dd></div> : null}
