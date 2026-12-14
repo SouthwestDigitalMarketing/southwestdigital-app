@@ -3638,23 +3638,7 @@ function OfferProposalPreviewView({
                                           </span>
                                         </button>
                                       </div>
-                                      {row.qboPlanChoice && answered && added ? (
-                                        <p className="mt-2 text-center text-base text-slate-700">
-                                          QuickBooks plan: <strong>{qboPlanChoices[row.id] ? qboPlanShortName(qboPlanChoices[row.id]) : "not picked yet"}</strong>{" \u00b7 "}
-                                          <button
-                                            type="button"
-                                            onClick={() => setQboPlanAsk({
-                                              rowName: row.serviceName,
-                                              kind: row.qboPlanChoice!,
-                                              plan: qboPlanChoices[row.id],
-                                              confirm: (plan) => setQboPlanChoices((previous) => ({ ...previous, [row.id]: plan })),
-                                            })}
-                                            className="font-semibold underline underline-offset-2"
-                                          >
-                                            Change
-                                          </button>
-                                        </p>
-                                      ) : null}
+                                      {/* No "QuickBooks plan: … · Change" line: Yes reopens the plan dialog every time (Tom, 2026-12-14). */}
                                     </div>
                                   )}
                                 </section>
