@@ -312,7 +312,8 @@ export default function ProposalPaymentPlan({
     key !== "total" && onPayChoice && (payChoice ?? "bank") === "bank" ? amount : cardOf.get(key) ?? amount;
   const monthlyBonuses = bonusItems.filter((item) => item.monthly);
   // Struck price above the real one in a narrow card (the payment page's side column), beside it when wide.
-  const STRUCK = "block text-sm text-red-600 line-through @md:mr-1.5 @md:inline @md:text-base";
+  // A struck price is always the same size as the price beside it (Tom, 2026-12-14).
+  const STRUCK = "block text-red-600 line-through @md:mr-1.5 @md:inline";
   // Compare-at lines only month to month: on a prepaid year the discount would make the parts not add up.
   const itemizeCompare = compareItems.length > 0 && discountFactor === 1;
   const comparePaid = compareItems.reduce((total, item) => total + item.price, 0);

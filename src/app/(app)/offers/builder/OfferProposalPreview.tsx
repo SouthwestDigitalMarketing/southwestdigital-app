@@ -3579,7 +3579,7 @@ function OfferProposalPreviewView({
                                       </ul>
                                       <p className="mt-[clamp(0.75rem,2vh,1.25rem)] text-2xl font-bold text-slate-900">
                                         {row.compareAtPrice && row.compareAtPrice > row.price ? (
-                                          <span className="mr-2 text-lg font-semibold text-red-600 line-through">{fmt(row.compareAtPrice)}{row.billEvery ? "/mo" : ""}</span>
+                                          <span className="mr-2 text-red-600 line-through">{fmt(row.compareAtPrice)}{row.billEvery ? "/mo" : ""}</span>
                                         ) : null}
                                         {fmt(row.price)}{row.billEvery ? "/mo" : " one time"}
                                       </p>
