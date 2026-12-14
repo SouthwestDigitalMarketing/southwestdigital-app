@@ -373,7 +373,7 @@ export default function ProposalPaymentPlan({
           {totalBand && bankSavings > 0 ? (
             onPayChoice ? (
               // Real choice: bank first and preselected; the picked one is filled with a check.
-              <div role="radiogroup" aria-label="How would you like to pay?" className="!mt-[clamp(0.5rem,1.6vh,1rem)] grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
+              <div role="radiogroup" aria-label="How would you like to pay?" className={`!mt-[clamp(0.5rem,1.6vh,1rem)] grid gap-3 ${sideBySide ? "" : "grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]"}`}>
                 {/* Both picked states are slate, so the green Continue button below stays the one
                     thing to press (Tom, 2026-12-14; bank was green). */}
                 {([

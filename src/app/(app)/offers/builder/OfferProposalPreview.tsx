@@ -3668,7 +3668,7 @@ function OfferProposalPreviewView({
                       {stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsConfirmed && (featureRows.length === 0 || featureAnswered) && totalSlot
                         ? createPortal(
                           // Wider on desktop so Ongoing service and Due today sit side by side (Tom, 2026-12-14).
-                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] lg:max-w-[72rem]">
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] lg:max-w-[80rem]">
                             <button
                               type="button"
                               onClick={() => {
