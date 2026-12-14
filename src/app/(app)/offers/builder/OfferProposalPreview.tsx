@@ -922,15 +922,16 @@ function OfferCountdown({ endsOn, endsAt, hideSeconds = false }: { endsOn: strin
 // One short Google review in the right side of each step header (Tom, 2026-12-13). Exact words
 // from the reviews in ProposalReviewsSection, shortened only with an ellipsis. Desktop only.
 type StepReviewQuote = { name: string; image: string | null; text: string };
-const STEP_REVIEWS: Record<"catchup" | "addons" | "total" | "sign", StepReviewQuote> & { features: StepReviewQuote[] } = {
+const STEP_REVIEWS: Record<"plans" | "catchup" | "addons" | "total" | "sign", StepReviewQuote> & { features: StepReviewQuote[] } = {
+  // Step 1 (Tom, 2026-12-14: moved from the migration step, which now shows Dagny G.).
+  plans: { name: "Brandon F.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/brandon-fallis.png", text: "He immediately had a fix for my company books. Can\u2019t thank him enough!" },
   catchup: { name: "Becky C.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/becky-chatham.png", text: "Straightened out my books." },
   addons: { name: "Chelsea G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Chelsea-Gronemeyer.png", text: "I really feel like he puts his clients first\u2026" },
   total: { name: "Geoff L.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/geoff-lohnes.png", text: "I\u2019m blown away by his vast knowledge of bookkeeping." },
   sign: { name: "Sara M.", image: null, text: "Thomas is a gem! He got me out of a pickle on an audit!" },
   features: [
-    { name: "Dagny G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Dagny-Yznaga.png", text: "He is a loyal and reliable professional\u2026" },
-    { name: "Brandon F.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/brandon-fallis.png", text: "He immediately had a fix for my company books. Can\u2019t thank him enough!" },
     { name: "Chris S.", image: null, text: "Highly recommend." },
+    { name: "Dagny G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Dagny-Yznaga.png", text: "He is a loyal and reliable professional\u2026" },
   ],
 };
 
@@ -2837,58 +2838,71 @@ function OfferProposalPreviewView({
               {/* The plan step fills the screen and centers its content, like the steps after it,
                   so nothing from the next step peeks in below (Tom, 2026-12-12). */}
               <div className={stagedServices && !embedded ? "flex min-h-[calc(100dvh-3rem)] flex-col justify-center" : undefined}>
-              {/* "Go back" sits on the heading's line, at the left (Tom, 2026-12-08). */}
-              <div className="relative mb-[clamp(0.75rem,2vh,1.25rem)] text-center">
-                <button
-                  type="button"
-                  onClick={() => setStep(0)}
-                  className="absolute left-0 top-1/2 inline-flex -translate-y-1/2 items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
-                  style={{ color: inkColor }}
-                >
-                  <ChevronLeft strokeWidth={3} className="h-4 w-4" />
-                  Go back
-                </button>
-                <h1 className="px-24 text-[clamp(1.5rem,4.2vh,1.875rem)] font-bold leading-[1.2] tracking-tight" style={{ color: inkColor }}>Choose your plan</h1>
-              </div>
-              {/* No limited-time banner above the packages (Tom, 2026-12-08); the cover note and the agreement step keep theirs. */}
-              {selectionError ? (
-                <p role="alert" className="mx-auto mb-6 max-w-3xl text-center text-sm font-semibold text-rose-700">
-                  {selectionError}
-                </p>
-              ) : null}
-
-              {/* No annual option: every new choice is month-to-month (Tom, 2026-12-12). A saved
-                  annual selection from before still loads from checkout and is honored. */}
-
-              {/* Services on every package, listed once so each card shows only what sets it apart (Tom, 2026-12-12). */}
+              {/* Step 1 in the same card style as the steps after it (Tom, 2026-12-14): "Go back"
+                  centered above, a colored strip with the step count, title and a review, and what
+                  every plan includes below it, left-aligned. */}
               {(() => {
                 const sharedKeys = sharedIncludedServiceKeys(optionMeta.map(({ id }) => options[id]));
                 const sharedRows = pricingCardServices(options[optionMeta[0].id]).includedRows.filter((row) => sharedKeys.has(cardServiceKey(row)));
-                if (!sharedRows.length) return null;
+                // Same count as the later steps (4 + catch-up + own-step add-ons), from the first plan.
+                const firstId = optionMeta[0].id;
+                const planStepCount = 4
+                  + (options[firstId].oneTimeRows.some((row) => row.cleanupPeriodKey && row.price > 0) ? 1 : 0)
+                  + additionalOptionRowsFor(firstId).filter((row) => !row.required && row.stepTitle).length;
                 return (
-                  // The box fills the width, like the row of cards below it (Tom, 2026-12-12).
-                  // On desktop it may use the full window like the cards, not just the page column.
-                  <div className="mb-4 flex justify-center lg:mx-[calc(50%-50vw+2rem)]">
-                    {/* Plain box again; the postage-stamp edge was removed (Tom, 2026-12-13). */}
-                    <section aria-label="Every plan includes" className="w-full max-w-2xl overflow-hidden rounded-lg border-2 border-emerald-800 bg-white lg:max-w-none">
-                      <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
-                      {/* Inline items so the list centers; no balanced wrapping (Tom, 2026-12-12). */}
-                      <ul className="px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6] text-slate-700">
-                        {sharedRows.map((row) => (
-                          <li key={row.id} className="mx-3 inline-block">
-                            <button
-                              type="button"
-                              onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
-                              className="-mx-2 inline-flex items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                            >
-                              <CircleHelp aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                              <span>{serviceLevelTitle(row.serviceName)}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  </div>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setStep(0)}
+                      className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                      style={{ color: inkColor }}
+                    >
+                      <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                      Go back
+                    </button>
+                    {/* No limited-time banner above the packages (Tom, 2026-12-08); the cover note and the agreement step keep theirs. */}
+                    {selectionError ? (
+                      <p role="alert" className="mx-auto mb-6 max-w-3xl text-center text-sm font-semibold text-rose-700">
+                        {selectionError}
+                      </p>
+                    ) : null}
+                    {/* No annual option: every new choice is month-to-month (Tom, 2026-12-12). A saved
+                        annual selection from before still loads from checkout and is honored. */}
+                    {/* The card fills the width, like the row of plan cards below it (Tom, 2026-12-12).
+                        On desktop it may use the full window like the cards, not just the page column. */}
+                    <div className="mb-4 flex justify-center lg:mx-[calc(50%-50vw+2rem)]">
+                      <section aria-label="Choose your plan" className="w-full max-w-2xl overflow-hidden rounded-xl border border-[#b4b4b4] bg-white lg:max-w-none" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                        <div className="flex items-center justify-between gap-6 bg-emerald-800 px-5 py-[clamp(0.5rem,1.6vh,1rem)] text-white">
+                          <div className="min-w-0">
+                            {stagedServices ? <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 1 of {planStepCount}</p> : null}
+                            <h1 className="text-2xl font-bold">Choose your plan</h1>
+                            <p className="mt-0.5 text-base opacity-90">All three plans include the services below. Each card shows what that plan adds.</p>
+                          </div>
+                          <StepReview review={STEP_REVIEWS.plans} />
+                        </div>
+                        {sharedRows.length ? (
+                          <div className="px-5 py-[clamp(0.375rem,1.2vh,0.75rem)]">
+                            <p className="text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
+                            {/* Left-aligned now that the header carries the title (Tom, 2026-12-14). */}
+                            <ul className="mt-1 flex flex-wrap gap-x-6 text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6] text-slate-700">
+                              {sharedRows.map((row) => (
+                                <li key={row.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
+                                    className="-mx-2 inline-flex items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                                  >
+                                    <CircleHelp aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                    <span>{serviceLevelTitle(row.serviceName)}</span>
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                      </section>
+                    </div>
+                  </>
                 );
               })()}
 
