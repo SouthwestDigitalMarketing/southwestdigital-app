@@ -3465,8 +3465,9 @@ function OfferProposalPreviewView({
                                 }, 900);
                               };
                               // Two-choice steps break out of the page column on desktop (up to 80rem) so each line fits on one row (Tom, 2026-12-13).
+                              // Yes / no steps are a little wider on desktop too, so the header review fits beside a long title (Tom, 2026-12-14).
                               return (
-                                <div key={row.id} data-feature-step={k} className={`mx-auto flex min-h-[100dvh] flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] ${row.stepNoLabel ? "max-w-3xl lg:ml-[50%] lg:w-[min(80rem,calc(100vw-4rem))] lg:max-w-none lg:-translate-x-1/2" : "max-w-3xl"}`}>
+                                <div key={row.id} data-feature-step={k} className={`mx-auto flex min-h-[100dvh] flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] ${row.stepNoLabel ? "max-w-3xl lg:ml-[50%] lg:w-[min(80rem,calc(100vw-4rem))] lg:max-w-none lg:-translate-x-1/2" : "max-w-3xl lg:max-w-5xl"}`}>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -3488,8 +3489,7 @@ function OfferProposalPreviewView({
                                     <h2 className="text-2xl font-bold">{row.stepTitle}</h2>
                                     {row.stepIntro ? <p className="mt-0.5 text-base opacity-90">{row.stepIntro}</p> : null}
                                     </div>
-                                    {/* Only on wide two-choice steps: on a narrow yes / no step it squeezed a long title onto more lines. */}
-                                    {row.stepNoLabel ? <StepReview review={STEP_REVIEWS.features[k % STEP_REVIEWS.features.length]} /> : null}
+                                    <StepReview review={STEP_REVIEWS.features[k % STEP_REVIEWS.features.length]} />
                                   </div>
                                   {row.stepNoLabel ? (
                                     // Two choices, one of which must be picked (Tom, 2026-12-13): e.g. QuickBooks
