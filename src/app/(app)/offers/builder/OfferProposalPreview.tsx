@@ -877,6 +877,44 @@ function SignupWaiverBar({ offer, fee, onHeight }: { offer: NonNullable<OfferPro
   );
 }
 
+// Phones and small tablets see only this, over the whole page: the proposal is not ready for
+// small screens yet, so it asks them to open the same link on a computer (Tom, 2026-12-14).
+// CSS-only (hidden from lg, 1024px, up), so it shows before any script runs.
+function PhoneGate({ brandName }: { brandName: string }) {
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="phone-gate-title" className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[#ffffff] px-6 py-10 text-center lg:hidden">
+      <div className="max-w-sm">
+        <h1 id="phone-gate-title" className="text-2xl font-bold text-slate-900">Please open this on a computer</h1>
+        <p className="mt-3 text-base leading-7 text-slate-700">{`Your proposal from ${brandName} is made for a bigger screen. Open this same link on a desktop or laptop to look it over and sign.`}</p>
+        <div className="mt-6 grid gap-3">
+          <a
+            href="#"
+            onClick={(event) => {
+              event.preventDefault();
+              const url = window.location.href;
+              window.location.href = `mailto:?subject=${encodeURIComponent(`My proposal from ${brandName}`)}&body=${encodeURIComponent(url)}`;
+            }}
+            className="rounded-lg px-4 py-3 text-lg font-bold text-white"
+            style={{ ...NEXT_STEP_BUTTON_DONE }}
+          >
+            Email me the link
+          </a>
+          <button
+            type="button"
+            onClick={(event) => {
+              const button = event.currentTarget;
+              void navigator.clipboard?.writeText(window.location.href).then(() => { button.textContent = "Link copied"; }).catch(() => {});
+            }}
+            className="rounded-lg border-2 border-slate-300 bg-white px-4 py-3 text-lg font-bold text-slate-700"
+          >
+            Copy the link
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // A small Christmas tree for the discount bar (drawn here, no artwork from elsewhere).
 function ChristmasTree({ className }: { className?: string }) {
   return (
@@ -2676,6 +2714,7 @@ function OfferProposalPreviewView({
       } as unknown as React.CSSProperties}
     >
       {showWaiverBar && deadlineWaiver ? <SignupWaiverBar offer={deadlineWaiver} fee={getListedOnboardingFee({ onboardingFeeOverride: assessment.onboardingFeeOverride ?? null, historicalCleanupPeriods: assessment.historicalCleanupPeriods ?? [] }, 0)} onHeight={setWaiverBarHeight} /> : null}
+      {!embedded ? <PhoneGate brandName={brand.name} /> : null}
       <svg aria-hidden="true" viewBox="0 0 1600 1000" preserveAspectRatio="none" className={`pointer-events-none inset-0 z-0 h-full w-full text-brandnavy opacity-[0.045] ${embedded ? "absolute" : "fixed"}`}>
         <g fill="none" stroke="currentColor" strokeWidth="1.5">
           <path d="M-120 70C120 20 285 115 330 280S220 545-45 610" />
