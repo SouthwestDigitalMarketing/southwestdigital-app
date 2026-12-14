@@ -4354,84 +4354,43 @@ function OfferProposalPreviewView({
           they decide: nothing is pre-picked or marked recommended; a real estate business sees
           Plus first, any other business Simple Start first. */}
       {qboPlanAsk ? (
-        <Modal onClose={() => setQboPlanAsk(undefined)} labelledBy="qbo-plan-title" className="max-w-3xl overflow-hidden">
+        // Only what decides it (Tom, 2026-12-14: "strip it of all elements that aren't core"):
+        // the question, each plan's name, price and one line, then one line of small print.
+        // Clicking a plan picks it; the X closes without picking.
+        <Modal onClose={() => setQboPlanAsk(undefined)} labelledBy="qbo-plan-title" className="max-w-xl overflow-hidden">
           <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
             <div className="flex items-start justify-between gap-4">
-              <div>
-                {/* A question with the company's name, plain friendly words (Tom, 2026-12-14). */}
-                <h2 id="qbo-plan-title" className="text-2xl font-bold" style={{ color: inkColor }}>{`Which QuickBooks plan is best for ${qboPlanAsk.rowName.replace(/ Bookkeeping$/, "")}?`}</h2>
-                <p className="mt-1 text-base text-slate-700">It needs its own QuickBooks. We&apos;ll set it up for you as soon as you sign.</p>
-              </div>
+              <h2 id="qbo-plan-title" className="text-2xl font-bold" style={{ color: inkColor }}>{`Which QuickBooks plan is best for ${qboPlanAsk.rowName.replace(/ Bookkeeping$/, "")}?`}</h2>
               <button type="button" onClick={() => setQboPlanAsk(undefined)} aria-label="Close" className="ui-action-ghost -mr-2 -mt-1 rounded-lg p-2 transition">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div role="radiogroup" aria-label="QuickBooks plan" className="mt-5 grid gap-3 sm:grid-cols-2">
-              {qboPlansFor(qboPlanAsk.kind).map((plan) => {
-                const picked = qboPlanAsk.plan === plan.id;
-                return (
-                  <button
-                    key={plan.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={picked}
-                    onClick={() => setQboPlanAsk((previous) => previous ? { ...previous, plan: plan.id } : previous)}
-                    className={`flex flex-col rounded-xl border-2 p-4 text-left transition ${picked ? "border-emerald-600 bg-emerald-50" : "border-slate-300 bg-white hover:border-slate-400"}`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <span aria-hidden="true" className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${picked ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-400"}`}>
-                        {picked ? <Check strokeWidth={4} className="h-3 w-3" /> : null}
-                      </span>
-                      <span className="text-lg font-bold text-slate-900">{qboPlanShortName(plan.id)}</span>
-                    </span>
-                    <span className="mt-1.5 text-base text-slate-700">{plan.chooseIf}</span>
-                    {/* The free month and our firm discount spelled out, so neither is missed (Tom, 2026-12-14). */}
-                    <span className="mt-3 w-fit rounded-full bg-emerald-100 px-2.5 py-0.5 text-sm font-bold text-emerald-800">{`First ${QBO_FREE_TRIAL_DAYS} days free`}</span>
-                    <span className="mt-2 text-lg font-bold text-slate-900">
-                      Then <span className="mx-1 text-red-600 line-through">{fmt(plan.listPrice)}/month</span>{fmt(qboDiscountedPrice(plan))}/month
-                    </span>
-                    <span className="text-sm text-slate-700"><strong>{`Our firm discount: ${QBO_DIRECT_DISCOUNT.percent}% off`}</strong>{` for ${QBO_DIRECT_DISCOUNT.months} months. After that, ${fmt(plan.listPrice)}/month.`}</span>
-                    <ul className="mt-3 space-y-1 text-base text-slate-700">
-                      {plan.points.map((point) => (
-                        <li key={point} className="flex items-start gap-2">
-                          <Check aria-hidden="true" strokeWidth={3} className="mt-1 h-4 w-4 shrink-0 text-emerald-600" />
-                          <span>{point}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </button>
-                );
-              })}
+            <div className="mt-4 grid gap-3">
+              {qboPlansFor(qboPlanAsk.kind).map((plan) => (
+                <button
+                  key={plan.id}
+                  type="button"
+                  onClick={() => {
+                    const ask = qboPlanAsk;
+                    setQboPlanAsk(undefined);
+                    ask.confirm(plan.id);
+                  }}
+                  className={`rounded-xl border-2 px-4 py-3 text-left transition hover:border-emerald-600 hover:bg-emerald-50 ${qboPlanAsk.plan === plan.id ? "border-emerald-600 bg-emerald-50" : "border-slate-300 bg-white"}`}
+                >
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="text-lg font-bold text-slate-900">{qboPlanShortName(plan.id)}</span>
+                    <span className="shrink-0 text-lg font-bold text-slate-900"><span className="mr-1.5 text-red-600 line-through">{fmt(plan.listPrice)}</span>{fmt(qboDiscountedPrice(plan))}/month</span>
+                  </span>
+                  <span className="mt-0.5 block text-base text-slate-700">{plan.chooseIf}</span>
+                </button>
+              ))}
             </div>
             <p className="mt-4 text-sm text-slate-600">
-              {`Intuit's prices as of ${(() => {
+              {`First ${QBO_FREE_TRIAL_DAYS} days free, then ${QBO_DIRECT_DISCOUNT.percent}% off for ${QBO_DIRECT_DISCOUNT.months} months with our firm discount. You pay Intuit directly. Prices as of ${(() => {
                 const [year, month, day] = QBO_PRICES_AS_OF.split("-").map(Number);
                 return `${["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][month - 1]} ${day}, ${year}`;
-              })()}. You pay Intuit for QuickBooks, apart from what you pay us. You can change plans any time.`}
+              })()}.`}
             </p>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={!qboPlanAsk.plan}
-                onClick={() => {
-                  const ask = qboPlanAsk;
-                  if (!ask.plan) return;
-                  setQboPlanAsk(undefined);
-                  ask.confirm(ask.plan);
-                }}
-                className="rounded-lg border px-4 py-3 text-lg font-bold transition hover:brightness-105 disabled:opacity-50"
-                style={{ ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
-              >
-                {qboPlanAsk.plan ? `Add it with ${qboPlanShortName(qboPlanAsk.plan)}` : "Pick a plan to add it"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setQboPlanAsk(undefined)}
-                className="rounded-lg border-2 border-slate-300 bg-white px-4 py-3 text-lg font-bold text-slate-700 transition hover:border-slate-400"
-              >
-                Back
-              </button>
-            </div>
           </div>
         </Modal>
       ) : null}

@@ -27,9 +27,8 @@ export type QboPlan = {
   id: QboPlanId;
   name: string;
   listPrice: number;
-  /** When to choose it, in the client's terms. */
+  /** When to choose it, one short line in the client's terms. */
   chooseIf: string;
-  points: string[];
 };
 
 const PLANS: Record<QboBusinessKind, Record<QboPlanId, QboPlan>> = {
@@ -38,21 +37,13 @@ const PLANS: Record<QboBusinessKind, Record<QboPlanId, QboPlan>> = {
       id: "plus",
       name: "QuickBooks Online Plus",
       listPrice: 140,
-      chooseIf: "Choose Plus if you want to see how each property is doing on its own.",
-      points: [
-        "A separate profit and loss for each property",
-        "Budgets you can compare against",
-      ],
+      chooseIf: "See how each property is doing on its own.",
     },
     "simple-start": {
       id: "simple-start",
       name: "QuickBooks Online Simple Start",
       listPrice: 38,
-      chooseIf: "Choose Simple Start if one set of numbers for all your properties together is enough.",
-      points: [
-        "Profit and loss for all properties together",
-        "Everything your CPA needs at tax time",
-      ],
+      chooseIf: "One set of numbers for all your properties.",
     },
   },
   general: {
@@ -60,21 +51,13 @@ const PLANS: Record<QboBusinessKind, Record<QboPlanId, QboPlan>> = {
       id: "simple-start",
       name: "QuickBooks Online Simple Start",
       listPrice: 38,
-      chooseIf: "Choose Simple Start if one set of numbers for the whole business is enough.",
-      points: [
-        "Profit and loss for the whole business",
-        "Everything your CPA needs at tax time",
-      ],
+      chooseIf: "One set of numbers for the whole business.",
     },
     plus: {
       id: "plus",
       name: "QuickBooks Online Plus",
       listPrice: 140,
-      chooseIf: "Choose Plus if you want profit and loss by location, department or job.",
-      points: [
-        "Profit and loss by location, department or job",
-        "Budgets you can compare against",
-      ],
+      chooseIf: "See numbers by location, department or job.",
     },
   },
 };
