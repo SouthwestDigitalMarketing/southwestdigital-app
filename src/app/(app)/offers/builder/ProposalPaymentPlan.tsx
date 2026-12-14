@@ -326,7 +326,7 @@ export default function ProposalPaymentPlan({
   const showYouPay = !annual && (monthlyBonuses.length > 0 || itemizeCompare);
   const bankSavings = cardOf.has("total") ? Math.round((card("total", bankTotal) - bankTotal) * 100) / 100 : 0;
   return (
-    <section aria-label="Payment plan" className={`@container ${sideBySide ? "grid gap-[clamp(0.5rem,1.6vh,1rem)] lg:grid-cols-2 lg:items-start lg:[&>*]:order-3 lg:[&>*]:col-span-2" : totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
+    <section aria-label="Payment plan" className={`@container ${sideBySide ? "grid gap-[clamp(0.5rem,1.6vh,1rem)] lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start lg:[&>*]:order-3 lg:[&>*]:col-span-2" : totalBand ? "space-y-[clamp(0.5rem,1.6vh,1rem)]" : "space-y-4"} text-base text-slate-700`}>
       {/* Due today first, then ongoing service with its start date in the header (Tom, 2026-12-13).
           Each in its own bordered box (Tom, 2026-12-14). */}
       <div className={`overflow-hidden rounded-xl border border-slate-300 bg-slate-50 p-4 ${sideBySide ? "lg:order-2! lg:col-span-1!" : ""}`}>
