@@ -44,6 +44,7 @@ import {
   EyeOff,
   Mic,
   Car,
+  Gauge,
 } from "lucide-react";
 import { useBrand } from "@/lib/brands/context";
 import {
@@ -98,6 +99,11 @@ const NAV: Array<{
   { label: "Tags", href: "/tags", icon: Tag },
   { label: "Settings", href: "/settings", icon: Settings, dividerAfter: true },
 ];
+
+// EngineRoom (Tom, 2026-12-16): the agent-browser control panel, always on at ripley and reachable only on
+// the tailnet (Tom's own phone and computers), so it is shown to platform operators only. Plain http: the
+// tailnet has no HTTPS certs and WireGuard encrypts the hop. Source: agents repo desktop/engineroom.
+const ENGINEROOM_URL = "http://ripley.tail3cee31.ts.net/";
 
 const TOOL_ICONS: Record<string, React.ElementType> = {
   quickbooks: Calculator,
@@ -369,6 +375,7 @@ export function AppShell({
           </div>
         ))}
         {isPlatformOperator ? <NavItem href={platformAdminHref} icon={Building2} label="Platform admin" isLight={isLight} navTextColor={navTextColor} collapsed={collapsed} onNavigate={() => setOpen(false)} /> : null}
+        {isPlatformOperator ? <ExternalNavItem href={ENGINEROOM_URL} icon={Gauge} label="EngineRoom" isLight={isLight} navTextColor={navTextColor} collapsed={collapsed} onNavigate={() => setOpen(false)} /> : null}
         {(brand.toolLinks ?? []).map((link) => (
           <ExternalNavItem
             key={link.key}
