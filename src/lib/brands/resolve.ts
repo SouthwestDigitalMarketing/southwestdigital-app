@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { fixBrandLogo } from "./logo-fix";
 import { BrandStatus } from "@prisma/client";
 import { mergeToolLinks, visibleToolLinks } from "@/lib/brands/tools";
 import { resolveAppBrandByHostname } from "@/lib/brands/repository";
@@ -71,7 +72,7 @@ async function loadResolvedBrand(brandId: string, userId?: string) {
 
   if (!brand || brand.status === BrandStatus.DELETED) return null;
 
-  const { toolLinks: storedToolLinks, ...brandFields } = brand;
+  const { toolLinks: storedToolLinks, ...brandFields } = fixBrandLogo(brand);
   return {
     brand: {
       ...brandFields,
@@ -142,7 +143,7 @@ export async function resolvePublicBrand(hostname: string | null) {
 
   if (!brand || brand.status !== BrandStatus.ACTIVE) return null;
 
-  const { toolLinks: storedToolLinks, ...brandFields } = brand;
+  const { toolLinks: storedToolLinks, ...brandFields } = fixBrandLogo(brand);
   return {
     ...brandFields,
     toolLinks: visibleToolLinks(mergeToolLinks(storedToolLinks, brandFields.slug)),

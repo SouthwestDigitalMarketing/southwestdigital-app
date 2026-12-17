@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { authorizeBrandAccess } from "./access";
 import { normalizeHostname } from "./hostname";
 import { COMPANY_HOME_BRAND_SLUG } from "./active-brand";
+import { fixBrandLogo } from "./logo-fix";
 
 const brandSummarySelect = {
   id: true,
@@ -65,7 +66,7 @@ export async function resolveAppBrandByHostname(
     select: { brand: { select: brandSummarySelect } },
   });
 
-  return domain?.brand ?? null;
+  return fixBrandLogo(domain?.brand ?? null);
 }
 
 export async function getAccessibleBrands(userId: string): Promise<BrandSummary[]> {
