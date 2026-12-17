@@ -47,8 +47,8 @@ export default async function LoginPage({ searchParams }: { searchParams: LoginS
 
   return (
     <BrandShell brand={brand}>
-      {/* Just the logo above and the sign-in buttons (Tom, 2026-12-17: no heading or explainer). */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+      {/* Just the logo above and the sign-in buttons (Tom, 2026-12-17: no heading, explainer or card around them). */}
+      <section>
         <h1 className="sr-only">{brand ? `Sign in to ${brand.name}` : "Sign in"}</h1>
 
         {message ? (
