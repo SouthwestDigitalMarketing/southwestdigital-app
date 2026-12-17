@@ -69,6 +69,8 @@ export type UrgencyOfferDisplay = {
   details: string;
   ctaHint: string;
   kind: UrgencyKind | null;
+  /** The discount's own name, e.g. "Pre-holiday sign-up discount" (Tom, 2026-12-13). */
+  title: string;
 };
 
 function isKind(value: unknown): value is UrgencyKind {
@@ -120,6 +122,11 @@ export function getUrgencyExpiresAt(
 ) {
   if (!config.enabled) return null;
   if (config.deadlineMode === "date") {
+    // An exact time (a full ISO instant) ends the offer then, e.g. Fri. 5 PM Conroe time.
+    if (/^\d{4}-\d{2}-\d{2}T/.test(config.deadlineDate)) {
+      const exact = new Date(config.deadlineDate);
+      return Number.isNaN(exact.getTime()) ? null : exact;
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(config.deadlineDate)) return null;
     const [year, month, day] = config.deadlineDate.split("-").map(Number);
     return endOfLocalDay(new Date(year, month - 1, day));
@@ -198,6 +205,7 @@ export function getUrgencyOfferDisplay(
     details: "",
     ctaHint: "",
     kind: null,
+    title: "",
   };
   if (!config.enabled) return inactive;
 
@@ -220,5 +228,6 @@ export function getUrgencyOfferDisplay(
     details,
     ctaHint: `Includes this limited-time offer if you start by ${dateLabel}`,
     kind: config.kind,
+    title: config.title.trim(),
   };
 }

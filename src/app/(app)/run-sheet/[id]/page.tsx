@@ -2,20 +2,24 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffBrand } from "@/lib/brands/staff";
 import { loadRunItem } from "@/lib/run-sheet/load";
-import { AGENT_LABEL, type RunItem } from "@/lib/run-sheet/build";
+import { AGENT_LABEL, PRIORITY_LABEL, type RunItem } from "@/lib/run-sheet/build";
 import { shortSopTitle, sopPathFor, trustOf } from "@/lib/run-sheet/kinds";
+import { priorityTarget } from "@/lib/run-sheet/priority";
 import { loadKinds, loadSop, loadSopIndex } from "@/lib/run-sheet/sops";
-import { AgentSpinner } from "../AgentSpinner";
+import { PriorityPicker } from "../PriorityPicker";
+import { ClaudeStar } from "../ClaudeStar";
 import { SopControls } from "../SopControls";
 import { SopText } from "../SopText";
+import { TaskControls } from "../TaskControls";
 
 export const dynamic = "force-dynamic";
 
 const SOURCE_LABEL: Record<RunItem["source"], string> = {
-  task: "Front Desk task (pipe)",
+  task: "Task",
   duty: "Operations duty",
   offer: "Offer",
   invoice: "Unpaid invoice",
+  isuzu: "Isuzu",
   agent: "Agent at work",
 };
 
@@ -29,14 +33,15 @@ const STATE_LABEL: Record<RunItem["state"], string> = {
 
 export default async function RunItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { brand, isPlatformOperator } = await requireStaffBrand();
-  const { item } = await loadRunItem({ brand, isPlatformOperator, id });
+  const { brand, isPlatformOperator, session } = await requireStaffBrand();
+  const { item } = await loadRunItem({ brand, isPlatformOperator, actorUserId: session.user.id, id });
   if (!item) notFound();
   const [kinds, sops] = await Promise.all([loadKinds(), loadSopIndex()]);
   const kindState = item.kind ? kinds.get(item.kind) : undefined;
   const sopPath = item.kind ? sopPathFor(item.kind, kindState) : null;
   const sop = sopPath ? await loadSop(sopPath) : null;
   const trust = item.kind ? trustOf(item.kind, kindState, sops) : "none";
+  const target = priorityTarget(item);
 
   const rows: Array<[string, React.ReactNode]> = [
     ["What", SOURCE_LABEL[item.source]],
@@ -49,12 +54,13 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
     ],
     ["Due", item.dueOn ?? "No date"],
     ["State", STATE_LABEL[item.state]],
+    ["Priority", PRIORITY_LABEL[item.priority]],
   ];
   if (item.agent) {
     rows.push([
       "Agent",
       <span key="agent" className="inline-flex items-center gap-2">
-        <AgentSpinner agent={item.agent} />
+        {item.agent.status === "working" ? <ClaudeStar label="Working" /> : null}
         {AGENT_LABEL[item.agent.kind]} · {item.agent.name} · {item.agent.status} · pane {item.agent.paneId}
       </span>,
     ]);
@@ -64,7 +70,7 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
     rows.push([
       "Open",
       <Link key="open" href={item.sourceHref} className="text-sky-700 underline">
-        {item.source === "offer" ? "The offer" : "Operations"}
+        {item.source === "offer" ? "The offer" : item.source === "isuzu" ? "Details in the Isuzu tab" : "Operations"}
       </Link>,
     ]);
   }
@@ -83,6 +89,19 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
           </div>
         ))}
       </dl>
+      {item.source === "task" && isPlatformOperator ? <TaskControls itemId={item.id} waiting={item.state === "waiting"} /> : null}
+      {target ? (
+        <PriorityPicker
+          target={target}
+          kind={item.kind}
+          itemId={item.id}
+          priority={item.priority}
+          setBy={item.prioritySetBy}
+          reason={item.priorityReason}
+          perKind={item.source === "duty"}
+          canEdit={isPlatformOperator}
+        />
+      ) : null}
       {item.kind ? (
         <>
           <h2 className="mt-6 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">

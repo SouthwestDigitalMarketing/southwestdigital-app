@@ -68,7 +68,7 @@ export async function loadSop(path: string) {
 
 export async function loadKinds(): Promise<Map<string, KindState>> {
   const rows = await prisma.runSheetKind.findMany({
-    select: { key: true, sopPath: true, trust: true, trustedAt: true, trustedBy: true, trustedSha: true },
+    select: { key: true, sopPath: true, trust: true, trustedAt: true, trustedBy: true, trustedSha: true, priority: true },
   });
   return new Map(rows.map((r) => [r.key, r]));
 }

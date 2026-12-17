@@ -53,6 +53,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { QBO_DIRECT_DISCOUNT, QBO_FREE_TRIAL_DAYS, QBO_PRICES_AS_OF, qboDiscountedPrice, qboPlansFor, qboPlanShortName, type QboBusinessKind, type QboPlanId } from "@/lib/quotes/qboPlans";
 import { useBrand } from "@/lib/brands/context";
 import { readableForegroundColor } from "@/lib/brands/colors";
 import { overlaySurfaceCssVariables, primaryActionCssVariables } from "@/lib/brands/themeTokens";
@@ -249,6 +250,11 @@ type ServiceRow = {
   stepIntro?: string;
   stepBullets?: string[];
   stepNote?: string;
+  stepYesLabel?: string;
+  stepNoLabel?: string;
+  stepNoBullets?: string[];
+  waivesOnboardingFee?: boolean;
+  qboPlanChoice?: "real-estate" | "rentals" | "general";
   /**
    * Per-offer cleanup discount on a cleanup row: the price before the
    * discount (shown struck through) and the small tag ("50% off"). Absent
@@ -815,9 +821,117 @@ function OfferCountdownBanner({ discount, year }: { discount: CleanupDiscount; y
   );
 }
 
+// Sign-by-date onboarding waiver (Tom, 2026-12-13): a bar fixed to the top of the screen on every
+// step, with its name, the date, and a live countdown to the moment checkout stops waiving the fee.
+// It drops in after load (globals.css .proposal-waiver-bar). This replaces the Dec. 8 rule of no
+// limited-time banner above the packages: Tom wants this one on every step.
+// Reports its height so the page and scroll targets clear it.
+function SignupWaiverBar({ offer, fee, onHeight }: { offer: NonNullable<OfferProposalPreviewProps["catalogOffer"]>; fee: number; onHeight: (height: number) => void }) {
+  const barRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const report = () => onHeight(el.offsetHeight);
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      onHeight(0);
+    };
+  }, [onHeight]);
+  const ends = offer.expiresAt ? new Date(offer.expiresAt) : null;
+  // The end day in Conroe time, whatever the server's own time zone, e.g. "Sat. Dec. 19, 2026".
+  // The bar shows it without the year, which is obvious this close to the date (Tom, 2026-12-13).
+  const endsLabel = ends
+    ? (() => {
+      const part = (type: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "numeric", day: "numeric", year: "numeric" })
+        .formatToParts(ends).find((item) => item.type === type)?.value ?? "";
+      const month = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][Number(part("month")) - 1];
+      const weekday = { Sun: "Sun.", Mon: "Mon.", Tue: "Tue.", Wed: "Wed.", Thu: "Thu.", Fri: "Fri.", Sat: "Sat." }[part("weekday")] ?? part("weekday");
+      return `${weekday} ${month} ${part("day")}, ${part("year")}`;
+    })()
+    : null;
+  // A set end time, e.g. " at 5 PM" for Fri. 5:00 PM Conroe time (Tom, 2026-12-14); nothing for end of day.
+  const endsTime = ends
+    ? (() => {
+      const text = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(ends);
+      return text === "11:59 PM" ? "" : ` at ${text.replace(":00", "")}`;
+    })()
+    : "";
+  return (
+    // Holiday styling, kept quiet (Tom, 2026-12-13): small type, a Christmas tree before the text.
+    // Yellow from the hero button on bookkeepingconroe.com (amber-300, #ffd236), no bottom border
+    // (Tom, 2026-12-14; was white with a red border). Snowflakes were tried and removed.
+    <div ref={barRef} role="status" className="proposal-waiver-bar fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 bg-[#ffd236]! px-4 py-1 text-center text-xs text-[#1e293b] shadow-md sm:text-sm">
+      <ChristmasTree className="h-5 w-5 shrink-0" />
+      {/* Phones get the short form so the bar stays two lines. */}
+      <span>
+        <strong className="font-bold text-[#b91c1c]">{offer.title || "Limited-time offer"}:</strong>{" "}
+        {/* "Save $395" as a flat green pill at the line's own size, so the bar does not grow
+            (Tom, 2026-12-13; a struck fee and a bigger pill were tried first). */}
+        {fee > 0 ? <><strong className="mx-0.5 -my-1.5 inline-block whitespace-nowrap rounded-full bg-[#047857] px-2 py-1 align-baseline font-extrabold leading-none text-white">Save {Number.isInteger(fee) ? `$${fee.toLocaleString("en-US")}` : fmt(fee)}</strong> on onboarding</> : "onboarding fee waived"}
+        {endsLabel && ends ? <><span className="hidden sm:inline"> if you sign and pay by {endsLabel.replace(/, \d{4}$/, "")}{endsTime}</span><span className="sm:hidden"> · ends {endsLabel.replace(/^\S+ /, "").replace(/, \d{4}$/, "")}{endsTime}</span> · <span className="text-[#b91c1c]"><span className="hidden sm:inline"><OfferCountdown endsOn="" endsAt={ends.toISOString()} /></span><span className="sm:hidden"><OfferCountdown endsOn="" endsAt={ends.toISOString()} hideSeconds /></span></span></> : null}
+      </span>
+    </div>
+  );
+}
+
+// Phones and small tablets see only this, over the whole page: the proposal is not ready for
+// small screens yet, so it asks them to open the same link on a computer (Tom, 2026-12-14).
+// CSS-only (hidden from lg, 1024px, up), so it shows before any script runs.
+function PhoneGate({ brandName }: { brandName: string }) {
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="phone-gate-title" className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[#ffffff] px-6 py-10 text-center lg:hidden">
+      <div className="max-w-sm">
+        <h1 id="phone-gate-title" className="text-2xl font-bold text-slate-900">Please open this on a computer</h1>
+        <p className="mt-3 text-base leading-7 text-slate-700">{`Your proposal from ${brandName} is made for a bigger screen. Open this same link on a desktop or laptop to look it over and sign.`}</p>
+        <div className="mt-6 grid gap-3">
+          <a
+            href="#"
+            onClick={(event) => {
+              event.preventDefault();
+              const url = window.location.href;
+              window.location.href = `mailto:?subject=${encodeURIComponent(`My proposal from ${brandName}`)}&body=${encodeURIComponent(url)}`;
+            }}
+            className="rounded-lg px-4 py-3 text-lg font-bold text-white"
+            style={{ ...NEXT_STEP_BUTTON_DONE }}
+          >
+            Email me the link
+          </a>
+          <button
+            type="button"
+            onClick={(event) => {
+              const button = event.currentTarget;
+              void navigator.clipboard?.writeText(window.location.href).then(() => { button.textContent = "Link copied"; }).catch(() => {});
+            }}
+            className="rounded-lg border-2 border-slate-300 bg-white px-4 py-3 text-lg font-bold text-slate-700"
+          >
+            Copy the link
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// A small Christmas tree for the discount bar (drawn here, no artwork from elsewhere).
+function ChristmasTree({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
+      <path d="M12 2.5 13 4.6 15.3 4.9 13.6 6.4 14.1 8.7 12 7.5 9.9 8.7 10.4 6.4 8.7 4.9 11 4.6Z" fill="#eab308" />
+      <path d="M12 7 7 13h2.5L6 18h12l-3.5-5H17Z" fill="#4ade80" stroke="#14532d" strokeWidth="0.8" strokeLinejoin="round" />
+      <rect x="10.5" y="18" width="3" height="3.5" rx="0.6" fill="#a16207" />
+      <circle cx="10" cy="15" r="0.9" fill="#dc2626" />
+      <circle cx="14" cy="13.8" r="0.9" fill="#eab308" />
+      <circle cx="12.5" cy="16.6" r="0.9" fill="#dc2626" />
+    </svg>
+  );
+}
+
 // Live countdown to the end of the offer day, Conroe time (Tom, 2026-12-08).
 // Renders nothing until mounted, so server and client markup match.
-function OfferCountdown({ endsOn }: { endsOn: string }) {
+function OfferCountdown({ endsOn, endsAt, hideSeconds = false }: { endsOn: string; endsAt?: string; hideSeconds?: boolean }) {
   const [now, setNow] = useState<number | undefined>(undefined);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -830,7 +944,7 @@ function OfferCountdown({ endsOn }: { endsOn: string }) {
   }, []);
   if (now === undefined) return <span aria-hidden="true">&nbsp;</span>;
   // End of the offer day in Central time (UTC-6 in December).
-  const left = Math.max(0, new Date(`${endsOn}T23:59:59-06:00`).getTime() - now);
+  const left = Math.max(0, new Date(endsAt ?? `${endsOn}T23:59:59-06:00`).getTime() - now);
   if (left === 0) return <strong className="font-bold">this offer has ended</strong>;
   const seconds = Math.floor(left / 1000);
   const parts = [
@@ -841,8 +955,71 @@ function OfferCountdown({ endsOn }: { endsOn: string }) {
   ] as const;
   return (
     <strong className="font-bold tabular-nums" aria-live="off">
-      {parts.map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")} left
+      {parts.filter(([, unit]) => !(hideSeconds && (unit === "s" || unit === "m"))).map(([value, unit]) => `${unit === "d" ? value : String(value).padStart(2, "0")}${unit}`).join(" ")} left
     </strong>
+  );
+}
+
+// One short Google review in the right side of each step header (Tom, 2026-12-13). Exact words
+// from the reviews in ProposalReviewsSection, shortened only with an ellipsis. Desktop only.
+type StepReviewQuote = { name: string; image: string | null; text: string };
+const STEP_REVIEWS: Record<"plans" | "catchup" | "addons" | "total" | "sign", StepReviewQuote> & { features: StepReviewQuote[] } = {
+  // Who goes where (Tom, 2026-12-14): Brandon on step 1, Dagny on the total, Sara on the
+  // first own-step add-on (D&M), Geoff on review and sign, Becky on catch-up.
+  plans: { name: "Brandon F.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/brandon-fallis.png", text: "He immediately had a fix for my company books. Can\u2019t thank him enough!" },
+  catchup: { name: "Becky C.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/becky-chatham.png", text: "Straightened out my books." },
+  addons: { name: "Chelsea G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Chelsea-Gronemeyer.png", text: "I really feel like he puts his clients first\u2026" },
+  // The total header is short, so its review shows on one line.
+  total: { name: "Dagny G.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/Dagny-Yznaga.png", text: "He is a loyal and reliable professional\u2026" },
+  sign: { name: "Geoff L.", image: "https://www.bookkeepingconroe.com/images/google-review-profile-pics/geoff-lohnes.png", text: "I\u2019m blown away by his vast knowledge of bookkeeping." },
+  features: [
+    { name: "Sara M.", image: null, text: "Thomas is a gem! He got me out of a pickle on an audit!" },
+    { name: "Chris S.", image: null, text: "Highly recommend." },
+  ],
+};
+
+function StepReview({ review, narrow = false, oneLine = false }: { review: StepReviewQuote; narrow?: boolean; oneLine?: boolean }) {
+  const initials = review.name.split(" ").map((part) => part[0]).join("");
+  return (
+    // Two columns (Tom, 2026-12-14): the reviewer's photo, then stacked: the Google "G" with
+    // the stars, the review text, and the name. Two lines of text where the header has room;
+    // one line on the short "what you'll pay" header so it does not grow.
+    <figure className={`hidden ${narrow ? "max-w-[16rem]" : "max-w-[20rem]"} shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 lg:grid`}>
+      {review.image ? (
+        <img src={review.image} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white/70" />
+      ) : (
+        <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/20 text-base font-bold ring-2 ring-white/70">{initials}</span>
+      )}
+      <div className="min-w-0 text-left">
+        <div className="flex items-center gap-1.5">
+          <GoogleG className="h-[18px] w-[18px] shrink-0" />
+          {/* Drawn stars: the \u2605 character renders small in the page font (Tom, 2026-12-14: bigger). */}
+          <span role="img" aria-label="5 out of 5 stars" className="flex gap-px">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <svg key={i} aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 fill-[#fbbc04]">
+                <path d="M12 2.5l2.94 6.1 6.56.86-4.8 4.6 1.2 6.54L12 17.4l-5.9 3.2 1.2-6.54-4.8-4.6 6.56-.86z" />
+              </svg>
+            ))}
+          </span>
+        </div>
+        <blockquote className={`mt-[3px] ${oneLine ? "truncate" : "line-clamp-2"} text-[13px] leading-tight opacity-90`}>{review.text}</blockquote>
+        <figcaption className="mt-[3px] truncate pl-2 text-xs font-semibold leading-none opacity-90">{`\u2014 ${review.name}`}</figcaption>
+      </div>
+    </figure>
+  );
+}
+
+// The Google "G" on a white disc, as Google review badges show it, so it reads on the navy header.
+function GoogleG({ className }: { className?: string }) {
+  return (
+    <span role="img" aria-label="Google review" className={`grid place-items-center rounded-full bg-white ${className ?? ""}`}>
+      <svg aria-hidden="true" viewBox="0 0 48 48" className="h-[70%] w-[70%]">
+        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+      </svg>
+    </span>
   );
 }
 
@@ -865,11 +1042,11 @@ function AddOnTile({ row, selected, onToggle, priceSuffix }: {
         aria-disabled={bonus || undefined}
         onClick={() => { if (!bonus) onToggle(!selected); }}
         // Ticked = success green (emerald-600, as on the Yes button), whatever the plan color (Tom, 2026-12-08).
-        className={`flex h-full w-full items-start gap-4 rounded-xl border-2 px-4 py-[clamp(0.5rem,1.4vh,0.875rem)] text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${bonus || selected ? "border-emerald-600 bg-emerald-50" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"} ${bonus ? "cursor-default" : ""}`}
+        className={`group flex h-full w-full items-start gap-4 rounded-xl border-2 px-4 py-[clamp(0.5rem,1.4vh,0.875rem)] text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${bonus || selected ? "border-emerald-600 bg-emerald-50" : "border-slate-200 bg-white hover:border-[#34d399]! hover:bg-[#f0fdf4]! hover:shadow-md"} ${bonus ? "cursor-default!" : ""}`}
       >
         <span
           aria-hidden="true"
-          className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ${bonus || selected ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-400 bg-white"}`}
+          className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ${bonus || selected ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-400 bg-white group-hover:border-[#059669]!"}`}
         >
           {bonus || selected ? <Check strokeWidth={3} className="h-4 w-4" /> : null}
         </span>
@@ -879,12 +1056,12 @@ function AddOnTile({ row, selected, onToggle, priceSuffix }: {
             <span className="text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug text-slate-900">{row.serviceName}</span>
             {bonus ? (
               <span className="shrink-0 text-right text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug">
-                <span className="mr-1.5 text-slate-400 line-through">{fmt(row.bonusValue! * row.quantity)}{priceSuffix}</span>
-                <span className="text-emerald-700">Included</span>
+                <span className="mr-1.5 text-red-600 line-through">{fmt(row.bonusValue! * row.quantity)}{priceSuffix}</span>
+                <span className="text-emerald-700">{fmt(0)}{priceSuffix}</span>
               </span>
             ) : (
               <span className={`shrink-0 text-[clamp(1rem,2.4vh,1.125rem)] font-semibold leading-snug ${selected ? "text-slate-900" : "text-slate-500"}`}>
-                {row.compareAtPrice && row.compareAtPrice > row.price ? <span className="mr-1.5 text-slate-400 line-through">{fmt(row.compareAtPrice * row.quantity)}{priceSuffix}</span> : null}
+                {row.compareAtPrice && row.compareAtPrice > row.price ? <span className="mr-1.5 text-red-600 line-through">{fmt(row.compareAtPrice * row.quantity)}{priceSuffix}</span> : null}
                 {fmt(row.price * row.quantity)}{priceSuffix}
               </span>
             )}
@@ -1203,6 +1380,7 @@ function HydratedOfferProposalPreview({
 
 function OfferProposalPreviewView({
   live = false,
+  catalogOffer = null,
   embedded = false,
   assessment,
   contactInfo,
@@ -1406,9 +1584,9 @@ function OfferProposalPreviewView({
   // Services step in three stages (Tom, 2026-12-08): choose a plan, then pick
   // one-time add-ons, then see the total and select. Each stage can go back.
   // Object state (never a bare null initial): the staff-preview tests count useState(null) calls.
-  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "feature" | "total"; planId: OptionId | null; featureAnswered?: boolean; catchUpAnswer?: "yes" | "no"; choosing?: boolean; choiceCount?: number; addOnsContinuing?: boolean; finalizing?: boolean; addOnsConfirmed?: boolean }>({ stage: "plan", planId: null });
+  const [servicesFlow, setServicesFlow] = useState<{ stage: "plan" | "catchup" | "addons" | "feature" | "total"; planId: OptionId | null; featureAnswered?: boolean; featureIndex?: number; featureDone?: string[]; catchUpAnswer?: "yes" | "no"; choosing?: boolean; choiceCount?: number; addOnsContinuing?: boolean; finalizing?: boolean; addOnsConfirmed?: boolean }>({ stage: "plan", planId: null });
   const [stageSlots, setStageSlots] = useState<{ catchUp: HTMLDivElement | null; addOns: HTMLDivElement | null; feature: HTMLDivElement | null; total: HTMLDivElement | null }>({ catchUp: null, addOns: null, feature: null, total: null });
-  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer, choosing: choosingPlan, choiceCount = 0, addOnsContinuing, finalizing, addOnsConfirmed, featureAnswered } = servicesFlow;
+  const { stage: servicesStage, planId: chosenPlanId, catchUpAnswer, choosing: choosingPlan, choiceCount = 0, addOnsContinuing, finalizing, addOnsConfirmed, featureAnswered, featureIndex = 0, featureDone } = servicesFlow;
   const { catchUp: catchUpSlot, addOns: addOnsSlot, feature: featureSlot, total: totalSlot } = stageSlots;
   const stageScrollPendingRef = useRef(false);
   // Stable ref callbacks: inline ones re-run every render and loop on setState.
@@ -1439,11 +1617,11 @@ function OfferProposalPreviewView({
     }
     const target = servicesStage === "catchup" ? catchUpSlot
       : servicesStage === "addons" ? addOnsSlot
-        : servicesStage === "feature" ? featureSlot
+        : servicesStage === "feature" ? (featureSlot?.querySelector(`[data-feature-step="${featureIndex}"]`) ?? featureSlot)
         : servicesStage === "total" ? totalSlot
           : packageCarouselRef.current;
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [servicesStage, chosenPlanId, catchUpSlot, addOnsSlot, featureSlot, totalSlot, embedded]);
+  }, [servicesStage, chosenPlanId, featureIndex, catchUpSlot, addOnsSlot, featureSlot, totalSlot, embedded]);
   const trackEvent = useProposalTracking({
     enabled: live && livePublic && !isSimulation && !embedded,
     token: proposalToken,
@@ -1458,6 +1636,10 @@ function OfferProposalPreviewView({
   // Service detail modal for Included rows (Tom, 2026-12-08). Undefined initial on
   // purpose: the staff-preview tests count useState(null) and useState(false) calls.
   const [serviceDetail, setServiceDetail] = useState<{ name: string; description: string } | undefined>(undefined);
+  // QuickBooks plan picked for an add-on that needs a new file, by add-on id (Tom, 2026-12-14),
+  // and the open "pick a plan" dialog: its add-on, the plan shown as chosen, and what Add does.
+  const [qboPlanChoices, setQboPlanChoices] = useState<Record<string, QboPlanId>>({});
+  const [qboPlanAsk, setQboPlanAsk] = useState<{ rowName: string; kind: QboBusinessKind; plan: QboPlanId | undefined; picking?: boolean; confirm: (plan: QboPlanId) => void } | undefined>(undefined);
   const [cleanupSelections, setCleanupSelections] = useState<Record<string, boolean>>({});
   const [storedAdditionalOptionSelections, setAdditionalOptionSelections] = useState<Record<OptionId, Record<string, boolean>>>({ grow: {}, improve: {}, maintain: {} });
 
@@ -1726,6 +1908,10 @@ function OfferProposalPreviewView({
           hasTwelveMonthAgreement,
           selectedCleanupPeriodKeys,
           selectedAdditionalOptionIds,
+          // Saved with the selection so we can open the QuickBooks file right after signing.
+          qboPlans: Object.fromEntries(additionalOptionRowsFor(id)
+            .filter((row) => row.qboPlanChoice && selectedAdditionalOptionIds.includes(row.id) && qboPlanChoices[row.id])
+            .map((row) => [row.id, qboPlanChoices[row.id]])),
         }),
       });
       const result = await response.json().catch(() => null) as { error?: string; checkout?: CheckoutSummary } | null;
@@ -1978,7 +2164,7 @@ function OfferProposalPreviewView({
       });
     }
     // Mark the plan, let its button pulse with a check, then move on after a beat (Tom, 2026-12-08).
-    setServicesFlow((previous) => ({ ...previous, planId, addOnsConfirmed: false, featureAnswered: false, choosing: true, choiceCount: (previous.choiceCount ?? 0) + 1 }));
+    setServicesFlow((previous) => ({ ...previous, planId, addOnsConfirmed: false, featureAnswered: false, featureIndex: 0, featureDone: [], choosing: true, choiceCount: (previous.choiceCount ?? 0) + 1 }));
     window.setTimeout(() => {
       setServicesFlow((previous) => ({ ...previous, choosing: false }));
       goToServicesStage(firstStage, planId);
@@ -2086,7 +2272,9 @@ function OfferProposalPreviewView({
       ...(option.required ? { required: true } : {}),
       ...(option.bonusValue ? { bonusValue: option.bonusValue } : {}),
       ...(option.compareAtPrice ? { compareAtPrice: option.compareAtPrice } : {}),
-      ...(option.stepTitle ? { stepTitle: option.stepTitle, stepIntro: option.stepIntro, stepBullets: option.stepBullets, stepNote: option.stepNote } : {}),
+      ...(option.stepTitle ? { stepTitle: option.stepTitle, stepIntro: option.stepIntro, stepBullets: option.stepBullets, stepNote: option.stepNote, stepYesLabel: option.stepYesLabel, stepNoLabel: option.stepNoLabel, stepNoBullets: option.stepNoBullets } : {}),
+      ...(option.waivesOnboardingFee ? { waivesOnboardingFee: true } : {}),
+      ...(option.qboPlanChoice ? { qboPlanChoice: option.qboPlanChoice } : {}),
     }));
 
   // Required add-ons count as selected on every package; the client cannot untick them.
@@ -2099,6 +2287,34 @@ function OfferProposalPreviewView({
       },
     ]),
   ) as Record<OptionId, Record<string, boolean>>;
+  // A sign-by-date onboarding waiver from the discounts list (e.g. "Pre-holiday sign-up discount"),
+  // active until its date (Tom, 2026-12-13). Checkout applies the same waiver in the select route.
+  const deadlineWaiver = catalogOffer?.active && catalogOffer.kind === "onboarding-waiver" ? catalogOffer : null;
+  const deadlineWaiverLabel = deadlineWaiver ? deadlineWaiver.title || "Limited-time offer" : null;
+  const [waiverBarHeight, setWaiverBarHeight] = useState(0);
+  // Steps scroll into view below the bar, not under it.
+  useEffect(() => {
+    if (!waiverBarHeight) return;
+    const root = document.documentElement;
+    root.style.scrollPaddingTop = `${waiverBarHeight}px`;
+    return () => { root.style.scrollPaddingTop = ""; };
+  }, [waiverBarHeight]);
+  // A chosen add-on marked waivesOnboardingFee (the Desktop migration) waives onboarding (Tom, 2026-12-13).
+  const feeAssessmentFor = (packageId: OptionId) =>
+    deadlineWaiver || additionalOptionRowsFor(packageId).some((row) => row.waivesOnboardingFee && additionalOptionSelections[packageId][row.id])
+      ? { ...assessment, waiveOnboardingFee: true }
+      : assessment;
+  // Lines with an amount for the totals (Tom, 2026-12-13): included bonuses, and picked monthly add-ons with a compare-at price.
+  const bonusItemsFor = (packageId: OptionId) =>
+    additionalOptionRowsFor(packageId)
+      .filter((row) => row.required && row.bonusValue)
+      .map((row) => ({ name: row.serviceName, value: row.bonusValue! * row.quantity, monthly: Boolean(row.billEvery) }));
+  // Every picked monthly add-on gets its own line on the payment card, struck price first when
+  // it has one (Tom, 2026-12-14: Bills & Payables was folded into "Monthly service").
+  const compareItemsFor = (packageId: OptionId) =>
+    additionalOptionRowsFor(packageId)
+      .filter((row) => row.billEvery && !row.required && additionalOptionSelections[packageId][row.id])
+      .map((row) => ({ name: row.serviceName, value: Math.max(row.compareAtPrice ?? 0, row.price) * row.quantity, price: row.price * row.quantity }));
   // Package prices shown with required monthly add-ons, which checkout always charges (Tom, 2026-12-12).
   const requiredMonthlyFor = (packageId: OptionId) =>
     additionalOptionRowsFor(packageId)
@@ -2116,7 +2332,7 @@ function OfferProposalPreviewView({
 
   const selectedOnboardingFee = selectedOptionId
     ? getOnboardingFee(
-        assessment,
+        feeAssessmentFor(selectedOptionId),
         cleanupPeriods.reduce(
           (total, period) => total + (
             cleanupIsSelected(selectedOptionId, `${period.year}-${period.startMonth}-${period.endMonth}`)
@@ -2400,6 +2616,9 @@ function OfferProposalPreviewView({
       bankDiscount
       payChoice={payChoice}
       selectedOneTimeItems={paymentSummaryAddOns}
+      bonusItems={bonusItemsFor(selectedOptionId)}
+      onboardingWaiverLabel={deadlineWaiverLabel}
+      compareItems={compareItemsFor(selectedOptionId)}
       cleanupMonths={checkoutSummary?.cleanupMonths ?? selectedCleanupMonths}
       cleanupMonthlyRate={checkoutSummary?.cleanupMonthlyRate ?? options.maintain.monthlyPrice}
       onboardingFee={checkoutSummary?.onboardingFee ?? selectedOnboardingFee ?? 0}
@@ -2426,7 +2645,7 @@ function OfferProposalPreviewView({
       creditRemaining={summaryCreditRemaining}
       creditRemainingReason={summaryCreditRemainingReason}
       creditApplied={isTestProposal ? 0 : checkoutSummary?.creditApplied ?? (checkoutSummary ? 0 : firstPaymentCredit)}
-      originalOnboardingFee={assessment.showOriginalOneTimePrices !== false && isOnboardingFeeWaived(assessment)
+      originalOnboardingFee={assessment.showOriginalOneTimePrices !== false && isOnboardingFeeWaived(feeAssessmentFor(selectedOptionId ?? "maintain"))
         ? getListedOnboardingFee({
           onboardingFeeOverride: assessment.onboardingFeeOverride ?? null,
           historicalCleanupPeriods: assessment.historicalCleanupPeriods ?? [],
@@ -2470,6 +2689,7 @@ function OfferProposalPreviewView({
   // proposals keep the all-in-one cards.
   const stagedServices = !embedded && paymentStatus !== "succeeded";
   const showMobileSelectBar = !embedded && paymentStatus !== "succeeded" && !stagedServices;
+  const showWaiverBar = Boolean(deadlineWaiver) && !embedded && paymentStatus !== "succeeded" && paymentStatus !== "processing";
 
   return (
     <main
@@ -2490,8 +2710,11 @@ function OfferProposalPreviewView({
         "--proposal-ink": inkColor,
         "--color-accent-500": accentColor,
         "--color-accent-100": accentHeaderBg,
+        ...(showWaiverBar && waiverBarHeight ? { paddingTop: waiverBarHeight + 24 } : {}),
       } as unknown as React.CSSProperties}
     >
+      {showWaiverBar && deadlineWaiver ? <SignupWaiverBar offer={deadlineWaiver} fee={getListedOnboardingFee({ onboardingFeeOverride: assessment.onboardingFeeOverride ?? null, historicalCleanupPeriods: assessment.historicalCleanupPeriods ?? [] }, 0)} onHeight={setWaiverBarHeight} /> : null}
+      {!embedded ? <PhoneGate brandName={brand.name} /> : null}
       <svg aria-hidden="true" viewBox="0 0 1600 1000" preserveAspectRatio="none" className={`pointer-events-none inset-0 z-0 h-full w-full text-brandnavy opacity-[0.045] ${embedded ? "absolute" : "fixed"}`}>
         <g fill="none" stroke="currentColor" strokeWidth="1.5">
           <path d="M-120 70C120 20 285 115 330 280S220 545-45 610" />
@@ -2694,57 +2917,74 @@ function OfferProposalPreviewView({
               {/* The plan step fills the screen and centers its content, like the steps after it,
                   so nothing from the next step peeks in below (Tom, 2026-12-12). */}
               <div className={stagedServices && !embedded ? "flex min-h-[calc(100dvh-3rem)] flex-col justify-center" : undefined}>
-              {/* "Go back" sits on the heading's line, at the left (Tom, 2026-12-08). */}
-              <div className="relative mb-[clamp(0.75rem,2vh,1.25rem)] text-center">
-                <button
-                  type="button"
-                  onClick={() => setStep(0)}
-                  className="absolute left-0 top-1/2 inline-flex -translate-y-1/2 items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
-                  style={{ color: inkColor }}
-                >
-                  <ChevronLeft strokeWidth={3} className="h-4 w-4" />
-                  Go back
-                </button>
-                <h1 className="px-24 text-[clamp(1.5rem,4.2vh,1.875rem)] font-bold leading-[1.2] tracking-tight" style={{ color: inkColor }}>Choose your plan</h1>
-              </div>
-              {/* No limited-time banner above the packages (Tom, 2026-12-08); the cover note and the agreement step keep theirs. */}
-              {selectionError ? (
-                <p role="alert" className="mx-auto mb-6 max-w-3xl text-center text-sm font-semibold text-rose-700">
-                  {selectionError}
-                </p>
-              ) : null}
-
-              {/* No annual option: every new choice is month-to-month (Tom, 2026-12-12). A saved
-                  annual selection from before still loads from checkout and is honored. */}
-
-              {/* Services on every package, listed once so each card shows only what sets it apart (Tom, 2026-12-12). */}
+              {/* Step 1 in the same card style as the steps after it (Tom, 2026-12-14): "Go back"
+                  centered above, a colored strip with the step count, title and a review, and what
+                  every plan includes below it, left-aligned. */}
               {(() => {
                 const sharedKeys = sharedIncludedServiceKeys(optionMeta.map(({ id }) => options[id]));
                 const sharedRows = pricingCardServices(options[optionMeta[0].id]).includedRows.filter((row) => sharedKeys.has(cardServiceKey(row)));
-                if (!sharedRows.length) return null;
+                // Same count as the later steps (4 + catch-up + own-step add-ons), from the first plan.
+                const firstId = optionMeta[0].id;
+                const planStepCount = 4
+                  + (options[firstId].oneTimeRows.some((row) => row.cleanupPeriodKey && row.price > 0) ? 1 : 0)
+                  + additionalOptionRowsFor(firstId).filter((row) => !row.required && row.stepTitle).length;
                 return (
-                  // The box fills the width, like the row of cards below it (Tom, 2026-12-12).
-                  // On desktop it may use the full window like the cards, not just the page column.
-                  <div className="mb-4 flex justify-center lg:mx-[calc(50%-50vw+2rem)]">
-                    <section aria-label="Every plan includes" className="w-full max-w-2xl overflow-hidden rounded-lg border-2 border-emerald-800 bg-white lg:max-w-none">
-                      <p className="bg-emerald-100 px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-sm font-bold uppercase tracking-[0.12em] text-emerald-900">Every plan includes</p>
-                      {/* Inline items so the list centers; no balanced wrapping (Tom, 2026-12-12). */}
-                      <ul className="px-5 py-[clamp(0.375rem,1.2vh,0.75rem)] text-center text-[clamp(0.875rem,2.2vh,1rem)] leading-[1.6] text-slate-700">
-                        {sharedRows.map((row) => (
-                          <li key={row.id} className="mx-3 inline-block">
-                            <button
-                              type="button"
-                              onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
-                              className="-mx-2 inline-flex items-start gap-1.5 rounded-md px-2 py-[clamp(0.0625rem,0.4vh,0.25rem)] text-left transition hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                            >
-                              <CircleHelp aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                              <span>{serviceLevelTitle(row.serviceName)}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  </div>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setStep(0)}
+                      className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                      style={{ color: inkColor }}
+                    >
+                      <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                      Go back
+                    </button>
+                    {/* No limited-time banner above the packages (Tom, 2026-12-08); the cover note and the agreement step keep theirs. */}
+                    {selectionError ? (
+                      <p role="alert" className="mx-auto mb-6 max-w-3xl text-center text-sm font-semibold text-rose-700">
+                        {selectionError}
+                      </p>
+                    ) : null}
+                    {/* No annual option: every new choice is month-to-month (Tom, 2026-12-12). A saved
+                        annual selection from before still loads from checkout and is honored. */}
+                    {/* The card fills the width, like the row of plan cards below it (Tom, 2026-12-12).
+                        On desktop it may use the full window like the cards, not just the page column. */}
+                    <div className="mb-4 flex justify-center lg:mx-[calc(50%-50vw+2rem)]">
+                      <section aria-label="Choose your plan" className="w-full max-w-2xl overflow-hidden rounded-xl border border-[#b4b4b4] bg-white lg:max-w-none" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                        {/* One strip, one color (Tom, 2026-12-14): no intro line, and what every plan includes
+                            sits in the strip itself rather than a second row. Brand navy, like every step header. */}
+                        <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
+                          <div className="min-w-0">
+                            {stagedServices ? <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 1 of {planStepCount}</p> : null}
+                            <h1 className="text-2xl font-bold">Choose your plan</h1>
+                            {sharedRows.length ? (
+                              <>
+                                {/* The label on its own line so the list fits on one line at laptop width. */}
+                                <p className="mt-1 text-sm font-bold uppercase tracking-wide opacity-80">All plans include</p>
+                                <div className="flex flex-wrap items-baseline gap-x-4 text-[clamp(0.875rem,2.2vh,0.9375rem)] leading-[1.6]">
+                                <ul className="contents">
+                                  {sharedRows.map((row) => (
+                                    <li key={row.id}>
+                                      <button
+                                        type="button"
+                                        onClick={() => setServiceDetail({ name: serviceLevelTitle(row.serviceName), description: getTooltip(row) })}
+                                        className="-mx-1.5 inline-flex items-start gap-1.5 rounded-md px-1.5 text-left opacity-95 transition hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                                      >
+                                        <CircleHelp aria-hidden="true" className="mt-1 h-3.5 w-3.5 shrink-0 opacity-70" />
+                                        <span>{serviceLevelTitle(row.serviceName)}</span>
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                              </>
+                            ) : null}
+                          </div>
+                          <StepReview review={STEP_REVIEWS.plans} narrow />
+                        </div>
+                      </section>
+                    </div>
+                  </>
                 );
               })()}
 
@@ -2774,7 +3014,7 @@ function OfferProposalPreviewView({
                   );
                   const effectiveOneTimeRows = [...option.oneTimeRows, ...selectedOneTimeAdditionalRows].map((row) =>
                     isOnboarding(row)
-                      ? { ...row, price: getOnboardingFee(assessment, selectedCleanupMonths) }
+                      ? { ...row, price: getOnboardingFee(feeAssessmentFor(id), selectedCleanupMonths) }
                       : row,
                   );
 
@@ -2786,12 +3026,12 @@ function OfferProposalPreviewView({
                         0,
                       )) * recurringDiscountMultiplier) * 100) / 100;
 
-                  const onboardingWaived = isOnboardingFeeWaived(assessment);
+                  const onboardingWaived = isOnboardingFeeWaived(feeAssessmentFor(id));
                   const originalOnboardingFee = getListedOnboardingFee({
                     onboardingFeeOverride: assessment.onboardingFeeOverride ?? null,
                     historicalCleanupPeriods: assessment.historicalCleanupPeriods ?? [],
                   }, selectedCleanupMonths);
-                  const onboardingFee = getOnboardingFee(assessment, selectedCleanupMonths);
+                  const onboardingFee = getOnboardingFee(feeAssessmentFor(id), selectedCleanupMonths);
                   // Spec 05: the sized migration total is due today on every
                   // package card, like the flat option was.
                   const additionalOneTimeTotal = sectionTotal(selectedOneTimeAdditionalRows) + desktopMigrationTotal;
@@ -2817,11 +3057,16 @@ function OfferProposalPreviewView({
                   // Own-step add-ons get a step after the grid (Tom, 2026-12-12); the grid shows the rest.
                   const featureRows = optionalAdditionalRows.filter((r) => r.stepTitle);
                   const gridRows = optionalAdditionalRows.filter((r) => !r.stepTitle);
+                  const bonusRows = requiredAddOnRows.filter((r) => r.bonusValue);
                   const catchUpStep = optionalCleanup.length ? 1 : 0;
-                  const stepCount = 4 + catchUpStep + (featureRows.length ? 1 : 0);
+                  // Each own-step add-on is a step of its own, in add-on order (Tom, 2026-12-13).
+                  const featureAt = Math.min(featureIndex, Math.max(0, featureRows.length - 1));
+                  // Steps already reached stay on the page, so going back scrolls up instead of jumping.
+                  const featureShown = Math.min(featureRows.length, Math.max(featureAt + 1, featureRows.filter((row) => featureDone?.includes(row.id)).length + 1));
+                  const stepCount = 4 + catchUpStep + featureRows.length;
                   const addOnsStepNo = 2 + catchUpStep;
-                  const featureStepNo = 3 + catchUpStep;
-                  const totalStepNo = 3 + catchUpStep + (featureRows.length ? 1 : 0);
+                  const featureStepNo = 3 + catchUpStep + featureAt;
+                  const totalStepNo = 3 + catchUpStep + featureRows.length;
                   const requiredOnboard  = effectiveOneTimeRows.filter((r) => !r.cleanupPeriodKey && isOnboarding(r) && (r.price > 0 || onboardingWaived));
                   const additionalSetup  = paidOneTime.filter((r) => !r.cleanupPeriodKey && !isOnboarding(r) && !packageAdditionalOptionRows.some((addOn) => addOn.id === r.id));
 
@@ -2862,7 +3107,7 @@ function OfferProposalPreviewView({
 
                   return (
                     // Light 1px neutral border on every tier card (Tom, 2026-12-12).
-                    <section key={id} ref={(el) => { packageCardRefs.current[id] = el; }} data-track-package={id} data-track-position={optionMeta.findIndex((meta) => meta.id === id)} className="w-full shrink-0 snap-start overflow-hidden rounded-xl border border-slate-300 bg-white transition-shadow lg:flex lg:flex-col" style={{ boxShadow: selected ? `0 0 0 2px ${brandDark}, ${PACKAGE_CARD_SHADOW}` : PACKAGE_CARD_SHADOW }}>
+                    <section key={id} ref={(el) => { packageCardRefs.current[id] = el; }} data-track-package={id} data-track-position={optionMeta.findIndex((meta) => meta.id === id)} className="w-full shrink-0 snap-start overflow-hidden rounded-xl border border-[#b4b4b4] bg-white transition-shadow lg:flex lg:flex-col" style={{ boxShadow: selected ? `0 0 0 2px ${brandDark}, ${PACKAGE_CARD_SHADOW}` : PACKAGE_CARD_SHADOW }}>
                       {/* Card header + service level (one grid row so the cards stay aligned) */}
                       <div>
                         {/* Header in the package color (Tom, 2026-12-08). */}
@@ -2883,10 +3128,11 @@ function OfferProposalPreviewView({
                             </button>
                           </div>
                           <div className="flex items-start gap-2">
-                            {/* Monthly price beside the package name (Tom, 2026-12-08): the card's own
-                                monthly total, so checked monthly add-ons count. */}
+                            {/* Monthly price beside the package name: the plan itself (required add-ons
+                                included), not the client's optional picks, so a plan with D&M added never
+                                looks dearer than the next plan up (Tom, 2026-12-13; was the card total, 2026-12-08). */}
                             <p className="text-right text-[clamp(1.25rem,3.4vh,1.5rem)] leading-[1.3] font-bold">
-                              {fmt(recurringTotal)}
+                              {fmt(Math.round((option.monthlyPrice + requiredMonthlyFor(id)) * recurringDiscountMultiplier * 100) / 100)}
                               <span className="text-sm font-medium opacity-80">/mo</span>
                             </p>
                             {editMode && onEdit ? (
@@ -3025,7 +3271,7 @@ function OfferProposalPreviewView({
                         <div className="mt-3">
                           <ProposalPaymentPlan bankDiscount totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
-                            bonusItems={requiredAddOnRows.filter((row) => row.bonusValue).map((row) => ({ name: row.serviceName, value: row.bonusValue! * row.quantity, monthly: Boolean(row.billEvery) }))}
+                            bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)} onboardingWaiverLabel={deadlineWaiverLabel}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
                             annual={hasTwelveMonthAgreement} amountDueNow={isTestProposal ? 1 : undefined}
@@ -3082,10 +3328,14 @@ function OfferProposalPreviewView({
                               <ChevronLeft strokeWidth={3} className="h-4 w-4" />
                               Back to plans
                             </button>
-                          <section aria-label="Catch-up" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                          <section aria-label="Catch-up" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                            {/* Every step header is brand navy, not the plan color (Tom, 2026-12-14). */}
+                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
+                              <div className="min-w-0">
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step 2 of {stepCount}</p>
                               <h2 className="text-2xl font-bold">Catch up your books</h2>
+                              </div>
+                              <StepReview review={STEP_REVIEWS.catchup} />
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               <ul className="space-y-3 text-base text-slate-700">
@@ -3096,8 +3346,9 @@ function OfferProposalPreviewView({
                                 // Show a check on the chosen answer, then move on after a beat so it is seen (Tom, 2026-12-08).
                                 const answer = (yes: boolean) => {
                                   choicesTouchedRef.current = true;
+                                  // Tapping the answer already chosen moves on again instead of clearing it (Tom, 2026-12-13).
                                   if (catchUpAnswer === (yes ? "yes" : "no")) {
-                                    setServicesFlow((previous) => ({ ...previous, catchUpAnswer: undefined, addOnsConfirmed: false }));
+                                    goToServicesStage("addons");
                                     return;
                                   }
                                   setCleanupSelections((prev) => ({
@@ -3171,22 +3422,35 @@ function OfferProposalPreviewView({
                               <ChevronLeft strokeWidth={3} className="h-4 w-4" />
                               {optionalCleanup.length ? "Back to catch-up" : "Back to plans"}
                             </button>
-                          <section aria-label="Add-ons" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                          <section aria-label="Add-ons" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
+                              <div className="min-w-0">
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {addOnsStepNo} of {stepCount}</p>
                               {/* Speak to the lead's load, not our plan name (Tom, 2026-12-08). */}
                               <h2 className="text-2xl font-bold">Take more off your plate</h2>
                               <p className="mt-0.5 text-base opacity-90">Optional extras that save you time and headaches.</p>
+                              </div>
+                              <StepReview review={STEP_REVIEWS.addons} />
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
                               {/* One fluid grid: two tiles per row when there is room, one when not;
                                   "one time" / "/mo" on each price replaces the section headings (Tom, 2026-12-08).
                                   An odd last tile spans the whole row so no half-empty row is left (Tom, 2026-12-12). */}
+                              {/* Included bonuses get their own group above the optional ones, so the
+                                  ticked tiles do not read as choices already made (Tom, 2026-12-12). */}
+                              {bonusRows.length ? (
+                                <>
+                                  <h3 className="mb-[clamp(0.375rem,1vh,0.625rem)] text-sm font-bold uppercase tracking-wide text-slate-500">Included with your plan</h3>
+                                  <ul className="mb-[clamp(0.75rem,2vh,1.25rem)] grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-[clamp(0.375rem,1vh,0.75rem)] [&>li:last-child:nth-child(odd)]:col-span-full">
+                                    {bonusRows.map((row) => (
+                                      <AddOnTile key={row.id} row={{ ...row, id: `${id}-${row.id}` }} selected onToggle={() => {}} priceSuffix={row.billEvery ? "/mo" : " one time"} />
+                                    ))}
+                                  </ul>
+                                  {gridRows.length ? <h3 className="mb-[clamp(0.375rem,1vh,0.625rem)] text-sm font-bold uppercase tracking-wide text-slate-500">Optional add-ons</h3> : null}
+                                </>
+                              ) : null}
                               <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-[clamp(0.375rem,1vh,0.75rem)] [&>li:last-child:nth-child(odd)]:col-span-full">
                                 {/* The proposal's own add-on order (set per offer in the builder), one-time and monthly mixed (Tom, 2026-12-08). */}
-                                {requiredAddOnRows.filter((row) => row.bonusValue).map((row) => (
-                                  <AddOnTile key={row.id} row={{ ...row, id: `${id}-${row.id}` }} selected onToggle={() => {}} priceSuffix={row.billEvery ? "/mo" : " one time"} />
-                                ))}
                                 {gridRows.map((row) => ({ row, suffix: row.billEvery ? "/mo" : " one time" })).map(({ row, suffix }) => (
                                   <AddOnTile
                                     key={row.id}
@@ -3212,13 +3476,15 @@ function OfferProposalPreviewView({
                                   disabled={addOnsContinuing}
                                   onClick={() => {
                                     choicesTouchedRef.current = true;
+                                    // Already confirmed (they came back): move on again instead of undoing it (Tom, 2026-12-13).
                                     if (addOnsConfirmed) {
-                                      setServicesFlow((previous) => ({ ...previous, addOnsConfirmed: false }));
+                                      setServicesFlow((previous) => ({ ...previous, featureIndex: 0 }));
+                                      goToServicesStage(featureRows.length ? "feature" : "total");
                                       return;
                                     }
                                     setServicesFlow((previous) => ({ ...previous, addOnsContinuing: true }));
                                     window.setTimeout(() => {
-                                      setServicesFlow((previous) => ({ ...previous, addOnsContinuing: false, addOnsConfirmed: true }));
+                                      setServicesFlow((previous) => ({ ...previous, addOnsContinuing: false, addOnsConfirmed: true, featureIndex: 0 }));
                                       goToServicesStage(featureRows.length ? "feature" : "total");
                                     }, 1200);
                                   }}
@@ -3231,7 +3497,8 @@ function OfferProposalPreviewView({
                                     <span className="inline-flex items-center justify-center gap-2.5">
                                       {(() => {
                                         const count = gridRows.filter((row) => additionalOptionSelections[id][row.id]).length;
-                                        return count === 0 ? "No add-ons added" : `${count} add-on${count === 1 ? "" : "s"} added`;
+                                        const kind = bonusRows.length ? "optional add-on" : "add-on";
+                                        return count === 0 ? `No ${kind}s added` : `${count} ${kind}${count === 1 ? "" : "s"} added`;
                                       })()}
                                       <span aria-hidden="true" className="grid h-7 w-7 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
                                         <Check strokeWidth={3.5} className="h-4 w-4" />
@@ -3239,7 +3506,8 @@ function OfferProposalPreviewView({
                                     </span>
                                   ) : (() => {
                                     const count = gridRows.filter((row) => additionalOptionSelections[id][row.id]).length;
-                                    return count === 0 ? "Continue without add-ons" : `Continue with ${count} add-on${count === 1 ? "" : "s"}`;
+                                    const kind = bonusRows.length ? "optional add-on" : "add-on";
+                                    return count === 0 ? `Continue without ${kind}s` : `Continue with ${count} ${kind}${count === 1 ? "" : "s"}`;
                                   })()}
                                 </button>
                               </div>
@@ -3252,72 +3520,168 @@ function OfferProposalPreviewView({
                       {/* Own-step add-on (Tom, 2026-12-12): what is included, the price, and a yes or no. */}
                       {stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsConfirmed && featureRows.length > 0 && featureSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
-                            <button
-                              type="button"
-                              onClick={() => goToServicesStage("addons")}
-                              className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
-                              style={{ color: inkColor }}
-                            >
-                              <ChevronLeft strokeWidth={3} className="h-4 w-4" />
-                              Back to add-ons
-                            </button>
-                            {featureRows.slice(0, 1).map((row) => {
+                          // Each own step is a screen of its own, stacked like the other stages, so moving
+                          // to the next one scrolls instead of swapping in place (Tom, 2026-12-13).
+                          <div>
+                            {featureRows.slice(0, featureShown).map((row, k) => {
                               const added = additionalOptionSelections[id][row.id] === true;
+                              const answered = featureDone?.includes(row.id) === true;
                               const answer = (yes: boolean) => {
                                 choicesTouchedRef.current = true;
                                 setAdditionalOptionSelections((previous) => ({ ...previous, [id]: { ...previous[id], [row.id]: yes } }));
-                                setServicesFlow((previous) => ({ ...previous, featureAnswered: true }));
-                                window.setTimeout(() => goToServicesStage("total"), 900);
+                                const last = k >= featureRows.length - 1;
+                                setServicesFlow((previous) => ({
+                                  ...previous,
+                                  featureDone: [...(previous.featureDone ?? []).filter((done) => done !== row.id), row.id],
+                                  ...(last ? { featureAnswered: true } : {}),
+                                }));
+                                window.setTimeout(() => {
+                                  if (last) goToServicesStage("total");
+                                  else {
+                                    setServicesFlow((previous) => ({ ...previous, featureIndex: k + 1 }));
+                                    goToServicesStage("feature");
+                                  }
+                                }, 900);
                               };
+                              // Two-choice steps break out of the page column on desktop (up to 80rem) so each line fits on one row (Tom, 2026-12-13).
+                              // Yes / no steps are a little wider on desktop too, so the header review fits beside a long title (Tom, 2026-12-14).
                               return (
-                                <section key={row.id} aria-label={row.stepTitle} className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                                  <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
-                                    <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {featureStepNo} of {stepCount}</p>
+                                <div key={row.id} data-feature-step={k} className={`mx-auto flex min-h-[100dvh] flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] ${row.stepNoLabel ? "max-w-3xl lg:ml-[50%] lg:w-[min(80rem,calc(100vw-4rem))] lg:max-w-none lg:-translate-x-1/2" : "max-w-3xl lg:max-w-[72rem]"}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (k > 0) {
+                                      setServicesFlow((previous) => ({ ...previous, featureIndex: k - 1 }));
+                                      goToServicesStage("feature");
+                                    } else goToServicesStage("addons");
+                                  }}
+                                  className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
+                                  style={{ color: inkColor }}
+                                >
+                                  <ChevronLeft strokeWidth={3} className="h-4 w-4" />
+                                  {k > 0 ? `Back to ${featureRows[k - 1].serviceName}` : "Back to add-ons"}
+                                </button>
+                                <section aria-label={row.stepTitle} className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                                  <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
+                                    <div className="min-w-0">
+                                    <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {featureStepNo - featureAt + k} of {stepCount}</p>
                                     <h2 className="text-2xl font-bold">{row.stepTitle}</h2>
                                     {row.stepIntro ? <p className="mt-0.5 text-base opacity-90">{row.stepIntro}</p> : null}
-                                  </div>
-                                  <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
-                                    <ul className="space-y-2 text-base text-slate-700">
-                                      {(row.stepBullets ?? []).map((line) => (
-                                        <li key={line} className="flex items-start gap-2">
-                                          <Check aria-hidden="true" strokeWidth={3} className="mt-1 h-4 w-4 shrink-0 text-emerald-600" />
-                                          <span>{line}</span>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                    <p className="mt-[clamp(0.75rem,2vh,1.25rem)] text-2xl font-bold text-slate-900">
-                                      {row.compareAtPrice && row.compareAtPrice > row.price ? (
-                                        <span className="mr-2 text-lg font-semibold text-slate-400 line-through">{fmt(row.compareAtPrice)}{row.billEvery ? "/mo" : ""}</span>
-                                      ) : null}
-                                      {fmt(row.price)}{row.billEvery ? "/mo" : " one time"}
-                                    </p>
-                                    {row.stepNote ? <p className="mt-1 text-sm text-slate-600">{row.stepNote}</p> : null}
-                                    <div className="mt-[clamp(0.75rem,2vh,1.25rem)] grid gap-3 sm:grid-cols-2">
-                                      <button
-                                        type="button"
-                                        onClick={() => answer(true)}
-                                        className="rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.125rem,3vh,1.375rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95"
-                                        style={featureAnswered && added ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
-                                      >
-                                        <span className="inline-flex items-center justify-center gap-2">
-                                          Yes, add it
-                                          {featureAnswered && added ? <Check aria-hidden="true" strokeWidth={3.5} className="h-5 w-5" /> : null}
-                                        </span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => answer(false)}
-                                        className={`rounded-lg border-2 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.125rem,3vh,1.375rem)] font-bold leading-[1.3] transition ${featureAnswered && !added ? "border-slate-700 bg-slate-100 text-slate-900" : "border-slate-300 bg-white text-slate-700 hover:border-slate-400"}`}
-                                      >
-                                        <span className="inline-flex items-center justify-center gap-2">
-                                          No thanks
-                                          {featureAnswered && !added ? <Check aria-hidden="true" strokeWidth={3.5} className="h-5 w-5" /> : null}
-                                        </span>
-                                      </button>
                                     </div>
+                                    <StepReview review={STEP_REVIEWS.features[k % STEP_REVIEWS.features.length]} />
                                   </div>
+                                  {row.stepNoLabel ? (
+                                    // Two choices, one of which must be picked (Tom, 2026-12-13): e.g. QuickBooks
+                                    // migration (this add-on) or a fresh start (onboarding only).
+                                    <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
+                                      <div className="grid gap-3 sm:grid-cols-2">
+                                        {([true, false] as const).map((yes) => {
+                                          const picked = answered && added === yes;
+                                          const lines = (yes ? row.stepBullets : row.stepNoBullets) ?? [];
+                                          return (
+                                            <button
+                                              key={String(yes)}
+                                              type="button"
+                                              aria-pressed={picked}
+                                              onClick={() => answer(yes)}
+                                              className={`group flex flex-col rounded-xl border-2 p-4 text-left transition ${picked ? "border-[#059669]! bg-[#f0fdf4]!" : "border-[#cbd5e1]! bg-white hover:border-[#34d399]! hover:bg-[#f0fdf4]! hover:shadow-md"}`}
+                                            >
+                                              <span className="flex items-center justify-between gap-2">
+                                                <span className="text-xl font-bold text-slate-900">{yes ? row.stepYesLabel || row.serviceName : row.stepNoLabel}</span>
+                                                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${picked ? "border-[#059669]! bg-[#059669]! text-white" : "border-slate-400 bg-white group-hover:border-[#059669]!"}`}>
+                                                  {picked ? <Check aria-hidden="true" strokeWidth={3.5} className="h-4 w-4" /> : null}
+                                                </span>
+                                              </span>
+                                              <span className="mt-2 block space-y-1.5 text-base text-slate-700">
+                                                {lines.map((line) => (
+                                                  <span key={line} className="flex items-start gap-2">
+                                                    <Check aria-hidden="true" strokeWidth={3} className="mt-1 h-4 w-4 shrink-0 text-emerald-600" />
+                                                    <span>{line.split("**").map((part, i) => (i % 2 ? <strong key={i} className="font-bold text-slate-900">{part}</strong> : part))}</span>
+                                                  </span>
+                                                ))}
+                                              </span>
+                                              <span className="mt-auto block pt-3">
+                                                <span className="block text-2xl font-bold text-slate-900">
+                                                  {fmt(yes ? row.price : row.waivesOnboardingFee ? originalOnboardingFee : 0)}{yes && row.billEvery ? "/mo" : " one time"}
+                                                </span>
+                                                {row.waivesOnboardingFee && originalOnboardingFee > 0 ? (
+                                                  yes ? (
+                                                    <span className="block text-base font-semibold text-emerald-700">
+                                                      Onboarding fee <span className="text-red-600 line-through">{fmt(originalOnboardingFee)}</span> waived
+                                                    </span>
+                                                  ) : (
+                                                    <span className="block text-base text-slate-600">Onboarding fee</span>
+                                                  )
+                                                ) : null}
+                                              </span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                      {row.stepNote ? <p className="mt-3 text-center text-sm text-slate-600">{row.stepNote}</p> : null}
+                                    </div>
+                                  ) : (
+                                    <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
+                                      <ul className="space-y-2 text-base text-slate-700">
+                                        {(row.stepBullets ?? []).map((line) => (
+                                          <li key={line} className="flex items-start gap-2">
+                                            <Check aria-hidden="true" strokeWidth={3} className="mt-1 h-4 w-4 shrink-0 text-emerald-600" />
+                                            {/* **text** in a bullet renders bold (Tom, 2026-12-13). */}
+                                            <span>{line.split("**").map((part, i) => (i % 2 ? <strong key={i} className="font-bold text-slate-900">{part}</strong> : part))}</span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                      <p className="mt-[clamp(0.75rem,2vh,1.25rem)] text-2xl font-bold text-slate-900">
+                                        {row.compareAtPrice && row.compareAtPrice > row.price ? (
+                                          <span className="mr-2 text-red-600 line-through">{fmt(row.compareAtPrice)}{row.billEvery ? "/mo" : ""}</span>
+                                        ) : null}
+                                        {fmt(row.price)}{row.billEvery ? "/mo" : " one time"}
+                                      </p>
+                                      {row.waivesOnboardingFee && originalOnboardingFee > 0 ? (
+                                        <p className="mt-1 text-base font-semibold text-emerald-700">
+                                          Onboarding fee <span className="text-red-600 line-through">{fmt(originalOnboardingFee)}</span> waived
+                                        </p>
+                                      ) : null}
+                                      {row.stepNote ? <p className="mt-1 text-sm text-slate-600">{row.stepNote}</p> : null}
+                                      <div className="mt-[clamp(0.75rem,2vh,1.25rem)] grid gap-3 sm:grid-cols-2">
+                                        <button
+                                          type="button"
+                                          // An add-on needing a new QuickBooks file asks for the plan first (Tom, 2026-12-14).
+                                          onClick={() => row.qboPlanChoice
+                                            ? setQboPlanAsk({
+                                              rowName: row.serviceName,
+                                              kind: row.qboPlanChoice,
+                                              plan: qboPlanChoices[row.id],
+                                              confirm: (plan) => {
+                                                setQboPlanChoices((previous) => ({ ...previous, [row.id]: plan }));
+                                                answer(true);
+                                              },
+                                            })
+                                            : answer(true)}
+                                          className="rounded-lg border px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.125rem,3vh,1.375rem)] font-bold leading-[1.3] transition-colors duration-300 hover:brightness-105 active:translate-y-px active:brightness-95"
+                                          style={answered && added ? { ...NEXT_STEP_BUTTON_DONE, ...SELECT_BUTTON_DEPTH } : { ...NEXT_STEP_BUTTON, ...SELECT_BUTTON_DEPTH }}
+                                        >
+                                          <span className="inline-flex items-center justify-center gap-2">
+                                            Yes, add it
+                                            {answered && added ? <Check aria-hidden="true" strokeWidth={3.5} className="h-5 w-5" /> : null}
+                                          </span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => answer(false)}
+                                          className={`rounded-lg border-2 px-4 py-[clamp(0.5rem,1.4vh,0.75rem)] text-[clamp(1.125rem,3vh,1.375rem)] font-bold leading-[1.3] transition ${answered && !added ? "border-slate-700 bg-slate-100 text-slate-900" : "border-slate-300 bg-white text-slate-700 hover:border-slate-400"}`}
+                                        >
+                                          <span className="inline-flex items-center justify-center gap-2">
+                                            No thanks
+                                            {answered && !added ? <Check aria-hidden="true" strokeWidth={3.5} className="h-5 w-5" /> : null}
+                                          </span>
+                                        </button>
+                                      </div>
+                                      {/* No "QuickBooks plan: … · Change" line: Yes reopens the plan dialog every time (Tom, 2026-12-14). */}
+                                    </div>
+                                  )}
                                 </section>
+                                </div>
                               );
                             })}
                           </div>,
@@ -3326,25 +3690,32 @@ function OfferProposalPreviewView({
                         : null}
                       {stagedServices && chosenPlanId === id && !choosingPlan && (optionalCleanup.length === 0 || catchUpAnswer) && addOnsConfirmed && (featureRows.length === 0 || featureAnswered) && totalSlot
                         ? createPortal(
-                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)]">
+                          // Wider on desktop so Ongoing service and Due today sit side by side (Tom, 2026-12-14).
+                          <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center py-[clamp(0.5rem,3vh,2.5rem)] lg:max-w-[80rem]">
                             <button
                               type="button"
-                              onClick={() => goToServicesStage(featureRows.length ? "feature" : "addons")}
+                              onClick={() => {
+                                if (featureRows.length) setServicesFlow((previous) => ({ ...previous, featureIndex: featureRows.length - 1 }));
+                                goToServicesStage(featureRows.length ? "feature" : "addons");
+                              }}
                               className="mx-auto mb-3 flex w-fit items-center gap-1.5 text-base font-semibold underline-offset-4 transition hover:underline"
                               style={{ color: inkColor }}
                             >
                               <ChevronLeft strokeWidth={3} className="h-4 w-4" />
-                              {featureRows.length ? `Back to ${featureRows[0].serviceName}` : "Back to add-ons"}
+                              {featureRows.length ? `Back to ${featureRows[featureRows.length - 1].serviceName}` : "Back to add-ons"}
                             </button>
-                          <section aria-label="Your total" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                            <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[id].background, color: tierColors[id].foreground }}>
+                          <section aria-label="Your total" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                            <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
+                              <div className="min-w-0">
                               <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalStepNo} of {stepCount}</p>
                               <h2 className="text-2xl font-bold">Here&apos;s what you&apos;ll pay</h2>
+                              </div>
+                              <StepReview review={STEP_REVIEWS.total} oneLine />
                             </div>
                             <div className="px-5 py-[clamp(0.625rem,1.8vh,1.25rem)]">
-                              <ProposalPaymentPlan bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
+                              <ProposalPaymentPlan sideBySide bankDiscount payChoice={payChoice} onPayChoice={setPayChoice} selectedOneTimeItems={selectedOneTimeAdditionalRows.map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))} totalBand={tierColors[id]} cleanupMonths={selectedCleanupMonths} cleanupMonthlyRate={options.maintain.monthlyPrice}
                             onboardingFee={onboardingFee} recurringMonthlyTotal={recurringTotal} additionalOneTimeTotal={additionalOneTimeTotal}
-                            bonusItems={requiredAddOnRows.filter((row) => row.bonusValue).map((row) => ({ name: row.serviceName, value: row.bonusValue! * row.quantity, monthly: Boolean(row.billEvery) }))}
+                            bonusItems={bonusItemsFor(id)} compareItems={compareItemsFor(id)} onboardingWaiverLabel={deadlineWaiverLabel}
                             requiredOneTime={requiredAddOnRows.filter((row) => !row.billEvery).map((row) => ({ name: row.serviceName, price: row.price * row.quantity }))}
                             migrationOneTime={desktopMigrationPlanLine}
                             annual={hasTwelveMonthAgreement} amountDueNow={isTestProposal ? 1 : undefined}
@@ -3481,14 +3852,14 @@ function OfferProposalPreviewView({
               ) : null}
               {!alreadySigned ? (() => {
                 // Stacked in a medium-width card, 64rem (Tom, 2026-12-08: full width was too wide).
-                // Step 5 of the same flow as the pricing steps (Tom, 2026-12-08): plan-color header,
+                // Step 5 of the same flow as the pricing steps (Tom, 2026-12-08): brand-navy header
+                // like every step (Tom, 2026-12-14; was the plan color),
                 // the current offer banner, a short price summary, then the agreement and signing.
-                const tier = selectedOptionId ?? "maintain";
                 const offerDiscount = readCleanupDiscount(assessment);
                 const catchUpYear = cleanupPeriods.length ? String(Math.max(...cleanupPeriods.map((period) => period.year))) : null;
                 const showOffer = Boolean(offerDiscount?.expires) && (checkoutSummary?.selectedCleanupPeriodKeys.length ?? cleanupPeriods.length) > 0;
                 const totalSteps = (cleanupPeriods.length ? 5 : 4)
-                  + (selectedOptionId && additionalOptionRowsFor(selectedOptionId).some((row) => !row.required && row.stepTitle) ? 1 : 0);
+                  + (selectedOptionId ? additionalOptionRowsFor(selectedOptionId).filter((row) => !row.required && row.stepTitle).length : 0);
                 return (
                 <div className="space-y-4">
                   <button
@@ -3500,10 +3871,13 @@ function OfferProposalPreviewView({
                     <ChevronLeft strokeWidth={3} className="h-4 w-4" />
                     Back to your pricing
                   </button>
-                  <section aria-label="Review and sign" className="overflow-hidden rounded-xl bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
-                  <div className="px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: tierColors[tier].background, color: tierColors[tier].foreground }}>
+                  <section aria-label="Review and sign" className="overflow-hidden rounded-xl border border-[#b4b4b4] bg-white" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                  <div className="flex items-center justify-between gap-6 px-5 py-[clamp(0.5rem,1.6vh,1rem)]" style={{ backgroundColor: brandDark, color: brandDarkForeground }}>
+                    <div className="min-w-0">
                     <p className="text-sm font-bold uppercase tracking-wide opacity-80">Step {totalSteps} of {totalSteps}</p>
                     <h2 className="text-2xl font-bold">Review and sign</h2>
+                    </div>
+                    <StepReview review={STEP_REVIEWS.sign} />
                   </div>
                   <div className="space-y-5 px-5 py-[clamp(0.75rem,2vh,1.25rem)]">
                   {showOffer && offerDiscount ? <OfferCountdownBanner discount={offerDiscount} year={catchUpYear} /> : null}
@@ -3529,7 +3903,7 @@ function OfferProposalPreviewView({
                       tabIndex={0}
                       role="region"
                       aria-label={`${agreementTitle} text, scroll to review`}
-                      className="agreement-scroll ui-focus-ring mt-2 max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 focus:outline-none sm:max-h-[65vh]"
+                      className="agreement-scroll ui-focus-ring mt-2 max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 focus:outline-none sm:max-h-[65vh] lg:max-h-[max(16rem,calc(100dvh-24rem))]"
                       style={{ "--proposal-light-surface-ink": lightSurfaceInk } as React.CSSProperties}
                     >
                       {agreementLoading ? (
@@ -3951,38 +4325,126 @@ function OfferProposalPreviewView({
               <div className="grid h-16 w-16 place-items-center rounded-full bg-emerald-100 text-emerald-700">
                 <BadgeCheck className="h-8 w-8" />
               </div>
-              {paymentStatus === "processing" ? (
-                <>
-                  <h1 className="mt-6 text-3xl font-bold">Your payment is processing</h1>
-                  <p className="mt-3 text-slate-600">
-                    {contractFollowsPayment ? "Your proposal is accepted." : "Your agreement is signed."} Your payment was submitted and is being confirmed.
-                    We&apos;ll email a receipt to {email || "the email you provided"} once it&apos;s confirmed.{" "}
-                    {contractFollowsPayment
-                      ? `Within 24 hours you'll receive your service agreement from ${brand.name} through QuickBooks. Please sign it as soon as you can — we start work once it's signed.`
-                      : "We'll be in touch to kick off onboarding."}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h1 className="mt-6 text-3xl font-bold">
-                    You&apos;re all set
-                  </h1>
-                  <p className="mt-3 text-slate-600">
-                    {isSimulation
-                      ? "Preview complete — nothing was signed, charged, or recorded."
-                      : engagementId
-                      ? `${contractFollowsPayment ? "Your proposal is accepted" : "Your agreement is signed"} and ${paymentWaived ? "no initial payment is due" : stagedPayment && hasCleanup ? (cleanupPaidAtSigning ? "your onboarding, discovery, and catch-up payment is complete" : "your onboarding and discovery payment is complete") : chargeIsFirstMonth ? "your first month is paid" : "your initial payment is complete"}. ${contractFollowsPayment ? `Within 24 hours you'll receive your service agreement from ${brand.name} through QuickBooks. Please sign it as soon as you can — we start work once it's signed.` : "We'll be in touch shortly to kick off onboarding."}`
-                      : "We have your selection and will be in touch to kick off onboarding. Reach out any time if you have questions."}
-                  </p>
-                </>
-              )}
+              <h1 className="mt-6 text-3xl font-bold">{paymentStatus === "processing" ? "Your payment is processing" : <>You&apos;re all set</>}</h1>
+              <p className="mt-3 text-slate-600">
+                {isSimulation
+                  ? "Preview complete — nothing was signed, charged, or recorded."
+                  : !engagementId
+                  ? "We have your selection and will be in touch to kick off onboarding. Reach out any time if you have questions."
+                  : paymentStatus === "processing"
+                  ? `${contractFollowsPayment ? "Your proposal is accepted." : "Your agreement is signed."} Your payment was submitted and is being confirmed.`
+                  : `${contractFollowsPayment ? "Your proposal is accepted" : "Your agreement is signed"} and ${paymentWaived ? "no initial payment is due" : stagedPayment && hasCleanup ? (cleanupPaidAtSigning ? "your onboarding, discovery, and catch-up payment is complete" : "your onboarding and discovery payment is complete") : chargeIsFirstMonth ? "your first month is paid" : "your initial payment is complete"}.`}
+              </p>
+              {/* Next steps called out as a numbered list instead of buried in the paragraph (Tom, 2026-12-13). */}
+              {(() => {
+                if (isSimulation || !engagementId) return null;
+                const steps: Array<{ title: string; text: string }> = [];
+                if (paymentStatus === "processing") {
+                  steps.push({ title: "Watch for your receipt", text: `We'll email it to ${email || "the email you provided"} once your payment is confirmed.` });
+                }
+                if (contractFollowsPayment) {
+                  steps.push({ title: "Sign your service agreement", text: `Within 24 hours you'll receive it from ${brand.name} through QuickBooks. Please sign it as soon as you can.` });
+                } else {
+                  steps.push({ title: "Onboarding", text: "We'll be in touch shortly to kick off onboarding." });
+                }
+                if (stagedPayment && hasCleanup) {
+                  steps.push({ title: "Discovery", text: cleanupPaidAtSigning
+                    ? "Provide access and records for discovery. We will confirm the cleanup schedule with you before starting cleanup."
+                    : "Provide access and records for discovery. We will confirm the cleanup scope, price, and payment milestones for your approval before starting cleanup." });
+                }
+                if (contractFollowsPayment) steps.push({ title: "We get started", text: "We start work once your service agreement is signed." });
+                return (
+                  <section aria-label="Next steps" className="mt-6 w-full rounded-xl border border-[#b4b4b4] bg-white p-5 text-left" style={{ boxShadow: PACKAGE_CARD_SHADOW }}>
+                    <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Next steps</h2>
+                    <ol className="mt-3 space-y-4">
+                      {steps.map((item, index) => (
+                        <li key={item.title} className="flex items-start gap-3">
+                          <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#059669] text-sm font-bold text-white">{index + 1}</span>
+                          <span>
+                            <span className="block text-base font-bold text-slate-900">{item.title}</span>
+                            <span className="block text-base text-slate-600">{item.text}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                );
+              })()}
               <p className="mt-4 text-sm font-semibold text-slate-700">{brand.name}</p>
-              {stagedPayment && hasCleanup ? <p className="mt-4 text-sm leading-6 text-slate-600">{cleanupPaidAtSigning ? "Next, provide access and records for discovery. We will confirm the cleanup schedule with you before starting cleanup." : "Next, provide access and records for discovery. We will confirm the cleanup scope, price, and payment milestones for your approval before starting cleanup."}</p> : null}
             </div>
           )}
 
         </article>
       </section>
+
+      {/* Pick the QuickBooks plan for an add-on that needs a new file (Tom, 2026-12-14). We explain,
+          they decide: nothing is pre-picked or marked recommended; a real estate business sees
+          Plus first, any other business Simple Start first. */}
+      {qboPlanAsk ? (
+        // Only what decides it (Tom, 2026-12-14: "strip it of all elements that aren't core"):
+        // the question, each plan's name, price and one line, then one line of small print.
+        // Clicking a plan picks it; the X closes without picking.
+        <Modal onClose={() => setQboPlanAsk(undefined)} labelledBy="qbo-plan-title" className="max-w-xl overflow-hidden rounded-xl! border-[#b4b4b4]! lg:max-w-[68rem]">
+          <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
+            <div className="flex items-start justify-between gap-4">
+              <h2 id="qbo-plan-title" className="text-2xl font-bold" style={{ color: inkColor }}>{`Which QuickBooks plan is best for ${qboPlanAsk.rowName.replace(/ Bookkeeping$/, "")}?`}</h2>
+              <button type="button" onClick={() => setQboPlanAsk(undefined)} aria-label="Close" className="ui-action-ghost -mr-2 -mt-1 rounded-lg p-2 transition">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {/* Side by side on wider screens (Tom, 2026-12-14). */}
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {qboPlansFor(qboPlanAsk.kind).map((plan) => {
+                // Picked: fills green with the check pop, like the other step buttons, then closes
+                // (Tom, 2026-12-14). Hover classes carry ! so the base border and fill don't win.
+                const done = qboPlanAsk.picking === true && qboPlanAsk.plan === plan.id;
+                return (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    disabled={qboPlanAsk.picking === true}
+                    onClick={() => {
+                      const ask = qboPlanAsk;
+                      setQboPlanAsk({ ...ask, plan: plan.id, picking: true });
+                      window.setTimeout(() => {
+                        setQboPlanAsk(undefined);
+                        ask.confirm(plan.id);
+                      }, 900);
+                    }}
+                    className={`rounded-xl border-2 px-4 py-3 text-left transition-colors duration-300 ${done ? "" : "hover:border-emerald-600! hover:bg-emerald-50!"} ${!done && qboPlanAsk.plan === plan.id ? "border-emerald-600 bg-emerald-50" : done ? "" : "border-slate-300 bg-white"}`}
+                    style={done ? NEXT_STEP_BUTTON_DONE : undefined}
+                  >
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <span className={`inline-flex items-center gap-2 whitespace-nowrap text-lg font-bold ${done ? "text-white" : "text-slate-900"}`}>
+                        {qboPlanShortName(plan.id)}
+                        {done ? (
+                          <span aria-hidden="true" className="grid h-6 w-6 animate-[proposal-check-pop_400ms_ease-out_both] place-items-center rounded-full bg-white text-emerald-700">
+                            <Check strokeWidth={3.5} className="h-4 w-4" />
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className={`shrink-0 text-lg font-bold ${done ? "text-white" : "text-slate-900"}`}><span className={`mr-1.5 line-through ${done ? "text-white/70" : "text-red-600"}`}>{fmt(plan.listPrice)}</span>{fmt(qboDiscountedPrice(plan))}/month</span>
+                    </span>
+                    <span className={`mt-0.5 block text-base ${done ? "text-white" : "text-slate-700"}`}>{plan.chooseIf}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-4 text-sm text-slate-600">
+              {`First ${QBO_FREE_TRIAL_DAYS} days free, then ${QBO_DIRECT_DISCOUNT.percent}% off for ${QBO_DIRECT_DISCOUNT.months} months with our firm discount. You pay Intuit directly. Prices as of ${(() => {
+                const [year, month, day] = QBO_PRICES_AS_OF.split("-").map(Number);
+                return `${["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."][month - 1]} ${day}, ${year}`;
+              })()}.`}
+            </p>
+            {/* The point of the dialog: we do the work, they only choose (Tom, 2026-12-14). Plain text
+                with an icon, no box, so it does not look like a third plan to pick. */}
+            <div className="mt-4 flex items-start gap-2.5 text-base text-slate-800">
+              <ShieldCheck aria-hidden="true" strokeWidth={2.5} className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+              <p><strong>We handle the rest.</strong>{` We create your QuickBooks and set it all up. You just pick a plan, then pay Intuit once your free ${QBO_FREE_TRIAL_DAYS} days are up.`}</p>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
 
       {/* Comparison modal */}
       {serviceDetail ? (

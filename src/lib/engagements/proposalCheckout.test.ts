@@ -73,6 +73,32 @@ describe("proposal checkout", () => {
     expect(result.amountDueNow).toBe(500 + 1000 + 300);
   });
 
+  it("waives onboarding only when the client chooses an add-on marked to waive it (Tom, 2026-12-13)", () => {
+    const withMigration = {
+      ...snapshot,
+      assessment: {
+        ...snapshot.assessment,
+        onboardingFeeOverride: 395,
+        additionalOptions: [
+          ...snapshot.assessment.additionalOptions,
+          { id: "migration", monthlyPrice: 595, billingCadence: "one-time", waivesOnboardingFee: true, showInProposal: true, archived: false },
+        ],
+      },
+    };
+    const pick = (ids: string[]) => buildProposalCheckoutSummary(withMigration, {
+      tier: "maintain",
+      hasTwelveMonthAgreement: false,
+      selectedCleanupPeriodKeys: [],
+      selectedAdditionalOptionIds: ids,
+    });
+    const chosen = pick(["migration"]);
+    expect(chosen.onboardingFee).toBe(0);
+    expect(chosen.amountDueNow).toBe(595 + 300);
+    const declined = pick([]);
+    expect(declined.onboardingFee).toBe(395);
+    expect(declined.amountDueNow).toBe(395 + 300);
+  });
+
   it("charges onboarding, discovery and the cleanup at signing, deferring the monthly charge (Tom, 2026-12-07)", () => {
     const result = buildProposalCheckoutSummary(snapshot, {
       tier: "improve",

@@ -16,6 +16,11 @@ function item(over: Partial<RunItem>): RunItem {
     kind: "task:1",
     sop: null,
     trusted: false,
+    priority: "normal",
+    prioritySetBy: "default",
+    priorityReason: "",
+    priorityMoved: null,
+    since: over.dueOn ?? null,
     detail: null,
     agent: null,
     ...over,
@@ -84,17 +89,65 @@ describe("arrange", () => {
         }),
       ],
     });
-    expect(sheet.now.map((i) => i.id)).toEqual(["e", "a", "b"]);
+    expect(sheet.now.map((i) => i.id).sort()).toEqual(["a", "b", "e"]);
     expect(sheet.later.map((d) => [d.date, d.marks, d.items.map((i) => i.id)])).toEqual([
       ["2026-12-15", [], ["c"]],
       ["2026-12-23", ["Reminder Day"], []],
     ]);
     expect(sheet.counts).toMatchObject({ now: 3, later: 1, working: 1 });
   });
+
+  it("groups Now by priority, highest first, oldest first inside a group, lone agents on top", () => {
+    const sheet = arrange({
+      today: "2026-12-13",
+      marks: [],
+      agentsVisible: true,
+      items: [
+        item({ id: "n-new", title: "Normal new", since: "2026-12-12" }),
+        item({ id: "n-old", title: "Normal old", since: "2026-10-01" }),
+        item({ id: "n-undated", title: "Normal no date", since: null }),
+        item({ id: "u", title: "Urgent", priority: "urgent", since: "2026-12-13" }),
+        item({ id: "l", title: "Low", priority: "low", since: "2026-01-01" }),
+        item({ id: "h", title: "High", priority: "high", since: "2026-12-01" }),
+        item({ id: "agent-x", source: "agent", kind: null, title: "Agent at work" }),
+      ],
+    });
+    expect(sheet.nowGroups.map((g) => [g.key, g.items.map((i) => i.id)])).toEqual([
+      ["agents", ["agent-x"]],
+      ["urgent", ["u"]],
+      ["high", ["h"]],
+      ["normal", ["n-old", "n-new", "n-undated"]],
+      ["low", ["l"]],
+    ]);
+    expect(sheet.now.map((i) => i.id)).toEqual(["agent-x", "u", "h", "n-old", "n-new", "n-undated", "l"]);
+  });
+
+  it("always shows the four priority groups, but the agents band only when there are agents", () => {
+    const sheet = arrange({ today: "2026-12-13", marks: [], agentsVisible: true, items: [item({ id: "n" })] });
+    expect(sheet.nowGroups.map((g) => [g.key, g.items.length])).toEqual([
+      ["urgent", 0],
+      ["high", 0],
+      ["normal", 1],
+      ["low", 0],
+    ]);
+  });
+
+  it("orders a later day by priority", () => {
+    const sheet = arrange({
+      today: "2026-12-13",
+      marks: [],
+      agentsVisible: true,
+      items: [
+        item({ id: "a", title: "A normal", dueOn: "2026-12-20", state: "scheduled" }),
+        item({ id: "z", title: "Z urgent", dueOn: "2026-12-20", state: "scheduled", priority: "urgent" }),
+      ],
+    });
+    expect(sheet.later[0].items.map((i) => i.id)).toEqual(["z", "a"]);
+  });
 });
 
 describe("agentKind", () => {
-  it("maps CLI names to spinner families", () => {
+  it("maps CLI names to agent kinds", () => {
     expect(agentKind("claude")).toBe("claude");
     expect(agentKind("codex")).toBe("codex");
     expect(agentKind("gpt-5.6-sol")).toBe("codex");

@@ -1,5 +1,172 @@
 # SWapp handoff
 
+## 2026-12-14 — Proposal: holiday discount bar, payment card lines, QuickBooks plan pick, phone notice (Sol)
+
+Branch `sol/payment-card-lines` (BBQ Grill People proposal, Tom 2026-12-13/14).
+- **Rules (Tom):** a struck price is always the same font size as the price beside it (`STRUCK` in
+  `ProposalPaymentPlan.tsx` carries no size). Every line with an amount shows on the payment card:
+  each picked monthly add-on on its own line, struck price then the real one, bonuses at $0.00.
+  Client dates carry the year, except the short discount bar ("Sat. Dec. 19").
+- **Discount bar:** `SignupWaiverBar` (fixed top, website hero yellow #ffd236, "Save $X on
+  onboarding … · countdown"), shown for an active `onboarding-waiver` catalog discount. Discounts can
+  end at a set time: Discounts page "Ending at" (Conroe time) stores the exact instant in
+  `BrandDiscount.deadlineDate`; midnight values stay whole-day (`src/lib/discounts/deadlineTime.ts`).
+  Offer-assigned discounts apply even when the snapshot has `suppressPromotions`.
+- **Steps:** brand-navy step headers; step 1 is a header card with "All plans include"; Google-style
+  reviews in step headers (`STEP_REVIEWS`, desktop only, must not grow the header); total step shows
+  Ongoing service (left) and Due today (right) on desktop (`sideBySide`); picked pay-by choice is
+  slate so the green Continue stays the call to action.
+- **QuickBooks plan pick:** add-on field `qboPlanChoice` ("real-estate" | "rentals" | "general";
+  builder dropdown). Yes opens a dialog with Simple Start and Plus (`src/lib/quotes/qboPlans.ts`:
+  list prices, 30% client-billed firm discount for 12 months, 30 days free, as of 2026-12-14; update
+  with Intuit). Order turns on the client's MAIN business: Plus first only when real estate is it.
+  Nothing pre-picked. The pick is saved in `onboardingData.proposalBuilderState.qboPlans` so the
+  file can be opened right after signing. Simple Start has no per-property P&L (tags moved to custom
+  fields 2025-05-16); class tracking needs Plus.
+- **Phones:** below 1024px the public proposal shows only "Please open this on a computer" with
+  Email me the link / Copy the link (`PhoneGate`, CSS-only). Remove when the phone layout is ready.
+- **Not verified:** Intuit's 30-day trial and whether the 12 discounted months follow it.
+
+## 2026-12-13 — Tasks live in SWapp; pipe is being decommissioned (Ummon)
+
+Tom (2026-12-13): decommission `pipe`; everything lives in SWapp; reviews, upsells and referrals
+pipelines move into SWapp too ("we don't need terminal commands for that stuff anymore").
+- **Step 1 (this change):** Run Sheet "Add task" (title, optional due date, brand; numbering continues
+  pipe's, next free number across all `PipeTask.pipeId`s) and, on a task's page, Done (archived +
+  `completed` tag + closedAt, as `pipe task complete` did), Waiting on someone / Back to to-do, Add
+  note. `src/lib/run-sheet/tasks.ts`, `AddTask.tsx`, `TaskControls.tsx`, actions in
+  `src/app/(app)/run-sheet/actions.ts` (platform operator only). Detail label now just "Task".
+- **Task API for scripts and agents** (replaces `pipe task`): `/api/run-sheet/tasks` on the pipe
+  token. GET `?stage=&q=&number=`; POST `{op:"add", title, brand, due ("today" ok), instructions,
+  owner | agent, tags, by}` returns `{number}`; `{op:"note"|"instructions", number, text}`,
+  `{op:"move", number, stage:"todo"|"waiting"}`, `{op:"done", number}`. Tested on dev (#30).
+- **Still on pipe (next steps):** voicemail-intake timer (`pipe contact`/`task add`), bookbot
+  onboarding-watch (`pipe next/note/contact untag`), the SWapp scanner MCP tool (`pipe task …`),
+  `/lead-invite`, ~15 All Thing SOPs, agent guidance and machine-setup. Deal notes pipe writes stay
+  in its local sales.db (deal push was disabled), 39 in the last 30 days. Reviews / upsells /
+  referrals pipelines exist only in pipe. Keep `~/.config/lochside-sales/env`, `sales-sync.timer`
+  and `sales.db` (other jobs use them). Full inventory: Ummon's 2026-12-13 board note.
+- Checks: typecheck clean; lint 0 errors; `npm test` passed. Dev server: added #29, noted, Waiting,
+  Back, Done (gone from the list).
+
+## 2026-12-13 — Run Sheet: an agent keeps priorities current (Ummon)
+
+Tom (2026-12-13): prioritization is the most important feature, and it must be ongoing ("our list
+regularly crawled by an agent"); every 5 minutes, but only re-reading what changed.
+- **Who decides** (`src/lib/run-sheet/priority.ts`): Tom (`RunSheetPriority.setBy = "tom"`, or an old
+  `RunSheetKind.priority` from the first Sort) > the agent (`setBy = "agent"`, with a reason) > no-AI
+  rules (big-three task Urgent; offer expiring today/tomorrow Urgent, in 2-3 days High; over 30 days
+  late at least High) > Normal. Target = the item id (tasks, offers, invoices, Isuzu) or, for recurring
+  duties, the kind. Migration `20261213200000_run_sheet_item_priority`.
+- **Change detection:** `fingerprint(item, today)` hashes title, who, owner, state, due, a coarse due
+  step (late>30 / 8-30 / 1-7 / today / 1-3 / 4-7 / later), notes and agent status. The agent only
+  re-judges an item whose fingerprint changed, plus everything on the morning full pass.
+- **API (pipe token):** `GET /api/run-sheet/judge[?full=1]` (items to judge + whole-list context,
+  never Tom's), `POST /api/run-sheet/priorities` (`saveJudgments` skips Tom's rows; records `previous`
+  and `changedAt` when the group changes).
+- **Agent:** `scripts/run-sheet-prioritize.mjs`, installed copy in `~/.local/share/swapp-run-sheet/`.
+  `claude -p --model sonnet` with `--system-prompt`, `--setting-sources ""`, `--tools ""`,
+  `--strict-mcp-config`, `--disable-slash-commands`, `--json-schema` (about 1k tokens of overhead
+  instead of 32k). Skips the AI when any Claude limit in
+  `~/.local/state/omarchy/agents/usage/claude.json` is over 80% used. Batches of 40.
+  Timers: `swapp-run-sheet-prioritize.timer` (every 5 min) and `-full.timer` (06:30) against
+  production (env `~/.config/lochside-sales/env`); `-dev.timer` against the dev server
+  (env `~/.config/swapp/run-sheet-dev.env`). After changing the script, copy it there again.
+- **Screens:** purple ↑/↓ after a title the agent moved in the last 24 h, a "The agent moved N up and
+  M down today" line, and on the item page "Set by you (locked) / the agent: reason / a rule: reason /
+  Default" with Hand back to the agent. Sort and the item page now set per-item priority.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3147 passed / 5 skipped (new priority.test.ts).
+  Dev: full pass judged 39 (16 moved), a repeat pass "nothing changed" with no AI call; lock and
+  hand-back tested in the browser; the 5-minute timer re-judged a handed-back item.
+
+## 2026-12-13 — Run Sheet: Claude star on working rows, Later in one card (Ummon)
+
+- **Working rows:** Tom tried a gradient sweep (shipped in #484), then blinking text colours, then
+  random per-row blinking, and liked none: "using the 'claude' animation in front of the title" won.
+  `ClaudeStar.tsx`: Claude Code's star frames (· ✢ ✶ ✻ ✽, orange #d97757) in the glyph column for any
+  row an agent is working on, whatever the agent kind; each star starts at a random frame so rows do
+  not tick together; still under reduced motion. No ✳ frame: some systems draw it as a green emoji
+  even with U+FE0E. The `.run-working` gradient CSS is gone. Blocked agent: amber "?".
+- **Later this month:** one card (Tom: no card per day), a slim grey date line starts each day and
+  carries its marks ("Wed 12/23 · Reminder Day").
+- **Dev preview:** `/run-sheet?preview=shimmer` puts the working star on the first three Now rows,
+  only when `NODE_ENV=development`.
+- **Dev server data:** `swapp-run-sheet-dev` now uses its own database `swapp_runsheet` (restored from
+  `~/.local/share/swapp-live/prod.dump`, the production copy from 2026-12-13 11:40), set in the
+  worktree's `.env.development.local`. It used to share `swapp_live`, which Sol's
+  `swapp-dev-reset-bbq` / `-ari` drop and reload, wiping Run Sheet priorities. Refresh it with
+  `swapp-live refresh` and then the same pg_restore into `swapp_runsheet` (see `~/.local/bin/swapp-live`).
+  Demo priorities set there: Comptroller letter Urgent, unpaid invoices High, Purchase items Low.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3140 passed / 5 skipped. Dev server at 412 px:
+  two cards (Now, Later), row colours on, stars on different frames, no horizontal overflow.
+
+## 2026-12-13 — Run Sheet: one card, priority as row background (Ummon)
+
+Tom (2026-12-13): one card instead of a card per priority group; show priority with a background
+colour, since it takes no extra column or element.
+- Now is one card in `sheet.now` order (lone live agents, then Urgent, High, Normal, Low; oldest first
+  inside each). Row backgrounds (`priorityStyle.ts`): Urgent red-100, High orange-100, Normal white,
+  Low slate-100; agent rows white. A small key (four swatches) sits right of the "Now" heading.
+  Later this month uses the same backgrounds; the "Urgent ·" / "High ·" title prefix and the left
+  stripes are gone. Chips got a thin ring so they stay readable on tinted rows. `nowGroups` is still
+  computed (tests) but the page no longer draws per-group cards.
+- Dev server: `swapp-run-sheet-dev` (systemd user service on ripley, port 3031, local DB, worktree
+  `~/projects/worktrees/run-sheet`, Tom 2026-12-13 "give us a dev server for runsheet development");
+  open http://100.98.89.93:3031/run-sheet. The dev DB has demo priorities set (Comptroller letter
+  Urgent, unpaid invoices High, Purchase items Low).
+- Checks: typecheck clean; lint 0 errors; `npm test` 3139 passed / 5 skipped. Dev server at 412 and
+  1280 px: one card, tinted rows, no horizontal overflow.
+
+## 2026-12-13 — Run Sheet: Sort mode, all four groups visible, colour stripes (Ummon)
+
+Tom (2026-12-13): the priority groups were not apparent (everything sat in Normal, empty groups were
+hidden, and setting a priority took a trip to each item's page). Ummon proposed three fixes; Tom: "go
+with your recommendations".
+- **Sort mode:** a Sort button (platform operator only) opens `/run-sheet?sort=1`; every row with a kind
+  gets U H N L buttons (`SortButtons.tsx`, calls the existing `setPriority` action; optimistic, rolls
+  back with a red ring if the save fails). Chip, SOP dot and due date hide while sorting so it fits a
+  phone. Auto refresh pauses while sorting so rows do not jump between taps.
+- **All four groups always show** (`arrange` keeps empty Urgent/High/Normal/Low; the agents band only
+  when there are agents), with "Nothing here. Use Sort to move items in."
+- **Colour:** `priorityStyle.ts` holds one colour per group: left stripe on every row (Now and Later),
+  bigger coloured group headers.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3139 passed / 5 skipped (new: all four groups
+  test). Dev server: groups Urgent 0 / High 0 / Normal 41 / Low 0 shown; Sort -> U on the Comptroller
+  letter moved it to Urgent; reset to N; 412 px no horizontal overflow in Sort mode.
+
+## 2026-12-13 — Isuzu items on the Run Sheet, broad lines only (Ummon)
+
+Tom (2026-12-13): the Isuzu details live in the Isuzu tab; the Run Sheet item is just broad, like
+"Replace Isuzu transmission".
+- `src/lib/run-sheet/load.ts` `isuzuRows`: reads each brand's `Vehicle` (key `isuzu-rodeo`) and its
+  `VehicleItem`s inside that brand's RLS context (`createBrandDataContext` with the viewer's user id,
+  so `loadRunSheet` now takes `actorUserId`). Read only; never calls `ensureIsuzu`.
+- Which items: open repairs (status not Done), upgrades Planned / In progress (not Idea),
+  maintenance due soon or overdue (`onRunSheet` in `src/lib/vehicle/isuzu.ts`). Titles from
+  `runSheetTitle` (named lines for the five seeded repairs, else "Isuzu repair: X" etc.).
+- Row: source `isuzu`, kind `isuzu:<kind>-<slug>` (priority/SOP/trust work like any kind), owner
+  Needs you, "Open" link = the Isuzu tab page. Maintenance due by miles only counts as due today.
+- Possible duplicate: pipe Front Desk task 27 "Rodeo transmission swap" also shows if still open.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3138 passed / 5 skipped (new isuzu.test.ts
+  case). Dev server: five Isuzu lines on the Run Sheet, the transmission one opens
+  `/isuzu/repairs/trans` from its details page.
+
+## 2026-12-13 — Run Sheet priority groups (Ummon)
+
+Tom (2026-12-13): items go into priority groups, highest first; inside a group, oldest first.
+- Groups: Urgent, High, Normal, Low (`PRIORITIES` in `src/lib/run-sheet/build.ts`). Set per kind on
+  the item's details page (`PriorityPicker.tsx`, operator only), stored in `RunSheetKind.priority`
+  (migration `20261213170000_run_sheet_priority`; null = default). Defaults: Normal; pipe tasks in
+  the `big3` stage start Urgent.
+- "Oldest" is `RunItem.since`: the (oldest) due day, else the day the task was created (undated pipe
+  tasks). No date sorts last.
+- Now: live agents that match no item get their own band on top ("Agents at work"), then the
+  priority groups. State (overdue etc.) no longer orders rows; the glyph still shows it. Later this
+  month stays by day, highest priority first inside a day, with "Urgent ·" / "High ·" before titles.
+- Checks: typecheck clean; lint 0 errors; `npm test` 3137 passed / 5 skipped (new ordering tests in
+  build.test.ts and kinds.test.ts). Dev server (local DB): set bank feeds Urgent -> own Urgent group
+  on top; Normal oldest first; back to default; 412 px no horizontal overflow.
+
 ## 2026-12-11 — Run Sheet step 1: an SOP on every row, and Trust (Ummon)
 
 Tom (2026-12-11): every item should show its SOP in SWapp; if he is confident the SOP gets the item
@@ -1862,6 +2029,23 @@ Server actions `(app)/bridgeActions.ts`. Reads only while the tab is visible and
 ChatGPT message that never reached Gmail. Preview lessons: dev DB copy needs a `BrandDomain` row for
 `localhost`; run `next dev` with `AUTH_SECRET=...` and `SWAPP_DEV_SKIP_LOCK=1`; main's
 `api/proposal/[token]` vs `[engagementId]` breaks `next dev` (moved aside for the preview only).
+
+## 2026-12-14 — Isuzu transmission plan: 7 stages of fold-open lines (Ummon)
+
+- Tom: the question list in one Notes box was hard to read; wanted accordions split into answered / still to ask,
+  plus stages for the swap: questions, yard inspection, prep, take out, put in, fluid and test, old one.
+- Data: new `VehicleTask` (itemId, stage, slug, group, title, body, answer, done, position; forced RLS). Migration
+  `20261214230000_isuzu_repair_plan`, additive; the prod deploy applies it.
+- Content: `src/lib/vehicle/plan.ts` (`REPAIR_PLANS.trans`, 71 lines across 7 stages, written for a first-timer).
+  `ensurePlan` adds missing seed lines and never overwrites Tom's answers or ticks. Ten questions are seeded with
+  the answers from Tom's 2026-12-14 call (Quo #671); seven follow-ups are open. Torque and fluid numbers are
+  deliberately left to the shop manual.
+- UI: `/isuzu/repairs/trans` shows a "Replacement plan" list with progress per stage; `/isuzu/repairs/trans/<stage>`
+  has a stage tab strip and `<details>` rows. A question is finished once it has an answer; other lines once ticked.
+- Checks: tsc, eslint, vitest (13 in src/lib/vehicle). Local preview on a private DB copy (`swapp_isuzu`, port
+  3918, dev bypass): pages render on desktop and 390 px; saving an answer moved it to Answered.
+- Follow-ups: the Notes field on the trans row still holds the older question list and call answers (added by
+  hand on 2026-12-14); trim it once Tom has looked.
 
 ## 2026-12-12 — Isuzu tab: Maintenance, Repairs, Upgrades (Ummon)
 

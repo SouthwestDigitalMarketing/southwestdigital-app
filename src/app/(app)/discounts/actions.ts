@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { withBrandDataTransaction } from "@/lib/tenancy/context";
 import type { BrandDataContext } from "@/lib/tenancy/context";
+import { centralInstant } from "@/lib/discounts/deadlineTime";
 import { isDiscountDeadlineMode, isDiscountKind, parseDiscountActivationMode } from "@/lib/discounts/kinds";
 
 function clean(value: FormDataEntryValue | null) {
@@ -24,8 +25,11 @@ function parseDiscountInput(formData: FormData) {
   const amount = Math.max(1, Number(formData.get("amount")) || 250);
   const durationDays = Math.min(365, Math.max(1, Number(formData.get("durationDays")) || 14));
   const deadlineDateRaw = clean(formData.get("deadlineDate"));
+  const deadlineTimeRaw = clean(formData.get("deadlineTime"));
   const deadlineDate = /^\d{4}-\d{2}-\d{2}$/.test(deadlineDateRaw)
-    ? new Date(`${deadlineDateRaw}T00:00:00`)
+    ? deadlineTimeRaw
+      ? centralInstant(deadlineDateRaw, deadlineTimeRaw)
+      : new Date(`${deadlineDateRaw}T00:00:00`)
     : null;
   const contactIdRaw = clean(formData.get("contactId"));
   const contactId = contactIdRaw || null;

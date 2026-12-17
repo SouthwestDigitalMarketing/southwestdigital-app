@@ -70,6 +70,11 @@ const option = z.object({
   stepIntro: text.optional(),
   stepBullets: z.array(text).optional(),
   stepNote: text.optional(),
+  stepYesLabel: text.optional(),
+  stepNoLabel: text.optional(),
+  stepNoBullets: z.array(text).optional(),
+  waivesOnboardingFee: z.boolean().optional(),
+  qboPlanChoice: z.enum(["real-estate", "rentals", "general"]).optional(),
   /**
    * Spec 05 staff marker for the legacy flat Desktop → Online migration
    * option. Whitelisted (like the Spec 02/03 staff knobs the public page
@@ -96,6 +101,11 @@ const bonus = z.object({
   stepIntro: text.optional(),
   stepBullets: z.array(text).optional(),
   stepNote: text.optional(),
+  stepYesLabel: text.optional(),
+  stepNoLabel: text.optional(),
+  stepNoBullets: z.array(text).optional(),
+  waivesOnboardingFee: z.boolean().optional(),
+  qboPlanChoice: z.enum(["real-estate", "rentals", "general"]).optional(),
 });
 
 // Deliberately allowlisted at every object boundary. New staff fields must not

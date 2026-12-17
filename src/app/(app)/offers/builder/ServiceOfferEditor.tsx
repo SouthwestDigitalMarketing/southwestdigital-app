@@ -217,6 +217,33 @@ export default function ServiceOfferEditor({
       ) : null}
       {draft.optional.length > 0 && !draft.bonus ? (
         <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3">
+          {draft.cadence === "one-time" ? (
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={draft.waivesOnboardingFee === true}
+                onChange={(event) =>
+                  setDraft((saved) => ({ ...saved, waivesOnboardingFee: event.target.checked || undefined }))
+                }
+              />
+              Waives the onboarding fee when the client chooses it
+            </label>
+          ) : null}
+          <label className="grid gap-1 text-sm font-medium text-slate-700">
+            New QuickBooks Online file (the client picks the plan when they add it)
+            <select
+              value={draft.qboPlanChoice ?? ""}
+              onChange={(event) =>
+                setDraft((saved) => ({ ...saved, qboPlanChoice: event.target.value === "real-estate" || event.target.value === "rentals" || event.target.value === "general" ? event.target.value : undefined }))
+              }
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+            >
+              <option value="">No new file</option>
+              <option value="real-estate">Yes: real estate is the client&apos;s main business (Plus listed first)</option>
+              <option value="rentals">Yes: rentals on the side of another main business (Simple Start listed first)</option>
+              <option value="general">Yes: another kind of business (Simple Start listed first)</option>
+            </select>
+          </label>
           <label className="grid gap-1 text-sm font-medium text-slate-700">
             Compare-at price (shown struck through; blank for none)
             <input
@@ -257,6 +284,22 @@ export default function ServiceOfferEditor({
                 Fine print under the price
                 <textarea rows={2} className={CONTROL} value={draft.stepNote ?? ""} onChange={(event) => setDraft((saved) => ({ ...saved, stepNote: event.target.value }))} />
               </label>
+              <label className="grid gap-1 text-sm font-medium text-slate-700">
+                Two choices instead of yes / no: name of the other choice (blank keeps yes / no)
+                <input className={CONTROL} value={draft.stepNoLabel ?? ""} onChange={(event) => setDraft((saved) => ({ ...saved, stepNoLabel: event.target.value || undefined }))} />
+              </label>
+              {draft.stepNoLabel ? (
+                <>
+                  <label className="grid gap-1 text-sm font-medium text-slate-700">
+                    Name of this add-on&apos;s choice
+                    <input className={CONTROL} value={draft.stepYesLabel ?? ""} onChange={(event) => setDraft((saved) => ({ ...saved, stepYesLabel: event.target.value }))} />
+                  </label>
+                  <label className="grid gap-1 text-sm font-medium text-slate-700">
+                    What the other choice includes (one per line)
+                    <textarea rows={4} className={CONTROL} value={(draft.stepNoBullets ?? []).join("\n")} onChange={(event) => setDraft((saved) => ({ ...saved, stepNoBullets: event.target.value.split("\n") }))} />
+                  </label>
+                </>
+              ) : null}
             </>
           ) : null}
         </div>

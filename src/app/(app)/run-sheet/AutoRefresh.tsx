@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-/** Re-reads the sheet every few seconds while the tab is visible, so spinners start and stop. */
+/** Re-reads the sheet every few seconds while the tab is visible, so the working star starts and stops. */
 export function AutoRefresh({ seconds }: { seconds: number }) {
   const router = useRouter();
   useEffect(() => {
