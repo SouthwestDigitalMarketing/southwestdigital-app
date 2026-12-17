@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Dices, Mic, Square, Video } from "lucide-react";
+import { Check, ChevronDown, Dices, Video } from "lucide-react";
 import { STAGES } from "@/lib/showrunner/journey";
 import type { Episode, EpisodeIdeas } from "@/lib/showrunner/beats";
-import { recognitionCtor, transcriptOf, type Recognition } from "@/components/showrunner/speech";
 import { acceptStages, fillLogline, fillViewer, pickAngle, previewStages, readyToFilm, rollEpisodeIdeas, saveBrainDump, saveOverview, type BeatsState, type StagesDraft } from "@/app/(app)/showrunner/video/beats-actions";
 import { BeatWheel } from "./BeatWheel";
 import { DirectionSheet } from "@/app/(app)/showrunner/storylines/DirectionSheet";
@@ -434,55 +433,15 @@ function GoalBox({ fit, score, actual }: { fit: string; score: number | null; ac
   );
 }
 
-/** The brain dump: a big box and Talk (browser dictation, as in the capture box). Saved when Tom leaves it. */
+/** The brain dump: a big box (the phone keyboard's mic dictates; no Talk button, Tom 2026-12-07). Saved when Tom leaves it. */
 function BrainDump({ value, onChange, onLeave }: { value: string; onChange: (text: string) => void; onLeave: () => void }) {
-  const [listening, setListening] = useState(false);
-  const [micNote, setMicNote] = useState<string | null>(null);
-  const recognition = useRef<Recognition | null>(null);
-  const before = useRef("");
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => () => recognition.current?.abort(), []);
-
-  function start() {
-    const Ctor = recognitionCtor();
-    if (!Ctor) {
-      setMicNote("This browser can’t take dictation here. Type it, or use the mic on your keyboard.");
-      return;
-    }
-    const r = new Ctor();
-    r.lang = "en-US";
-    r.interimResults = true;
-    r.continuous = true;
-    before.current = box.current?.value.trim() ?? "";
-    r.onresult = (event) => onChange([before.current, transcriptOf(event.results).trim()].filter(Boolean).join(" ").slice(0, 8000));
-    r.onerror = (event) => {
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") setMicNote("The microphone is blocked for this site. Allow it, or type instead.");
-    };
-    r.onstart = () => {
-      setListening(true);
-      setMicNote(null);
-    };
-    r.onend = () => {
-      setListening(false);
-      recognition.current = null;
-      onLeave();
-    };
-    recognition.current = r;
-    try {
-      r.start();
-    } catch {
-      recognition.current = null;
-    }
-  }
-
   return (
-    <div className="space-y-2">
+    <div>
       <label htmlFor="brain-dump" className="sr-only">
         What is this video about?
       </label>
       <textarea
         id="brain-dump"
-        ref={box}
         rows={8}
         maxLength={8000}
         value={value}
@@ -491,18 +450,6 @@ function BrainDump({ value, onChange, onLeave }: { value: string; onChange: (tex
         placeholder="What happened, in your own words. Just the facts."
         className="block min-h-48 w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-base leading-relaxed text-slate-900 placeholder:text-slate-400"
       />
-      <button
-        type="button"
-        onClick={listening ? () => recognition.current?.stop() : start}
-        aria-pressed={listening}
-        className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold text-white ${
-          listening ? "animate-pulse bg-slate-900" : "bg-slate-700 hover:bg-slate-900"
-        }`}
-      >
-        {listening ? <Square size={16} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
-        {listening ? "Listening… tap to stop" : "Talk"}
-      </button>
-      {micNote ? <p className="text-sm text-amber-800">{micNote}</p> : null}
     </div>
   );
 }
