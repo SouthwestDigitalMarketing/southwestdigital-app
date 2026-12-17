@@ -46,9 +46,6 @@ export function BrandShell({
           )}
         </div>
         {children}
-        <p className="mt-6 text-center text-xs text-slate-500">
-          Powered by Southwest Digital Marketing
-        </p>
       </div>
     </main>
   );
