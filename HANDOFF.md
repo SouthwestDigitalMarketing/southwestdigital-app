@@ -1,5 +1,31 @@
 # SWapp handoff
 
+## 2026-12-17 — Showrunner: each video built on its Hero's journey tab (Johnny)
+
+Merged: #446 (2026-12-06, migrations 20261206180000-230000) and #447 (2026-12-07, no migrations). Branch
+`johnny/brain-dump-no-talk`: the brain dump has no Talk button (phone keyboard dictates).
+
+- **Video page tabs:** Hero's journey (step id `ideas`) · Plan (Hook, Script) · Make · Ship (Build, Review) · YouTube
+  (Publish, Results); icons, the open tab named. Concept/Idea steps are gone; Journeys left the Showrunner tab bar
+  (`/showrunner/journeys` and `/showrunner/start` redirect to Videos). A storyline is background facts + an episode list.
+- **Hero's journey** (`src/components/showrunner/phases/journey/`, actions `video/beats-actions.ts`, prompts
+  `src/lib/showrunner/beats.ts`, stages/kinds/hook parts `src/lib/showrunner/journey.ts`, browser-safe). Everything is in
+  `ShowrunnerPlan.phases.journey` (parseEpisode; parsePhaseState keeps the key raw, merge never touches it).
+  Brain dump (`plan.concept`) → Roll ideas (score, holds back, six angle cards: client work or a metaphor landing on the
+  viewer's books) → card + notes → eight beats. Overview (wheel's Overview stop): Your input, Angle (logline), Business
+  goal (provisional/actual), Outline. Editing the overview offers Rewrite stages from overview (preview; beats with Tom's
+  words kept). Each stage: story line, viewer note (the books' own story Problem → Fix → Result; visual QuickBooks /
+  Double report / Tax return / Animation / Chart / Big number / Just you), shot and script (Edit; Change the shot asks
+  Johnny for three), Approve this stage (any change clears it). Stage 1: the hook, three options of different types
+  scored on hook strength (Curiosity 25, Stakes 20, Surprise 15, Specific 15, You 15, Speed 10; All Thing
+  `sops/sop-video-scorecard.md` § Hook strength) with code packaging checks. Approve the stages · N of 8, then Go film:
+  `readyToFilm` saves a plan version and the script straight from the stages (no planner pass), opens Make → Beats.
+- **Not proven live yet:** the AI flows ran on dev's free Gemini, which returned 503 most of 2026-12-07; dev examples were
+  hand-written into plan `cmxcpz5wd000djj8najjw7ebc`. Tom's next video on production (OpenAI first) is the real test.
+- **Dev server:** `:3110` from this worktree, now a persistent user unit `swapp-live-3110.service` (enabled).
+- **Viewer line:** "If you're a property owner who uses QuickBooks, …" (no "Mr. Property Owner"; All Thing
+  `concepts/show-format.md`). Filming notes (`episode.filmingNotes`) have no on-screen remove yet.
+
 ## 2026-12-14 — Proposal: holiday discount bar, payment card lines, QuickBooks plan pick, phone notice (Sol)
 
 Branch `sol/payment-card-lines` (BBQ Grill People proposal, Tom 2026-12-13/14).
