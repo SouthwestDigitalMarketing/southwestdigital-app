@@ -1,5 +1,20 @@
 # SWapp handoff
 
+## 2026-12-17 — The agents' door to our own brands' settings (Johnny; Ummon to review)
+
+Tom: "this is our internal app; you should be able to fix all this." Agents change Lochside's own brands' look-and-
+contact settings without Tom clicking the brand screens.
+- `GET/POST /api/agent/brand-settings` (`src/app/api/agent/brand-settings/route.ts`), same token as `pipe` and the run
+  sheet sync (`authenticatePipeRequest`). Only `real-estate-bookkeeper` and `bookkeeping-conroe`; only BrandTheme
+  logos, logo alt, colors, mode and support email (`src/lib/platform/agent-settings.ts`, strict schema; never money,
+  clients or logins). Each saved change writes an AuditEvent `brand.theme.updated_by_agent` (actor SYSTEM, metadata:
+  agent, reason, from/to). `dryRun` shows the change without saving.
+- Agents use `node scripts/brand-settings.mjs show|set <brand> key=value --reason "…" --agent <name> [--dry-run]`
+  (reads `~/.config/lochside-sales/env`).
+- First job once live: REB `logoUrl` → `https://app.realestatebookkeeper.com/brands/real-estate-bookkeeper/wordmark.png`
+  (the SVG logo uses fonts it does not embed and clips on the sign-in page). Tested end to end on dev (:3110, a dev-only
+  token in `.env.development.local`).
+
 ## 2026-12-17 — Showrunner: each video built on its Hero's journey tab (Johnny)
 
 Merged: #446 (2026-12-06, migrations 20261206180000-230000) and #447 (2026-12-07, no migrations). Branch
