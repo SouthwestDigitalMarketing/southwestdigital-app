@@ -47,21 +47,15 @@ export default async function LoginPage({ searchParams }: { searchParams: LoginS
 
   return (
     <BrandShell brand={brand}>
+      {/* Just the logo above and the sign-in buttons (Tom, 2026-12-17: no heading or explainer). */}
       <section className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          {brand ? `Sign in to ${brand.name}` : "Sign in"}
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">
-          {brand
-            ? "Use the Google or email account that has access to this brand. If you belong to more than one brand, you can switch after signing in."
-            : "Sign in with Google or request a secure email link."}
-        </p>
+        <h1 className="sr-only">{brand ? `Sign in to ${brand.name}` : "Sign in"}</h1>
 
         {message ? (
-          <p className="mt-5 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{message}</p>
+          <p className="mb-5 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{message}</p>
         ) : null}
 
-        <div className="mt-7 space-y-4">
+        <div className="space-y-4">
           {authProviderAvailability.google ? (
             <GoogleSignInButton callbackUrl="/auth/complete" />
           ) : null}
