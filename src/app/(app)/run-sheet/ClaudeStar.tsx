@@ -3,8 +3,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 /**
- * Claude Code's working star (· ✢ ✶ ✻ ✽, orange), in front of the title of any row an agent is
- * working on (Tom, 2026-12-13, after trying a gradient sweep and blinking text colours). Each star
+ * Claude Code's working star (· ✢ ✶ ✻ ✽, orange), on the page of an item an agent is working on; list
+ * rows move their owner icon instead (RunRow.tsx) (Tom, 2026-12-13, after trying a gradient sweep and blinking text colours). Each star
  * starts at a random frame so rows do not tick together. Still, on the middle frame, under reduced
  * motion. No ✳: some systems draw it as a green emoji whatever the variation selector says.
  */
