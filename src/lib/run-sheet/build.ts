@@ -65,7 +65,13 @@ export type RunItem = {
   /** Clients or everything else; null until assignPanes reads the title (panes.ts). */
   pane: Pane | null;
   /** The clients it is for, for the Clients filter; each with its own oldest due day on a grouped duty row. */
-  clients: Array<{ name: string; dueOn: string | null }>;
+  clients: Array<{
+    name: string;
+    dueOn: string | null;
+    /** Duty rows: this client's open due days, oldest first, and the newest report on them. */
+    periods?: string[];
+    note?: string | null;
+  }>;
   /** The SOP that says how to do it, once linked. */
   sop: { path: string; title: string } | null;
   /** Tom trusts an agent to do this kind of item by its SOP (Tom, 2026-12-11). */

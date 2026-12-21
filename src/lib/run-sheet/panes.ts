@@ -24,7 +24,8 @@ export function paneFromTags(labels: string[]): Pane | null {
 /** Words in a client's name that do not tell one client from another. */
 const GENERIC = new Set("the and of a an llc inc co corp ltd company group personal properties services service solutions".split(" "));
 
-const words = (text: string) =>
+/** The words that tell one client from another. */
+export const nameWords = (text: string) =>
   text
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -36,9 +37,9 @@ const words = (text: string) =>
  * alone is not Anytime Pilot Car.
  */
 export function namesClient(text: string, clients: string[]): boolean {
-  const said = new Set(words(text));
+  const said = new Set(nameWords(text));
   return clients.some((client) => {
-    const name = [...new Set(words(client))];
+    const name = [...new Set(nameWords(client))];
     if (name.length === 0) return false;
     return name.filter((w) => said.has(w)).length >= Math.min(2, name.length);
   });

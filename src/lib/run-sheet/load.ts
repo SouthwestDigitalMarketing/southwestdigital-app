@@ -110,7 +110,7 @@ export async function loadPriorityRows(): Promise<Map<string, PriorityRow>> {
 }
 
 /** Everyone we work for: clients on Operations, and anyone we have invoiced. */
-async function clientNames(brandIds: string[]): Promise<string[]> {
+export async function clientNames(brandIds: string[]): Promise<string[]> {
   const [operations, invoiced] = await Promise.all([
     prisma.operationsClient.findMany({ where: { brandId: { in: brandIds } }, select: { name: true } }),
     prisma.customerArSnapshot.findMany({
@@ -217,10 +217,15 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
         kind: `duty:${first.duty.id}`,
         pane: first.duty.scope === "client" ? "clients" : "other",
         clients: first.client
-          ? [...clients].map((name) => ({
-              name,
-              dueOn: group.filter((i) => i.client?.name === name).map((i) => i.period).sort()[0],
-            }))
+          ? [...clients].map((name) => {
+              const own = group.filter((i) => i.client?.name === name).sort((a, b) => a.period.localeCompare(b.period));
+              return {
+                name,
+                dueOn: own[0].period,
+                periods: own.map((i) => i.period),
+                note: own.findLast((i) => i.evidence)?.evidence?.summary ?? null,
+              };
+            })
           : [],
         sop: null,
         trusted: false,

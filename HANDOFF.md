@@ -1,5 +1,19 @@
 # SWapp handoff
 
+## 2026-12-21 — `/runsheet`: a client's workspace reads and updates the Run Sheet (Ummon)
+
+Tom (2026-12-21): client workspaces in Herdr and the Run Sheet should talk; `/runsheet` updates the list for
+the workspace's client and shows it as a table. Before this the live board had almost no evidence, so nearly
+every duty read Overdue whether or not the work was done.
+- `GET /api/run-sheet/list` (pipe token, read-only), `src/lib/run-sheet/clientList.ts` (`matchClient`: workspace
+  label or folder name to one client, never a guess), `scripts/runsheet.mjs` (tool; see
+  `docs/operations-api.md`). Installed copy on ripley: `~/.local/share/swapp-run-sheet/runsheet.mjs`; copy it
+  there again after a change. Rules for agents: All Thing `sops/sop-runsheet.md`.
+- Finishing `onboarding-opening-balances` moves the client to monthly, so the tool refuses it without
+  `--moves-to-monthly`.
+- Checks: typecheck and lint clean, `npm test` passes; every verb run against the dev server and dev DB (test
+  rows removed).
+
 ## 2026-12-21 — Run Sheet: two panes, Clients | Everything else (Ummon)
 
 Tom (2026-12-21): split the Run Sheet down the middle, client work on one side and everything else on

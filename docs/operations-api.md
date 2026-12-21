@@ -32,6 +32,14 @@ ops client-won <engagement-id>              # re-run the new-client steps (backf
 `--period YYYY-MM-DD` reports for an earlier due day; without it the newest
 day the duty fell due is used. A repeated identical report is recorded once.
 
+## Per client: `runsheet`
+
+`scripts/runsheet.mjs` (on ripley: `~/.local/bin/runsheet`; behind the `/runsheet` slash command, rules
+in the All Thing `sops/sop-runsheet.md`) lists one client's Run Sheet and reports on it: duties through
+`POST /api/operations/evidence`, tasks through `/api/run-sheet/tasks`. One report on a daily duty settles
+every open day of it; weekly and monthly duties settle only the newest open day or `--period`.
+`GET /api/run-sheet/list?client=NAME` (pipe token) gives the rows; no client = Everything else.
+
 ## HTTP
 
 Bearer token; SWapp stores only its SHA-256 (`OPERATIONS_API_TOKEN_SHA256`).
