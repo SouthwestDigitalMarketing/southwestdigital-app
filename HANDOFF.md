@@ -25,6 +25,8 @@ pushed (needs Tom's go).
   ↑ ↓ marks (state, due date, SOP and priority reason are on the item page). Due dates
   show on rows only in Sort mode (Tom, 2026-12-21); Later keeps its day lines. The working star and a blocked agent's "?" stay. Title, month, colour key, Add task and Sort share one line on
   desktop; the open Add task form drops to its own line.
+- **Owner icons** (Tom, 2026-12-21): the Auto / Needs you / Trusted pills are round icons with tooltips:
+  Claude burst (inline SVG), "!", check (`OwnerIcon` in `RunRow.tsx`).
 - **Overlap:** `ummon/run-sheet-chat` (unmerged, f682ae6b) also edits `page.tsx`, `RunRow.tsx`,
   `[id]/page.tsx` and `actions.ts`; whichever merges second needs a rebase.
 - Checks: typecheck and changed-file lint clean; `npm test` 3169 passed / 5 skipped. Dev server
