@@ -18,6 +18,7 @@ function item(over: Partial<RunItem>): RunItem {
     href: "/run-sheet/task-1",
     sourceHref: null,
     kind: "task:1",
+    pane: null,
     sop: null,
     trusted: false,
     priority: "normal",

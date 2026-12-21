@@ -13,6 +13,7 @@ import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/
 import { ISUZU_KEY, KIND_PATH, nextDue as vehicleDue, onRunSheet, runSheetTitle, type VehicleKind } from "@/lib/vehicle/isuzu";
 import { loadLiveAgents } from "./agents";
 import { linkKinds } from "./kinds";
+import { assignPanes, paneFromTags } from "./panes";
 import { applyPriorities, type PriorityRow } from "./priority";
 import { loadKinds, loadSopIndex } from "./sops";
 import {
@@ -62,7 +63,7 @@ export async function loadRunSheet(input: {
   const brandIds = brands.map((b) => b.id);
   const brandName = new Map(brands.map((b) => [b.id, b.name]));
 
-  const [tasks, duties, offers, invoices, isuzu, live, kinds, sops, priorityRows] = await Promise.all([
+  const [tasks, duties, offers, invoices, isuzu, live, kinds, sops, priorityRows, clients] = await Promise.all([
     taskRows(brandIds, brandName, today),
     dutyRows(brands, now, today, monthEnd),
     offerRows(brandIds, today, monthEnd),
@@ -72,6 +73,7 @@ export async function loadRunSheet(input: {
     loadKinds(),
     loadSopIndex(),
     loadPriorityRows(),
+    clientNames(brandIds),
   ]);
 
   const marks: DayMark[] = [...offers.marks];
@@ -90,7 +92,7 @@ export async function loadRunSheet(input: {
     today,
     now,
   );
-  return arrange({ today, items, marks, agentsVisible: live.visible });
+  return arrange({ today, items: assignPanes(items, clients), marks, agentsVisible: live.visible });
 }
 
 /** One row by id, for the details page. */
@@ -107,6 +109,19 @@ export async function loadPriorityRows(): Promise<Map<string, PriorityRow>> {
   return new Map(rows.map((r) => [r.target, r]));
 }
 
+/** Everyone we work for: clients on Operations, and anyone we have invoiced. */
+async function clientNames(brandIds: string[]): Promise<string[]> {
+  const [operations, invoiced] = await Promise.all([
+    prisma.operationsClient.findMany({ where: { brandId: { in: brandIds } }, select: { name: true } }),
+    prisma.customerArSnapshot.findMany({
+      where: { brandId: { in: brandIds } },
+      distinct: ["customerName"],
+      select: { customerName: true },
+    }),
+  ]);
+  return [...new Set([...operations.map((c) => c.name), ...invoiced.map((c) => c.customerName)])];
+}
+
 function dueState(dueOn: string | null, today: string): RunState {
   if (!dueOn) return "due";
   return dueOn < today ? "overdue" : dueOn === today ? "due" : "scheduled";
@@ -115,7 +130,7 @@ function dueState(dueOn: string | null, today: string): RunState {
 async function taskRows(brandIds: string[], brandName: Map<string, string>, today: string): Promise<RunItem[]> {
   const rows = await prisma.pipeTask.findMany({
     where: { brandId: { in: brandIds }, stage: { not: "archived" } },
-    include: { notes: { orderBy: { notedAt: "desc" }, take: 3 } },
+    include: { notes: { orderBy: { notedAt: "desc" }, take: 3 }, tags: { select: { label: true } } },
     take: 300,
   });
   return rows.map((t) => {
@@ -134,6 +149,7 @@ async function taskRows(brandIds: string[], brandName: Map<string, string>, toda
       href: `/run-sheet/task-${t.id}`,
       sourceHref: null,
       kind: `task:${t.pipeId}`,
+      pane: paneFromTags(t.tags.map((tag) => tag.label)),
       sop: null,
       trusted: false,
       // Tom's pipe "big three" are his top tasks of the day.
@@ -198,6 +214,7 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
         href: page(id),
         sourceHref: "/operations",
         kind: `duty:${first.duty.id}`,
+        pane: first.duty.scope === "client" ? "clients" : "other",
         sop: null,
         trusted: false,
         priority: "normal",
@@ -226,6 +243,7 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
           href: page(id),
           sourceHref: "/operations",
           kind: `duty:${duty.id}`,
+          pane: duty.scope === "client" ? "clients" : "other",
           sop: null,
           trusted: false,
           priority: "normal",
@@ -270,6 +288,7 @@ async function offerRows(brandIds: string[], today: string, monthEnd: string) {
       href: `/run-sheet/offer-${q.id}`,
       sourceHref: `/offers/${q.id}`,
       kind: "offer:expiry",
+      pane: null,
       sop: null,
       trusted: false,
       priority: "normal",
@@ -306,6 +325,7 @@ async function invoiceRows(brandIds: string[], today: string, monthEnd: string):
       href: `/run-sheet/inv-${r.id}`,
       sourceHref: null,
       kind: "invoice:unpaid",
+      pane: "clients",
       sop: null,
       trusted: false,
       priority: "normal",
@@ -367,6 +387,7 @@ async function isuzuRows(brandIds: string[], actorUserId: string, now: Date, tod
         href: `/run-sheet/${id}`,
         sourceHref: `/isuzu/${KIND_PATH[item.kind as VehicleKind]}/${item.slug}`,
         kind: `isuzu:${item.kind}-${item.slug}`,
+        pane: "other",
         sop: null,
         trusted: false,
         priority: "normal",

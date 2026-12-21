@@ -1,5 +1,25 @@
 # SWapp handoff
 
+## 2026-12-21 — Run Sheet: two panes, Clients | Everything else (Ummon)
+
+Tom (2026-12-21): split the Run Sheet down the middle, client work on one side and everything else on
+the other, each pane expandable/collapsible. Branch `ummon/run-sheet-panes` off main 32eb6ce3; not
+pushed (needs Tom's go).
+- **Which pane** (`src/lib/run-sheet/panes.ts`): client-scope duties and unpaid invoices = Clients;
+  firm-scope duties and the Isuzu = Everything else. Tasks, offers and agent rows go to Clients only
+  when the text names a known client (`OperationsClient`, or any `CustomerArSnapshot` customer), by
+  two of the name's own words or its only one. So prospects' callbacks and offers are Everything else.
+- **Override:** "Move to ..." on a task's page sets the tag `pane-clients` / `pane-other`
+  (`PipeTaskTag`, no migration). The old pipe sync (`src/lib/pipe/tasks.ts`) replaces a task's tags,
+  so it would drop the override if something still pushes that task.
+- **Screen:** `Panes.tsx`, side by side from `lg`, stacked below. A folded pane is a slim strip and
+  the other takes the width; the choice is kept per browser in the cookie `run-sheet-folded`.
+- **Overlap:** `ummon/run-sheet-chat` (unmerged, f682ae6b) also edits `page.tsx`, `RunRow.tsx`,
+  `[id]/page.tsx` and `actions.ts`; whichever merges second needs a rebase.
+- Checks: typecheck and changed-file lint clean; `npm test` 3166 passed / 5 skipped. Dev server
+  (:3032, dev DB) in headless Chrome: split at 1416 px, fold survives reload and the 8 s refresh, no
+  overflow at 412 px, Sort mode, a task moved to Clients and back.
+
 ## 2026-12-17 — Showrunner: each video built on its Hero's journey tab (Johnny)
 
 Merged: #446 (2026-12-06, migrations 20261206180000-230000) and #447 (2026-12-07, no migrations). Branch

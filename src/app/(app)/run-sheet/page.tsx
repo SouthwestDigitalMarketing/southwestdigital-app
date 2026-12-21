@@ -1,10 +1,13 @@
 import { requireStaffBrand } from "@/lib/brands/staff";
 import { PRIORITIES, PRIORITY_LABEL } from "@/lib/run-sheet/build";
 import { loadRunSheet } from "@/lib/run-sheet/load";
+import { FOLD_COOKIE, foldedPanes, paneSheet, type Pane, type PaneSheet } from "@/lib/run-sheet/panes";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { AddTask } from "./AddTask";
 import { AutoRefresh } from "./AutoRefresh";
+import { Panes } from "./Panes";
 import { PRIORITY_STYLE } from "./priorityStyle";
 import { RunRow } from "./RunRow";
 
@@ -36,6 +39,12 @@ export default async function RunSheetPage({
     month: "long",
     year: "numeric",
   });
+
+  const folded = foldedPanes((await cookies()).get(FOLD_COOKIE)?.value);
+  const pane = (key: Pane) => {
+    const rows = paneSheet(sheet, key);
+    return { count: rows.count, needYou: rows.needYou, body: <PaneBody rows={rows} today={sheet.today} sorting={sorting} /> };
+  };
 
   return (
     <div className="px-4 py-4 sm:p-8">
@@ -79,42 +88,51 @@ export default async function RunSheetPage({
         </p>
       ) : null}
 
-      <h2 className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-        <span>
-          Now <span className="font-normal text-slate-400">{sheet.now.length}</span>
-        </span>
+      <div className="mt-4 flex justify-end px-1 text-xs text-slate-500">
         <PriorityKey />
-      </h2>
+      </div>
+      <Panes folded={folded} panes={{ clients: pane("clients"), other: pane("other") }} />
+    </div>
+  );
+}
+
+/** One pane: Now, then Later this month. */
+function PaneBody({ rows, today, sorting }: { rows: PaneSheet; today: string; sorting: boolean }) {
+  return (
+    <>
+      <h3 className="mt-3 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Now <span className="font-normal text-slate-400">{rows.now.length}</span>
+      </h3>
       {/* One card. Highest priority first, oldest first inside each; the row colour is the priority (Tom, 2026-12-13). */}
-      {sheet.now.length === 0 ? (
+      {rows.now.length === 0 ? (
         <p className="mt-2 px-1 text-sm text-slate-500">Nothing due right now.</p>
       ) : (
         <ul className="mt-2 divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {sheet.now.map((item) => (
-            <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />
+          {rows.now.map((item) => (
+            <RunRow key={item.id} item={item} today={today} sorting={sorting} />
           ))}
         </ul>
       )}
 
-      <h2 className="mt-6 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Later this month</h2>
-      {sheet.later.length === 0 ? (
+      <h3 className="mt-6 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Later this month</h3>
+      {rows.later.length === 0 ? (
         <p className="mt-2 px-1 text-sm text-slate-500">Nothing else this month.</p>
       ) : (
         // One card, like Now (Tom, 2026-12-13: no card per day). A slim date line starts each day,
         // naming the day when it is special (Reminder Day, an offer that expires).
         <ul className="mt-2 divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {sheet.later.flatMap((day) => [
+          {rows.later.flatMap((day) => [
             <li key={`day-${day.date}`} className="truncate bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-500">
               {dayLabel(day.date)}
               {day.marks.map((mark) => (
                 <span key={mark} className="text-slate-800"> · {mark}</span>
               ))}
             </li>,
-            ...day.items.map((item) => <RunRow key={item.id} item={item} today={sheet.today} sorting={sorting} />),
+            ...day.items.map((item) => <RunRow key={item.id} item={item} today={today} sorting={sorting} />),
           ])}
         </ul>
       )}
-    </div>
+    </>
   );
 }
 

@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { PANES, PANE_TAG, type Pane } from "./panes";
 
 /**
  * Tasks live in SWapp now (Tom, 2026-12-13: decommission `pipe`, "we're going to be using the
@@ -68,6 +69,14 @@ async function note(taskId: string, body: string) {
 export async function moveTask(taskId: string, stage: TaskStage, by: string) {
   const task = await prisma.pipeTask.update({ where: { id: taskId }, data: { stage }, select: { id: true } });
   await note(task.id, `${stage === "waiting" ? "Waiting" : "Back to to-do"} (${by}).`);
+}
+
+/** Tom's word on which pane a task belongs in; it overrules the guess from the title. */
+export async function setPane(taskId: string, pane: Pane) {
+  await prisma.$transaction([
+    prisma.pipeTaskTag.deleteMany({ where: { taskId, label: { in: PANES.map((p) => PANE_TAG[p]) } } }),
+    prisma.pipeTaskTag.create({ data: { taskId, label: PANE_TAG[pane] } }),
+  ]);
 }
 
 export async function finishTask(taskId: string, by: string) {
