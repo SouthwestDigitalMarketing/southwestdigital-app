@@ -1,25 +1,17 @@
 import Link from "next/link";
-import { AGENT_LABEL, type RunItem, type RunState } from "@/lib/run-sheet/build";
+import { AGENT_LABEL, type RunItem } from "@/lib/run-sheet/build";
 import { PRIORITY_STYLE } from "./priorityStyle";
 import { SortButtons } from "./SortButtons";
 import { priorityTarget } from "@/lib/run-sheet/priority";
 import { ClaudeStar } from "./ClaudeStar";
 
-/** Static glyphs for rows no agent is on. Monospace, so they line up. */
-const GLYPH: Record<RunState, { char: string; className: string; label: string }> = {
-  blocked: { char: "?", className: "text-amber-600", label: "Waiting for you" },
-  overdue: { char: "!", className: "text-red-600", label: "Overdue" },
-  due: { char: "○", className: "text-slate-500", label: "Due" },
-  waiting: { char: "◷", className: "text-amber-500", label: "Waiting" },
-  scheduled: { char: "·", className: "text-slate-400", label: "Later" },
-};
-
 /**
- * One line; its background is its priority group (agent rows stay white). `sorting`: Sort mode,
+ * One line; its background is its priority group (agent rows stay white) and a red date is overdue,
+ * so no status, SOP or moved icons (Tom, 2026-12-21). Only an agent on the row gets a mark: the
+ * working star, or "?" when it waits for an answer. `sorting`: Sort mode,
  * with the four priority buttons in place of the chip and due date.
  */
 export function RunRow({ item, today, sorting = false }: { item: RunItem; today: string; sorting?: boolean }) {
-  const glyph = GLYPH[item.state];
   const working = item.agent?.status === "working" ? item.agent : null;
   const target = priorityTarget(item);
   const background = item.kind ? PRIORITY_STYLE[item.priority].row : "bg-white";
@@ -40,44 +32,17 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
           >
             ?
           </span>
-        ) : (
-          <span
-            role="img"
-            aria-label={glyph.label}
-            title={glyph.label}
-            className={`inline-flex w-4 shrink-0 justify-center font-mono text-sm leading-none ${glyph.className}`}
-          >
-            {glyph.char}
-          </span>
-        )}
+        ) : null}
         <span className="min-w-0 flex-1 truncate">
           <span className="text-slate-900">{item.title}</span>
-          {item.priorityMoved ? (
-            <span
-              className="ml-1 text-xs font-semibold text-violet-600"
-              title={`The agent moved this ${item.priorityMoved} today: ${item.priorityReason}`}
-              aria-label={`Moved ${item.priorityMoved} by the agent today`}
-            >
-              {item.priorityMoved === "up" ? "↑" : "↓"}
-            </span>
-          ) : null}
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>
-        {!sorting && item.kind ? (
-          <span
-            role="img"
-            aria-label={item.sop ? `SOP: ${item.sop.title}` : "No SOP yet"}
-            title={item.sop ? item.sop.title : "No SOP yet"}
-            className={`shrink-0 text-[10px] leading-none ${item.sop ? "text-emerald-600" : "text-slate-300"}`}
-          >
-            {item.sop ? "●" : "○"}
-          </span>
-        ) : null}
         {sorting ? null : <OwnerChip item={item} />}
         {sorting ? null : (
           <span
             className={`w-11 shrink-0 text-right text-xs tabular-nums ${item.state === "overdue" ? "text-red-600" : "text-slate-500"}`}
           >
+            {item.state === "overdue" ? <span className="sr-only">Overdue </span> : null}
             {dueLabel(item, today)}
           </span>
         )}
