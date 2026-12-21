@@ -6,10 +6,10 @@ import { priorityTarget } from "@/lib/run-sheet/priority";
 import { ClaudeStar } from "./ClaudeStar";
 
 /**
- * One line; its background is its priority group (agent rows stay white) and a red date is overdue,
+ * One line; its background is its priority group (agent rows stay white),
  * so no status, SOP or moved icons (Tom, 2026-12-21). Only an agent on the row gets a mark: the
  * working star, or "?" when it waits for an answer. `sorting`: Sort mode,
- * with the four priority buttons in place of the chip and due date.
+ * the only place the due date shows (red = overdue), with the four priority buttons instead of the chip.
  */
 export function RunRow({ item, today, sorting = false }: { item: RunItem; today: string; sorting?: boolean }) {
   const working = item.agent?.status === "working" ? item.agent : null;
@@ -38,14 +38,14 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>
         {sorting ? null : <OwnerChip item={item} />}
-        {sorting ? null : (
+        {sorting ? (
           <span
             className={`w-11 shrink-0 text-right text-xs tabular-nums ${item.state === "overdue" ? "text-red-600" : "text-slate-500"}`}
           >
             {item.state === "overdue" ? <span className="sr-only">Overdue </span> : null}
             {dueLabel(item, today)}
           </span>
-        )}
+        ) : null}
       </Link>
       {sorting && target ? <SortButtons target={target} kind={item.kind} itemId={item.id} priority={item.priority} /> : null}
     </li>

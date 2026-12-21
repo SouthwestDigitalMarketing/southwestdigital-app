@@ -22,8 +22,8 @@ pushed (needs Tom's go).
   to Clients by hand that names no client shows only under All clients.
 - **Removed** (Tom, 2026-12-21): the counts line and the "agent moved N up and M down" line under the
   title. Also the row icons: state glyphs (! ○ ◷ ·), SOP dot and
-  ↑ ↓ marks (colour and red date say it; state, SOP and priority reason are on the item page). The
-  working star and a blocked agent's "?" stay. Title, month, colour key, Add task and Sort share one line on
+  ↑ ↓ marks (state, due date, SOP and priority reason are on the item page). Due dates
+  show on rows only in Sort mode (Tom, 2026-12-21); Later keeps its day lines. The working star and a blocked agent's "?" stay. Title, month, colour key, Add task and Sort share one line on
   desktop; the open Add task form drops to its own line.
 - **Overlap:** `ummon/run-sheet-chat` (unmerged, f682ae6b) also edits `page.tsx`, `RunRow.tsx`,
   `[id]/page.tsx` and `actions.ts`; whichever merges second needs a rebase.
