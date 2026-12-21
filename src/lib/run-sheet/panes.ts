@@ -1,4 +1,4 @@
-import type { RunItem, RunSheet } from "./build";
+import { byPriorityThenAge, type RunItem, type RunSheet } from "./build";
 
 /**
  * The Run Sheet's two panes (Tom, 2026-12-21): work for clients on one side, everything else on the
@@ -44,12 +44,22 @@ export function namesClient(text: string, clients: string[]): boolean {
   });
 }
 
-/** Settles the pane of the free-text rows that no tag has placed. */
-export function assignPanes(items: RunItem[], clients: string[]): RunItem[] {
-  return items.map((item) => ({
-    ...item,
-    pane: item.pane ?? (namesClient(`${item.title} ${item.source === "offer" ? (item.who ?? "") : ""}`, clients) ? "clients" : "other"),
-  }));
+/** One name per client: QuickBooks may bill "ARI Warehouse Solutions Cleanup" for ARI Warehouse Solutions. */
+export function knownClients(operations: string[], invoiced: string[]): string[] {
+  const known = [...new Set(operations)];
+  for (const name of invoiced) if (!namesClient(name, known)) known.push(name);
+  return known;
+}
+
+/** Names the clients of each row that does not list its own, and settles the pane of the unplaced ones. */
+export function assignPanes(items: RunItem[], known: string[]): RunItem[] {
+  return items.map((item) => {
+    if (item.clients.length > 0) return item;
+    const billed = item.source === "offer" || item.source === "invoice";
+    const text = billed ? `${item.title} ${item.who ?? ""}` : item.title;
+    const clients = known.filter((name) => namesClient(text, [name])).map((name) => ({ name, dueOn: item.dueOn }));
+    return { ...item, clients, pane: item.pane ?? (clients.length > 0 ? "clients" : "other") };
+  });
 }
 
 export type PaneSheet = Pick<RunSheet, "now" | "later"> & { pane: Pane; count: number; needYou: number };
@@ -68,9 +78,45 @@ export function paneSheet(sheet: Pick<RunSheet, "now" | "later">, pane: Pane): P
   return { pane, now, later, count: all.length, needYou: all.filter((item) => item.owner === "you").length };
 }
 
-/** Which panes are folded, kept in a cookie so the server draws them right the first time. */
+/** The clients with something in the pane, by name, with how many rows each has. */
+export function clientChoices(rows: PaneSheet): Array<{ name: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const item of [...rows.now, ...rows.later.flatMap((day) => day.items)]) {
+    for (const { name } of item.clients) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+}
+
+/** One client's rows. A grouped row ("6 clients") becomes this client's own, with its due day; the header names it. */
+export function onlyClient(rows: PaneSheet, client: string): PaneSheet {
+  const pick = (items: RunItem[]) =>
+    items.flatMap((item) => {
+      const own = item.clients.find((c) => c.name === client);
+      if (!own) return [];
+      return [item.source === "duty" ? { ...item, who: null, dueOn: own.dueOn, since: own.dueOn } : item];
+    });
+  const picked = pick(rows.now);
+  const now = [
+    ...picked.filter((item) => item.source === "agent"),
+    ...picked.filter((item) => item.source !== "agent").sort(byPriorityThenAge),
+  ];
+  const later = rows.later
+    .map((day) => ({
+      ...day,
+      items: pick(day.items),
+      // Another client's offer is not this client's day.
+      marks: day.marks.filter((mark) => !mark.endsWith(" offer expires") || namesClient(mark, [client])),
+    }))
+    .filter((day) => day.items.length > 0);
+  const all = [...now, ...later.flatMap((day) => day.items)];
+  return { pane: rows.pane, now, later, count: all.length, needYou: all.filter((item) => item.owner === "you").length };
+}
+
+/** Which pane is folded (never both), kept in a cookie so the server draws it right the first time. */
 export const FOLD_COOKIE = "run-sheet-folded";
 
-export function foldedPanes(cookie: string | undefined): Pane[] {
-  return (cookie ?? "").split(".").filter(isPane);
+export function foldedPane(cookie: string | undefined): Pane | null {
+  return isPane(cookie) ? cookie : null;
 }

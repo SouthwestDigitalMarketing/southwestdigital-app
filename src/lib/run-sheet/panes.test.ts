@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunItem } from "./build";
-import { assignPanes, foldedPanes, namesClient, paneFromTags, paneSheet } from "./panes";
+import { assignPanes, clientChoices, foldedPane, knownClients, namesClient, onlyClient, paneFromTags, paneSheet } from "./panes";
 
 const CLIENTS = ["ARNETT PERSONAL", "RODAN PROPERTIES, LLC", "Anytime Pilot Car LLC", "George Alexander LLC", "ARI WAREHOUSE SOLUTIONS"];
 
@@ -18,6 +18,7 @@ function item(over: Partial<RunItem>): RunItem {
     sourceHref: null,
     kind: "task:1",
     pane: null,
+    clients: [],
     sop: null,
     trusted: false,
     priority: "normal",
@@ -83,9 +84,46 @@ describe("paneSheet", () => {
   });
 });
 
-describe("foldedPanes", () => {
+describe("client filter", () => {
+  const rows = paneSheet(
+    {
+      now: [
+        item({ id: "feeds", source: "duty", pane: "clients", who: "2 clients", dueOn: "2026-12-07", since: "2026-12-07",
+          clients: [{ name: "Arnett", dueOn: "2026-12-07" }, { name: "Rodan", dueOn: "2026-12-14" }] }),
+        item({ id: "call", pane: "clients", who: "Bookkeeping Conroe", dueOn: "2026-12-10", since: "2026-12-10", clients: [{ name: "Rodan", dueOn: "2026-12-10" }] }),
+        item({ id: "moved-by-hand", pane: "clients" }),
+      ],
+      later: [
+        { date: "2026-12-23", marks: ["Reminder Day", "Arnett offer expires"], items: [item({ id: "rem", source: "duty", pane: "clients", clients: [{ name: "Rodan", dueOn: "2026-12-23" }] })] },
+        { date: "2026-12-28", marks: ["Late fees"], items: [] },
+      ],
+    },
+    "clients",
+  );
+  it("lists clients with a row", () => {
+    expect(clientChoices(rows)).toEqual([{ name: "Arnett", count: 1 }, { name: "Rodan", count: 3 }]);
+  });
+  it("shows only that client, with its own due day on grouped rows, oldest first", () => {
+    const rodan = onlyClient(rows, "Rodan");
+    expect(rodan.now.map((i) => [i.id, i.who, i.dueOn])).toEqual([
+      ["call", "Bookkeeping Conroe", "2026-12-10"],
+      ["feeds", null, "2026-12-14"],
+    ]);
+    expect(rodan.later.map((d) => [d.date, d.marks])).toEqual([["2026-12-23", ["Reminder Day"]]]);
+    expect(rodan.count).toBe(3);
+  });
+  it("one name per client across Operations and QuickBooks", () => {
+    const known = knownClients(["ARI WAREHOUSE SOLUTIONS"], ["ARI Warehouse Solutions Cleanup", "George Alexander LLC"]);
+    expect(known).toEqual(["ARI WAREHOUSE SOLUTIONS", "George Alexander LLC"]);
+    const [row] = assignPanes([item({ source: "invoice", pane: "clients", who: "ARI Warehouse Solutions Cleanup" })], known);
+    expect(row.clients.map((c) => c.name)).toEqual(["ARI WAREHOUSE SOLUTIONS"]);
+  });
+});
+
+describe("foldedPane", () => {
   it("ignores anything unknown in the cookie", () => {
-    expect(foldedPanes("clients.junk")).toEqual(["clients"]);
-    expect(foldedPanes(undefined)).toEqual([]);
+    expect(foldedPane("clients")).toBe("clients");
+    expect(foldedPane("clients.other")).toBeNull();
+    expect(foldedPane(undefined)).toBeNull();
   });
 });

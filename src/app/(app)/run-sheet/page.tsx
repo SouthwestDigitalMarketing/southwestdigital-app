@@ -1,7 +1,7 @@
 import { requireStaffBrand } from "@/lib/brands/staff";
 import { PRIORITIES, PRIORITY_LABEL } from "@/lib/run-sheet/build";
 import { loadRunSheet } from "@/lib/run-sheet/load";
-import { FOLD_COOKIE, foldedPanes, paneSheet, type Pane, type PaneSheet } from "@/lib/run-sheet/panes";
+import { clientChoices, FOLD_COOKIE, foldedPane, onlyClient, paneSheet, type PaneSheet } from "@/lib/run-sheet/panes";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function RunSheetPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sort?: string; preview?: string }>;
+  searchParams: Promise<{ sort?: string; preview?: string; client?: string }>;
 }) {
   const { brand, isPlatformOperator, session } = await requireStaffBrand();
   // Sort mode (Tom, 2026-12-13): U H N L on every row; only the firm owner can change priority.
@@ -40,11 +40,16 @@ export default async function RunSheetPage({
     year: "numeric",
   });
 
-  const folded = foldedPanes((await cookies()).get(FOLD_COOKIE)?.value);
-  const pane = (key: Pane) => {
-    const rows = paneSheet(sheet, key);
-    return { count: rows.count, needYou: rows.needYou, body: <PaneBody rows={rows} today={sheet.today} sorting={sorting} /> };
-  };
+  // ?client=<name> filters the Clients pane (Tom, 2026-12-21). In the address, so Back keeps it.
+  const client = typeof params.client === "string" && params.client ? params.client : null;
+  const allClients = paneSheet(sheet, "clients");
+  const choices = clientChoices(allClients);
+  const clientRows = client ? onlyClient(allClients, client) : allClients;
+  const pane = (rows: PaneSheet) => ({
+    count: rows.count,
+    needYou: rows.needYou,
+    body: <PaneBody rows={rows} today={sheet.today} sorting={sorting} />,
+  });
 
   return (
     <div className="px-4 py-4 sm:p-8">
@@ -56,7 +61,7 @@ export default async function RunSheetPage({
           <p className="text-sm text-slate-500">{month}</p>
           {isPlatformOperator ? (
             <Link
-              href={sorting ? "/run-sheet" : "/run-sheet?sort=1"}
+              href={sheetHref({ sort: !sorting, client })}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
                 sorting ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
               }`}
@@ -91,7 +96,13 @@ export default async function RunSheetPage({
       <div className="mt-4 flex justify-end px-1 text-xs text-slate-500">
         <PriorityKey />
       </div>
-      <Panes folded={folded} panes={{ clients: pane("clients"), other: pane("other") }} />
+      <Panes
+        folded={foldedPane((await cookies()).get(FOLD_COOKIE)?.value)}
+        client={client}
+        choices={choices}
+        total={allClients.count}
+        panes={{ clients: pane(clientRows), other: pane(paneSheet(sheet, "other")) }}
+      />
     </div>
   );
 }
@@ -134,6 +145,11 @@ function PaneBody({ rows, today, sorting }: { rows: PaneSheet; today: string; so
       )}
     </>
   );
+}
+
+function sheetHref({ sort, client }: { sort: boolean; client: string | null }) {
+  const query = new URLSearchParams({ ...(sort ? { sort: "1" } : {}), ...(client ? { client } : {}) }).toString();
+  return query ? `/run-sheet?${query}` : "/run-sheet";
 }
 
 function withShimmerPreview(sheet: Awaited<ReturnType<typeof loadRunSheet>>) {

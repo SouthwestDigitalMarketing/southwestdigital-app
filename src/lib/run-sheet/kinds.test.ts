@@ -25,6 +25,7 @@ function row(kind: string | null): RunItem {
     sourceHref: null,
     kind,
     pane: null,
+    clients: [],
     sop: null,
     trusted: false,
     priority: "normal",

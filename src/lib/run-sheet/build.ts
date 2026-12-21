@@ -64,6 +64,8 @@ export type RunItem = {
   kind: string | null;
   /** Clients or everything else; null until assignPanes reads the title (panes.ts). */
   pane: Pane | null;
+  /** The clients it is for, for the Clients filter; each with its own oldest due day on a grouped duty row. */
+  clients: Array<{ name: string; dueOn: string | null }>;
   /** The SOP that says how to do it, once linked. */
   sop: { path: string; title: string } | null;
   /** Tom trusts an agent to do this kind of item by its SOP (Tom, 2026-12-11). */
@@ -186,6 +188,7 @@ export function attachAgents(items: RunItem[], agents: LiveAgent[]): RunItem[] {
       sourceHref: null,
       kind: null,
       pane: null,
+      clients: [],
       sop: null,
       trusted: false,
       priority: "normal",

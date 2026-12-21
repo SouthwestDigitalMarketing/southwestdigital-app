@@ -15,6 +15,7 @@ function item(over: Partial<RunItem>): RunItem {
     sourceHref: null,
     kind: "task:1",
     pane: null,
+    clients: [],
     sop: null,
     trusted: false,
     priority: "normal",

@@ -12,13 +12,19 @@ pushed (needs Tom's go).
 - **Override:** "Move to ..." on a task's page sets the tag `pane-clients` / `pane-other`
   (`PipeTaskTag`, no migration). The old pipe sync (`src/lib/pipe/tasks.ts`) replaces a task's tags,
   so it would drop the override if something still pushes that task.
-- **Screen:** `Panes.tsx`, side by side from `lg`, stacked below. A folded pane is a slim strip and
-  the other takes the width; the choice is kept per browser in the cookie `run-sheet-folded`.
+- **Screen:** `Panes.tsx`, side by side from `lg`, stacked below. Two small stacked arrows on the
+  divider fold a pane (Tom, 2026-12-21); a folded pane is gone and the divider sits at the edge. An
+  arrow pushes the divider its way: back to the middle first, then to the edge, so never both folded.
+  Kept per browser in the cookie `run-sheet-folded`.
+- **Client filter:** the Clients header is a drop-down (native select), `?client=<name>`. Rows carry
+  `clients` (name + that client's due day), so a grouped "6 clients" row shows for each of them with
+  its own date. `knownClients` folds a QuickBooks billing name into its Operations client. A task moved
+  to Clients by hand that names no client shows only under All clients.
 - **Overlap:** `ummon/run-sheet-chat` (unmerged, f682ae6b) also edits `page.tsx`, `RunRow.tsx`,
   `[id]/page.tsx` and `actions.ts`; whichever merges second needs a rebase.
-- Checks: typecheck and changed-file lint clean; `npm test` 3166 passed / 5 skipped. Dev server
-  (:3032, dev DB) in headless Chrome: split at 1416 px, fold survives reload and the 8 s refresh, no
-  overflow at 412 px, Sort mode, a task moved to Clients and back.
+- Checks: typecheck and changed-file lint clean; `npm test` 3169 passed / 5 skipped. Dev server
+  (:3032, dev DB) in headless Chrome: every client picked in turn, filter kept through the 8 s refresh
+  and Sort, both arrows, fold kept on reload, no overflow at 412 px, a task moved to Clients and back.
 
 ## 2026-12-17 — Showrunner: each video built on its Hero's journey tab (Johnny)
 

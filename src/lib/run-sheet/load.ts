@@ -13,7 +13,7 @@ import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/
 import { ISUZU_KEY, KIND_PATH, nextDue as vehicleDue, onRunSheet, runSheetTitle, type VehicleKind } from "@/lib/vehicle/isuzu";
 import { loadLiveAgents } from "./agents";
 import { linkKinds } from "./kinds";
-import { assignPanes, paneFromTags } from "./panes";
+import { assignPanes, knownClients, paneFromTags } from "./panes";
 import { applyPriorities, type PriorityRow } from "./priority";
 import { loadKinds, loadSopIndex } from "./sops";
 import {
@@ -119,7 +119,7 @@ async function clientNames(brandIds: string[]): Promise<string[]> {
       select: { customerName: true },
     }),
   ]);
-  return [...new Set([...operations.map((c) => c.name), ...invoiced.map((c) => c.customerName)])];
+  return knownClients(operations.map((c) => c.name), invoiced.map((c) => c.customerName));
 }
 
 function dueState(dueOn: string | null, today: string): RunState {
@@ -150,6 +150,7 @@ async function taskRows(brandIds: string[], brandName: Map<string, string>, toda
       sourceHref: null,
       kind: `task:${t.pipeId}`,
       pane: paneFromTags(t.tags.map((tag) => tag.label)),
+      clients: [],
       sop: null,
       trusted: false,
       // Tom's pipe "big three" are his top tasks of the day.
@@ -188,7 +189,7 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
   const rows: RunItem[] = [];
   const page = (id: string) => `/run-sheet/${id}`;
   for (const brand of brands.filter((b) => enrolled.some((e) => e.brandId === b.id))) {
-    const { items } = await loadBoard(brand.id, now);
+    const { items, clients: boardClients } = await loadBoard(brand.id, now);
     // One row per duty and state, as on Operations: 8 clients' bank feeds read as one line.
     const groups = new Map<string, BoardItem[]>();
     for (const item of items) {
@@ -215,6 +216,12 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
         sourceHref: "/operations",
         kind: `duty:${first.duty.id}`,
         pane: first.duty.scope === "client" ? "clients" : "other",
+        clients: first.client
+          ? [...clients].map((name) => ({
+              name,
+              dueOn: group.filter((i) => i.client?.name === name).map((i) => i.period).sort()[0],
+            }))
+          : [],
         sop: null,
         trusted: false,
         priority: "normal",
@@ -244,6 +251,11 @@ async function dutyRows(brands: Scope[], now: Date, today: string, monthEnd: str
           sourceHref: "/operations",
           kind: `duty:${duty.id}`,
           pane: duty.scope === "client" ? "clients" : "other",
+          // Same clients buildBoard will expect it of when the day comes.
+          clients:
+            duty.scope === "client"
+              ? boardClients.filter((c) => c.stage === "active" && c.startsOn <= key).map((c) => ({ name: c.name, dueOn: key }))
+              : [],
           sop: null,
           trusted: false,
           priority: "normal",
@@ -289,6 +301,7 @@ async function offerRows(brandIds: string[], today: string, monthEnd: string) {
       sourceHref: `/offers/${q.id}`,
       kind: "offer:expiry",
       pane: null,
+      clients: [],
       sop: null,
       trusted: false,
       priority: "normal",
@@ -326,6 +339,7 @@ async function invoiceRows(brandIds: string[], today: string, monthEnd: string):
       sourceHref: null,
       kind: "invoice:unpaid",
       pane: "clients",
+      clients: [],
       sop: null,
       trusted: false,
       priority: "normal",
@@ -388,6 +402,7 @@ async function isuzuRows(brandIds: string[], actorUserId: string, now: Date, tod
         sourceHref: `/isuzu/${KIND_PATH[item.kind as VehicleKind]}/${item.slug}`,
         kind: `isuzu:${item.kind}-${item.slug}`,
         pane: "other",
+        clients: [],
         sop: null,
         trusted: false,
         priority: "normal",
