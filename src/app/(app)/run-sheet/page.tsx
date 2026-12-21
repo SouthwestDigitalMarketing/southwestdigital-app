@@ -31,9 +31,6 @@ export default async function RunSheetPage({
   const brands = isPlatformOperator
     ? await prisma.brand.findMany({ where: { deletedAt: null }, select: { slug: true, name: true }, orderBy: { name: "asc" } })
     : [];
-  const everything = [...sheet.now, ...sheet.later.flatMap((day) => day.items)];
-  const movedUp = everything.filter((item) => item.priorityMoved === "up").length;
-  const movedDown = everything.filter((item) => item.priorityMoved === "down").length;
   const month = new Date(`${sheet.monthStart}T12:00:00Z`).toLocaleDateString("en-US", {
     timeZone: "UTC",
     month: "long",
@@ -71,17 +68,6 @@ export default async function RunSheetPage({
           ) : null}
         </div>
       </div>
-      <p className="mt-1 text-xs text-slate-500">
-        {sheet.counts.working} agent{sheet.counts.working === 1 ? "" : "s"} working · {sheet.counts.you} need you ·{" "}
-        {sheet.counts.auto} auto · SOPs on {sheet.counts.withSop} of {sheet.counts.now + sheet.counts.later} ·{" "}
-        {sheet.counts.trusted} trusted
-        {sheet.agentsVisible ? null : " · live agents show only on ripley"}
-      </p>
-      {movedUp + movedDown > 0 ? (
-        <p className="mt-1 text-xs text-violet-700">
-          The agent moved {movedUp} up and {movedDown} down today (marked ↑ ↓; open an item to see why).
-        </p>
-      ) : null}
       {isPlatformOperator && !sorting ? (
         <div className="mt-3">
           <AddTask brands={brands} defaultBrand={brand.slug} />

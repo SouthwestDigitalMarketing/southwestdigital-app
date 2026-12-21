@@ -20,6 +20,8 @@ pushed (needs Tom's go).
   `clients` (name + that client's due day), so a grouped "6 clients" row shows for each of them with
   its own date. `knownClients` folds a QuickBooks billing name into its Operations client. A task moved
   to Clients by hand that names no client shows only under All clients.
+- **Removed** (Tom, 2026-12-21): the counts line and the "agent moved N up and M down" line under the
+  title. The ↑ ↓ marks on rows stay.
 - **Overlap:** `ummon/run-sheet-chat` (unmerged, f682ae6b) also edits `page.tsx`, `RunRow.tsx`,
   `[id]/page.tsx` and `actions.ts`; whichever merges second needs a rebase.
 - Checks: typecheck and changed-file lint clean; `npm test` 3169 passed / 5 skipped. Dev server
