@@ -21,7 +21,8 @@ pushed (needs Tom's go).
   its own date. `knownClients` folds a QuickBooks billing name into its Operations client. A task moved
   to Clients by hand that names no client shows only under All clients.
 - **Removed** (Tom, 2026-12-21): the counts line and the "agent moved N up and M down" line under the
-  title. The ↑ ↓ marks on rows stay.
+  title. The ↑ ↓ marks on rows stay. Title, month, colour key, Add task and Sort share one line on
+  desktop; the open Add task form drops to its own line.
 - **Overlap:** `ummon/run-sheet-chat` (unmerged, f682ae6b) also edits `page.tsx`, `RunRow.tsx`,
   `[id]/page.tsx` and `actions.ts`; whichever merges second needs a rebase.
 - Checks: typecheck and changed-file lint clean; `npm test` 3169 passed / 5 skipped. Dev server

@@ -49,39 +49,36 @@ export default async function RunSheetPage({
   });
 
   return (
-    <div className="px-4 py-4 sm:p-8">
+    <div className="px-4 py-4 sm:p-8 lg:pt-4">
       {/* No refresh while sorting: rows would jump under a finger between taps. */}
       {sorting ? null : <AutoRefresh seconds={8} />}
-      <div className="flex items-center justify-between gap-3">
+      {/* One line on desktop (Tom, 2026-12-21: no wasted space above the list); two on a phone.
+          The open Add task form takes its own line below. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="text-xl font-semibold text-slate-900">Run Sheet</h1>
-        <div className="flex items-center gap-3">
-          <p className="text-sm text-slate-500">{month}</p>
-          {isPlatformOperator ? (
-            <Link
-              href={sheetHref({ sort: !sorting, client })}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                sorting ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {sorting ? "Done sorting" : "Sort"}
-            </Link>
-          ) : null}
+        <p className="ml-auto text-sm text-slate-500 lg:ml-0">{month}</p>
+        {isPlatformOperator ? (
+          <Link
+            href={sheetHref({ sort: !sorting, client })}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium lg:order-3 ${
+              sorting ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            {sorting ? "Done sorting" : "Sort"}
+          </Link>
+        ) : null}
+        <div className="basis-full lg:hidden" />
+        {isPlatformOperator && !sorting ? <AddTask brands={brands} defaultBrand={brand.slug} /> : null}
+        <div className="ml-auto text-xs text-slate-500 lg:order-1">
+          <PriorityKey />
         </div>
       </div>
-      {isPlatformOperator && !sorting ? (
-        <div className="mt-3">
-          <AddTask brands={brands} defaultBrand={brand.slug} />
-        </div>
-      ) : null}
       {sorting ? (
         <p className="mt-3 rounded-lg bg-slate-900 px-3 py-2 text-sm text-white">
           Tap U, H, N or L on a row to move it to Urgent, High, Normal or Low. It applies to every item of that kind.
         </p>
       ) : null}
 
-      <div className="mt-4 flex justify-end px-1 text-xs text-slate-500">
-        <PriorityKey />
-      </div>
       <Panes
         folded={foldedPane((await cookies()).get(FOLD_COOKIE)?.value)}
         client={client}
