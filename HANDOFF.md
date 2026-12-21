@@ -3,8 +3,8 @@
 ## 2026-12-21 — Run Sheet: two panes, Clients | Everything else (Ummon)
 
 Tom (2026-12-21): split the Run Sheet down the middle, client work on one side and everything else on
-the other, each pane expandable/collapsible. Branch `ummon/run-sheet-panes` off main 32eb6ce3; not
-pushed (needs Tom's go).
+the other, each pane expandable/collapsible. Branch `ummon/run-sheet-panes`;
+Tom approved the merge 2026-12-21.
 - **Which pane** (`src/lib/run-sheet/panes.ts`): client-scope duties and unpaid invoices = Clients;
   firm-scope duties and the Isuzu = Everything else. Tasks, offers and agent rows go to Clients only
   when the text names a known client (`OperationsClient`, or any `CustomerArSnapshot` customer), by
