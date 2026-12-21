@@ -1,5 +1,40 @@
 # SWapp handoff
 
+## 2026-12-21 — Run Sheet: two panes, Clients | Everything else (Ummon)
+
+Tom (2026-12-21): split the Run Sheet down the middle, client work on one side and everything else on
+the other, each pane expandable/collapsible. Branch `ummon/run-sheet-panes`;
+Tom approved the merge 2026-12-21.
+- **Which pane** (`src/lib/run-sheet/panes.ts`): client-scope duties and unpaid invoices = Clients;
+  firm-scope duties and the Isuzu = Everything else. Tasks, offers and agent rows go to Clients only
+  when the text names a known client (`OperationsClient`, or any `CustomerArSnapshot` customer), by
+  two of the name's own words or its only one. So prospects' callbacks and offers are Everything else.
+- **Override:** "Move to ..." on a task's page sets the tag `pane-clients` / `pane-other`
+  (`PipeTaskTag`, no migration). The old pipe sync (`src/lib/pipe/tasks.ts`) replaces a task's tags,
+  so it would drop the override if something still pushes that task.
+- **Screen:** `Panes.tsx`, side by side from `lg`, stacked below. Two small stacked arrows on the
+  divider fold a pane (Tom, 2026-12-21); a folded pane is gone and the divider sits at the edge. An
+  arrow pushes the divider its way: back to the middle first, then to the edge, so never both folded.
+  Kept per browser in the cookie `run-sheet-folded`.
+- **Client filter:** the Clients header is a drop-down (native select), `?client=<name>`. Rows carry
+  `clients` (name + that client's due day), so a grouped "6 clients" row shows for each of them with
+  its own date. `knownClients` folds a QuickBooks billing name into its Operations client. A task moved
+  to Clients by hand that names no client shows only under All clients.
+- **Removed** (Tom, 2026-12-21): the counts line and the "agent moved N up and M down" line under the
+  title. Also the row icons: state glyphs (! ○ ◷ ·), SOP dot and
+  ↑ ↓ marks (state, due date, SOP and priority reason are on the item page). Due dates
+  show on rows only in Sort mode (Tom, 2026-12-21); Later keeps its day lines. Title, month, colour key, Add task and Sort share one line on
+  desktop; the open Add task form drops to its own line.
+- **Owner icons** (Tom, 2026-12-21): the Auto / Needs you / Trusted pills are round icons in front of the
+  title, in Sort mode too, with tooltips:
+  Claude burst (inline SVG), "!", check (`OwnerIcon` in `RunRow.tsx`). A working agent makes the burst
+  move, ringed orange (`.run-claude-working`), replacing the star before the title; a blocked agent is "!".
+- **Overlap:** `ummon/run-sheet-chat` (unmerged, f682ae6b) also edits `page.tsx`, `RunRow.tsx`,
+  `[id]/page.tsx` and `actions.ts`; whichever merges second needs a rebase.
+- Checks: typecheck and changed-file lint clean; `npm test` 3169 passed / 5 skipped. Dev server
+  (:3032, dev DB) in headless Chrome: every client picked in turn, filter kept through the 8 s refresh
+  and Sort, both arrows, fold kept on reload, no overflow at 412 px, a task moved to Clients and back.
+
 ## 2026-12-17 — Showrunner: each video built on its Hero's journey tab (Johnny)
 
 Merged: #446 (2026-12-06, migrations 20261206180000-230000) and #447 (2026-12-07, no migrations). Branch

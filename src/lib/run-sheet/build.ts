@@ -9,6 +9,8 @@
  * them into rows. Dates are firm-local (America/Chicago) "YYYY-MM-DD" keys.
  */
 
+import type { Pane } from "./panes";
+
 export type RunSource = "task" | "duty" | "offer" | "invoice" | "isuzu" | "agent";
 
 /** Priority groups, highest first (Tom, 2026-12-13). Within a group the oldest item comes first. */
@@ -60,6 +62,10 @@ export type RunItem = {
   sourceHref: string | null;
   /** Which kind of work this is ("duty:monthly-close"); trust and the SOP link hang off it. Null for agent rows. */
   kind: string | null;
+  /** Clients or everything else; null until assignPanes reads the title (panes.ts). */
+  pane: Pane | null;
+  /** The clients it is for, for the Clients filter; each with its own oldest due day on a grouped duty row. */
+  clients: Array<{ name: string; dueOn: string | null }>;
   /** The SOP that says how to do it, once linked. */
   sop: { path: string; title: string } | null;
   /** Tom trusts an agent to do this kind of item by its SOP (Tom, 2026-12-11). */
@@ -181,6 +187,8 @@ export function attachAgents(items: RunItem[], agents: LiveAgent[]): RunItem[] {
       href: `/run-sheet/agent-${encodeId(agent.paneId)}`,
       sourceHref: null,
       kind: null,
+      pane: null,
+      clients: [],
       sop: null,
       trusted: false,
       priority: "normal",

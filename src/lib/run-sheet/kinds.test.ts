@@ -24,6 +24,8 @@ function row(kind: string | null): RunItem {
     href: "/run-sheet/x",
     sourceHref: null,
     kind,
+    pane: null,
+    clients: [],
     sop: null,
     trusted: false,
     priority: "normal",

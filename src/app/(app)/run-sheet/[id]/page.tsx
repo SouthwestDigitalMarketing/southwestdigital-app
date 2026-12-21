@@ -6,6 +6,8 @@ import { AGENT_LABEL, PRIORITY_LABEL, type RunItem } from "@/lib/run-sheet/build
 import { shortSopTitle, sopPathFor, trustOf } from "@/lib/run-sheet/kinds";
 import { priorityTarget } from "@/lib/run-sheet/priority";
 import { loadKinds, loadSop, loadSopIndex } from "@/lib/run-sheet/sops";
+import { PANE_LABEL } from "@/lib/run-sheet/panes";
+import { PaneSwitch } from "../PaneSwitch";
 import { PriorityPicker } from "../PriorityPicker";
 import { ClaudeStar } from "../ClaudeStar";
 import { SopControls } from "../SopControls";
@@ -46,6 +48,14 @@ export default async function RunItemPage({ params }: { params: Promise<{ id: st
   const rows: Array<[string, React.ReactNode]> = [
     ["What", SOURCE_LABEL[item.source]],
     ["For", item.who ?? "—"],
+    [
+      "Pane",
+      item.source === "task" && isPlatformOperator ? (
+        <PaneSwitch key="pane" itemId={item.id} pane={item.pane ?? "other"} />
+      ) : (
+        PANE_LABEL[item.pane ?? "other"]
+      ),
+    ],
     [
       "Who does it",
       item.trusted

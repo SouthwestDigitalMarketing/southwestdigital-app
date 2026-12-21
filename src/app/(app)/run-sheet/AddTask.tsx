@@ -17,7 +17,7 @@ export function AddTask({ brands, defaultBrand }: { brands: Array<{ slug: string
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium lg:order-2 text-slate-700 hover:bg-slate-50"
       >
         Add task
       </button>
@@ -37,7 +37,7 @@ export function AddTask({ brands, defaultBrand }: { brands: Array<{ slug: string
     });
   };
   return (
-    <form onSubmit={submit} className="mt-3 flex w-full flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+    <form onSubmit={submit} className="order-last flex w-full flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
       <input
         autoFocus
         value={title}

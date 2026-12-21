@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { requireStaffBrandOrThrow } from "@/lib/brands/staff";
 import { sopPathFor } from "@/lib/run-sheet/kinds";
 import { isPriority } from "@/lib/run-sheet/build";
+import { isPane } from "@/lib/run-sheet/panes";
 import { prisma } from "@/lib/prisma";
 import { handBack, setTomPriority, validTarget } from "@/lib/run-sheet/priorityStore";
-import { addTask, addTaskNote, finishTask, moveTask } from "@/lib/run-sheet/tasks";
+import { addTask, addTaskNote, finishTask, moveTask, setPane } from "@/lib/run-sheet/tasks";
 import { loadKinds, loadSop, setKindSop, setKindTrust } from "@/lib/run-sheet/sops";
 
 /** Trust and SOP links are Tom's call: platform operators only. */
@@ -76,6 +77,16 @@ export async function addTaskAction(input: { title: string; brandSlug: string; d
   const task = await addTask({ title: input.title, brandId: brand.id, brandSlug: brand.slug, dueOn: input.dueOn || null, by });
   revalidatePath("/run-sheet");
   return { number: task.pipeId };
+}
+
+/** Moves a task ("task-<id>") between Clients and Everything else. */
+export async function setTaskPane(itemId: string, pane: string) {
+  await operator();
+  const match = itemId.match(/^task-([A-Za-z0-9]+)$/);
+  if (!match || !isPane(pane)) throw new Error("Not a task.");
+  await setPane(match[1], pane);
+  revalidatePath("/run-sheet");
+  revalidatePath(`/run-sheet/${itemId}`);
 }
 
 /** Done, Waiting, Back to to-do, or a note, on a task row ("task-<id>"). */
