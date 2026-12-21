@@ -8,7 +8,7 @@ import { priorityTarget } from "@/lib/run-sheet/priority";
 /**
  * One line; its background is its priority group (agent rows stay white),
  * so no status, SOP or moved icons (Tom, 2026-12-21). The owner icon says the rest. `sorting`: Sort mode,
- * the only place the due date shows (red = overdue), with the four priority buttons instead of the owner icon.
+ * the only place the due date shows (red = overdue), with the four priority buttons.
  */
 export function RunRow({ item, today, sorting = false }: { item: RunItem; today: string; sorting?: boolean }) {
   const target = priorityTarget(item);
@@ -19,11 +19,11 @@ export function RunRow({ item, today, sorting = false }: { item: RunItem; today:
         href={item.href}
         className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm hover:bg-black/[0.04] focus-visible:bg-black/[0.04] focus-visible:outline-none"
       >
+        <OwnerIcon item={item} />
         <span className="min-w-0 flex-1 truncate">
           <span className="text-slate-900">{item.title}</span>
           {item.who ? <span className="text-slate-400"> · {item.who}</span> : null}
         </span>
-        {sorting ? null : <OwnerIcon item={item} />}
         {sorting ? (
           <span
             className={`w-11 shrink-0 text-right text-xs tabular-nums ${item.state === "overdue" ? "text-red-600" : "text-slate-500"}`}
