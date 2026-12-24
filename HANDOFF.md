@@ -74,6 +74,15 @@ Merged: #446 (2026-12-06, migrations 20261206180000-230000) and #447 (2026-12-07
 - **Dev server:** `:3110` from this worktree, now a persistent user unit `swapp-live-3110.service` (enabled).
 - **Viewer line:** "If you're a property owner who uses QuickBooks, …" (no "Mr. Property Owner"; All Thing
   `concepts/show-format.md`). Filming notes (`episode.filmingNotes`) have no on-screen remove yet.
+- **Lessons (Johnny, 2026-12-06/07):**
+  - Free Gemini copies prompt examples word for word (titles, "$1,800", metaphor labels). Describe the shape; never
+    put example phrases in a prompt.
+  - A writer grades its own rewrite up (a reworded beat went 25 → 65). Score rewrites with a separate judge call and
+    hold the code to its yes/partly/no.
+  - Metaphors and client work must land on the viewer's books (bookkeeping, accounting, records, taxes, working with a
+    bookkeeper), never property upkeep or investing advice (Tom, 2026-12-06).
+  - `git commit -- <dir>` skips new files: `git add` them first (ImproveSheet.tsx was missing from #446 for hours).
+  - Tom's own words (brain dump, beat input, angle notes) are saved and shown in full; summaries never replace them.
 
 ## 2026-12-14 — Proposal: holiday discount bar, payment card lines, QuickBooks plan pick, phone notice (Sol)
 
