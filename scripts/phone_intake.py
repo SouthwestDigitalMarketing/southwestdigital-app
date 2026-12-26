@@ -31,6 +31,7 @@ INBOX = os.path.expanduser(os.environ.get("PHONE_INTAKE_DIR", "~/swapp-phone-int
 REPORTS_ROOT = os.path.expanduser(os.environ.get("PHONE_INTAKE_REPORTS_ROOT", "~/projects/clients"))
 # The clients the Reports page shows, with their proper names: {"<folder>": "BnB Getaway LLC"}.
 # Today that is the clients with a Double account (Tom, 2026-11-17: Double reports only).
+# The page lists them in this file's order: monthly fee, highest first (Tom, 2026-12-14).
 REPORT_NAMES = os.path.expanduser(os.environ.get("PHONE_INTAKE_REPORT_NAMES", "~/.config/swapp-phone-intake/report-names.json"))
 # Each client's month status, written hourly by scripts/report_status.py from Double.
 REPORT_STATUS = os.path.expanduser(os.environ.get("PHONE_INTAKE_REPORT_STATUS", "~/.local/share/swapp-phone-intake/report-status.json"))
@@ -456,10 +457,10 @@ PRIVACY_STYLE = (".pv{flex:0 0 auto;font:600 14px system-ui,sans-serif;border-ra
 
 
 def list_reports(root):
-    """Every client in REPORT_NAMES, by name, each with its published months newest first (maybe none)."""
+    """Every client in REPORT_NAMES, in the file's order, each with its published months newest first (maybe none)."""
     out = []
     named = read_json(REPORT_NAMES, {}) or {}
-    for folder in sorted(named, key=lambda f: client_name(f).lower()):
+    for folder in named:
         if not CLIENT_DIR.match(folder):
             continue
         base = os.path.join(root, folder, "reports")
