@@ -38,6 +38,15 @@ describe("music screens", () => {
     for (const tab of ["Type or paste", "Spreadsheet", "From your songs"]) expect(out).toContain(tab);
   });
 
+  it("list page: Move or copy on each song only when there is another list to send it to", () => {
+    const songs = [song("1"), song("2", { title: "Mustang Sally" })];
+    const alone = html(createElement(ListClient, { list: { id: "b", name: "Blues night", songs }, library: [] }));
+    expect(alone).not.toContain("Move or copy");
+    const out = html(createElement(ListClient, { list: { id: "b", name: "Blues night", songs }, library: [], otherLists: [{ id: "w", name: "Wedding" }] }));
+    expect(out.match(/>Move or copy<\/button>/g)).toHaveLength(2);
+    expect(out).not.toContain("Send “"); // the picker opens only when asked
+  });
+
   it("song page: info, versions, chord shapes, chart with lyrics, backing request", () => {
     const out = html(createElement(SongClient, { song: song("1", {
       chartDraft: true, lyrics: "Intro:\nhum along", writers: "Tom Petty, Mike Campbell", firstRecorded: "Tom Petty and the Heartbreakers, 1979", history: "From Damn the Torpedoes.",
