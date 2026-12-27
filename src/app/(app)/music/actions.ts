@@ -159,6 +159,27 @@ export async function removeSongFromListAction(listId: string, songId: string): 
   });
 }
 
+/**
+ * Copies one song to the end of another set list, or moves it there (Tom, 2026-12-27). A song
+ * already on the other list stays where it is there; a move still takes it off this one.
+ */
+export async function copySongToListAction(fromListId: string, songId: string, toListId: string, move = false): Promise<Result> {
+  return act(async (tx, brandId) => {
+    if (fromListId === toListId) throw new Error("Pick a different list.");
+    // Lock both lists in one fixed order, so a copy each way at once cannot deadlock.
+    for (const id of [fromListId, toListId].sort()) await lockList(tx, brandId, id);
+    const onList = await tx.musicListSong.findFirst({ where: { listId: fromListId, songId }, select: { id: true } });
+    if (!onList) throw new Error("That song is no longer on the list.");
+    const added = await appendToList(tx, brandId, toListId, [songId]);
+    if (move) {
+      await tx.musicListSong.deleteMany({ where: { listId: fromListId, songId } });
+      const rows = await tx.musicListSong.findMany({ where: { listId: fromListId }, orderBy: { position: "asc" }, select: { songId: true } });
+      await renumber(tx, fromListId, rows.map((r) => r.songId));
+    }
+    return { added };
+  });
+}
+
 // The song library
 
 export async function createSongAction(fields: unknown, listId?: string): Promise<Result> {

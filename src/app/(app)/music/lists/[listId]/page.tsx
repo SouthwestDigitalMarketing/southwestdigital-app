@@ -13,7 +13,8 @@ export default async function MusicListPage({ params }: { params: Promise<{ list
   const data = await withBrandDataTransaction(dataContext, async (tx) => ({
     list: await loadList(tx, dataContext.brandId, listId),
     library: await tx.musicSong.findMany({ where: { brandId: dataContext.brandId }, orderBy: { title: "asc" }, select: { id: true, title: true, artist: true } }),
+    lists: await tx.musicList.findMany({ where: { brandId: dataContext.brandId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, name: true } }),
   }));
   if (!data.list) notFound();
-  return <ListClient list={data.list} library={data.library} />;
+  return <ListClient list={data.list} library={data.library} otherLists={data.lists.filter((l) => l.id !== listId)} />;
 }

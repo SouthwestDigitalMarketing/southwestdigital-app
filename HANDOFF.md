@@ -1,5 +1,11 @@
 # SWapp handoff
 
+## 2026-12-27 — Music: move or copy a song to another set list (Ummon)
+
+- **Screen:** `/music/lists/[id]`, each song row has **Move or copy** (shown only when another list exists). It opens an inline picker: list select, **Copy**, **Move**, Cancel. A status line says what happened.
+- **Action:** `copySongToListAction(fromListId, songId, toListId, move)` in `src/app/(app)/music/actions.ts`. Appends to the end of the target list; a song already there is not doubled (`added: 0`); a move still takes it off the source and renumbers. Both lists are locked `FOR UPDATE` in sorted id order, so opposite moves cannot deadlock. No schema change.
+- **Checks:** new `actions.copySong.test.ts` (5, in-memory tx) and a screen test; vitest music 41 pass, `tsc` clean, eslint clean on `src/app/(app)/music`. Not seen signed in by an agent.
+
 ## 2026-12-21 — `/runsheet`: a client's workspace reads and updates the Run Sheet (Ummon)
 
 Tom (2026-12-21): client workspaces in Herdr and the Run Sheet should talk; `/runsheet` updates the list for

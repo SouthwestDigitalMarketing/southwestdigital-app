@@ -7,24 +7,27 @@ import { BACKING_CATALOG } from "@/lib/music/catalog";
 import { guessColumns, parseCsv, parseTypedSongs, songKey, songsFromRows, type SheetColumn } from "@/lib/music/songs";
 import type { SongView } from "@/lib/music/data";
 import {
-  addSongToListAction, addSongsToListAction, importCatalogAction, moveSongAction, removeListAction, removeSongFromListAction, renameListAction,
+  addSongToListAction, addSongsToListAction, copySongToListAction, importCatalogAction, moveSongAction, removeListAction, removeSongFromListAction, renameListAction,
 } from "../../actions";
 import { ErrorLine, input, primary, quiet, useRun } from "../../ui";
 
 type List = { id: string; name: string; songs: SongView[] };
 type LibrarySong = { id: string; title: string; artist: string };
+type OtherList = { id: string; name: string };
 type Run = ReturnType<typeof useRun>["run"];
 
 const arrow = "rounded border border-slate-300 px-2 text-sm text-slate-600 hover:border-slate-500 disabled:opacity-30";
 const tab = (on: boolean) => `rounded-full px-3 py-1 text-sm ${on ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-700 hover:border-slate-500"}`;
 
-export function ListClient({ list, library }: { list: List; library: LibrarySong[] }) {
+export function ListClient({ list, library, otherLists = [] }: { list: List; library: LibrarySong[]; otherLists?: OtherList[] }) {
   const router = useRouter();
   const { pending, error, run } = useRun();
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  const [sending, setSending] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
 
   const drop = (event: DragEvent, to: number) => {
     event.preventDefault();
@@ -61,6 +64,7 @@ export function ListClient({ list, library }: { list: List; library: LibrarySong
         {list.songs.length === 1 ? "1 song" : `${list.songs.length} songs`}, in play order. Drag a song, or use the arrows, to change the order.
       </p>
       <ErrorLine error={error} />
+      {sent ? <p className="mt-2 text-sm text-emerald-800" role="status">{sent}</p> : null}
 
       {list.songs.length ? (
         <ol className="mt-4 max-w-4xl divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white" onDragLeave={() => setOver(null)}>
@@ -87,7 +91,24 @@ export function ListClient({ list, library }: { list: List; library: LibrarySong
                 <button type="button" disabled={pending || index === 0} onClick={() => run(() => moveSongAction(list.id, song.id, index - 1))} aria-label={`Move ${song.title} up`} className={arrow}>↑</button>
                 <button type="button" disabled={pending || index === list.songs.length - 1} onClick={() => run(() => moveSongAction(list.id, song.id, index + 1))} aria-label={`Move ${song.title} down`} className={arrow}>↓</button>
               </span>
+              {otherLists.length ? (
+                <button type="button" disabled={pending} onClick={() => { setSending(sending === song.id ? null : song.id); setSent(null); }} aria-expanded={sending === song.id} className="text-sm text-slate-500 hover:text-slate-900">Move or copy</button>
+              ) : null}
               <button type="button" disabled={pending} onClick={() => run(() => removeSongFromListAction(list.id, song.id))} className="text-sm text-slate-500 hover:text-red-700">Remove</button>
+              {sending === song.id ? (
+                <SendToList
+                  song={song}
+                  otherLists={otherLists}
+                  pending={pending}
+                  cancel={() => setSending(null)}
+                  send={(to, move) => run(() => copySongToListAction(list.id, song.id, to.id, move), (r) => {
+                    setSending(null);
+                    setSent(r.added
+                      ? `${move ? "Moved" : "Copied"} “${song.title}” to the end of ${to.name}.`
+                      : `“${song.title}” was already on ${to.name}${move ? ", so it was only taken off this list" : ""}.`);
+                  })}
+                />
+              ) : null}
             </li>
           ))}
         </ol>
@@ -106,6 +127,25 @@ export function ListClient({ list, library }: { list: List; library: LibrarySong
           <button type="button" onClick={() => setRemoving(true)} className="text-sm text-slate-500 hover:text-red-700">Delete this list</button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Pick another set list, then copy the song there or move it (Tom, 2026-12-27). */
+function SendToList({ song, otherLists, pending, send, cancel }: {
+  song: SongView; otherLists: OtherList[]; pending: boolean; send: (to: OtherList, move: boolean) => void; cancel: () => void;
+}) {
+  const [toId, setToId] = useState(otherLists[0]?.id ?? "");
+  const to = otherLists.find((l) => l.id === toId);
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2 pb-1 pl-10 text-sm">
+      <label className="text-slate-700" htmlFor={`send-${song.id}`}>Send “{song.title}” to</label>
+      <select id={`send-${song.id}`} value={toId} onChange={(e) => setToId(e.target.value)} className={input} autoFocus>
+        {otherLists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </select>
+      <button type="button" disabled={pending || !to} onClick={() => to && send(to, false)} className={quiet}>Copy</button>
+      <button type="button" disabled={pending || !to} onClick={() => to && send(to, true)} className={quiet}>Move</button>
+      <button type="button" onClick={cancel} className="text-slate-500">Cancel</button>
     </div>
   );
 }
