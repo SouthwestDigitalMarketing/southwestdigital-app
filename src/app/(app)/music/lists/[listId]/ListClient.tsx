@@ -8,6 +8,7 @@ import { guessColumns, parseCsv, parseTypedSongs, songKey, songsFromRows, type S
 import type { SongView } from "@/lib/music/data";
 import {
   addSongToListAction, addSongsToListAction, copySongToListAction, importCatalogAction, moveSongAction, removeListAction, removeSongFromListAction, renameListAction,
+  replaceSongInListAction,
 } from "../../actions";
 import { ErrorLine, input, primary, quiet, useRun } from "../../ui";
 
@@ -28,6 +29,7 @@ export function ListClient({ list, library, otherLists = [] }: { list: List; lib
   const [over, setOver] = useState<number | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState<string | null>(null);
 
   const drop = (event: DragEvent, to: number) => {
     event.preventDefault();
@@ -54,7 +56,7 @@ export function ListClient({ list, library, otherLists = [] }: { list: List; lib
       ) : (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">{list.name}</h1>
-          <button type="button" onClick={() => setRenaming(true)} className="text-sm text-slate-500 hover:text-slate-900">Rename</button>
+          <button type="button" onClick={() => setRenaming(true)} className={quiet}>Rename list</button>
           {list.songs.length ? (
             <Link href={`/music/stage?list=${list.id}`} className="ml-auto rounded-full bg-emerald-700 px-6 py-2 text-base font-semibold text-white hover:bg-emerald-800">Go ▶</Link>
           ) : null}
@@ -91,10 +93,23 @@ export function ListClient({ list, library, otherLists = [] }: { list: List; lib
                 <button type="button" disabled={pending || index === 0} onClick={() => run(() => moveSongAction(list.id, song.id, index - 1))} aria-label={`Move ${song.title} up`} className={arrow}>↑</button>
                 <button type="button" disabled={pending || index === list.songs.length - 1} onClick={() => run(() => moveSongAction(list.id, song.id, index + 1))} aria-label={`Move ${song.title} down`} className={arrow}>↓</button>
               </span>
+              <button type="button" disabled={pending} onClick={() => { setReplacing(replacing === song.id ? null : song.id); setSending(null); setSent(null); }} aria-expanded={replacing === song.id} className="text-sm text-slate-500 hover:text-slate-900">Replace</button>
               {otherLists.length ? (
-                <button type="button" disabled={pending} onClick={() => { setSending(sending === song.id ? null : song.id); setSent(null); }} aria-expanded={sending === song.id} className="text-sm text-slate-500 hover:text-slate-900">Move or copy</button>
+                <button type="button" disabled={pending} onClick={() => { setSending(sending === song.id ? null : song.id); setReplacing(null); setSent(null); }} aria-expanded={sending === song.id} className="text-sm text-slate-500 hover:text-slate-900">Move or copy</button>
               ) : null}
               <button type="button" disabled={pending} onClick={() => run(() => removeSongFromListAction(list.id, song.id))} className="text-sm text-slate-500 hover:text-red-700">Remove</button>
+              {replacing === song.id ? (
+                <ReplaceSong
+                  song={song}
+                  library={library}
+                  pending={pending}
+                  cancel={() => setReplacing(null)}
+                  replace={(pick, label) => run(() => replaceSongInListAction(list.id, song.id, pick), (r) => {
+                    setReplacing(null);
+                    setSent(`Replaced “${song.title}” with ${label} at number ${index + 1}${r.moved ? " (it was already on the list, so it moved here)" : ""}.`);
+                  })}
+                />
+              ) : null}
               {sending === song.id ? (
                 <SendToList
                   song={song}
@@ -147,6 +162,43 @@ function SendToList({ song, otherLists, pending, send, cancel }: {
       <button type="button" disabled={pending || !to} onClick={() => to && send(to, true)} className={quiet}>Move</button>
       <button type="button" onClick={cancel} className="text-slate-500">Cancel</button>
     </div>
+  );
+}
+
+const songLabel = (s: { title: string; artist: string }) => (s.artist ? `${s.title} - ${s.artist}` : s.title);
+
+/** Swap a song for another in the same spot: pick one from the library or type a new one (Tom, 2026-12-28). */
+function ReplaceSong({ song, library, pending, replace, cancel }: {
+  song: SongView; library: LibrarySong[]; pending: boolean;
+  replace: (pick: { songId: string } | { title: string; artist: string }, label: string) => void; cancel: () => void;
+}) {
+  const [text, setText] = useState("");
+  const choices = library.filter((s) => s.id !== song.id);
+  const known = choices.find((s) => songLabel(s).toLowerCase() === text.trim().toLowerCase());
+  const typed = known ? null : parseTypedSongs(text)[0] ?? null;
+  const go = () => {
+    if (known) replace({ songId: known.id }, `“${known.title}”`);
+    else if (typed) replace(typed, `“${typed.title}”`);
+  };
+  return (
+    <form className="flex w-full flex-wrap items-center gap-2 pb-1 pl-10 text-sm" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <label className="text-slate-700" htmlFor={`replace-${song.id}`}>Replace “{song.title}” with</label>
+      <input
+        id={`replace-${song.id}`}
+        list={`replace-songs-${song.id}`}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Pick a song or type one: Title - Artist"
+        className={`${input} w-80`}
+        autoFocus
+      />
+      <datalist id={`replace-songs-${song.id}`}>
+        {choices.map((s) => <option key={s.id} value={songLabel(s)} />)}
+      </datalist>
+      <button type="submit" disabled={pending || (!known && !typed)} className={quiet}>Replace</button>
+      <button type="button" onClick={cancel} className="text-slate-500">Cancel</button>
+      {typed ? <span className="w-full text-xs text-slate-500">Not in your songs yet: it will be added to your library.</span> : null}
+    </form>
   );
 }
 

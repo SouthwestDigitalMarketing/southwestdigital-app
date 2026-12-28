@@ -12,7 +12,7 @@ import { listNameSchema, songFieldsSchema, songKey, suggestList, type Heard, typ
 import { withBrandDataTransaction } from "@/lib/tenancy/context";
 
 type Tx = Prisma.TransactionClient;
-type Result = { error?: string; id?: string; added?: number };
+type Result = { error?: string; id?: string; added?: number; moved?: boolean };
 
 const MAX_LISTS = 50;
 const MAX_LIST_SONGS = 300;
@@ -156,6 +156,37 @@ export async function removeSongFromListAction(listId: string, songId: string): 
     await tx.musicListSong.deleteMany({ where: { listId, songId } });
     const rows = await tx.musicListSong.findMany({ where: { listId }, orderBy: { position: "asc" }, select: { songId: true } });
     await renumber(tx, listId, rows.map((r) => r.songId));
+  });
+}
+
+/**
+ * Swaps one song on a list for another in the same spot (Tom, 2026-12-28): a library song by id, or a
+ * typed title and artist matched to the library or created. A replacement already on the list moves
+ * into the spot instead of doubling. The old song stays in the library.
+ */
+export async function replaceSongInListAction(listId: string, songId: string, replacement: unknown): Promise<Result> {
+  return act(async (tx, brandId) => {
+    const pick = z.union([z.object({ songId: z.string().min(1) }), z.object({ title: z.string(), artist: z.string().default("") })]).parse(replacement);
+    await lockList(tx, brandId, listId);
+    const rows = await tx.musicListSong.findMany({ where: { listId }, orderBy: { position: "asc" }, select: { songId: true } });
+    const at = rows.findIndex((r) => r.songId === songId);
+    if (at < 0) throw new Error("That song is no longer on the list.");
+    let newId: string;
+    if ("songId" in pick) {
+      const song = await tx.musicSong.findFirst({ where: { id: pick.songId, brandId }, select: { id: true } });
+      if (!song) throw new Error("That song is gone. Reload the page.");
+      newId = song.id;
+    } else {
+      [newId] = await upsertSongs(tx, brandId, [pick]);
+    }
+    if (newId === songId) throw new Error("Pick a different song.");
+    const moved = rows.some((r) => r.songId === newId);
+    const ids = rows.map((r) => r.songId);
+    ids[at] = newId;
+    await tx.musicListSong.deleteMany({ where: { listId, songId } });
+    if (!moved) await tx.musicListSong.createMany({ data: [{ brandId, listId, songId: newId, position: at }] });
+    await renumber(tx, listId, ids.filter((id, i) => id !== newId || i === at));
+    return { id: newId, moved };
   });
 }
 
