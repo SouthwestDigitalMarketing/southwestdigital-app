@@ -12,7 +12,7 @@ export const input = "rounded-md border border-slate-300 px-2 py-1.5 text-sm";
 export const quiet = "rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:border-slate-500 disabled:opacity-60";
 export const primary = "rounded-md bg-slate-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50";
 
-type Result = { error?: string; id?: string; added?: number };
+type Result = { error?: string; id?: string; added?: number; moved?: boolean };
 
 /** Runs one server action at a time and keeps its error for the page. */
 export function useRun() {

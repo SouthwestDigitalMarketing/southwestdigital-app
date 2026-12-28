@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { SUGGESTED_LIST_NAMES } from "@/lib/music/songs";
-import { createListAction, moveListAction } from "../actions";
-import { ErrorLine, input, primary, useRun } from "../ui";
+import { createListAction, moveListAction, renameListAction } from "../actions";
+import { ErrorLine, input, primary, quiet, useRun } from "../ui";
 
 type Row = { id: string; name: string; titles: string[] };
 const arrow = "rounded border border-slate-300 px-2 text-sm text-slate-600 hover:border-slate-500 disabled:opacity-30";
@@ -14,6 +14,7 @@ export function ListsClient({ lists }: { lists: Row[] }) {
   const router = useRouter();
   const { pending, error, run } = useRun();
   const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState<string | null>(null);
   const create = (value: string) => run(() => createListAction(value), (r) => { setName(""); if (r.id) router.push(`/music/lists/${r.id}`); });
   const onSubmit = (event: FormEvent) => { event.preventDefault(); create(name); };
   const suggestions = SUGGESTED_LIST_NAMES.filter((s) => !lists.some((l) => l.name.toLowerCase() === s.toLowerCase()));
@@ -25,6 +26,16 @@ export function ListsClient({ lists }: { lists: Row[] }) {
           {lists.map((list, i) => (
             <li key={list.id} className="flex items-center gap-3 px-4 py-3">
               <span className="w-6 text-right text-sm tabular-nums text-slate-400">{i + 1}.</span>
+              {renaming === list.id ? (
+                <form className="flex min-w-0 flex-1 flex-wrap gap-2" onSubmit={(event) => {
+                  event.preventDefault();
+                  run(() => renameListAction(list.id, new FormData(event.currentTarget).get("name")), () => setRenaming(null));
+                }}>
+                  <input name="name" defaultValue={list.name} required maxLength={80} aria-label={`New name for ${list.name}`} className={`${input} w-64`} autoFocus />
+                  <button type="submit" disabled={pending} className={quiet}>Save</button>
+                  <button type="button" onClick={() => setRenaming(null)} className="text-sm text-slate-500">Cancel</button>
+                </form>
+              ) : (
               <Link href={`/music/lists/${list.id}`} className="min-w-0 flex-1">
                 <span className="block font-semibold text-slate-900 hover:underline">{list.name}</span>
                 <span className="block truncate text-sm text-slate-600">
@@ -32,6 +43,8 @@ export function ListsClient({ lists }: { lists: Row[] }) {
                   {list.titles.length ? ` · ${list.titles.slice(0, 4).join(", ")}${list.titles.length > 4 ? "…" : ""}` : ""}
                 </span>
               </Link>
+              )}
+              {renaming === list.id ? null : <button type="button" disabled={pending} onClick={() => setRenaming(list.id)} className="text-sm text-slate-500 hover:text-slate-900">Rename</button>}
               {list.titles.length ? <Link href={`/music/stage?list=${list.id}`} className="rounded-full bg-emerald-700 px-3 py-1 text-sm font-semibold text-white">Go</Link> : null}
               <span className="flex gap-1">
                 <button type="button" disabled={pending || i === 0} onClick={() => run(() => moveListAction(list.id, i - 1))} aria-label={`Move ${list.name} up`} className={arrow}>↑</button>
