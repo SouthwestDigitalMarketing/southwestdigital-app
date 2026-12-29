@@ -9,6 +9,8 @@ import { draftChart } from "@/lib/music/draft";
 import { recognize } from "@/lib/music/recognize";
 import { researchSong } from "@/lib/music/songInfo";
 import { listNameSchema, songFieldsSchema, songKey, suggestList, type Heard, type NewSong } from "@/lib/music/songs";
+import { tagSongs } from "@/lib/music/tagger";
+import { TAG_BATCH, tagFieldsSchema } from "@/lib/music/tags";
 import { withBrandDataTransaction } from "@/lib/tenancy/context";
 
 type Tx = Prisma.TransactionClient;
@@ -258,6 +260,49 @@ export async function checkChartAction(songId: string): Promise<Result> {
   return act(async (tx, brandId) => {
     await tx.musicSong.updateMany({ where: { id: songId, brandId }, data: { chartDraft: false } });
   });
+}
+
+// Tags
+
+/** Tom's own tags: saving them counts as checking them. */
+export async function saveTagsAction(songId: string, fields: unknown): Promise<Result> {
+  return act(async (tx, brandId) => {
+    const data = tagFieldsSchema.parse(fields);
+    const { count } = await tx.musicSong.updateMany({ where: { id: songId, brandId }, data: { ...data, tagsDraft: false } });
+    if (!count) throw new Error("That song is gone. Reload the page.");
+  });
+}
+
+export async function checkTagsAction(songId: string): Promise<Result> {
+  return act(async (tx, brandId) => {
+    await tx.musicSong.updateMany({ where: { id: songId, brandId }, data: { tagsDraft: false } });
+  });
+}
+
+/**
+ * Fill tags: Claude tags up to TAG_BATCH songs in one call, marked unchecked. Songs whose tags Tom
+ * already checked or wrote are left alone. `added` is how many songs got tags.
+ */
+export async function fillTagsAction(songIds: string[]): Promise<Result> {
+  const { dataContext } = await requireStaffBrandOrThrow();
+  try {
+    const ids = z.array(z.string().min(1)).min(1).max(TAG_BATCH).parse(songIds);
+    const songs = await withBrandDataTransaction(dataContext, (tx) => tx.musicSong.findMany({
+      where: { id: { in: ids }, brandId: dataContext.brandId },
+      select: { id: true, title: true, artist: true, year: true, genre: true, energy: true, tagsDraft: true },
+    }));
+    const open = songs.filter((s) => s.tagsDraft || !(s.year || s.genre || s.energy));
+    if (!open.length) return { added: 0 };
+    const tags = await tagSongs(open);
+    await withBrandDataTransaction(dataContext, async (tx) => {
+      for (const { id, ...data } of tags) {
+        // Tom may have saved his own tags while Claude was working: keep his.
+        await tx.musicSong.updateMany({ where: { id, brandId: dataContext.brandId, OR: [{ tagsDraft: true }, { year: null, genre: "", energy: "" }] }, data: { ...data, tagsDraft: true } });
+      }
+    });
+    revalidatePath("/music", "layout");
+    return { added: tags.length };
+  } catch (error) { return { error: reason(error) }; }
 }
 
 /** Song info: writers, first recording, history and versions, researched on the web. */

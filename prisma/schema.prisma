@@ -2497,6 +2497,18 @@ model MusicSong {
   /// [{ title, url }] the info came from.
   infoSources        Json            @default("[]")
   infoAt             DateTime?
+  /// Tags (Tom, 2026-12-29): year and album of the version he plays, one main genre.
+  year               Int?
+  album              String          @default("")
+  genre              String          @default("")
+  /// "" | "quiet" | "easy" | "upbeat" | "hard" | "heavy" (src/lib/music/tags.ts).
+  energy             String          @default("")
+  /// "" | "clean" | "mild" | "explicit".
+  lyricRating        String          @default("")
+  /// Venues it fits: "quiet" | "family" | "bar" | "dive". Suggested from energy and lyrics, changeable.
+  venues             String[]        @default([])
+  /// True while the tags are an AI draft Tom has not checked.
+  tagsDraft          Boolean         @default(false)
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
   brand              Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)

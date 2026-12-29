@@ -6,6 +6,7 @@ import { useRef, useState, useTransition } from "react";
 import { barLabel, chordsIn, lineLyrics, parseChart, parseLyrics, timeline, tonicOf } from "@/lib/music/chart";
 import { chordShape } from "@/lib/music/shapes";
 import { youtubeId } from "@/lib/music/songs";
+import { tagChips, venueLabel } from "@/lib/music/tags";
 import { addSongToListAction, createListAction, createSongAction, whatsPlayingAction, type HeardResult } from "./actions";
 
 export const input = "rounded-md border border-slate-300 px-2 py-1.5 text-sm";
@@ -211,5 +212,17 @@ export function WhatsPlaying({ lists }: { lists: Array<{ id: string; name: strin
       {message ? <p className="mt-2 text-sm text-slate-700" role="status">{message}</p> : null}
       <ErrorLine error={error} />
     </section>
+  );
+}
+
+/** Tag chips: year, artist, album, genre, energy, lyrics, then the venues it fits in green. */
+export function TagLine({ song, compact = false }: { song: { year: number | null; artist: string; album: string; genre: string; energy: string; lyricRating: string; venues: string[] }; compact?: boolean }) {
+  const chips = tagChips(compact ? { ...song, artist: "" } : song);
+  if (!song.year && !song.genre && !song.energy && !song.venues.length) return compact ? null : <p className="mt-1 text-sm text-slate-500">Year, album, genre, how loud it is, how clean the words are, and where it fits.</p>;
+  return (
+    <div className={`${compact ? "" : "mt-2 "}flex flex-wrap gap-1.5 text-xs`}>
+      {chips.map((t) => <span key={t} className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">{t}</span>)}
+      {song.venues.map((v) => <span key={v} className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">{venueLabel(v)}</span>)}
+    </div>
   );
 }
