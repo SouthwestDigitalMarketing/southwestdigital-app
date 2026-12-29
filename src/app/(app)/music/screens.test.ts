@@ -19,6 +19,7 @@ const base = {
   chart: refugee.chart, countIn: 1, firstBarAt: null as number | null, backingUrl: refugee.backingUrl, originalUrl: "", notes: "",
   lyrics: "", chartDraft: false, backingStatus: "", backingNote: "", writers: "", firstRecorded: "", history: "",
   versions: [] as Prisma.JsonValue, infoSources: [] as Prisma.JsonValue, infoAt: null as Date | null,
+  year: null as number | null, album: "", genre: "", energy: "", lyricRating: "", venues: [] as string[], tagsDraft: false,
 };
 const html = (el: unknown) => renderToStaticMarkup(el as never);
 
@@ -63,6 +64,24 @@ describe("music screens", () => {
     expect(out).toContain(">6m<");
     expect(out).toContain("youtube-nocookie.com/embed/KgFsm2F_300");
     expect(out).toContain('href="/music/stage?song=1&amp;list=b"');
+    expect(out).toContain(">Fill tags</button>");
+  });
+
+  it("song page tags: chips in order, venues in green, and the AI-guess note until checked", () => {
+    const tagged = { year: 1979, album: "Damn the Torpedoes", genre: "Classic rock", energy: "upbeat", lyricRating: "clean", venues: ["family", "bar", "dive"] };
+    const out = html(createElement(SongClient, { song: song("1", { ...tagged, tagsDraft: true }), lists: [], backTo: null }));
+    expect(out).toMatch(/>1979<[^]*>Tom Petty and the Heartbreakers<[^]*>Damn the Torpedoes<[^]*>Classic rock<[^]*>Upbeat<[^]*>Clean<[^]*>Family friendly<[^]*>Bar<[^]*>Dive bar</);
+    expect(out).toContain("These tags are an AI guess");
+    expect(out).toContain(">Fill again</button>");
+    const checked = html(createElement(SongClient, { song: song("1", tagged), lists: [], backTo: null }));
+    expect(checked).not.toContain("AI guess");
+    expect(checked).not.toContain(">Fill tags</button>");
+  });
+
+  it("list page: tag chips on each song and a venue check", () => {
+    const out = html(createElement(ListClient, { list: { id: "b", name: "Blues night", songs: [song("1", { year: 1979, genre: "Classic rock", venues: ["family"] })] }, library: [] }));
+    expect(out).toMatch(/Refugee[^]*>1979<[^]*>Classic rock<[^]*>Family friendly</);
+    expect(out).toContain("Check for a venue:");
   });
 
   it("stage: title, count-in, the first lines in numbers, and Go", () => {

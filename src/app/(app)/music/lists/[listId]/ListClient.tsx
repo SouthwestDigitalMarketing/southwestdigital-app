@@ -6,11 +6,12 @@ import { useState, type DragEvent } from "react";
 import { BACKING_CATALOG } from "@/lib/music/catalog";
 import { guessColumns, parseCsv, parseTypedSongs, songKey, songsFromRows, type SheetColumn } from "@/lib/music/songs";
 import type { SongView } from "@/lib/music/data";
+import { venueLabel, VENUES } from "@/lib/music/tags";
 import {
   addSongToListAction, addSongsToListAction, copySongToListAction, importCatalogAction, moveSongAction, removeListAction, removeSongFromListAction, renameListAction,
   replaceSongInListAction,
 } from "../../actions";
-import { ErrorLine, input, primary, quiet, useRun } from "../../ui";
+import { ErrorLine, input, primary, quiet, TagLine, useRun } from "../../ui";
 
 type List = { id: string; name: string; songs: SongView[] };
 type LibrarySong = { id: string; title: string; artist: string };
@@ -30,6 +31,8 @@ export function ListClient({ list, library, otherLists = [] }: { list: List; lib
   const [sending, setSending] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
+  const [venue, setVenue] = useState("");
+  const misfits = venue ? list.songs.filter((s) => !s.venues.includes(venue)) : [];
 
   const drop = (event: DragEvent, to: number) => {
     event.preventDefault();
@@ -65,6 +68,20 @@ export function ListClient({ list, library, otherLists = [] }: { list: List; lib
       <p className="mt-1 text-sm text-slate-600">
         {list.songs.length === 1 ? "1 song" : `${list.songs.length} songs`}, in play order. Drag a song, or use the arrows, to change the order.
       </p>
+      {list.songs.length ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor="venue-check" className="text-slate-700">Check for a venue:</label>
+          <select id="venue-check" value={venue} onChange={(e) => setVenue(e.target.value)} className={input}>
+            <option value="">—</option>
+            {VENUES.map((v) => <option key={v.value} value={v.value}>{v.label} ({v.hint})</option>)}
+          </select>
+          {venue ? (
+            <span className={misfits.length ? "text-red-700" : "text-emerald-800"}>
+              {misfits.length ? `${misfits.length} ${misfits.length === 1 ? "song is" : "songs are"} not tagged for ${venueLabel(venue)}.` : `Every song fits ${venueLabel(venue)}.`}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <ErrorLine error={error} />
       {sent ? <p className="mt-2 text-sm text-emerald-800" role="status">{sent}</p> : null}
 
@@ -88,6 +105,10 @@ export function ListClient({ list, library, otherLists = [] }: { list: List; lib
                 <span className="ml-2 text-xs text-slate-500">
                   {[song.key, song.tempo ? `${song.tempo} BPM` : "", song.chart ? "chart" : "", song.backingUrl ? "backing track" : ""].filter(Boolean).join(" · ")}
                 </span>
+                <span className="mt-1 block"><TagLine song={song} compact /></span>
+                {venue && !song.venues.includes(venue) ? (
+                  <span className="mt-1 block text-xs font-medium text-red-700">{song.venues.length ? `Not for ${venueLabel(venue)}` : "No venue tags yet"}</span>
+                ) : null}
               </Link>
               <span className="flex items-center gap-1">
                 <button type="button" disabled={pending || index === 0} onClick={() => run(() => moveSongAction(list.id, song.id, index - 1))} aria-label={`Move ${song.title} up`} className={arrow}>↑</button>

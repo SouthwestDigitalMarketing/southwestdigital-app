@@ -34,8 +34,12 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
 
+      # A full check uses about 2.6 GB, past Node's default heap, and failed
+      # at random (2026-12-21, 2026-12-29). Give it room.
       - name: Typecheck
         run: npm run typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Lint
         run: npm run lint
