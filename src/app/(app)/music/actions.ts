@@ -10,7 +10,7 @@ import { recognize } from "@/lib/music/recognize";
 import { researchSong } from "@/lib/music/songInfo";
 import { listNameSchema, songFieldsSchema, songKey, suggestList, type Heard, type NewSong } from "@/lib/music/songs";
 import { tagSongs } from "@/lib/music/tagger";
-import { TAG_BATCH, tagFieldsSchema } from "@/lib/music/tags";
+import { TAG_BATCH, tagFieldsSchema, vocalsSchema } from "@/lib/music/tags";
 import { withBrandDataTransaction } from "@/lib/tenancy/context";
 
 type Tx = Prisma.TransactionClient;
@@ -68,6 +68,17 @@ async function upsertSongs(tx: Tx, brandId: string, songs: NewSong[]): Promise<s
   return ids;
 }
 
+/** Song or list ids picked on a page for a bulk action. */
+const pickedIds = z.array(z.string().min(1)).min(1, "Pick at least one.").max(MAX_SONGS);
+
+/** Takes songs off a list (the list must be locked) and closes the gaps. Returns how many came off. */
+async function dropFromList(tx: Tx, listId: string, songIds: string[]): Promise<number> {
+  const { count } = await tx.musicListSong.deleteMany({ where: { listId, songId: { in: songIds } } });
+  const rows = await tx.musicListSong.findMany({ where: { listId }, orderBy: { position: "asc" }, select: { songId: true } });
+  await renumber(tx, listId, rows.map((r) => r.songId));
+  return count;
+}
+
 async function appendToList(tx: Tx, brandId: string, listId: string, songIds: string[]): Promise<number> {
   await lockList(tx, brandId, listId);
   const current = await tx.musicListSong.findMany({ where: { listId }, select: { songId: true } });
@@ -105,8 +116,17 @@ export async function renameListAction(listId: string, name: unknown): Promise<R
 }
 
 export async function removeListAction(listId: string): Promise<Result> {
+  return removeListsAction([listId]);
+}
+
+/** Deletes several lists; their songs stay in the library. `added` is how many lists went. */
+export async function removeListsAction(listIds: string[]): Promise<Result> {
   return act(async (tx, brandId) => {
-    await tx.musicList.deleteMany({ where: { id: listId, brandId } });
+    const ids = pickedIds.parse(listIds);
+    const { count } = await tx.musicList.deleteMany({ where: { id: { in: ids }, brandId } });
+    const rest = await tx.musicList.findMany({ where: { brandId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true } });
+    await Promise.all(rest.map((l, position) => tx.musicList.update({ where: { id: l.id }, data: { position } })));
+    return { added: count };
   });
 }
 
@@ -133,10 +153,17 @@ export async function addSongsToListAction(listId: string, songs: unknown): Prom
 }
 
 export async function addSongToListAction(listId: string, songId: string): Promise<Result> {
+  return addLibrarySongsToListAction(listId, [songId]);
+}
+
+/** Library songs picked on the Songs page, added to the end of a list in the order picked. */
+export async function addLibrarySongsToListAction(listId: string, songIds: string[]): Promise<Result> {
   return act(async (tx, brandId) => {
-    const song = await tx.musicSong.findFirst({ where: { id: songId, brandId }, select: { id: true } });
-    if (!song) throw new Error("That song is gone. Reload the page.");
-    return { added: await appendToList(tx, brandId, listId, [song.id]) };
+    const ids = pickedIds.parse(songIds);
+    const found = await tx.musicSong.findMany({ where: { id: { in: ids }, brandId }, select: { id: true } });
+    const have = new Set(found.map((s) => s.id));
+    if (!have.size) throw new Error(ids.length === 1 ? "That song is gone. Reload the page." : "Those songs are gone. Reload the page.");
+    return { added: await appendToList(tx, brandId, listId, ids.filter((id) => have.has(id))) };
   });
 }
 
@@ -153,11 +180,15 @@ export async function moveSongAction(listId: string, songId: string, to: number)
 }
 
 export async function removeSongFromListAction(listId: string, songId: string): Promise<Result> {
+  return removeSongsFromListAction(listId, [songId]);
+}
+
+/** Takes the picked songs off one list; they stay in the library. `added` is how many came off. */
+export async function removeSongsFromListAction(listId: string, songIds: string[]): Promise<Result> {
   return act(async (tx, brandId) => {
+    const ids = pickedIds.parse(songIds);
     await lockList(tx, brandId, listId);
-    await tx.musicListSong.deleteMany({ where: { listId, songId } });
-    const rows = await tx.musicListSong.findMany({ where: { listId }, orderBy: { position: "asc" }, select: { songId: true } });
-    await renumber(tx, listId, rows.map((r) => r.songId));
+    return { added: await dropFromList(tx, listId, ids) };
   });
 }
 
@@ -197,18 +228,24 @@ export async function replaceSongInListAction(listId: string, songId: string, re
  * already on the other list stays where it is there; a move still takes it off this one.
  */
 export async function copySongToListAction(fromListId: string, songId: string, toListId: string, move = false): Promise<Result> {
+  return sendSongsToListAction(fromListId, [songId], toListId, move);
+}
+
+/**
+ * The bulk form (Tom, 2026-12-29): the picked songs go to the end of the other list in this list's
+ * order. Songs already there are not doubled; a move still takes every picked song off this list.
+ */
+export async function sendSongsToListAction(fromListId: string, songIds: string[], toListId: string, move = false): Promise<Result> {
   return act(async (tx, brandId) => {
+    const picked = pickedIds.parse(songIds);
     if (fromListId === toListId) throw new Error("Pick a different list.");
     // Lock both lists in one fixed order, so a copy each way at once cannot deadlock.
     for (const id of [fromListId, toListId].sort()) await lockList(tx, brandId, id);
-    const onList = await tx.musicListSong.findFirst({ where: { listId: fromListId, songId }, select: { id: true } });
-    if (!onList) throw new Error("That song is no longer on the list.");
-    const added = await appendToList(tx, brandId, toListId, [songId]);
-    if (move) {
-      await tx.musicListSong.deleteMany({ where: { listId: fromListId, songId } });
-      const rows = await tx.musicListSong.findMany({ where: { listId: fromListId }, orderBy: { position: "asc" }, select: { songId: true } });
-      await renumber(tx, fromListId, rows.map((r) => r.songId));
-    }
+    const rows = await tx.musicListSong.findMany({ where: { listId: fromListId }, orderBy: { position: "asc" }, select: { songId: true } });
+    const ids = rows.map((r) => r.songId).filter((id) => picked.includes(id));
+    if (!ids.length) throw new Error(picked.length === 1 ? "That song is no longer on the list." : "Those songs are no longer on the list.");
+    const added = await appendToList(tx, brandId, toListId, ids);
+    if (move) await dropFromList(tx, fromListId, ids);
     return { added };
   });
 }
@@ -270,6 +307,15 @@ export async function saveTagsAction(songId: string, fields: unknown): Promise<R
     const data = tagFieldsSchema.parse(fields);
     const { count } = await tx.musicSong.updateMany({ where: { id: songId, brandId }, data: { ...data, tagsDraft: false } });
     if (!count) throw new Error("That song is gone. Reload the page.");
+  });
+}
+
+/** Bulk: mark the picked songs "I sing" or "Guitar only" (or clear it). `added` is how many changed. */
+export async function setVocalsAction(songIds: string[], vocals: unknown): Promise<Result> {
+  return act(async (tx, brandId) => {
+    const ids = pickedIds.parse(songIds);
+    const { count } = await tx.musicSong.updateMany({ where: { id: { in: ids }, brandId }, data: { vocals: vocalsSchema.parse(vocals) } });
+    return { added: count };
   });
 }
 
@@ -356,14 +402,32 @@ export async function setFirstBarAction(songId: string, seconds: number | null):
   });
 }
 
-export async function deleteSongAction(songId: string): Promise<Result> {
+/** Renames a song, or the version it is (artist). Same title and artist as another library song is refused. */
+export async function renameSongAction(songId: string, title: unknown, artist: unknown): Promise<Result> {
   return act(async (tx, brandId) => {
-    const lists = await tx.musicListSong.findMany({ where: { songId }, select: { listId: true } });
-    await tx.musicSong.deleteMany({ where: { id: songId, brandId } });
+    const clean = { title: songFieldsSchema.shape.title.parse(title), artist: songFieldsSchema.shape.artist.parse(artist) };
+    const others = await tx.musicSong.findMany({ where: { brandId, NOT: { id: songId } }, select: { title: true, artist: true } });
+    if (others.some((o) => songKey(o) === songKey(clean))) throw new Error("Another song in your library has that name and artist.");
+    const { count } = await tx.musicSong.updateMany({ where: { id: songId, brandId }, data: clean });
+    if (!count) throw new Error("That song is gone. Reload the page.");
+  });
+}
+
+export async function deleteSongAction(songId: string): Promise<Result> {
+  return deleteSongsAction([songId]);
+}
+
+/** Deletes songs from the library and from every list they are on. `added` is how many went. */
+export async function deleteSongsAction(songIds: string[]): Promise<Result> {
+  return act(async (tx, brandId) => {
+    const ids = pickedIds.parse(songIds);
+    const lists = await tx.musicListSong.findMany({ where: { songId: { in: ids }, brandId }, select: { listId: true }, distinct: ["listId"] });
+    const { count } = await tx.musicSong.deleteMany({ where: { id: { in: ids }, brandId } });
     for (const { listId } of lists) {
       const rows = await tx.musicListSong.findMany({ where: { listId }, orderBy: { position: "asc" }, select: { songId: true } });
       await renumber(tx, listId, rows.map((r) => r.songId));
     }
+    return { added: count };
   });
 }
 

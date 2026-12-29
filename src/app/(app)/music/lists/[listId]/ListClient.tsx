@@ -9,9 +9,9 @@ import type { SongView } from "@/lib/music/data";
 import { venueLabel, VENUES } from "@/lib/music/tags";
 import {
   addSongToListAction, addSongsToListAction, copySongToListAction, importCatalogAction, moveSongAction, removeListAction, removeSongFromListAction, renameListAction,
-  replaceSongInListAction,
+  removeSongsFromListAction, replaceSongInListAction, sendSongsToListAction,
 } from "../../actions";
-import { ErrorLine, input, primary, quiet, TagLine, useRun } from "../../ui";
+import { BulkBar, ErrorLine, fillTagsInBatches, input, primary, quiet, tick, TagLine, useRun, useSelection, VocalsButtons } from "../../ui";
 
 type List = { id: string; name: string; songs: SongView[] };
 type LibrarySong = { id: string; title: string; artist: string };
@@ -33,6 +33,20 @@ export function ListClient({ list, library, otherLists = [] }: { list: List; lib
   const [replacing, setReplacing] = useState<string | null>(null);
   const [venue, setVenue] = useState("");
   const misfits = venue ? list.songs.filter((s) => !s.venues.includes(venue)) : [];
+  const pick = useSelection(list.songs.map((s) => s.id));
+  const [bulkTo, setBulkTo] = useState(otherLists[0]?.id ?? "");
+  const [filling, setFilling] = useState(false);
+  const songsWord = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
+  const bulkSend = (move: boolean) => {
+    const to = otherLists.find((l) => l.id === bulkTo);
+    if (!to) return;
+    const n = pick.selected.length;
+    run(() => sendSongsToListAction(list.id, pick.selected, to.id, move), (r) => {
+      pick.clear();
+      const skipped = n - (r.added ?? 0);
+      setSent(`${move ? "Moved" : "Copied"} ${songsWord(r.added ?? 0)} to the end of ${to.name}.${skipped ? ` ${songsWord(skipped)} ${skipped === 1 ? "was" : "were"} already there${move ? " and only came off this list" : ""}.` : ""}`);
+    });
+  };
 
   const drop = (event: DragEvent, to: number) => {
     event.preventDefault();
@@ -84,6 +98,20 @@ export function ListClient({ list, library, otherLists = [] }: { list: List; lib
       ) : null}
       <ErrorLine error={error} />
       {sent ? <p className="mt-2 text-sm text-emerald-800" role="status">{sent}</p> : null}
+      <BulkBar count={pick.selected.length} total={list.songs.length} noun={["song", "songs"]} all={pick.all} clear={pick.clear}>
+        <button type="button" disabled={pending} onClick={() => run(() => removeSongsFromListAction(list.id, pick.selected), (r) => { pick.clear(); setSent(`Took ${songsWord(r.added ?? 0)} off this list. They are still in your songs.`); })} className={quiet}>Remove from list</button>
+        {otherLists.length ? (
+          <span className="flex flex-wrap items-center gap-1">
+            <select value={bulkTo} onChange={(e) => setBulkTo(e.target.value)} aria-label="Send to list" className={input}>
+              {otherLists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+            <button type="button" disabled={pending} onClick={() => bulkSend(false)} className={quiet}>Copy there</button>
+            <button type="button" disabled={pending} onClick={() => bulkSend(true)} className={quiet}>Move there</button>
+          </span>
+        ) : null}
+        <VocalsButtons ids={pick.selected} pending={pending} run={run} done={(t) => { pick.clear(); setSent(t); }} />
+        <button type="button" disabled={pending || filling} onClick={async () => { setFilling(true); await fillTagsInBatches(pick.selected, setSent); setFilling(false); pick.clear(); router.refresh(); }} className={quiet}>Fill tags</button>
+      </BulkBar>
 
       {list.songs.length ? (
         <ol className="mt-4 max-w-4xl divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white" onDragLeave={() => setOver(null)}>
@@ -97,6 +125,7 @@ export function ListClient({ list, library, otherLists = [] }: { list: List; lib
               onDrop={(e) => drop(e, index)}
               className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${dragging === song.id ? "opacity-40" : ""} ${over === index && dragging !== song.id ? "bg-amber-50" : ""}`}
             >
+              <input type="checkbox" checked={pick.has(song.id)} onChange={() => pick.toggle(song.id)} aria-label={`Pick ${song.title}`} className={tick} />
               <span className="cursor-grab select-none text-slate-400" aria-hidden>⠿</span>
               <span className="w-7 text-right text-sm tabular-nums text-slate-500">{index + 1}.</span>
               <Link href={`/music/songs/${song.id}?list=${list.id}`} className="min-w-0 flex-1 text-sm">

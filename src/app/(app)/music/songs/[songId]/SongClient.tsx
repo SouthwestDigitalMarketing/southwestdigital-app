@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { SongView } from "@/lib/music/data";
 import { readSources, readVersions, songKey } from "@/lib/music/songs";
-import { ENERGY, LYRIC_RATINGS, suggestVenues, tagChips, VENUES, type Energy, type LyricRating, type Venue } from "@/lib/music/tags";
+import { ENERGY, LYRIC_RATINGS, suggestVenues, tagChips, VENUES, VOCALS, type Energy, type LyricRating, type Venue } from "@/lib/music/tags";
 import {
-  checkChartAction, checkTagsAction, deleteSongAction, draftChartAction, fillTagsAction, requestBackingAction, saveSongAction, saveTagsAction, songInfoAction, pickVersionAction,
+  checkChartAction, checkTagsAction, deleteSongAction, draftChartAction, fillTagsAction, renameSongAction, requestBackingAction, saveSongAction, saveTagsAction, songInfoAction, pickVersionAction,
 } from "../../actions";
 import { ChartView, ChordShapes, ErrorLine, input, primary, quiet, TagLine, useRun, YouTube } from "../../ui";
 
@@ -26,6 +26,7 @@ export function SongClient({ song, lists, backTo }: { song: SongView; lists: Arr
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState<"draft" | "info" | "tags" | null>(null);
   const [editingTags, setEditingTags] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [draftNote, setDraftNote] = useState<string | null>(null);
   const [otherVersion, setOtherVersion] = useState("");
   const name = `${song.title}${song.artist ? ` ${song.artist}` : ""}`;
@@ -46,9 +47,22 @@ export function SongClient({ song, lists, backTo }: { song: SongView; lists: Arr
   return (
     <div className="p-4 sm:p-8">
       <Link href={back ? `/music/lists/${back.id}` : "/music/songs"} className="text-sm text-slate-600 hover:underline">← {back ? back.name : "All songs"}</Link>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
+      {renaming ? (
+        <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => {
+          e.preventDefault();
+          const d = new FormData(e.currentTarget);
+          run(() => renameSongAction(song.id, d.get("title"), d.get("artist")), () => setRenaming(false));
+        }}>
+          <Field label="Song"><input name="title" defaultValue={song.title} required maxLength={160} className={`${input} w-64 text-base`} autoFocus /></Field>
+          <Field label="Artist"><input name="artist" defaultValue={song.artist} maxLength={160} className={`${input} w-56 text-base`} /></Field>
+          <button type="submit" disabled={pending} className={quiet}>Save</button>
+          <button type="button" onClick={() => setRenaming(false)} className="text-sm text-slate-500">Cancel</button>
+        </form>
+      ) : null}
+      <div className={`mt-2 flex flex-wrap items-center gap-3 ${renaming ? "hidden" : ""}`}>
         <h1 className="text-2xl font-semibold text-slate-900">{song.title}</h1>
         {song.artist ? <span className="text-lg text-slate-600">{song.artist}&apos;s version</span> : null}
+        <button type="button" onClick={() => setRenaming(true)} className={quiet}>Rename</button>
         <Link href={`/music/stage?song=${song.id}${back ? `&list=${back.id}` : ""}`} className="ml-auto rounded-full bg-emerald-700 px-6 py-2 text-base font-semibold text-white hover:bg-emerald-800">Practice ▶</Link>
       </div>
       <p className="mt-1 text-sm text-slate-600">
@@ -217,13 +231,14 @@ const GENRES = ["Classic rock", "Rock", "Alternative", "Pop", "Country", "Blues"
 function TagForm({ song, pending, onSave, onCancel }: { song: SongView; pending: boolean; onSave: (fields: Record<string, unknown>) => void; onCancel: () => void }) {
   const [energy, setEnergy] = useState(song.energy as Energy | "");
   const [lyricRating, setLyricRating] = useState(song.lyricRating as LyricRating | "");
+  const [vocals, setVocals] = useState(song.vocals);
   const [venues, setVenues] = useState<string[]>(song.venues);
   // Venues follow energy and lyrics until Tom ticks one himself.
   const [ownVenues, setOwnVenues] = useState(!song.tagsDraft && song.venues.length > 0);
   const follow = (e: Energy | "", l: LyricRating | "") => { if (!ownVenues) setVenues(suggestVenues(e, l)); };
   const submit = (form: HTMLFormElement) => {
     const d = new FormData(form);
-    onSave({ year: String(d.get("year") ?? "").trim() === "" ? null : d.get("year"), album: d.get("album"), genre: d.get("genre"), energy, lyricRating, venues });
+    onSave({ year: String(d.get("year") ?? "").trim() === "" ? null : d.get("year"), album: d.get("album"), genre: d.get("genre"), energy, lyricRating, vocals, venues });
   };
   return (
     <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); submit(e.currentTarget); }}>
@@ -244,6 +259,12 @@ function TagForm({ song, pending, onSave, onCancel }: { song: SongView; pending:
           <select value={lyricRating} onChange={(e) => { const v = e.target.value as LyricRating | ""; setLyricRating(v); follow(energy, v); }} className={input}>
             <option value="">—</option>
             {LYRIC_RATINGS.map((x) => <option key={x.value} value={x.value}>{x.label}: {x.hint}</option>)}
+          </select>
+        </Field>
+        <Field label="Vocals">
+          <select value={vocals} onChange={(e) => setVocals(e.target.value)} className={input}>
+            <option value="">—</option>
+            {VOCALS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
           </select>
         </Field>
       </div>

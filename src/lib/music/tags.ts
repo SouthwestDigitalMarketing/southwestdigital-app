@@ -26,6 +26,15 @@ export const VENUES = [
   { value: "dive", label: "Dive bar", hint: "late night, rock crowd" },
 ] as const;
 
+/** Tom sets this himself: whether he sings the song or only plays guitar on it. */
+export const VOCALS = [
+  { value: "sing", label: "I sing" },
+  { value: "guitar", label: "Guitar only" },
+] as const;
+export type Vocals = (typeof VOCALS)[number]["value"];
+const vocalsValues = VOCALS.map((v) => v.value) as [Vocals, ...Vocals[]];
+export const vocalsSchema = z.enum(vocalsValues).or(z.literal(""));
+
 /** Songs per "Fill tags" call to Claude. */
 export const TAG_BATCH = 20;
 
@@ -43,6 +52,7 @@ export const tagFieldsSchema = z.object({
   genre: z.string().trim().max(60).default(""),
   energy: z.enum(energyValues).or(z.literal("")).default(""),
   lyricRating: z.enum(ratingValues).or(z.literal("")).default(""),
+  vocals: vocalsSchema.default(""),
   venues: z.array(z.enum(venueValues)).max(VENUES.length).default([]).transform((v) => venueValues.filter((x) => v.includes(x))),
 });
 export type TagFields = z.infer<typeof tagFieldsSchema>;
@@ -68,11 +78,12 @@ export function decade(year: number | null | undefined): string {
 
 export const energyLabel = (v: string) => ENERGY.find((e) => e.value === v)?.label ?? "";
 export const lyricLabel = (v: string) => LYRIC_RATINGS.find((r) => r.value === v)?.label ?? "";
+export const vocalsLabel = (v: string) => VOCALS.find((x) => x.value === v)?.label ?? "";
 export const venueLabel = (v: string) => VENUES.find((x) => x.value === v)?.label ?? v;
 
-/** Tags to show as chips, in a fixed order: year, artist, album, genre, energy, lyrics. */
-export function tagChips(song: { year: number | null; artist: string; album: string; genre: string; energy: string; lyricRating: string }): string[] {
-  return [song.year ? String(song.year) : "", song.artist, song.album, song.genre, energyLabel(song.energy), lyricLabel(song.lyricRating)].filter(Boolean);
+/** Tags to show as chips, in a fixed order: year, artist, album, genre, energy, lyrics, vocals. */
+export function tagChips(song: { year: number | null; artist: string; album: string; genre: string; energy: string; lyricRating: string; vocals?: string }): string[] {
+  return [song.year ? String(song.year) : "", song.artist, song.album, song.genre, energyLabel(song.energy), lyricLabel(song.lyricRating), vocalsLabel(song.vocals ?? "")].filter(Boolean);
 }
 
 export const hasTags = (song: { year: number | null; genre: string; energy: string }) => Boolean(song.year || song.genre || song.energy);
