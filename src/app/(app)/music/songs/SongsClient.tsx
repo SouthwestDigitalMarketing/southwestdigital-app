@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { BACKING_CATALOG } from "@/lib/music/catalog";
 import { songKey } from "@/lib/music/songs";
-import { decade, ENERGY, hasTags, TAG_BATCH, VENUES } from "@/lib/music/tags";
-import { createSongAction, fillTagsAction, importCatalogAction, songInfoAction } from "../actions";
-import { ErrorLine, input, primary, quiet, TagLine, useRun } from "../ui";
+import { decade, ENERGY, hasTags, VENUES, VOCALS } from "@/lib/music/tags";
+import { addLibrarySongsToListAction, createSongAction, deleteSongsAction, importCatalogAction, songInfoAction } from "../actions";
+import { BulkBar, ErrorLine, fillTagsInBatches, input, primary, quiet, tick, TagLine, useRun, useSelection, VocalsButtons } from "../ui";
 
 type Row = { id: string; title: string; artist: string; key: string; tempo: number | null; hasChart: boolean; hasBacking: boolean; hasInfo: boolean; firstRecorded: string;
-  year: number | null; album: string; genre: string; energy: string; lyricRating: string; venues: string[]; tagsDraft: boolean; lists: string[] };
+  year: number | null; album: string; genre: string; energy: string; lyricRating: string; venues: string[]; tagsDraft: boolean; vocals: string; lists: string[] };
 
-export function SongsClient({ songs }: { songs: Row[] }) {
+export function SongsClient({ songs, lists = [] }: { songs: Row[]; lists?: Array<{ id: string; name: string }> }) {
   const router = useRouter();
   const { pending, error, run } = useRun();
   const [q, setQ] = useState("");
@@ -20,27 +20,19 @@ export function SongsClient({ songs }: { songs: Row[] }) {
   const [era, setEra] = useState("");
   const [genre, setGenre] = useState("");
   const [energy, setEnergy] = useState("");
+  const [vocals, setVocals] = useState("");
   const shown = songs.filter((s) =>
     `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(q.trim().toLowerCase())
     && (!venue || s.venues.includes(venue)) && (!era || decade(s.year) === era)
-    && (!genre || s.genre.toLowerCase() === genre.toLowerCase()) && (!energy || s.energy === energy));
+    && (!genre || s.genre.toLowerCase() === genre.toLowerCase()) && (!energy || s.energy === energy) && (!vocals || s.vocals === vocals));
   const eras = [...new Set(songs.map((s) => decade(s.year)).filter(Boolean))].sort();
   const genres = [...new Set(songs.map((s) => s.genre).filter(Boolean))].sort();
   const untagged = songs.filter((s) => !hasTags(s));
-  /** TAG_BATCH songs per call to Claude. */
-  const tagAll = async () => {
-    let tagged = 0;
-    let failed = 0;
-    for (let i = 0; i < untagged.length; i += TAG_BATCH) {
-      const batch = untagged.slice(i, i + TAG_BATCH);
-      setProgress(`Tagging songs ${i + 1} to ${i + batch.length} of ${untagged.length}…`);
-      const result = await fillTagsAction(batch.map((s) => s.id)).catch(() => ({ error: "failed", added: 0 }));
-      if (result.error) failed += batch.length;
-      else tagged += result.added ?? 0;
-    }
-    setProgress(`Tagged ${tagged} of ${untagged.length} songs.${failed ? ` ${failed} did not get tags; try again.` : ""} Check the lyrics rating before a family gig.`);
-    router.refresh();
-  };
+  const tagAll = async () => { await fillTagsInBatches(untagged.map((s) => s.id), setProgress); router.refresh(); };
+  const pick = useSelection(shown.map((s) => s.id));
+  const [bulkTo, setBulkTo] = useState(lists[0]?.id ?? "");
+  const [deleting, setDeleting] = useState(false);
+  const songsWord = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
   const catalogLeft = BACKING_CATALOG.filter((c) => !songs.some((s) => songKey(s) === songKey(c))).length;
   const [progress, setProgress] = useState<string | null>(null);
   const missingInfo = songs.filter((s) => !s.hasInfo);
@@ -118,12 +110,41 @@ export function SongsClient({ songs }: { songs: Row[] }) {
           <option value="">Any energy</option>
           {ENERGY.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
         </select>
-        {venue || era || genre || energy ? <span className="text-sm text-slate-600">{shown.length} of {songs.length} songs</span> : null}
+        <select value={vocals} onChange={(e) => setVocals(e.target.value)} aria-label="Vocals" className={input}>
+          <option value="">Sing or not</option>
+          {VOCALS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+        </select>
+        {venue || era || genre || energy || vocals ? <span className="text-sm text-slate-600">{shown.length} of {songs.length} songs</span> : null}
       </div>
+      <BulkBar count={pick.selected.length} total={shown.length} noun={["song", "songs"]} all={pick.all} clear={() => { pick.clear(); setDeleting(false); }}>
+        {lists.length ? (
+          <span className="flex flex-wrap items-center gap-1">
+            <select value={bulkTo} onChange={(e) => setBulkTo(e.target.value)} aria-label="Add to list" className={input}>
+              {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+            <button type="button" disabled={pending} onClick={() => {
+              const to = lists.find((l) => l.id === bulkTo);
+              if (to) run(() => addLibrarySongsToListAction(to.id, pick.selected), (r) => { pick.clear(); setProgress(`Added ${songsWord(r.added ?? 0)} to the end of ${to.name} (songs already on it were skipped).`); });
+            }} className={quiet}>Add to list</button>
+          </span>
+        ) : null}
+        <VocalsButtons ids={pick.selected} pending={pending} run={run} done={(t) => { pick.clear(); setProgress(t); }} />
+        <button type="button" disabled={pending || (progress?.endsWith("…") ?? false)} onClick={async () => { await fillTagsInBatches(pick.selected, setProgress); pick.clear(); router.refresh(); }} className={quiet}>Fill tags</button>
+        {deleting ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-red-800">Delete {songsWord(pick.selected.length)} from your songs and every list?</span>
+            <button type="button" disabled={pending} onClick={() => run(() => deleteSongsAction(pick.selected), (r) => { pick.clear(); setDeleting(false); setProgress(`Deleted ${songsWord(r.added ?? 0)}.`); })} className="rounded-md bg-red-700 px-3 py-1.5 font-medium text-white disabled:opacity-60">Delete</button>
+            <button type="button" onClick={() => setDeleting(false)} className="text-slate-600">Keep them</button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setDeleting(true)} className="text-slate-600 hover:text-red-700">Delete…</button>
+        )}
+      </BulkBar>
       <ul className="mt-4 max-w-4xl divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
         {shown.map((s) => (
-          <li key={s.id}>
-            <Link href={`/music/songs/${s.id}`} className="flex flex-wrap items-baseline gap-x-3 px-4 py-2 text-sm hover:bg-slate-50">
+          <li key={s.id} className="flex items-start gap-2 pl-3">
+            <input type="checkbox" checked={pick.has(s.id)} onChange={() => pick.toggle(s.id)} aria-label={`Pick ${s.title}`} className={`${tick} mt-2.5`} />
+            <Link href={`/music/songs/${s.id}`} className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 py-2 pl-1 pr-4 text-sm hover:bg-slate-50">
               <span className="font-medium text-slate-900">{s.title}</span>
               {s.artist ? <span className="text-slate-600">{s.artist}</span> : null}
               <span className="text-xs text-slate-500">{[s.key, s.tempo ? `${s.tempo} BPM` : "", s.hasChart ? "chart" : "", s.hasBacking ? "backing track" : ""].filter(Boolean).join(" · ")}</span>

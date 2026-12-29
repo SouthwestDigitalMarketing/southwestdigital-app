@@ -15,8 +15,11 @@ const tx = {
     findMany: vi.fn(async ({ where }: { where: { listId: string } }) =>
       state.rows.filter((r) => r.listId === where.listId).sort((a, b) => a.position - b.position).map((r) => ({ songId: r.songId }))),
     createMany: vi.fn(async ({ data }: { data: Row[] }) => { state.rows.push(...data); }),
-    deleteMany: vi.fn(async ({ where }: { where: { listId: string; songId: string } }) => {
-      state.rows = state.rows.filter((r) => !(r.listId === where.listId && r.songId === where.songId));
+    deleteMany: vi.fn(async ({ where }: { where: { listId: string; songId: string | { in: string[] } } }) => {
+      const hit = (id: string) => (typeof where.songId === "string" ? id === where.songId : where.songId.in.includes(id));
+      const before = state.rows.length;
+      state.rows = state.rows.filter((r) => !(r.listId === where.listId && hit(r.songId)));
+      return { count: before - state.rows.length };
     }),
     update: vi.fn(async ({ where, data }: { where: { listId_songId: { listId: string; songId: string } }; data: { position: number } }) => {
       const row = state.rows.find((r) => r.listId === where.listId_songId.listId && r.songId === where.listId_songId.songId);
@@ -32,7 +35,7 @@ vi.mock("@/lib/music/draft", () => ({ draftChart: vi.fn() }));
 vi.mock("@/lib/music/recognize", () => ({ recognize: vi.fn() }));
 vi.mock("@/lib/music/songInfo", () => ({ researchSong: vi.fn() }));
 
-const { copySongToListAction } = await import("./actions");
+const { copySongToListAction, removeSongsFromListAction, sendSongsToListAction } = await import("./actions");
 
 const order = (listId: string) => state.rows.filter((r) => r.listId === listId).sort((a, b) => a.position - b.position).map((r) => r.songId);
 const put = (listId: string, songIds: string[]) => songIds.forEach((songId, position) => state.rows.push({ listId, songId, position, brandId: "brand-a" }));
@@ -81,5 +84,32 @@ describe("copySongToListAction", () => {
     expect(await copySongToListAction("blues", "mustang-sally", "wedding")).toEqual({ error: "That song is no longer on the list." });
     expect(await copySongToListAction("blues", "tush", "gone")).toEqual({ error: "That list is gone. Reload the page." });
     expect(order("blues")).toEqual(["refugee", "tush", "la-grange"]);
+  });
+});
+
+describe("bulk: sendSongsToListAction and removeSongsFromListAction", () => {
+  it("moves several songs in this list's order, whatever order they were picked in", async () => {
+    expect(await sendSongsToListAction("blues", ["la-grange", "refugee"], "wedding", true)).toEqual({ added: 2 });
+    expect(order("wedding")).toEqual(["mustang-sally", "refugee", "la-grange"]);
+    expect(order("blues")).toEqual(["tush"]);
+    expect(state.rows.find((r) => r.listId === "blues")?.position).toBe(0);
+  });
+
+  it("copies only the picked songs still on the list, and skips ones already on the other", async () => {
+    put("wedding", ["tush"]);
+    expect(await sendSongsToListAction("blues", ["tush", "la-grange", "not-here"], "wedding")).toEqual({ added: 1 });
+    expect(order("wedding")).toEqual(["mustang-sally", "tush", "la-grange"]);
+    expect(order("blues")).toEqual(["refugee", "tush", "la-grange"]);
+  });
+
+  it("refuses when none of the picked songs are on the list, or nothing is picked", async () => {
+    expect(await sendSongsToListAction("blues", ["x", "y"], "wedding")).toEqual({ error: "Those songs are no longer on the list." });
+    expect(await sendSongsToListAction("blues", [], "wedding")).toEqual({ error: "Pick at least one." });
+  });
+
+  it("removes several songs and closes the gaps", async () => {
+    expect(await removeSongsFromListAction("blues", ["refugee", "la-grange"])).toEqual({ added: 2 });
+    expect(order("blues")).toEqual(["tush"]);
+    expect(state.rows.find((r) => r.listId === "blues")?.position).toBe(0);
   });
 });

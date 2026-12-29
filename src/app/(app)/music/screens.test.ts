@@ -19,7 +19,7 @@ const base = {
   chart: refugee.chart, countIn: 1, firstBarAt: null as number | null, backingUrl: refugee.backingUrl, originalUrl: "", notes: "",
   lyrics: "", chartDraft: false, backingStatus: "", backingNote: "", writers: "", firstRecorded: "", history: "",
   versions: [] as Prisma.JsonValue, infoSources: [] as Prisma.JsonValue, infoAt: null as Date | null,
-  year: null as number | null, album: "", genre: "", energy: "", lyricRating: "", venues: [] as string[], tagsDraft: false,
+  year: null as number | null, album: "", genre: "", energy: "", lyricRating: "", venues: [] as string[], tagsDraft: false, vocals: "",
 };
 const html = (el: unknown) => renderToStaticMarkup(el as never);
 
@@ -76,6 +76,20 @@ describe("music screens", () => {
     const checked = html(createElement(SongClient, { song: song("1", tagged), lists: [], backTo: null }));
     expect(checked).not.toContain("AI guess");
     expect(checked).not.toContain(">Fill tags</button>");
+  });
+
+  it("bulk: a tick box on every song and list; the bulk bar stays hidden until something is picked", () => {
+    const list = html(createElement(ListClient, { list: { id: "b", name: "Blues night", songs: [song("1"), song("2", { title: "Tush" })] }, library: [], otherLists: [{ id: "w", name: "Wedding" }] }));
+    expect(list.match(/type="checkbox"[^>]*aria-label="Pick /g)).toHaveLength(2);
+    expect(list).not.toContain("Bulk actions");
+    const lists = html(createElement(ListsClient, { lists: [{ id: "b", name: "Blues night", titles: [] }, { id: "w", name: "Wedding", titles: [] }] }));
+    expect(lists).toContain('aria-label="Pick Wedding"');
+  });
+
+  it("song page: a Rename button, and the vocals tag shows as a chip", () => {
+    const out = html(createElement(SongClient, { song: song("1", { vocals: "guitar", genre: "Rock" }), lists: [], backTo: null }));
+    expect(out).toContain(">Rename</button>");
+    expect(out).toContain(">Guitar only<");
   });
 
   it("list page: tag chips on each song and a venue check", () => {

@@ -6,8 +6,8 @@ import { useRef, useState, useTransition } from "react";
 import { barLabel, chordsIn, lineLyrics, parseChart, parseLyrics, timeline, tonicOf } from "@/lib/music/chart";
 import { chordShape } from "@/lib/music/shapes";
 import { youtubeId } from "@/lib/music/songs";
-import { tagChips, venueLabel } from "@/lib/music/tags";
-import { addSongToListAction, createListAction, createSongAction, whatsPlayingAction, type HeardResult } from "./actions";
+import { TAG_BATCH, tagChips, venueLabel, VOCALS } from "@/lib/music/tags";
+import { addSongToListAction, createListAction, createSongAction, fillTagsAction, setVocalsAction, whatsPlayingAction, type HeardResult } from "./actions";
 
 export const input = "rounded-md border border-slate-300 px-2 py-1.5 text-sm";
 export const quiet = "rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:border-slate-500 disabled:opacity-60";
@@ -216,13 +216,69 @@ export function WhatsPlaying({ lists }: { lists: Array<{ id: string; name: strin
 }
 
 /** Tag chips: year, artist, album, genre, energy, lyrics, then the venues it fits in green. */
-export function TagLine({ song, compact = false }: { song: { year: number | null; artist: string; album: string; genre: string; energy: string; lyricRating: string; venues: string[] }; compact?: boolean }) {
+export function TagLine({ song, compact = false }: { song: { year: number | null; artist: string; album: string; genre: string; energy: string; lyricRating: string; vocals?: string; venues: string[] }; compact?: boolean }) {
   const chips = tagChips(compact ? { ...song, artist: "" } : song);
-  if (!song.year && !song.genre && !song.energy && !song.venues.length) return compact ? null : <p className="mt-1 text-sm text-slate-500">Year, album, genre, how loud it is, how clean the words are, and where it fits.</p>;
+  if (!song.year && !song.genre && !song.energy && !song.vocals && !song.venues.length) return compact ? null : <p className="mt-1 text-sm text-slate-500">Year, album, genre, how loud it is, how clean the words are, and where it fits.</p>;
   return (
     <div className={`${compact ? "" : "mt-2 "}flex flex-wrap gap-1.5 text-xs`}>
       {chips.map((t) => <span key={t} className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">{t}</span>)}
       {song.venues.map((v) => <span key={v} className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">{venueLabel(v)}</span>)}
     </div>
   );
+}
+
+/** Ticked rows for a bulk action (Tom, 2026-12-29). Ids no longer on the page drop out. */
+export function useSelection(ids: string[]) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const selected = picked.filter((id) => ids.includes(id));
+  return {
+    selected,
+    has: (id: string) => selected.includes(id),
+    toggle: (id: string) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])),
+    all: () => setPicked(ids),
+    clear: () => setPicked([]),
+  };
+}
+
+export const tick = "h-4 w-4 shrink-0 accent-slate-900";
+
+/** The bar that appears once rows are ticked: count, Select all / Clear, then the page's actions. */
+export function BulkBar({ count, total, noun, all, clear, children }: {
+  count: number; total: number; noun: [string, string]; all: () => void; clear: () => void; children: React.ReactNode;
+}) {
+  if (!count) return null;
+  return (
+    <div className="sticky top-0 z-10 mt-4 flex max-w-4xl flex-wrap items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm shadow-sm" role="toolbar" aria-label="Bulk actions">
+      <span className="font-medium text-slate-900">{count} {count === 1 ? noun[0] : noun[1]} picked</span>
+      {count < total ? <button type="button" onClick={all} className="text-slate-600 underline">Pick all {total}</button> : null}
+      <button type="button" onClick={clear} className="text-slate-600 underline">Clear</button>
+      <span className="mx-1 h-5 w-px bg-slate-300" aria-hidden />
+      {children}
+    </div>
+  );
+}
+
+/** Bulk vocals: "I sing" / "Guitar only" for the picked songs. */
+export function VocalsButtons({ ids, pending, run, done }: { ids: string[]; pending: boolean; run: ReturnType<typeof useRun>["run"]; done: (text: string) => void }) {
+  return (
+    <>
+      {VOCALS.map((v) => (
+        <button key={v.value} type="button" disabled={pending} onClick={() => run(() => setVocalsAction(ids, v.value), (r) => done(`Marked ${r.added ?? 0} ${r.added === 1 ? "song" : "songs"} “${v.label}”.`))} className={quiet}>{v.label}</button>
+      ))}
+    </>
+  );
+}
+
+/** Fill tags for many songs, TAG_BATCH per call to Claude; reports as it goes. */
+export async function fillTagsInBatches(ids: string[], report: (text: string) => void): Promise<void> {
+  let tagged = 0;
+  let failed = 0;
+  for (let i = 0; i < ids.length; i += TAG_BATCH) {
+    const batch = ids.slice(i, i + TAG_BATCH);
+    report(`Tagging songs ${i + 1} to ${i + batch.length} of ${ids.length}…`);
+    const result = await fillTagsAction(batch).catch(() => ({ error: "failed", added: 0 }));
+    if (result.error) failed += batch.length;
+    else tagged += result.added ?? 0;
+  }
+  report(`Tagged ${tagged} of ${ids.length} songs (songs whose tags you checked are left alone).${failed ? ` ${failed} did not get tags; try again.` : ""}`);
 }

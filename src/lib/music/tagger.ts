@@ -28,7 +28,7 @@ energy: ${ENERGY.map((e) => `"${e.value}" = ${e.hint}`).join("; ")}.
 lyricRating: ${LYRIC_RATINGS.map((r) => `"${r.value}" = ${r.hint}`).join("; ")}. Judge the original album version, not a radio edit.
 Return one entry for every song, using its number. Never quote lyrics.`;
 
-export type SongTags = TagFields & { id: string };
+export type SongTags = Omit<TagFields, "vocals"> & { id: string };
 
 export async function tagSongs(songs: Array<{ id: string; title: string; artist: string }>, client = new Anthropic()): Promise<SongTags[]> {
   if (!process.env.ANTHROPIC_API_KEY) throw new DraftError("Fill tags needs the Anthropic key in SWapp (ANTHROPIC_API_KEY).");

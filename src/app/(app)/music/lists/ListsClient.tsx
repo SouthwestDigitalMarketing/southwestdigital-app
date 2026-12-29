@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { SUGGESTED_LIST_NAMES } from "@/lib/music/songs";
-import { createListAction, moveListAction, renameListAction } from "../actions";
-import { ErrorLine, input, primary, quiet, useRun } from "../ui";
+import { createListAction, moveListAction, removeListsAction, renameListAction } from "../actions";
+import { BulkBar, ErrorLine, input, primary, quiet, tick, useRun, useSelection } from "../ui";
 
 type Row = { id: string; name: string; titles: string[] };
 const arrow = "rounded border border-slate-300 px-2 text-sm text-slate-600 hover:border-slate-500 disabled:opacity-30";
@@ -15,16 +15,32 @@ export function ListsClient({ lists }: { lists: Row[] }) {
   const { pending, error, run } = useRun();
   const [name, setName] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
+  const pick = useSelection(lists.map((l) => l.id));
+  const [deleting, setDeleting] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const create = (value: string) => run(() => createListAction(value), (r) => { setName(""); if (r.id) router.push(`/music/lists/${r.id}`); });
   const onSubmit = (event: FormEvent) => { event.preventDefault(); create(name); };
   const suggestions = SUGGESTED_LIST_NAMES.filter((s) => !lists.some((l) => l.name.toLowerCase() === s.toLowerCase()));
 
   return (
     <>
+      {done ? <p className="mt-4 text-sm text-emerald-800" role="status">{done}</p> : null}
+      <BulkBar count={pick.selected.length} total={lists.length} noun={["list", "lists"]} all={pick.all} clear={() => { pick.clear(); setDeleting(false); }}>
+        {deleting ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-red-800">Delete {pick.selected.length === 1 ? "this list" : `these ${pick.selected.length} lists`}? The songs stay in your songs.</span>
+            <button type="button" disabled={pending} onClick={() => run(() => removeListsAction(pick.selected), (r) => { pick.clear(); setDeleting(false); setDone(`Deleted ${r.added ?? 0} ${r.added === 1 ? "list" : "lists"}.`); })} className="rounded-md bg-red-700 px-3 py-1.5 font-medium text-white disabled:opacity-60">Delete</button>
+            <button type="button" onClick={() => setDeleting(false)} className="text-slate-600">Keep them</button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setDeleting(true)} className="text-slate-600 hover:text-red-700">Delete…</button>
+        )}
+      </BulkBar>
       {lists.length ? (
         <ol className="mt-6 max-w-4xl divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {lists.map((list, i) => (
             <li key={list.id} className="flex items-center gap-3 px-4 py-3">
+              <input type="checkbox" checked={pick.has(list.id)} onChange={() => pick.toggle(list.id)} aria-label={`Pick ${list.name}`} className={tick} />
               <span className="w-6 text-right text-sm tabular-nums text-slate-400">{i + 1}.</span>
               {renaming === list.id ? (
                 <form className="flex min-w-0 flex-1 flex-wrap gap-2" onSubmit={(event) => {

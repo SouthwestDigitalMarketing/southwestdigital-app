@@ -2509,6 +2509,8 @@ model MusicSong {
   venues             String[]        @default([])
   /// True while the tags are an AI draft Tom has not checked.
   tagsDraft          Boolean         @default(false)
+  /// Who sings (Tom, 2026-12-29): "" | "sing" (Tom sings it) | "guitar" (he only plays guitar). Tom sets it, never the AI.
+  vocals             String          @default("")
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
   brand              Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)

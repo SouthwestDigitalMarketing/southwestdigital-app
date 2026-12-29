@@ -30,7 +30,7 @@ describe("suggestVenues", () => {
 describe("tagFieldsSchema", () => {
   it("keeps venues in the fixed order without repeats, and empty year as null", () => {
     expect(tagFieldsSchema.parse({ year: null, venues: ["dive", "family", "dive"] })).toEqual({
-      year: null, album: "", genre: "", energy: "", lyricRating: "", venues: ["family", "dive"],
+      year: null, album: "", genre: "", energy: "", lyricRating: "", vocals: "", venues: ["family", "dive"],
     });
   });
 
