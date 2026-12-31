@@ -13,11 +13,12 @@ export const COMMS_LOOKBACK_DAYS = 45;
 
 /**
  * Each active client's phones and emails: the engagement's primary and billing contacts and its
- * linked Contact, plus the business (CustomerAccount) with the client's name and the people on it.
+ * linked Contact, the business (CustomerAccount) with the client's name and the people on it, and any
+ * Contact whose company is the client (Racquel Hursh's record names AAA but is not linked to it).
  * Read in the brand's own data context: Contact, CustomerAccount and CustomerContact sit behind RLS.
  */
 export async function loadClientParties(tx: Tx, brandId: string): Promise<ClientParties[]> {
-  const [clients, accounts] = await Promise.all([
+  const [clients, accounts, byCompany] = await Promise.all([
     tx.operationsClient.findMany({
       where: { brandId, active: true },
       select: {
@@ -39,7 +40,12 @@ export async function loadClientParties(tx: Tx, brandId: string): Promise<Client
         contacts: { select: { contact: { select: { name: true, email: true, secondaryEmail: true, businessEmail: true, personalEmail: true, phoneE164: true, phoneNumber: true } } } },
       },
     }),
+    tx.contact.findMany({
+      where: { brandId, company: { not: null } },
+      select: { company: true, name: true, email: true, secondaryEmail: true, businessEmail: true, personalEmail: true, phoneE164: true, phoneNumber: true },
+    }),
   ]);
+  const sameName = (a: string, b: string) => namesClient(a, [b]) && namesClient(b, [a]);
   return clients.map((c) => {
     const parties = new Map<string, string>();
     const add = (raw: string | null | undefined, name: string | null | undefined) => {
@@ -58,12 +64,13 @@ export async function loadClientParties(tx: Tx, brandId: string): Promise<Client
       add(e.billingContactPhone, e.billingContactName);
       if (e.contact) person(e.contact);
     }
-    for (const account of accounts.filter((a) => namesClient(a.name, [c.name]) && namesClient(c.name, [a.name]))) {
+    for (const account of accounts.filter((a) => sameName(a.name, c.name))) {
       add(account.primaryPhone, null);
       add(account.communicationEmail, null);
       add(account.invoicingEmail, null);
       for (const link of account.contacts) person(link.contact);
     }
+    for (const p of byCompany) if (p.company && sameName(p.company, c.name)) person(p);
     return { client: c.name, key: c.key, parties };
   });
 }
