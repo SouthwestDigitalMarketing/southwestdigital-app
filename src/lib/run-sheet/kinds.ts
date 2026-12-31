@@ -18,6 +18,7 @@ import { isPriority, type RunItem } from "./build";
 export const DEFAULT_SOP: Record<string, string> = {
   "duty:daily-bank-feeds": "sops/sop-bank-feed-review.md",
   "duty:daily-messages": "sops/sop-client-messages.md",
+  "client-comms": "sops/sop-client-comms.md",
   "duty:monthly-close": "sops/sop-monthly-close.md",
   "duty:onboarding-records": "sops/sop-client-setup.md",
   "duty:onboarding-quickbooks": "sops/sop-client-setup.md",

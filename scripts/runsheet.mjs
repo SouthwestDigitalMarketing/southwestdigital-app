@@ -14,7 +14,10 @@ runsheet done      CLIENT REF --summary "what was found, with numbers" [--ref LI
 runsheet waiting   CLIENT REF --summary "what we wait for from the client"
 runsheet needs-tom CLIENT REF --summary "what Tom has to decide or do"
 runsheet add       CLIENT "title" [--due YYYY-MM-DD] [--notes "..."] [--agent NAME]
+runsheet handled   CLIENT --summary "how we answered them"   clears the client's "Reply to" row
 REF is duty:<id> or task:<number>, from the list. Rows with any other ref are read-only.
+A "Reply to ..." row clears itself when a text, email or connected call goes back to the client;
+use handled only for an answer SWapp cannot see (in person, from another phone).
 Options: --by NAME (default sol), --period YYYY-MM-DD (weekly and monthly duties: an older day),
          --moves-to-monthly (needed to finish onboarding-opening-balances; Tom's yes first)`;
 
@@ -167,10 +170,27 @@ async function add(client, title, opts) {
   return `${sheet.client.name}: added task:${number}`;
 }
 
+/** We answered the client some way SWapp cannot see; their "Reply to" row clears until they write again. */
+async function handled(client, opts) {
+  if (!opts.summary) throw new Error(`Say how the client was answered: --summary "..."\n${USAGE}`);
+  const { client: name } = await call("SWAPP_PIPE_TOKEN", "POST", "/api/run-sheet/comms", {
+    op: "handled",
+    brand: "bookkeeping-conroe",
+    client,
+    summary: opts.summary,
+    by: opts.by ?? "sol",
+  });
+  return `${name}: marked answered (${opts.summary})`;
+}
+
 async function main(argv) {
   const { args, opts } = parse(argv);
   if (opts.help) return USAGE;
   const [verb, client, target, ...extra] = args;
+  if (verb === "handled") {
+    if (!client || target) throw new Error(USAGE);
+    return handled(client, opts);
+  }
   if (verb in STATUS || verb === "add") {
     if (!client || !target || extra.length) throw new Error(USAGE);
     return verb === "add" ? add(client, target, opts) : report(verb, client, target, opts);

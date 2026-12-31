@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""comms-watch: send client calls, texts, voicemails and emails to SWapp's Run Sheet.
+
+Tom, 2026-12-31: "responding to client calls/sms/emails should always be our firm's priority".
+SWapp shows each client who is waiting on a reply as one Urgent row that clears once something
+goes back to them (SWapp src/lib/run-sheet/comms.ts). This job feeds it, every five minutes on
+ripley (comms-watch.timer):
+
+  1. GET /api/run-sheet/comms: every active client's phones and emails. Only these leave ripley.
+  2. Quo calls and texts from the sales database (~/.local/share/lochside-sales/sales.db, kept
+     fresh by the sales sync), voicemails from voicemail-intake's log.
+  3. Zoho mail over IMAP (the `mail` tool's connection): mail from a client in Inbox, Snoozed and
+     Archive; mail to a client in Sent; Drafts addressed to a client (sent as the whole of Drafts,
+     so a sent or deleted draft drops off).
+  4. POST /api/run-sheet/comms with everything from the last LOOKBACK_DAYS (SWapp upserts by id).
+
+Usage: comms-watch run [--dry-run]     comms-watch parties
+Settings: SWAPP_BASE_URL, SWAPP_PIPE_TOKEN in ~/.config/lochside-sales/env.
+"""
+import argparse
+import datetime as dt
+import email
+import email.utils
+import importlib.machinery
+import importlib.util
+import json
+import re
+import sqlite3
+import sys
+import urllib.error
+import urllib.request
+from email.header import decode_header, make_header
+from pathlib import Path
+
+HOME = Path.home()
+SALES_DB = HOME / ".local/share/lochside-sales/sales.db"
+VOICEMAILS = HOME / ".local/state/voicemail-intake/voicemails.jsonl"
+MAIL_TOOL = HOME / ".local/share/swapp-mail/bin/mail"
+ENV_FILE = HOME / ".config/lochside-sales/env"
+LOOKBACK_DAYS = 45
+BRAND = "bookkeeping-conroe"
+INBOUND_BOXES = ["INBOX", "Snoozed", "Archive"]
+UA = "swapp-comms-watch/1"
+
+
+def load_env():
+    env = {}
+    for line in ENV_FILE.read_text().splitlines():
+        m = re.match(r"\s*(?:export\s+)?([A-Z_]+)=(.*)", line)
+        if m:
+            env[m.group(1)] = m.group(2).strip().strip("'\"")
+    return env
+
+
+def swapp(env, method, path, body=None):
+    req = urllib.request.Request(
+        env["SWAPP_BASE_URL"].rstrip("/") + path, method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Authorization": "Bearer " + env["SWAPP_PIPE_TOKEN"], "Content-Type": "application/json", "User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=60) as res:
+        return json.loads(res.read() or b"{}")
+
+
+def phone(raw):
+    digits = re.sub(r"\D", "", raw or "")
+    if len(digits) == 10:
+        return "+1" + digits
+    if len(digits) == 11 and digits.startswith("1"):
+        return "+" + digits
+    return None
+
+
+def iso(value):
+    return value if isinstance(value, str) else value.astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def short(text, n=80):
+    text = re.sub(r"\s+", " ", text or "").strip()
+    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
+def quo_events(phones, since):
+    """Calls, voicemails and texts with any client phone, from the sales database."""
+    voicemail = {}
+    if VOICEMAILS.exists():
+        for line in VOICEMAILS.read_text().splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            voicemail[rec.get("call_id")] = rec
+    db = sqlite3.connect(f"file:{SALES_DB}?mode=ro", uri=True)
+    events = []
+    for num, pid, direction, status, participants, created, duration in db.execute(
+            "select call_number, provider_id, direction, status, participants, created_at, duration from calls "
+            "where provider_id is not null and created_at >= ?", (since,)):
+        parties = [p for p in (phone(x) for x in json.loads(participants or "[]")) if p in phones]
+        if not parties:
+            continue
+        vm = voicemail.get(pid) if direction == "incoming" else None
+        events.append({
+            "externalId": f"quo:call:{pid}",
+            "channel": "voicemail" if vm else "call",
+            "direction": "in" if direction == "incoming" else "out",
+            "status": status or "",
+            "party": parties[0],
+            "at": created,
+            "preview": short(vm.get("need") if vm else ""),
+            "ref": f"Quo call #{num}" + (" (voicemail)" if vm else ""),
+        })
+    for mid, num, direction, frm, to, body, created in db.execute(
+            "select id, sms_number, direction, from_number, to_numbers, body, created_at from messages "
+            "where channel = 'sms' and created_at >= ?", (since,)):
+        other = [frm] if direction == "incoming" else json.loads(to or "[]")
+        parties = [p for p in (phone(x) for x in other) if p in phones]
+        if not parties:
+            continue
+        events.append({
+            "externalId": f"quo:sms:{mid}",
+            "channel": "sms",
+            "direction": "in" if direction == "incoming" else "out",
+            "status": "",
+            "party": parties[0],
+            "at": created,
+            "preview": short(body),
+            "ref": f"SMS #{num}" if num else "SMS",
+        })
+    return events
+
+
+def mail_module():
+    loader = importlib.machinery.SourceFileLoader("swapp_mail", str(MAIL_TOOL))
+    spec = importlib.util.spec_from_loader("swapp_mail", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def header(value):
+    try:
+        return str(make_header(decode_header(value or ""))).strip()
+    except Exception:
+        return (value or "").strip()
+
+
+def addresses(value):
+    return [a.lower() for _, a in email.utils.getaddresses([value or ""]) if "@" in a]
+
+
+def zoho_events(emails, since_date):
+    """Client mail in, our mail out, and Drafts to clients. Returns (events, drafts)."""
+    mail = mail_module()
+    conn, _ = mail.connect("zoho")
+    since = since_date.strftime("%d-%b-%Y")
+    events, drafts = {}, []
+
+    def fetch(box, criteria):
+        typ, _ = conn.select(mail.quote(box), readonly=True)
+        if typ != "OK":
+            return []
+        typ, data = conn.uid("SEARCH", None, *criteria)
+        uids = data[0].split() if typ == "OK" and data and data[0] else []
+        out = []
+        for i in range(0, len(uids), 100):
+            typ, rows = conn.uid("FETCH", b",".join(uids[i:i + 100]),
+                                 "(BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID)])")
+            for item in rows or []:
+                if isinstance(item, tuple):
+                    uid = re.search(rb"UID (\d+)", item[0]).group(1).decode()
+                    out.append((uid, email.message_from_bytes(item[1])))
+        return out
+
+    for addr in sorted(emails):
+        for box in INBOUND_BOXES:
+            for uid, msg in fetch(box, ["SINCE", since, "FROM", f'"{addr}"']):
+                if addr not in addresses(msg.get("From")):
+                    continue
+                key = (msg.get("Message-ID") or f"{box}:{uid}").strip()
+                events[key] = {
+                    "externalId": f"zoho:{key}"[:300], "channel": "email", "direction": "in", "status": "", "party": addr,
+                    "at": iso(email.utils.parsedate_to_datetime(msg.get("Date"))), "preview": short(header(msg.get("Subject"))),
+                    "ref": f"Zoho {box.title() if box != 'INBOX' else 'Inbox'} UID {uid}",
+                }
+        for uid, msg in fetch("Sent", ["SINCE", since, "TO", f'"{addr}"']):
+            if addr not in addresses(msg.get("To")) + addresses(msg.get("Cc")):
+                continue
+            key = (msg.get("Message-ID") or f"Sent:{uid}").strip()
+            events[key] = {
+                "externalId": f"zoho:{key}"[:300], "channel": "email", "direction": "out", "status": "", "party": addr,
+                "at": iso(email.utils.parsedate_to_datetime(msg.get("Date"))), "preview": short(header(msg.get("Subject"))),
+                "ref": f"Zoho Sent UID {uid}",
+            }
+        for uid, msg in fetch("Drafts", ["TO", f'"{addr}"']):
+            if addr not in addresses(msg.get("To")):
+                continue
+            date = msg.get("Date")
+            drafts.append({
+                "externalId": f"zoho:draft:{uid}", "channel": "draft", "direction": "out", "status": "", "party": addr,
+                "at": iso(email.utils.parsedate_to_datetime(date)) if date else iso(dt.datetime.now(dt.timezone.utc)),
+                "preview": short(header(msg.get("Subject"))), "ref": f"Zoho Drafts UID {uid}",
+            })
+    conn.logout()
+    return list(events.values()), drafts
+
+
+def run(args):
+    env = load_env()
+    parties = swapp(env, "GET", f"/api/run-sheet/comms?brand={BRAND}")["parties"]
+    phones = {p["party"] for p in parties if p["party"].startswith("+")}
+    emails = {p["party"] for p in parties if "@" in p["party"]}
+    now = dt.datetime.now(dt.timezone.utc)
+    since = now - dt.timedelta(days=LOOKBACK_DAYS)
+    events = quo_events(phones, iso(since))
+    drafts = None
+    try:
+        mail_events, drafts = zoho_events(emails, since)
+        events += mail_events
+    except Exception as err:  # noqa: BLE001 - mail down must not stop calls and texts; drafts are left as they were
+        print(f"comms-watch: Zoho skipped: {err}", file=sys.stderr)
+    summary = f"{len(parties)} client phones/emails; {len(events)} events" + (f", {len(drafts)} drafts" if drafts is not None else ", drafts not read")
+    if args.dry_run:
+        print(summary)
+        for e in sorted(events + (drafts or []), key=lambda e: e["at"]):
+            print(f"  {e['at'][:16]} {e['direction']:3} {e['channel']:9} {e['party']:34} {e['ref']}  {e['preview'][:50]}")
+        return
+    body = {"brand": BRAND, "events": events}
+    if drafts is not None:
+        body["drafts"] = drafts
+    result = swapp(env, "POST", "/api/run-sheet/comms", body)
+    print(f"comms-watch {iso(now)}: {summary}; saved {result.get('saved')}, drafts removed {result.get('removed')}")
+
+
+def show_parties(_args):
+    env = load_env()
+    for p in swapp(env, "GET", f"/api/run-sheet/comms?brand={BRAND}")["parties"]:
+        print(f"{p['client'][:40]:40} {p['party']:36} {p['name']}")
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="comms-watch", description="Send client calls, texts and emails to SWapp's Run Sheet.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="collect and send (default every five minutes from the timer)")
+    r.add_argument("--dry-run", action="store_true", help="print what would be sent; send nothing")
+    r.set_defaults(func=run)
+    sub.add_parser("parties", help="list the client phones and emails SWapp knows").set_defaults(func=show_parties)
+    args = ap.parse_args()
+    try:
+        args.func(args)
+    except urllib.error.HTTPError as err:
+        sys.exit(f"comms-watch: SWapp said {err.code}: {err.read().decode(errors='replace')[:300]}")
+
+
+if __name__ == "__main__":
+    main()

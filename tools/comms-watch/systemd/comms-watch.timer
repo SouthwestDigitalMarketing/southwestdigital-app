@@ -1,0 +1,10 @@
+[Unit]
+Description=Run comms-watch every five minutes
+
+[Timer]
+# Two minutes after voicemail-intake (*:0/5), so a new voicemail is in its log first.
+OnCalendar=*:2/5
+Persistent=true
+
+[Install]
+WantedBy=timers.target

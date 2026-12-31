@@ -40,6 +40,12 @@ in the All Thing `sops/sop-runsheet.md`) lists one client's Run Sheet and report
 every open day of it; weekly and monthly duties settle only the newest open day or `--period`.
 `GET /api/run-sheet/list?client=NAME` (pipe token) gives the rows; no client = Everything else.
 
+**Clients waiting on a reply** (Tom, 2026-12-31). `tools/comms-watch` on ripley sends every client
+call, text, voicemail and email to `/api/run-sheet/comms` (pipe token) every five minutes. A client with
+anything unanswered gets one Urgent "Reply to …" row (`src/lib/run-sheet/comms.ts`) that clears by itself
+once a text, email or connected call goes back to them; no agent or rule can lower it. An answer SWapp
+cannot see: `runsheet handled CLIENT --summary "..."`.
+
 ## HTTP
 
 Bearer token; SWapp stores only its SHA-256 (`OPERATIONS_API_TOKEN_SHA256`).
