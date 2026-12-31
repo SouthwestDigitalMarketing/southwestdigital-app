@@ -629,6 +629,7 @@ model Brand {
   speakingPresentations   SpeakingPresentation[]
   musicSetList            MusicSetList?
   musicSongs              MusicSong[]
+  clientComms             ClientComm[]
   musicLists              MusicList[]
   musicListSongs          MusicListSong[]
   vehicles                Vehicle[]
@@ -4246,4 +4247,33 @@ model RunSheetPriority {
   /// The priority before the last change, so the marker can say up or down.
   previous    String?
   updatedAt   DateTime  @updatedAt
+}
+
+/// Client calls, texts, voicemails and emails, sent by tools/comms-watch on ripley (Tom, 2026-12-31):
+/// "responding to client calls/sms/emails should always be our firm's priority". The Run Sheet turns a
+/// client's unanswered ones into one Urgent row that clears once we reply (src/lib/run-sheet/comms.ts).
+model ClientComm {
+  id         String   @id @default(cuid())
+  brandId    String
+  /// The provider's id: "quo:call:AC…", "quo:sms:AC…", "zoho:<Message-ID>", "zoho:draft:<uid>", "handled:<cuid>".
+  externalId String
+  /// "call" | "voicemail" | "sms" | "email" | "draft" | "handled"
+  channel    String
+  /// "in" (from the client) | "out" (from us)
+  direction  String
+  /// Calls: Quo's status ("completed", "no-answer", …); else "".
+  status     String   @default("")
+  /// The client's phone (E.164) or email (lowercase); "client:<OperationsClient.key>" for a handled mark.
+  party      String
+  at         DateTime
+  /// A text's first words, an email's subject, a voicemail's one-line need. Never a whole message.
+  preview    String   @default("")
+  /// Where to find it, e.g. "Quo call #709", "SMS #686", "Zoho Drafts UID 677".
+  ref        String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  brand      Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, externalId])
+  @@index([brandId, party, at])
 }

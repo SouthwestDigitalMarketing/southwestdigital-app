@@ -1,0 +1,8 @@
+[Unit]
+Description=Client calls, texts and emails -> SWapp Run Sheet (comms-watch)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/swapp-comms-watch/comms-watch run
+TimeoutStartSec=240

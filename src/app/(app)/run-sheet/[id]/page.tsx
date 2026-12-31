@@ -23,6 +23,7 @@ const SOURCE_LABEL: Record<RunItem["source"], string> = {
   invoice: "Unpaid invoice",
   isuzu: "Isuzu",
   agent: "Agent at work",
+  comms: "Client waiting on a reply",
 };
 
 const STATE_LABEL: Record<RunItem["state"], string> = {

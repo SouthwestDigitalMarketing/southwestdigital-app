@@ -13,6 +13,7 @@ import { createBrandDataContext, withBrandDataTransaction } from "@/lib/tenancy/
 import { ISUZU_KEY, KIND_PATH, nextDue as vehicleDue, onRunSheet, runSheetTitle, type VehicleKind } from "@/lib/vehicle/isuzu";
 import { loadLiveAgents } from "./agents";
 import { linkKinds } from "./kinds";
+import { commsRunRows } from "./commsStore";
 import { assignPanes, knownClients, paneFromTags } from "./panes";
 import { applyPriorities, type PriorityRow } from "./priority";
 import { loadKinds, loadSopIndex } from "./sops";
@@ -37,6 +38,8 @@ import {
  * - Unpaid invoices (CustomerArSnapshot) due by month end.
  * - The Isuzu: open repairs, planned upgrades, maintenance due soon, as one broad line each
  *   (Tom, 2026-12-13); the details stay in the Isuzu tab.
+ * - Clients waiting on a reply: unanswered calls, texts, voicemails and emails, one Urgent row
+ *   per client (Tom, 2026-12-31); see comms.ts.
  * - Live agents (Herdr + board) on ripley; see agents.ts.
  * - Each row's SOP and Tom's trust, by kind; see kinds.ts and sops.ts.
  *
@@ -63,12 +66,13 @@ export async function loadRunSheet(input: {
   const brandIds = brands.map((b) => b.id);
   const brandName = new Map(brands.map((b) => [b.id, b.name]));
 
-  const [tasks, duties, offers, invoices, isuzu, live, kinds, sops, priorityRows, clients] = await Promise.all([
+  const [tasks, duties, offers, invoices, isuzu, comms, live, kinds, sops, priorityRows, clients] = await Promise.all([
     taskRows(brandIds, brandName, today),
     dutyRows(brands, now, today, monthEnd),
     offerRows(brandIds, today, monthEnd),
     invoiceRows(brandIds, today, monthEnd),
     isuzuRows(brandIds, input.actorUserId, now, today),
+    commsRunRows(brandIds, input.actorUserId, now, today),
     loadLiveAgents(now),
     loadKinds(),
     loadSopIndex(),
@@ -86,7 +90,7 @@ export async function loadRunSheet(input: {
   }
 
   const items = applyPriorities(
-    linkKinds(attachAgents([...tasks, ...duties, ...offers.items, ...invoices, ...isuzu], live.agents), kinds, sops),
+    linkKinds(attachAgents([...comms, ...tasks, ...duties, ...offers.items, ...invoices, ...isuzu], live.agents), kinds, sops),
     priorityRows,
     new Map([...kinds].map(([key, state]) => [key, state.priority])),
     today,

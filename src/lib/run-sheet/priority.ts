@@ -29,7 +29,8 @@ export type PriorityRow = {
 
 /** Where an item's priority is kept: the kind for recurring duties, the item itself otherwise. */
 export function priorityTarget(item: Pick<RunItem, "source" | "id" | "kind">): string | null {
-  if (item.source === "agent" || !item.kind) return null;
+  // A client waiting on a reply is always Urgent (Tom, 2026-12-31); no agent or rule moves it.
+  if (item.source === "agent" || item.source === "comms" || !item.kind) return null;
   return item.source === "duty" ? item.kind : item.id;
 }
 
