@@ -128,8 +128,17 @@ active today; a record starting later shows as "starting" and is not counted.
   with `service-<product>-active` for a recurring product (one sold monthly in
   any record) and take fees from records. Disagreements are listed as
   mismatches (card, `/dashboard/revenue`, `ops services`).
+- Billing fields (monthly records): `paidThrough` (last day already paid
+  ahead; the invoice check skips months it covers) and `qboCustomer` (the
+  customer on our invoices in Bookkeeping Conroe's QuickBooks; when set, that
+  client's billing and recurring template are matched by this name only, so
+  an invoice to another customer is flagged). Set with
+  `ops service-billing SOURCE-KEY --paid-through 2027-01-31 --qbo-customer
+  "BCH Landscaping"` (`none` clears). `PUT` leaves them alone when absent.
 - HTTP: `GET /api/operations/service-records?brand=SLUG`,
-  `PUT /api/operations/service-records` with one object plus `brand`.
+  `PUT /api/operations/service-records` with one object plus `brand`,
+  `PATCH /api/operations/service-records` with `brand`, `sourceKey` and the
+  billing fields.
 
 ### How records open, and the daily check (step 4)
 
@@ -154,6 +163,25 @@ active today; a record starting later shows as "starting" and is not counted.
   deals moved to won with `--fix`), duplicate won deals (Kassad; Sales invoice rows, `amountKind = invoice`, are skipped in both), tag/record
   disagreements (agent with `--fix`; a hand-set tag with no record is Tom's).
   `--save` writes `~/.local/state/swapp/service-check.json` for the scan review.
+- **Billing alerts** (board 9a590f1cdbd9, after SJ Equity and Rodan went
+  unbilled in January 2027 while the check above listed them only in its
+  file): timer `swapp-billing-alerts` (09:00 Chicago daily,
+  `scripts/systemd/`) runs `ops service-check --notify` and
+  `ops recurring-check --notify`. Each new billing gap goes to the board
+  (Donna and Sol) and becomes a pipe task for Sol due that day, once per
+  client per month (`~/.local/state/swapp/billing-notified.json`). Read-only:
+  nothing is invoiced or sent.
+- **Recurring templates:** `ops recurring-check [--month YYYY-MM]` reads our
+  QuickBooks recurring transactions (`qb recurring`) and posts them to
+  `POST /api/operations/recurring-check`. Every client with monthly service in
+  the month (default next month) needs one active invoice template for its
+  customer at the agreed fee, with a billing email (the contact's, when SWapp
+  has one) and a next date in the month the next invoice is owed (after
+  `paidThrough`). Also flagged: an invoice template for a customer with no
+  monthly record. Alerts go out only in the last 3 days before the month.
+  Each run also completes the onboarding step `onboarding-recurring-invoice`
+  ("Recurring invoice set up in our books") for an onboarding client whose
+  template passed; that step cannot be posted done by hand (409).
 
 ## ChatGPT bridge switch
 

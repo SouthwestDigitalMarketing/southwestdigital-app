@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/simpleRateLimit";
 import { PipeBrandError, resolveBrand } from "@/lib/pipe/contacts";
 import { authenticateOperationsRequest, parseEvidence } from "@/lib/operations/api";
-import { PLAYBOOK } from "@/lib/operations/playbook";
+import { PLAYBOOK, RECURRING_INVOICE_DUTY } from "@/lib/operations/playbook";
 import { firmDateKey, onboardingPeriod } from "@/lib/operations/schedule";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,12 @@ export async function POST(request: Request) {
   const raw = body as Record<string, unknown>;
   const input = parseEvidence(raw, new Date());
   if (typeof input === "string") return NextResponse.json({ error: input }, { status: 400 });
+  if (input.dutyId === RECURRING_INVOICE_DUTY && input.status === "done") {
+    return NextResponse.json(
+      { error: "Recurring invoice set up is done only when `ops recurring-check` finds the client's QuickBooks template." },
+      { status: 409 },
+    );
+  }
 
   try {
     const brand = await resolveBrand(typeof raw.brand === "string" ? raw.brand.trim() : "");

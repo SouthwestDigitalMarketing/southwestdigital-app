@@ -39,7 +39,27 @@ export type ServiceRecordInput = {
   notes: string | null;
   /** sourceKey of the record this one replaces (fee change by amendment). */
   previousSourceKey: string | null;
+  /** Billing fields; undefined leaves the saved value alone. */
+  paidThrough?: string | null;
+  qboCustomer?: string | null;
 };
+
+export type ServiceBilling = { paidThrough?: string | null; qboCustomer?: string | null };
+
+/**
+ * The billing fields of a record, when present in `raw` (absent = unchanged,
+ * empty = cleared). Returns an error message or the fields.
+ */
+export function parseServiceBilling(raw: Record<string, unknown>): ServiceBilling | string {
+  const out: ServiceBilling = {};
+  if ("paidThrough" in raw) {
+    const paidThrough = clean(raw.paidThrough, 10) || null;
+    if (paidThrough && !isDate(paidThrough)) return "paidThrough must be YYYY-MM-DD (last day already paid for)";
+    out.paidThrough = paidThrough;
+  }
+  if ("qboCustomer" in raw) out.qboCustomer = clean(raw.qboCustomer, 200) || null;
+  return out;
+}
 
 const clean = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -98,6 +118,8 @@ export function parseServiceRecord(raw: Record<string, unknown>): ServiceRecordI
 
   const previousSourceKey = clean(raw.previousSourceKey, 200) || null;
   if (previousSourceKey === sourceKey) return "a record cannot replace itself";
+  const billing = parseServiceBilling(raw);
+  if (typeof billing === "string") return billing;
 
   return {
     sourceKey,
@@ -115,6 +137,7 @@ export function parseServiceRecord(raw: Record<string, unknown>): ServiceRecordI
     evidenceDate,
     notes: clean(raw.notes, 2000) || null,
     previousSourceKey,
+    ...billing,
   };
 }
 
@@ -380,7 +403,14 @@ export function billingMismatches(input: {
   month: string;
   asOf: string;
   billing: { customer: string; amount: number; contactId: string | null }[];
-  records: (Dated & { contactId: string; contactName: string; product: string; basis: string; feeAmount: number | null })[];
+  records: (Dated & {
+    contactId: string;
+    contactName: string;
+    product: string;
+    basis: string;
+    feeAmount: number | null;
+    paidThrough?: string | null;
+  })[];
 }): CheckItem[] {
   const first = `${input.month}-01`;
   const [y, m] = input.month.split("-").map(Number);
@@ -437,6 +467,8 @@ export function billingMismatches(input: {
 
   const activeMonthly = new Map<string, number>();
   for (const r of input.records) {
+    // Paid ahead (paidThrough covers the whole month): nothing is owed.
+    if (r.paidThrough && r.paidThrough >= lastDay) continue;
     if (r.basis === "monthly" && isActiveOn(r, last)) activeMonthly.set(r.contactId, (activeMonthly.get(r.contactId) ?? 0) + (r.feeAmount ?? 0));
   }
   for (const [contactId, fee] of activeMonthly) {
@@ -450,4 +482,100 @@ export function billingMismatches(input: {
     });
   }
   return items;
+}
+
+export type RecurringTemplateRow = {
+  id: string;
+  name: string;
+  txnType: string;
+  active: boolean;
+  customerName: string;
+  total: number;
+  email: string;
+  nextDate: string;
+  /** The contact the template's customer matched, or null. */
+  contactId: string | null;
+};
+
+const monthOf = (dayKey: string) => dayKey.slice(0, 7);
+const nextMonth = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+};
+
+/**
+ * Recurring invoice templates in our QuickBooks vs monthly records, checked
+ * a few days before `month` starts (board 9a590f1cdbd9: SJ Equity and Rodan
+ * had no template, so January's invoices never went out). Every client with
+ * monthly service in `month` needs one active invoice template for its
+ * customer, at the agreed fee, with an email, next due in the month it is
+ * next owed (after any paid-ahead months). `ok` maps each client whose
+ * template passed to that template.
+ */
+export function templateMismatches(input: {
+  month: string;
+  templates: RecurringTemplateRow[];
+  records: (Dated & {
+    contactId: string;
+    contactName: string;
+    basis: string;
+    feeAmount: number | null;
+    paidThrough?: string | null;
+    contactEmail?: string | null;
+  })[];
+}): { items: CheckItem[]; ok: Map<string, RecurringTemplateRow> } {
+  const first = `${input.month}-01`;
+  const [y, m] = input.month.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const items: CheckItem[] = [];
+  const ok = new Map<string, RecurringTemplateRow>();
+  const invoices = input.templates.filter((t) => t.active && t.txnType === "Invoice");
+
+  const clients = new Map<string, { name: string; fee: number; paidThrough: string | null; emails: Set<string> }>();
+  for (const r of input.records) {
+    if (r.basis !== "monthly" || !(r.startDate <= lastDay && (r.endDate === null || r.endDate >= first))) continue;
+    const seen = clients.get(r.contactId) ?? { name: r.contactName, fee: 0, paidThrough: null, emails: new Set<string>() };
+    seen.fee += r.feeAmount ?? 0;
+    if (r.paidThrough && (!seen.paidThrough || r.paidThrough > seen.paidThrough)) seen.paidThrough = r.paidThrough;
+    if (r.contactEmail) seen.emails.add(r.contactEmail.toLowerCase());
+    clients.set(r.contactId, seen);
+  }
+
+  for (const [contactId, client] of clients) {
+    const mine = invoices.filter((t) => t.contactId === contactId);
+    const push = (kind: string, detail: string) => items.push({ kind, owner: "sol", contactId, name: client.name, detail });
+    // The month the next invoice is owed: after any months already paid.
+    const owed = client.paidThrough && client.paidThrough >= lastDay ? nextMonth(monthOf(client.paidThrough)) : input.month;
+    if (!mine.length) {
+      push("no-template", `No recurring invoice template in our QuickBooks for ${usd(client.fee)}/mo; the ${owed} invoice will not go out by itself`);
+      continue;
+    }
+    if (mine.length > 1) {
+      push("several-templates", `${mine.length} active recurring invoice templates (${mine.map((t) => t.name || t.id).join(", ")}); the client would be billed more than once`);
+      continue;
+    }
+    const t = mine[0];
+    const problems: [string, string][] = [];
+    if (Math.abs(t.total - client.fee) > 0.005) problems.push(["template-amount", `bills ${usd(t.total)}; agreed ${usd(client.fee)}/mo`]);
+    if (!t.email) problems.push(["template-no-email", "has no billing email, so the invoice is not sent"]);
+    else if (client.emails.size && !client.emails.has(t.email.toLowerCase())) {
+      problems.push(["template-email", `sends to ${t.email}; the client's email in SWapp is ${[...client.emails].join(", ")}`]);
+    }
+    if (!t.nextDate) problems.push(["template-next-date", `has no next date; the next invoice is owed in ${owed}`]);
+    else if (monthOf(t.nextDate) !== owed) problems.push(["template-next-date", `next runs ${t.nextDate}; the next invoice is owed in ${owed}`]);
+    for (const [kind, detail] of problems) push(kind, `Template "${t.name || t.id}" ${detail}`);
+    if (!problems.length) ok.set(contactId, t);
+  }
+
+  for (const t of invoices) {
+    if (t.contactId && clients.has(t.contactId)) continue;
+    items.push({
+      kind: "template-no-record",
+      owner: "sol",
+      contactId: t.contactId,
+      name: t.customerName || t.name,
+      detail: `Recurring invoice template "${t.name || t.id}" bills ${usd(t.total)} to ${t.customerName || "(no customer)"}, but no client has monthly service under that customer in ${input.month}`,
+    });
+  }
+  return { items, ok };
 }

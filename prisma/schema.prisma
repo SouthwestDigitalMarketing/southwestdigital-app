@@ -3981,6 +3981,13 @@ model ServiceRecord {
   /// Day the agreement was signed (or the invoice paid).
   evidenceDate   DateTime       @db.Date
   notes          String?
+  /// monthly: last day already paid for (e.g. paid January in December:
+  /// 2027-01-31). The invoice check skips months it covers.
+  paidThrough    DateTime?      @db.Date
+  /// The customer name on our invoices in Bookkeeping Conroe's QuickBooks
+  /// ("BCH Landscaping" for Reggie Castleman). When set, billing for this
+  /// client is matched by this name only.
+  qboCustomer    String?
   previousId     String?        @unique
   previous       ServiceRecord? @relation("ServiceRecordAmendment", fields: [previousId], references: [id], onDelete: SetNull)
   next           ServiceRecord? @relation("ServiceRecordAmendment")

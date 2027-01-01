@@ -7,6 +7,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 
+// Template alerts go out only this many days before the month starts.
+const NOTIFY_DAYS = 3;
+
 const USAGE = `ops board                      open work (problems first)
 ops duties                     duty ids and who does them
 ops done|waiting|needs-tom|failed DUTY --summary "..." [--client KEY] [--period YYYY-MM-DD]
@@ -22,10 +25,32 @@ ops service-from-agreement BUILDER.json SIGNED.pdf [--dry-run]
                                open records from a signed agreement (QBO Contracts path)
 ops agreements-scan [--dry-run] every *SIGNED*.pdf in ~/projects/clients/<slug>/agreements with
                                builder JSON in _leads/<slug>/agreements/vN/: open missing records
-ops service-check [--fix] [--month YYYY-MM] [--save]
+ops service-check [--fix] [--month YYYY-MM] [--save] [--notify]
                                billing (qb, our QuickBooks) vs records, deals and tags; --fix runs
-                               the agents' fixes; --save writes ~/.local/state/swapp/service-check.json
+                               the agents' fixes; --save writes ~/.local/state/swapp/service-check.json;
+                               --notify: each new billing gap -> board note to donna+sol and a pipe
+                               task for Sol (once per client per month)
+ops recurring-check [--month YYYY-MM] [--notify]
+                               our QuickBooks recurring invoice templates vs monthly records before
+                               MONTH starts (default next month); posts onboarding "recurring invoice
+                               set up" when found; --notify alerts like service-check, only in the
+                               last ${NOTIFY_DAYS} days before the month
+ops service-billing SOURCE-KEY [--paid-through YYYY-MM-DD|none] [--qbo-customer "NAME"|none]
+                               a record's billing fields: last day paid ahead; our QuickBooks customer
 Options: --brand SLUG (default bookkeeping-conroe)`;
+
+const BILLING_KINDS = new Set([
+  "no-invoice",
+  "billed-no-record",
+  "amount-differs",
+  "no-template",
+  "several-templates",
+  "template-amount",
+  "template-no-email",
+  "template-email",
+  "template-next-date",
+  "template-no-record",
+]);
 
 const STATUS = { done: "done", waiting: "waiting_client", "needs-tom": "needs_tom", failed: "failed" };
 
@@ -123,6 +148,60 @@ function billingFor(month) {
     .filter((r) => r.customer && Number.isFinite(r.amount));
 }
 
+function chicagoToday() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+}
+
+/** Names for notes: the QuickBooks customer with the person, e.g. "SJ Equity LLC (Stephanie Weddington)". */
+async function billingNames(brand) {
+  const { records } = await call("GET", `/api/operations/service-records?brand=${encodeURIComponent(brand)}`);
+  const names = new Map();
+  for (const r of records) if (r.qboCustomer) names.set(r.contactId, `${r.qboCustomer} (${r.contactName})`);
+  return names;
+}
+
+/**
+ * Billing gaps not yet raised this month: one board note to Donna and Sol,
+ * and a pipe task for Sol per gap, due today. State in
+ * ~/.local/state/swapp/billing-notified.json stops repeats.
+ */
+async function notifyBilling(brand, label, month, items) {
+  const dir = `${homedir()}/.local/state/swapp`;
+  const file = `${dir}/billing-notified.json`;
+  let sent = {};
+  try {
+    sent = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    // First run.
+  }
+  const names = await billingNames(brand);
+  const fresh = items
+    .filter((i) => BILLING_KINDS.has(i.kind) && !i.fixed)
+    .map((i) => ({ ...i, who: (i.contactId && names.get(i.contactId)) || i.name, key: `${month}:${i.kind}:${i.contactId ?? i.name}` }))
+    .filter((i) => !sent[i.key]);
+  if (!fresh.length) return 0;
+  const today = chicagoToday();
+  const body = [
+    `${label} (${month}), ops on ripley, read-only: nothing was invoiced or sent.`,
+    ...fresh.map((i) => `- ${i.who}: ${i.detail}`),
+    "Each has a pipe task for Sol due today. Invoices go out only on Tom's yes.",
+  ].join("\n");
+  execFileSync(`${homedir()}/projects/agents/bin/board`, ["send", "--from", "ummon", "--to", "donna", "--body", body, `${label} ${month}: ${fresh.length} to fix`], { stdio: "ignore" });
+  execFileSync(`${homedir()}/projects/agents/bin/board`, ["send", "--from", "ummon", "--to", "sol", "--body", body, `${label} ${month}: ${fresh.length} to fix`], { stdio: "ignore" });
+  for (const i of fresh) {
+    execFileSync(
+      "pipe",
+      ["task", "add", `${label}: ${i.who}`, "--brand", brand, "--owner", "Sol", "--when", today, "--tag", "billing",
+        "--instructions", `${i.detail} (${month}). Found by ops ${label === "Billing check" ? "service-check" : "recurring-check"}. Fix the QuickBooks side or the service record; any invoice goes out only on Tom's yes.`],
+      { stdio: "ignore" },
+    );
+    sent[i.key] = new Date().toISOString();
+  }
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, JSON.stringify(sent, null, 1));
+  return fresh.length;
+}
+
 async function main() {
   const { args, opts } = parse(process.argv.slice(2));
   const [cmd, target] = args;
@@ -194,7 +273,8 @@ async function main() {
     for (const r of records) {
       const fee = r.feeAmount === null ? "-" : `$${r.feeAmount}`;
       const end = r.endDate ? `${r.endDate} ${r.endReason}` : r.startDate > today ? "starting" : "active";
-      console.log(`${r.contactName.slice(0, 28).padEnd(28)} ${r.product.padEnd(24)} ${r.basis.padEnd(8)} ${fee.padStart(8)}  ${r.startDate}  ${end}`);
+      const billing = [r.qboCustomer ? `QBO ${r.qboCustomer}` : "", r.paidThrough ? `paid through ${r.paidThrough}` : ""].filter(Boolean).join(", ");
+      console.log(`${r.contactName.slice(0, 28).padEnd(28)} ${r.product.padEnd(24)} ${r.basis.padEnd(8)} ${fee.padStart(8)}  ${r.startDate}  ${end}${billing ? `  ${billing}` : ""}`);
     }
     console.log(`MRR ${today}: $${mrr.total}/mo, ${mrr.clients} client${mrr.clients === 1 ? "" : "s"} (${records.length} records)`);
     for (const m of mismatches ?? []) console.log(`MISMATCH ${m.name}: ${m.problem}`);
@@ -273,6 +353,34 @@ async function main() {
       mkdirSync(dir, { recursive: true });
       writeFileSync(`${dir}/service-check.json`, JSON.stringify({ checkedAt: new Date().toISOString(), month, items }, null, 1));
     }
+    if (opts.notify) console.log(`notified: ${await notifyBilling(brand, "Billing check", month, items)} new`);
+    return;
+  }
+  if (cmd === "recurring-check") {
+    const today = chicagoToday();
+    const [y, m] = today.split("-").map(Number);
+    const month = opts.month || new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+    const templates = JSON.parse(
+      execFileSync("qb", ["recurring", "-c", "bookkeeping-conroe", "--json"], { encoding: "utf8", maxBuffer: 20 * 1024 * 1024 }),
+    ).templates;
+    const out = await call("POST", "/api/operations/recurring-check", { brand, month, templates });
+    for (const i of out.items) console.log(`      ${i.owner.padEnd(7)} ${i.name.slice(0, 30).padEnd(30)} ${i.detail}`);
+    for (const o of out.onboarding) console.log(`done    ${o.client}: onboarding-recurring-invoice (template ${o.template})`);
+    console.log(`${month}: ${templates.length} templates, ${out.items.length} item${out.items.length === 1 ? "" : "s"}`);
+    const daysLeft = Math.round((Date.parse(`${month}-01`) - Date.parse(today)) / 86_400_000);
+    if (opts.notify) {
+      if (daysLeft >= 0 && daysLeft <= NOTIFY_DAYS) console.log(`notified: ${await notifyBilling(brand, "Recurring invoice check", month, out.items)} new`);
+      else console.log(`notify: ${month} starts in ${daysLeft} days; alerts only in the last ${NOTIFY_DAYS}`);
+    }
+    return;
+  }
+  if (cmd === "service-billing") {
+    if (!target || (opts["paid-through"] === undefined && opts["qbo-customer"] === undefined)) throw new Error(`usage:\n${USAGE}`);
+    const body = { brand, sourceKey: target };
+    if (opts["paid-through"] !== undefined) body.paidThrough = opts["paid-through"] === "none" ? "" : opts["paid-through"];
+    if (opts["qbo-customer"] !== undefined) body.qboCustomer = opts["qbo-customer"] === "none" ? "" : opts["qbo-customer"];
+    const out = await call("PATCH", "/api/operations/service-records", body);
+    console.log(`${out.sourceKey}: paid through ${out.paidThrough ?? "-"}, QuickBooks customer ${out.qboCustomer ?? "-"}`);
     return;
   }
   console.log(USAGE);

@@ -69,6 +69,8 @@ export async function upsertServiceRecord(
     evidenceDate: date(input.evidenceDate),
     notes: input.notes,
     previousId,
+    ...(input.paidThrough !== undefined ? { paidThrough: input.paidThrough ? date(input.paidThrough) : null } : {}),
+    ...(input.qboCustomer !== undefined ? { qboCustomer: input.qboCustomer } : {}),
   };
   const where = { brandId_sourceKey: { brandId, sourceKey: input.sourceKey } };
   try {
