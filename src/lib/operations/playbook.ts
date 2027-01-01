@@ -30,6 +30,9 @@ export type Duty = {
   evidence: string;
 };
 
+/** Completed only by the recurring-template check (serviceCheck.ts). */
+export const RECURRING_INVOICE_DUTY = "onboarding-recurring-invoice";
+
 export const PLAYBOOK: Duty[] = [
   // Onboarding: once per new client, counted from the day they paid. Draft
   // offsets (Ummon, 2026-11-18) for Sol to adjust.
@@ -54,6 +57,17 @@ export const PLAYBOOK: Duty[] = [
     owner: "Agent",
     what: "Our accountant invite to their QuickBooks Online is accepted and the company is connected to qb.",
     evidence: "qb company slug (ops --qb)",
+  },
+  {
+    id: "onboarding-recurring-invoice",
+    title: "Recurring invoice set up in our books",
+    cadence: "onboarding",
+    dayOffset: 3,
+    when: "3 days after they pay",
+    scope: "client",
+    owner: "Agent sets it up; the recurring check confirms",
+    what: "A recurring invoice template in Bookkeeping Conroe's QuickBooks for the client's monthly fee, with their billing email and the right next date. Done only when `ops recurring-check` finds it; it cannot be marked done by hand.",
+    evidence: "QuickBooks recurring template id (posted by ops recurring-check)",
   },
   {
     id: "onboarding-double",

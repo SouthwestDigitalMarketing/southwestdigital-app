@@ -1,0 +1,15 @@
+# Billing alerts on ripley (board 9a590f1cdbd9): each day at 09:00 Chicago,
+# tell Donna and Sol (board note + pipe task for Sol) about a monthly client
+# with no invoice this month, and, in the last 3 days of a month, about a
+# client whose recurring invoice template in our QuickBooks is missing or
+# wrong. Each gap is raised once per client per month. Read-only.
+# Install: cp scripts/systemd/swapp-billing-alerts.* ~/.config/systemd/user/
+#          systemctl --user daemon-reload && systemctl --user enable --now swapp-billing-alerts.timer
+[Unit]
+Description=SWapp billing alerts: missing invoices and recurring templates
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin
+ExecStart=%h/.local/bin/ops service-check --notify
+ExecStart=%h/.local/bin/ops recurring-check --notify

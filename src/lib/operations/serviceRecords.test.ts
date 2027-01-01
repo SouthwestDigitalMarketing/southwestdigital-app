@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeServiceProduct, billingMismatches, isoDay, recordsFromAgreement, recordsFromProposal, clientMrrOn, tagDrivenMrr, isActiveOn, parseServiceRecord, serviceTagPlan } from "./serviceRecords";
+import { activeServiceProduct, billingMismatches, isoDay, recordsFromAgreement, recordsFromProposal, clientMrrOn, tagDrivenMrr, isActiveOn, parseServiceBilling, parseServiceRecord, serviceTagPlan, templateMismatches } from "./serviceRecords";
 
 const monthly = {
   sourceKey: "backfill-2026-11-18:aaa:monthly-bookkeeping",
@@ -261,5 +261,80 @@ describe("billingMismatches", () => {
     expect(out).toEqual([
       expect.objectContaining({ kind: "amount-differs", owner: "sol", detail: expect.stringContaining("agreed $150") }),
     ]);
+  });
+  it("skips a client whose month is already paid (paid January in December)", () => {
+    const bbq = { ...rec("bbq", "monthly-bookkeeping", "monthly", 895, "2026-12-01"), paidThrough: "2027-01-31" };
+    expect(billingMismatches({ month: "2027-01", asOf: "2027-01-01", billing: [], records: [bbq] })).toEqual([]);
+    expect(billingMismatches({ month: "2027-02", asOf: "2027-02-01", billing: [], records: [bbq] })).toEqual([
+      expect.objectContaining({ kind: "no-invoice", name: "bbq" }),
+    ]);
+  });
+});
+
+describe("parseServiceBilling", () => {
+  it("leaves absent fields alone, clears empty ones and checks the date", () => {
+    expect(parseServiceBilling({})).toEqual({});
+    expect(parseServiceBilling({ paidThrough: "", qboCustomer: " BCH Landscaping " })).toEqual({ paidThrough: null, qboCustomer: "BCH Landscaping" });
+    expect(parseServiceBilling({ paidThrough: "2027-02-30" })).toMatch(/paidThrough/);
+  });
+});
+
+describe("templateMismatches", () => {
+  // January 2027 as it was: SJ Equity and Rodan had no template; Bayou's
+  // template billed the wrong customer.
+  const rec = (contactId: string, feeAmount: number, extra: Record<string, unknown> = {}) => ({
+    contactId,
+    contactName: contactId,
+    basis: "monthly",
+    feeAmount,
+    startDate: "2026-11-01",
+    endDate: null,
+    contactEmail: `${contactId}@example.com`,
+    ...extra,
+  });
+  const tpl = (id: string, contactId: string | null, total: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    name: id,
+    txnType: "Invoice",
+    active: true,
+    customerName: contactId ?? "Bayou City Horticulture",
+    total,
+    email: `${contactId}@example.com`,
+    nextDate: "2027-02-01",
+    contactId,
+    ...extra,
+  });
+
+  it("passes a good template and flags missing, wrong and orphan ones", () => {
+    const { items, ok } = templateMismatches({
+      month: "2027-02",
+      records: [rec("aaa", 150), rec("sj", 1875), rec("rodan", 480), rec("bayou", 450), rec("bbq", 895, { paidThrough: "2027-02-28" })],
+      templates: [
+        tpl("t-aaa", "aaa", 150),
+        tpl("t-rodan", "rodan", 450, { email: "" }),
+        tpl("t-orphan", null, 450),
+        tpl("t-bbq", "bbq", 895),
+        tpl("t-bill", "aaa", 12.79, { txnType: "Bill" }),
+      ],
+    });
+    expect([...ok.keys()]).toEqual(["aaa"]);
+    expect(items.map((i) => [i.kind, i.name])).toEqual([
+      ["no-template", "sj"],
+      ["template-amount", "rodan"],
+      ["template-no-email", "rodan"],
+      ["no-template", "bayou"],
+      ["template-next-date", "bbq"],
+      ["template-no-record", "Bayou City Horticulture"],
+    ]);
+    expect(items.find((i) => i.name === "bbq")?.detail).toContain("owed in 2027-03");
+  });
+
+  it("flags two templates for one client and a billing email SWapp does not know", () => {
+    const { items } = templateMismatches({
+      month: "2027-02",
+      records: [rec("aaa", 150), rec("sj", 1875)],
+      templates: [tpl("a1", "aaa", 150), tpl("a2", "aaa", 150), tpl("s1", "sj", 1875, { email: "other@example.com" })],
+    });
+    expect(items.map((i) => i.kind)).toEqual(["several-templates", "template-email"]);
   });
 });

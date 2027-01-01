@@ -3,9 +3,16 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { matchArCustomerToContact } from "@/lib/ar/matchArCustomers";
 import { PIPE_PROSPECTS_KEY } from "@/lib/pipe/deals";
-import { firmDateKey } from "./schedule";
+import { PLAYBOOK, RECURRING_INVOICE_DUTY } from "./playbook";
+import { firmDateKey, onboardingPeriod } from "./schedule";
 import { markOpenDealsWon, NOT_INVOICE_LEAD } from "./deals";
-import { billingMismatches, isActiveOn, type CheckItem } from "./serviceRecords";
+import {
+  billingMismatches,
+  isActiveOn,
+  templateMismatches,
+  type CheckItem,
+  type RecurringTemplateRow,
+} from "./serviceRecords";
 import { getRecordMrr } from "./serviceRecordsMrr";
 import { syncServiceTags } from "./serviceTags";
 
@@ -52,6 +59,7 @@ export async function runServiceCheck(input: {
       feeAmount: true,
       startDate: true,
       endDate: true,
+      paidThrough: true,
       contact: { select: { name: true } },
     },
   });
@@ -63,23 +71,10 @@ export async function runServiceCheck(input: {
     feeAmount: r.feeAmount === null ? null : Number(r.feeAmount),
     startDate: day(r.startDate)!,
     endDate: day(r.endDate),
+    paidThrough: day(r.paidThrough),
   }));
 
-  // QuickBooks customers to contacts, the same matcher as past-due amounts.
-  // A contact also answers to the business names on its engagements, since
-  // the QuickBooks customer is usually the business ("RODAN PROPERTIES, LLC"
-  // for contact Dan Ruiz).
-  const people = await prisma.contact.findMany({
-    where: { brandId: input.brandId, isActive: true },
-    select: { id: true, name: true, company: true, engagements: { select: { clientLegalName: true, clientName: true } } },
-  });
-  const contacts = people.flatMap((c) => [
-    { id: c.id, name: c.name, company: c.company },
-    ...c.engagements
-      .flatMap((e) => [e.clientLegalName, e.clientName])
-      .filter((n) => n.trim())
-      .map((n) => ({ id: c.id, name: n, company: null })),
-  ]);
+  const contacts = await billingContacts(input.brandId);
   const billing = input.billing.map((row) => ({ ...row, contactId: matchArCustomerToContact(row.customer, contacts) }));
   items.push(...billingMismatches({ month: input.month, asOf, billing, records }));
 
@@ -139,4 +134,119 @@ export async function runServiceCheck(input: {
     items.push({ kind: handTag ? "tag-no-record" : "record-no-tag", owner: handTag ? "tom" : "agent", contactId: m.id, name: m.name, detail: m.problem });
   }
   return items;
+}
+
+/**
+ * Names a QuickBooks customer in our books can match, per contact, for
+ * matchArCustomerToContact. A contact answers to its own name, company and
+ * the business names on its engagements, since the customer is usually the
+ * business ("RODAN PROPERTIES, LLC" for contact Dan Ruiz). When a service
+ * record names the customer (qboCustomer), that name is the only one: an
+ * invoice to any other customer is not this client's bill.
+ */
+export async function billingContacts(brandId: string): Promise<{ id: string; name: string; company: string | null }[]> {
+  const named = await prisma.serviceRecord.findMany({
+    where: { brandId, qboCustomer: { not: null } },
+    select: { contactId: true, qboCustomer: true },
+  });
+  const fixed = new Map<string, Set<string>>();
+  for (const r of named) fixed.set(r.contactId, (fixed.get(r.contactId) ?? new Set()).add(r.qboCustomer!));
+  const people = await prisma.contact.findMany({
+    where: { brandId, isActive: true },
+    select: { id: true, name: true, company: true, engagements: { select: { clientLegalName: true, clientName: true } } },
+  });
+  return people.flatMap((c) => {
+    const names = fixed.get(c.id);
+    if (names) return [...names].map((name) => ({ id: c.id, name, company: null }));
+    return [
+      { id: c.id, name: c.name, company: c.company },
+      ...c.engagements
+        .flatMap((e) => [e.clientLegalName, e.clientName])
+        .filter((n) => n.trim())
+        .map((n) => ({ id: c.id, name: n, company: null })),
+    ];
+  });
+}
+
+export type RecurringTemplateInput = Omit<RecurringTemplateRow, "contactId">;
+
+/**
+ * The recurring-template pre-check (board 9a590f1cdbd9 #6/#7). `templates`
+ * are Bookkeeping Conroe's QuickBooks recurring transactions (read on ripley
+ * with `qb recurring`). Returns what is wrong for each monthly client before
+ * `month` starts, and posts the onboarding step "recurring invoice set up"
+ * for each onboarding client whose template passed: that step is done only
+ * here, never by hand.
+ */
+export async function runRecurringCheck(input: {
+  brandId: string;
+  month: string;
+  templates: RecurringTemplateInput[];
+  now?: Date;
+}): Promise<{ items: CheckItem[]; onboarding: { client: string; template: string; evidenceId: string }[] }> {
+  const rows = await prisma.serviceRecord.findMany({
+    where: { brandId: input.brandId, basis: "monthly" },
+    select: {
+      contactId: true,
+      engagementId: true,
+      basis: true,
+      feeAmount: true,
+      startDate: true,
+      endDate: true,
+      paidThrough: true,
+      contact: { select: { name: true, email: true } },
+    },
+  });
+  const records = rows.map((r) => ({
+    contactId: r.contactId,
+    contactName: r.contact.name,
+    contactEmail: r.contact.email,
+    basis: r.basis,
+    feeAmount: r.feeAmount === null ? null : Number(r.feeAmount),
+    startDate: day(r.startDate)!,
+    endDate: day(r.endDate),
+    paidThrough: day(r.paidThrough),
+  }));
+  const contacts = await billingContacts(input.brandId);
+  const templates = input.templates.map((t) => ({
+    ...t,
+    contactId: t.customerName ? matchArCustomerToContact(t.customerName, contacts) : null,
+  }));
+  const { items, ok } = templateMismatches({ month: input.month, templates, records });
+
+  const onboarding: { client: string; template: string; evidenceId: string }[] = [];
+  const duty = PLAYBOOK.find((d) => d.id === RECURRING_INVOICE_DUTY)!;
+  const clients = await prisma.operationsClient.findMany({
+    where: { brandId: input.brandId, active: true, stage: "onboarding", wonOn: { not: null }, engagementId: { not: null } },
+    select: { id: true, key: true, wonOn: true, engagementId: true },
+  });
+  for (const client of clients) {
+    const contactId = rows.find((r) => r.engagementId === client.engagementId)?.contactId;
+    const template = contactId ? ok.get(contactId) : undefined;
+    if (!template) continue;
+    const sourceEventId = `recurring-template:${client.key}:${template.id}`;
+    const existing = await prisma.operationsEvidence.findUnique({
+      where: { brandId_sourceEventId: { brandId: input.brandId, sourceEventId } },
+      select: { id: true },
+    });
+    const evidence =
+      existing ??
+      (await prisma.operationsEvidence.create({
+        data: {
+          brandId: input.brandId,
+          dutyId: duty.id,
+          operationsClientId: client.id,
+          period: new Date(`${onboardingPeriod(duty, day(client.wonOn)!)}T00:00:00Z`),
+          status: "done",
+          summary: `Recurring invoice template "${template.name || template.id}" found: ${template.customerName}, $${template.total}/mo, next ${template.nextDate}`,
+          sourceRef: `qbo-recurring:${template.id}`,
+          reportedBy: "recurring-check",
+          sourceEventId,
+          occurredAt: input.now ?? new Date(),
+        },
+        select: { id: true },
+      }));
+    if (!existing) onboarding.push({ client: client.key, template: template.name || template.id, evidenceId: evidence.id });
+  }
+  return { items, onboarding };
 }
