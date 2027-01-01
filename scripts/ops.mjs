@@ -77,6 +77,7 @@ function parse(argv) {
     else if (a === "--dry-run") opts.dryRun = true;
     else if (a === "--fix") opts.fix = true;
     else if (a === "--save") opts.save = true;
+    else if (a === "--notify") opts.notify = true;
     else if (a.startsWith("--")) opts[a.slice(2)] = argv[(i += 1)];
     else args.push(a);
   }
